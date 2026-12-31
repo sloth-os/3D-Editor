@@ -101,7 +101,7 @@ export function propLight(
 }
 
 /** How far off a wall is looked for (m), and in how many directions. */
-const WALL_WITHIN_M = 8;
+const WALL_WITHIN_M = 20;
 const ROUND = 36;
 /** Something so uneven behind what hangs there (m) is no wall: a pillar, a crystal, a curtain before a window. */
 const UNEVEN_M = 0.6;

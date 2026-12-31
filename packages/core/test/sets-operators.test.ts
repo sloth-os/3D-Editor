@@ -269,7 +269,7 @@ describe('set.prop', () => {
   });
 
   it('gives what burns a lamp of its own that goes along with it', () => {
-    const { doc, run, fail } = setup();
+    const { doc, ctx, run, fail } = setup();
     const p = run('set.prop', { model: 'campfire', location: [1, 2] });
     const lamp = doc.getObject(p.light.object)!;
     expect(lamp).toMatchObject({ type: 'LIGHT', parent: p.object, name: 'Camp Fire Light' });
@@ -278,6 +278,14 @@ describe('set.prop', () => {
     const m = doc.worldMatrix(lamp.id);
     expect(Math.hypot(m[12] - 1, m[13] - 2)).toBeLessThan(0.15);
     expect(m[14]).toBeGreaterThan(0.2);
+    // copied and deleted with it
+    const lights = () => doc.listObjects().filter((o) => o.type === 'LIGHT');
+    ctx.state.selectedIds = [p.object];
+    const { objects } = run('object.duplicate', { offset: [3, 0, 0] });
+    expect(lights().map((o) => o.parent)).toEqual([p.object, objects[0]]);
+    expect(new Set(lights().map((o) => o.data)).size).toBe(2);
+    run('object.delete', { objects: [p.object] });
+    expect(lights().map((o) => o.parent)).toEqual([objects[0]]);
     expect(run('set.prop', { model: 'campfire', light: 40 }).light.watts).toBe(40);
 
     for (const params of [

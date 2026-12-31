@@ -325,6 +325,9 @@ what it lacks for the hour and the `mood` of the scene:
 - a **rim** when hair or shoulders are as dark as what is behind them;
 - an **eye light**, small and near the camera, so that the eyes live at night too.
 
+In a cave, under water, in space and on a stage there is no hour. Where such a place colours its
+people blue or green, each face gets a warm key besides, so that skin looks like skin.
+
 A face in good light gets nothing, and one seen from behind only its edge. The lamps light their
 figure alone, go along with it and burn in the shots they are made for.
 
@@ -879,10 +882,10 @@ material: it is named after the set and the token (`Meadow Roof Tiles`).
 metres, stand on their foot and face the audience.
 
 What burns or glows (a torch, a camp fire, a lantern, lamps, neon, crystals) brings its own lamp,
-which lights what is about it and goes along when the prop is moved: `light` sets its watts, and
-`light: 0` leaves it out. What hangs on a wall (`torch`, `picture`, `wall_clock`, `wall_shelf`,
-`tool_board`, `banner`, `neon_sign`) goes to the nearest wall of the set at its usual height when
-`location` has only x and y, or with a `spot`. When no wall is near, a warning says so.
+which lights what is about it and is moved, copied and deleted with the prop: `light` sets its
+watts, and `light: 0` leaves it out. What hangs on a wall (`torch`, `picture`, `wall_clock`,
+`wall_shelf`, `tool_board`, `banner`, `neon_sign`) goes to the nearest wall of the set at its usual
+height when `location` has only x and y, or with a `spot`. When no wall is near, a warning says so.
 
 | Sort        | Models                                                                                                                                                                                                                                                                                                                                   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

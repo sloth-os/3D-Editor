@@ -10,7 +10,7 @@ import { registerLight } from './light/operators';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
-import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
+import { PART_LAMP, pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { DeskScene } from '../desk/layout';
 import { SET_PALETTES, SET_PALETTE_NAMES, hexLinear, makePalette } from './palette';
 import { layMissing } from '../paint/lay';
@@ -641,6 +641,7 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
       }),
       location: burns.at,
       parent: id,
+      custom_props: { [PART_LAMP]: true },
       ...(layer ? { collection: layer } : {}),
     });
   layMissing(doc, [id]);

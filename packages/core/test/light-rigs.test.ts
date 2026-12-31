@@ -300,6 +300,22 @@ describe('light_rig.auto', () => {
     expect(doc.getFilm().scenes['1'].look?.exposure).toBeUndefined();
   }, 60_000);
 
+  it('knows no moon and no night sky under water, and gives skin its colour back there', () => {
+    const { doc, run } = setup();
+    run('film.script_set', {
+      text: 'EXT. REEF - NIGHT\n\nIDA stands by the edge.\n\nIDA\nHere we are at last.\n',
+    });
+    run('film.script_breakdown', { apply: true });
+    run('desk.actor_add', { name: 'Ida', kind: 'woman' });
+    run('set.create', { kind: 'UNDERWATER', scene: '1' });
+    run('film.shots_from_script', {});
+    const { light } = run('light_rig.auto', {}).scenes[0];
+    expect(light).toMatch(/from the (light from above|place itself)/);
+    const keys = listRigs(doc).flatMap((r) => r.lamps.filter((l) => l.key === 'key'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const { light: l } of keys) expect(l.color[0]).toBeGreaterThan(l.color[2]);
+  }, 60_000);
+
   it('asks for shots first', () => {
     const { fail } = setup();
     expect(fail('light_rig.auto', {}).error).toContain('no shots');

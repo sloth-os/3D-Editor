@@ -575,7 +575,10 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   }
 
   function look(): void {
-    const own = Object.values(settings.scenes).filter((s) => s.look && Object.keys(s.look).length).length;
+    // an exposure that came with the light of a scene is no look anybody chose
+    const own = Object.values(settings.scenes).filter((s) =>
+      Object.keys(s.look ?? {}).some((k) => k !== 'exposure' || s.look!.exposure !== s.lit_exposure),
+    ).length;
     if (isNeutralLook({ ...settings.look }) && !own)
       return add(
         'look',
