@@ -2,6 +2,7 @@ import type { Vec2 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
 import { Rng, hash32 } from '../generate/random';
+import { coverOf } from './ground-stuff';
 import type { SetSurface, SetWay } from './types';
 
 /*
@@ -557,8 +558,8 @@ export class Site {
 
   /**
    * The ground as a surface: heights on a grid that is fine in the playing area and wide outside, and
-   * the paints blended into one colour per vertex. The slot's colour is the lightest of all paints per
-   * channel, so that every shade is at most 1.
+   * the paints blended into one colour per vertex. The slots' colour is the lightest of all paints per
+   * channel, so that every shade is at most 1. A face belongs to the slot of what covers most of it.
    */
   surface(o: {
     key: string;
@@ -579,6 +580,11 @@ export class Site {
     const colors = o.paints.map((p) => o.color(p.token));
     const base: [number, number, number] = [1e-4, 1e-4, 1e-4];
     for (const c of colors) for (let k = 0; k < 3; k++) base[k] = Math.max(base[k], c[k]);
+    // (the first paint is the open ground, whatever its colour is called)
+    const covers = o.paints.map((p, q) => (q === 0 ? 'ground' : coverOf(p.token)));
+    const slots = [...new Set(covers)];
+    const slotOf = covers.map((c) => slots.indexOf(c));
+    const shares = new Float32Array(W * H * slots.length);
     const positions: number[] = [];
     const shades: number[] = [];
     for (let j = 0, n = 0; j < H; j++)
@@ -598,13 +604,26 @@ export class Site {
         o.paints.forEach((p, q) => {
           const a = q === 0 ? 1 : clampNum(p.mask(x, y, z, slope), 0, 1);
           for (let k = 0; k < 3; k++) c[k] += (colors[q][k] - c[k]) * a;
+          for (let k = 0; k < slots.length; k++) shares[n * slots.length + k] *= 1 - a;
+          shares[n * slots.length + slotOf[q]] += a;
         });
         // broad and fine patches keep a large lawn from looking flat
         const mottle = 0.8 + 0.12 * this.patch(x, y, 9, 11) + 0.08 * this.patch(x, y, 1.7, 12);
         const s = clampNum(mottle * (o.shade?.(x, y) ?? 1), 0.05, 1);
         for (let k = 0; k < 3; k++) shades.push(clampNum((c[k] / base[k]) * s, 0, 1));
       }
+    const slotAt = (q: readonly number[]): number => {
+      let best = 0;
+      let most = 0;
+      for (let k = 0; k < slots.length; k++) {
+        let sum = 0;
+        for (const v of q) sum += shares[v * slots.length + k];
+        if (sum > most + 1e-6) [best, most] = [k, sum];
+      }
+      return best;
+    };
     const faces: number[][] = [];
+    const faceSlots: number[] = [];
     const flat: boolean[] = [];
     const rock = o.broken && smoothed(this.xs, this.ys, o.broken);
     for (let j = 0; j + 1 < H; j++)
@@ -613,10 +632,12 @@ export class Site {
         if (o.skip?.(x, y)) continue;
         const n = j * W + i;
         const q = [n, n + 1, n + W + 1, n + W];
+        const slot = slots.length > 1 ? slotAt(q) : 0;
         const hard = rock ? q.map((v) => rock[v]) : null;
         const count = hard ? hard[0] + hard[1] + hard[2] + hard[3] : 0;
         if (count < 3) {
           faces.push(q);
+          faceSlots.push(slot);
           flat.push(false);
           continue;
         }
@@ -626,6 +647,7 @@ export class Site {
         const k = soft >= 0 ? soft + 1 : level ? 0 : 1;
         const at = (m: number): number => q[(k + m) % 4];
         faces.push([at(0), at(1), at(2)], [at(0), at(2), at(3)]);
+        faceSlots.push(slot, slot);
         flat.push(true, soft < 0);
       }
     return {
@@ -636,8 +658,8 @@ export class Site {
         layer: 'ground',
         positions,
         faces,
-        face_slots: faces.map(() => 0),
-        slots: ['ground'],
+        face_slots: faceSlots,
+        slots,
         shades,
         smooth: true,
         ...(o.broken ? { flat } : {}),
