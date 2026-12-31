@@ -73,7 +73,11 @@ export function framesOf(s: FbxScene, warn: (m: string) => void): NodeFrame[] {
       v('ScalingOffset'),
       v('ScalingPivot'),
     ];
-    const [pre, post] = [v('PreRotation'), v('PostRotation')];
+    // (turns before and after its own, and their order, count only when they are switched on, and not for limits alone)
+    const active =
+      numberProp(object, 'RotationActive', 0) !== 0 && !numberProp(object, 'RotationSpaceForLimitOnly', 0);
+    const zero: Vec3 = [0, 0, 0];
+    const [pre, post] = active ? [v('PreRotation'), v('PostRotation')] : [zero, zero];
     const add3 = (a: Vec3, b: Vec3, c: Vec3): Vec3 => [
       a[0] - b[0] + c[0],
       a[1] - b[1] + c[1],
@@ -94,7 +98,7 @@ export function framesOf(s: FbxScene, warn: (m: string) => void): NodeFrame[] {
       translation: v('Lcl Translation'),
       rotation: v('Lcl Rotation'),
       scaling: v('Lcl Scaling', [1, 1, 1]),
-      order: numberProp(object, 'RotationOrder', 0),
+      order: active ? numberProp(object, 'RotationOrder', 0) : 0,
       inherit: numberProp(object, 'InheritType', 0),
       before: isZero(before) ? null : shift(before),
       pre: isZero(pre) ? null : turnOf(pre),

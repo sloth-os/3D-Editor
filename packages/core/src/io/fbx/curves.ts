@@ -244,7 +244,7 @@ function readTakeCurve(n: FbxNode): FbxCurve | null {
       else if (k.way === 't') {
         auto[j] = Auto.TCB;
         tcb[j] = [k.slopes[0] ?? 0, k.slopes[1] ?? 0, k.slopes[2] ?? 0];
-      } else auto[j] = Auto.PLAIN;
+      } else auto[j] = Auto.PROGRESSIVE;
       const [mode, w] = k.weights;
       if (mode === 'a' && w.length >= 2) [c.rightWeight[j], c.leftWeight[j]] = [w[0], w[1]];
       else if (mode === 'r' && w.length) c.rightWeight[j] = w[0];
