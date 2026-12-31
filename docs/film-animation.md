@@ -131,17 +131,17 @@ desk's mannequins, and a hand laid on the chin arrives at the chin.
 `action.library` takes `who` (`person` or `animal`), `search` (words that must all be found), `verb`
 (a verb of a script in any form, `sat down`, `begs`; the best clip first) and `group`.
 
-| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                                             |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                                           |
-| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                                  |
-| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                                              |
-| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                           |
-| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                    |
-| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                     |
+| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                                                       |
+| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                                              |
+| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                                                          |
+| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                                       |
+| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                                |
+| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                                 |
 | `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `stir_pot`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
-| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                               |
-| `dance`    | `dance`, `dance_twist`                                                                                                                                                             |
+| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                                           |
+| `dance`    | `dance`, `dance_twist`                                                                                                                                                                         |
 
 Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`, `sniff`, `wag`,
 `shake_dry`, `sit`, `scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`,
