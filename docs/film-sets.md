@@ -328,7 +328,9 @@ what it lacks for the hour and the `mood` of the scene:
 
 - a **key** on the side of the source, in its colour, when the face is too dark or too flat;
 - a **fill** when half of the face is lost;
-- a **rim** when hair or shoulders are as dark as what is behind them;
+- a **rim** when hair or shoulders are as dark as what is behind them; behind somebody in shiny
+  clothes (a raincoat, leather) it is a large lamp that glints little, so that they gleam and do not
+  burn white (the ready rigs do the same);
 - an **eye light**, small and near the camera, so that the eyes live at night too.
 
 In a cave, under water, in space and on a stage there is no hour. Where such a place colours its
