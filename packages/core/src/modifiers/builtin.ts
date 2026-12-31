@@ -25,6 +25,10 @@ import { shatterModifier } from './shatter';
 import { ropeModifier } from './rope';
 import { thrownWaterModifier } from './thrown';
 import { oceanModifier } from './ocean';
+import { correctiveSmoothModifier } from './corrective';
+import { hookModifier } from './hook';
+import { remeshModifier } from './remesh';
+import { skinModifier } from './skin';
 
 /** All built-in modifier types, in "Add Modifier" menu order. */
 const BUILTIN: ModifierDef<any>[] = [
@@ -44,7 +48,9 @@ const BUILTIN: ModifierDef<any>[] = [
   trailModifier,
   dissolveModifier,
   ropeModifier,
+  remeshModifier,
   screwModifier,
+  skinModifier,
   solidifyModifier,
   subsurfModifier,
   triangulateModifier,
@@ -55,9 +61,11 @@ const BUILTIN: ModifierDef<any>[] = [
   castModifier,
   curveModifier,
   displaceModifier,
+  hookModifier,
   shrinkwrapModifier,
   simpleDeformModifier,
   smoothModifier,
+  correctiveSmoothModifier,
   waveModifier,
   // Normals
   smoothByAngleModifier,
@@ -69,6 +77,7 @@ const DEFAULT_NAMES: Record<string, string> = {
   SIMPLE_DEFORM: 'SimpleDeform',
   EDGE_SPLIT: 'EdgeSplit',
   SMOOTH_BY_ANGLE: 'Smooth by Angle',
+  SMOOTH_CORRECTIVE: 'CorrectiveSmooth',
 };
 
 /** Parameters that reference other objects (stored as object ids), per modifier type. */
@@ -79,6 +88,7 @@ const OBJECT_PARAMS: Record<string, string[]> = {
   BOOLEAN: ['object'],
   CAST: ['object'],
   CURVE: ['object'],
+  HOOK: ['object'],
   MIRROR: ['mirror_object'],
   OCEAN: [],
   CLOTH: [],

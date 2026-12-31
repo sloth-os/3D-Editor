@@ -360,7 +360,7 @@ export function findGroup(groups: VertexGroupData[], name: string, objectName: s
 }
 
 /** Vertex indices to act on: explicit list, else the edit-mode selection of this object, else all. */
-function targetVertices(
+export function targetVertices(
   ctx: OperatorContext,
   o: ObjectData,
   n: number,

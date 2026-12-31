@@ -1292,6 +1292,12 @@ export class SceneDoc {
     });
   }
 
+  /** Whether a mesh has weights or shape keys: what belongs to the numbers of its vertices. */
+  hasVertexLayers(meshId: string): boolean {
+    const y = this.map('meshes').get(meshId) as Y.Map<any> | undefined;
+    return !!(y?.get('vertex_groups') || y?.get('shape_keys'));
+  }
+
   // ---------------------------------------------------------------- vertex groups (stored on meshes)
 
   /** Vertex groups (per-vertex weights) of a mesh datablock. */
