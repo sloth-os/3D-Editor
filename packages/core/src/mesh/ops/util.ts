@@ -4,6 +4,7 @@ import { addVertex, edgeKey, parseEdgeKey, vertexCount } from '../types';
 import type { MeshSelection } from '../selection';
 import { emptySelection } from '../selection';
 import type { Topology } from '../topology';
+import { traceTable } from '../trace-table';
 
 /*
  * Shared helpers for the edit-mode mesh operations. Everything here works on plain MeshData and
@@ -36,21 +37,20 @@ export function addVertexFrom(
   src: readonly number[],
   weights?: readonly number[],
 ): number {
-  if (!m.colors) return addVertex(m, p);
+  const i = m.positions.length / 3;
+  m.positions.push(p[0], p[1], p[2]);
+  traceTable.added(m, src, weights);
+  if (!m.colors) return i;
   const c = [0, 0, 0, 0];
   let tw = 0;
   for (let k = 0; k < src.length; k++) {
     const w = weights ? weights[k] : 1;
     if (!w) continue;
     tw += w;
-    for (let i = 0; i < 4; i++) c[i] += (m.colors[src[k] * 4 + i] ?? 1) * w;
+    for (let j = 0; j < 4; j++) c[j] += (m.colors[src[k] * 4 + j] ?? 1) * w;
   }
-  if (Math.abs(tw) < 1e-12) return addVertex(m, p);
-  return addVertex(
-    m,
-    p,
-    c.map((x) => x / tw),
-  );
+  for (const x of c) m.colors.push(Math.abs(tw) < 1e-12 ? 1 : x / tw);
+  return i;
 }
 
 // ---------------------------------------------------------------------------------- face records
@@ -213,6 +213,7 @@ export function removeVertices(m: MeshData, remove: Uint8Array): Int32Array {
   let next = 0;
   for (let i = 0; i < n; i++) remap[i] = remove[i] ? -1 : next++;
   if (next === n) return remap;
+  traceTable.removed(m, remap);
   const pos = new Array<number>(next * 3);
   const col = m.colors ? new Array<number>(next * 4) : null;
   for (let i = 0; i < n; i++) {

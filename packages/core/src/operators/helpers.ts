@@ -7,6 +7,8 @@ import type { MeshData } from '../mesh/types';
 import { vertexCount } from '../mesh/types';
 import type { MeshSelection } from '../mesh/selection';
 import { flushSelection, selectedVertexSet } from '../mesh/selection';
+import { carryVertexLayers, tracingVertices, vertexTraceOf } from '../mesh/trace';
+import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
@@ -106,6 +108,25 @@ export function editTarget(ctx: OperatorContext): EditTarget {
   };
 }
 
+/**
+ * Runs a tool on the mesh of a datablock; when the datablock has weights or shape keys, the tool's result
+ * knows where its vertices come from (mesh/trace.ts) and `setEditedMesh` takes them over.
+ */
+export function editingMesh<T>(doc: SceneDoc, meshId: string, mesh: MeshData, run: () => T): T {
+  return doc.hasVertexLayers(meshId) ? tracingVertices(mesh, run) : run();
+}
+
+/** Stores the result of a tool, with the weights and shape keys its vertices take over. */
+export function setEditedMesh(doc: SceneDoc, meshId: string, before: MeshData, mesh: MeshData): void {
+  const trace = vertexTraceOf(mesh);
+  const layers = trace && { groups: doc.getVertexGroups(meshId), keys: doc.getShapeKeys(meshId) };
+  doc.setMesh(meshId, mesh);
+  if (!layers) return;
+  const next = carryVertexLayers(layers, before, mesh, trace);
+  if (next.groups.length) doc.setVertexGroups(meshId, next.groups);
+  if (next.keys.length) doc.setShapeKeys(meshId, next.keys);
+}
+
 /** Writes an edited mesh back to the document and updates the (flushed) edit selection. */
 export function commitEdit(
   ctx: OperatorContext,
@@ -113,7 +134,7 @@ export function commitEdit(
   mesh: MeshData,
   selection: MeshSelection,
 ): void {
-  ctx.doc.setMesh(target.meshId, mesh);
+  setEditedMesh(ctx.doc, target.meshId, target.mesh, mesh);
   ctx.state.meshSelection = flushSelection(mesh, selection, ctx.state.selectMode);
 }
 

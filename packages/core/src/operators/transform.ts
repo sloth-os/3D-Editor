@@ -1192,6 +1192,37 @@ export interface VertexTransformOptions {
 }
 
 /**
+ * How much of a transform every vertex takes: selected ones all of it, with proportional editing the
+ * others by their distance to the nearest selected one.
+ */
+export function proportionalWeights(
+  mesh: MeshData,
+  verts: ReadonlySet<number>,
+  objWorld: Mat4,
+  opts: VertexTransformOptions,
+): Map<number, number> {
+  const out = new Map<number, number>();
+  const n = vertexCount(mesh);
+  const P = mesh.positions;
+  for (const i of verts) if (i < n) out.set(i, 1);
+  if (!opts.proportional || !out.size) return out;
+  const radius = Math.max(1e-6, opts.proportionalSize ?? 1);
+  const world = (i: number) => transformPoint3(objWorld, [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
+  const selWorld = [...out.keys()].map(world);
+  for (let i = 0; i < n; i++) {
+    if (verts.has(i)) continue;
+    const q = world(i);
+    let best = Infinity;
+    for (const s of selWorld) {
+      const d = Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]);
+      if (d < best) best = d;
+    }
+    if (best < radius) out.set(i, falloffWeight(best / radius, opts.falloff ?? 'SMOOTH'));
+  }
+  return out;
+}
+
+/**
  * Applies a world-space transform about `pivot` to the selected vertices of a mesh whose object
  * has world matrix `objWorld`. Supports proportional editing (weights by distance to the nearest
  * selected vertex). Returns a new mesh.
@@ -1208,7 +1239,6 @@ export function transformVertices(
   const inv = invert4(objWorld);
   // Local-space transform: L = W⁻¹ · (T(p)·M·T(-p)) · W
   const local = multiply4(inv, multiply4(aboutPivot(m, pivot), objWorld));
-  const n = vertexCount(mesh);
   const P = mesh.positions;
   const apply = (i: number, w: number) => {
     const src: Vec3 = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
@@ -1217,23 +1247,7 @@ export function transformVertices(
     out.positions[i * 3 + 1] = src[1] + (dst[1] - src[1]) * w;
     out.positions[i * 3 + 2] = src[2] + (dst[2] - src[2]) * w;
   };
-  for (const i of verts) if (i < n) apply(i, 1);
-  if (opts.proportional && verts.size > 0) {
-    const radius = Math.max(1e-6, opts.proportionalSize ?? 1);
-    const sel = [...verts].filter((i) => i < n);
-    const world = (i: number) => transformPoint3(objWorld, [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
-    const selWorld = sel.map(world);
-    for (let i = 0; i < n; i++) {
-      if (verts.has(i)) continue;
-      const q = world(i);
-      let best = Infinity;
-      for (const s of selWorld) {
-        const d = Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]);
-        if (d < best) best = d;
-      }
-      if (best < radius) apply(i, falloffWeight(best / radius, opts.falloff ?? 'SMOOTH'));
-    }
-  }
+  for (const [i, w] of proportionalWeights(mesh, verts, objWorld, opts)) apply(i, w);
   return out;
 }
 

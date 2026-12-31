@@ -1,10 +1,6 @@
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
-import type { MeshData } from '../mesh/types';
-import { meshStats } from '../mesh/types';
-import type { MeshSelection } from '../mesh/selection';
-import { emptySelection, flushSelection } from '../mesh/selection';
-import type { MeshOpResult } from '../mesh/ops/types';
+import { emptySelection } from '../mesh/selection';
 import {
   bevel,
   bridgeEdgeLoops,
@@ -59,15 +55,8 @@ import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
 import type { OperatorContext } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
-import {
-  commitEdit,
-  editTarget,
-  pollEditMesh,
-  vec3,
-  worldDirToLocal,
-  worldToLocal,
-  type EditTarget,
-} from './helpers';
+import { commitEdit, editTarget, pollEditMesh, vec3, worldToLocal } from './helpers';
+import { dirToLocal, edgePair, meshEditSummary, meshToolRegistrar, WORLD } from './mesh-edit-base';
 
 /*
  * Edit-mode mesh operators (mesh.select_*, mesh.extrude_*, mesh.inset, mesh.bevel, uv.*, ...).
@@ -77,93 +66,9 @@ import {
  * use familiar names. Element indices refer to the current edit mesh (see mesh.select_elements).
  */
 
-/** Result reported by every edit-mode operator. */
-export interface MeshEditSummary {
-  vertices: number;
-  edges: number;
-  faces: number;
-  selected_verts: number;
-  selected_edges: number;
-  selected_faces: number;
-}
-
-function summary(mesh: MeshData, sel: MeshSelection): MeshEditSummary {
-  const s = meshStats(mesh);
-  return {
-    vertices: s.vertices,
-    edges: s.edges,
-    faces: s.faces,
-    selected_verts: sel.verts.size,
-    selected_edges: sel.edges.size,
-    selected_faces: sel.faces.size,
-  };
-}
-
-const edgePair = z.tuple([z.number().int().min(0), z.number().int().min(0)]);
-const WORLD = 'world space';
-
-interface EditOpDef<S extends z.ZodType> {
-  id: string;
-  label: string;
-  description: string;
-  schema: S;
-  category?: string;
-  redoable?: boolean;
-  poll?: (ctx: OperatorContext) => true | string;
-  run(ctx: OperatorContext, t: EditTarget, p: z.infer<S>): MeshOpResult;
-}
-
-interface SelectOpDef<S extends z.ZodType> {
-  id: string;
-  label: string;
-  description: string;
-  schema: S;
-  poll?: (ctx: OperatorContext) => true | string;
-  run(ctx: OperatorContext, t: EditTarget, p: z.infer<S>): MeshSelection;
-}
-
 export function registerMeshEditOperators(reg: OperatorRegistry): void {
-  /** Mesh-changing operator: one undo step, the result selection becomes the edit selection. */
-  const edit = <S extends z.ZodType>(def: EditOpDef<S>) =>
-    reg.register(
-      defineOperator({
-        id: def.id,
-        label: def.label,
-        description: def.description,
-        category: def.category ?? 'Mesh',
-        redoable: def.redoable ?? true,
-        schema: def.schema,
-        poll: def.poll ?? pollEditMesh,
-        execute(ctx, p) {
-          const t = editTarget(ctx);
-          const r = def.run(ctx, t, p);
-          commitEdit(ctx, t, r.mesh, r.selection);
-          return summary(r.mesh, ctx.state.meshSelection);
-        },
-      }),
-    );
-
-  /** Selection-only operator: changes the local edit selection, not the document. */
-  const select = <S extends z.ZodType>(def: SelectOpDef<S>) =>
-    reg.register(
-      defineOperator({
-        id: def.id,
-        label: def.label,
-        description: def.description,
-        category: 'Select',
-        undo: false,
-        schema: def.schema,
-        poll: def.poll ?? pollEditMesh,
-        execute(ctx, p) {
-          const t = editTarget(ctx);
-          ctx.state.meshSelection = flushSelection(t.mesh, def.run(ctx, t, p), ctx.state.selectMode);
-          return summary(t.mesh, ctx.state.meshSelection);
-        },
-      }),
-    );
-
-  const toLocal = (t: EditTarget, v: readonly number[]): Vec3 =>
-    worldDirToLocal(t.matrix, [v[0], v[1], v[2]]);
+  const { edit, select } = meshToolRegistrar(reg);
+  const toLocal = dirToLocal;
 
   // ================================================================== selection
 
@@ -199,7 +104,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
           p.use_expand,
         );
         ctx.state.selectMode = p.type;
-        return { select_mode: p.type, ...summary(t.mesh, ctx.state.meshSelection) };
+        return { select_mode: p.type, ...meshEditSummary(t.mesh, ctx.state.meshSelection) };
       },
     }),
   );
@@ -664,7 +569,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
         return {
           objects,
           names: objects.map((id) => ctx.doc.getObject(id)?.name),
-          ...summary(mesh, ctx.state.meshSelection),
+          ...meshEditSummary(mesh, ctx.state.meshSelection),
         };
       },
     }),
