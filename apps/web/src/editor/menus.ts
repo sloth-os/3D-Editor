@@ -889,6 +889,7 @@ export function menuByName(name: string): MenuItem[] {
       return VIEW_PIE();
     case 'context':
       if (s?.state.mode === 'POSE') return viewport.interaction?.stage?.menu() ?? [];
+      if (viewport.interaction?.tools) return viewport.interaction.tools.menu();
       return s?.state.mode === 'EDIT' ? MESH_CONTEXT() : OBJECT_CONTEXT();
     case 'apply':
       return [{ title: 'Apply' }, ...APPLY_MENU()];

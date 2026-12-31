@@ -2,6 +2,8 @@ import type { ViewportEngine } from '../viewport/engine';
 import type { ModalKind, ModalTool } from '../viewport/modal-transform';
 import type { ProjectSession } from '../project/session';
 import type { MenuItem } from '../editor/menus';
+import type { EditorMode } from '@3d-editor/core';
+import type { ComponentType } from 'preact';
 
 /*
  * Where the animation tools of the viewport join it (docs/film-interface.md, "Pose Mode"): the viewport and
@@ -14,8 +16,8 @@ export interface ScreenPoint {
   y: number;
 }
 
-/** What the pointer handling and the keymap ask the animation tools while Pose Mode is on. */
-export interface StageTools {
+/** What is chosen by clicks and boxes, and moved with the gizmo and G, R, S: bones. */
+export interface ChoiceTools {
   /** Where the gizmo sits and which way it is turned; null without chosen bones. */
   gizmo(
     kind: ModalKind,
@@ -27,14 +29,66 @@ export interface StageTools {
   click(p: ScreenPoint, extend: boolean, touch: boolean): void;
   box(r: { x0: number; y0: number; x1: number; y1: number }, extend: boolean, subtract: boolean): void;
   hover(p: ScreenPoint | null): void;
-  /** The Pose menu, also the context menu of the viewport. */
+}
+
+/** A place of a pen, a mouse or a finger, with its pressure (0 … 1; 1 where nothing is pressed). */
+export interface PenPoint extends ScreenPoint {
+  pressure: number;
+}
+
+export interface PenKeys {
+  shift: boolean;
+  ctrl: boolean;
+  /** The other end of the pen. */
+  eraser: boolean;
+}
+
+/** What draws where the pointer goes: a brush. */
+export interface PenTools {
+  /** The pointer went down; false: there is nothing to draw on, the view is moved instead. */
+  press(p: PenPoint, keys: PenKeys): boolean;
+  move(points: readonly PenPoint[]): void;
+  /** It went up, or (`cancel`) what was drawn since is taken back. */
+  release(cancel: boolean): void;
+  hover(p: ScreenPoint | null): void;
+}
+
+interface SharedTools {
+  /** The menu of the mode, also the context menu of the viewport. */
   menu(): MenuItem[];
   /** What Frame Selected shows: the chosen bones, or the whole rig. */
   sphere(): { center: [number, number, number]; radius: number } | null;
-  /** A shortcut over the viewport in Pose Mode, as the keymap names it; true when it was one of these. */
+  /** A shortcut over the viewport in the mode, as the keymap names it; true when it was one of these. */
   key(combo: string): boolean;
   dispose(): void;
 }
+
+/** What the pointer handling and the keymap ask the animation tools while Pose Mode is on. */
+export type StageTools = ChoiceTools & SharedTools;
+
+/** The tools of a mode for work by hand: painting, weights, the bones of a skeleton. */
+export interface ModeTools extends SharedTools {
+  readonly choice?: ChoiceTools;
+  readonly pen?: PenTools;
+  /** What lies over the viewport in this mode: tools and settings in reach of a thumb. */
+  readonly Bar?: ComponentType;
+}
+
+/** The modes that are loaded when they are first entered; none in the embedded desk. */
+export const modeModules: Partial<
+  Record<
+    EditorMode,
+    {
+      /** As the list of modes names it. */
+      label: string;
+      /** Its menu in the header of the viewport. */
+      menu: string;
+      load: () => Promise<{
+        createTools(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): ModeTools;
+      }>;
+    }
+  >
+> = {};
 
 export type StageLoader = () => Promise<{
   createStage(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): StageTools;

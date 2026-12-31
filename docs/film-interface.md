@@ -19,7 +19,7 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 | Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                              |                                      |
 | Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                  |                                      |
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                            |                                      |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                              | Properties                                            | Material Preview                     |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                              | **Properties**, Paint                                 | Material Preview                     |
 | Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
 | Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                    |                                      |
 | FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                               |                                      |
@@ -263,6 +263,52 @@ now under a name, as a clip of one frame with the tag `pose`, in this project.
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
 close together are slow. **On twos** holds each pose for two frames
 ([film-animation.md](film-animation.md)).
+
+## Texture Paint
+
+A brush on the surface itself, whatever pose it is in. Click a mesh, then choose **Texture Paint** in
+the list of modes over the viewport, or **Paint** in the panel **Paint** of the Shading workspace. The
+viewport changes to Material Preview while the mode is on, because colours are only seen there, and
+goes back when you leave it.
+
+The first time a mesh is painted its surface is unwrapped; that takes up to some seconds for a head
+or a coat, and the bar says so. The ring lies on the surface where the brush will paint; the thinner
+ring inside is the part that is fully covered.
+
+| To                         | Mouse or pen                                   | Touch             | Keys                            |
+| -------------------------- | ---------------------------------------------- | ----------------- | ------------------------------- |
+| Paint                      | drag over the surface                          | one finger        | B takes the brush               |
+| Turn, move, zoom the view  | the middle button, the wheel; drag beside it   | two fingers       |                                 |
+| Change the size            | the slider **Size**                            | the slider        | F, move sideways, click; [ or ] |
+| Change the strength        | the slider **Strength**                        | the slider        | Shift + F                       |
+| Erase                      | the eraser; the other end of the pen           | the eraser        | E; Ctrl while painting          |
+| Even colours out           | the drop                                       | the drop          | Shift while painting            |
+| Drag colours along         | the wave                                       | the wave          |                                 |
+| Take a colour              | the pipette, then the surface                  | the pipette       | S over the colour               |
+| Go back to the last colour | the round button beside the colour             | the round button  | X                               |
+| Fill                       | the bucket: a piece, a material, or everything | the bucket        | K                               |
+| Paint both sides           | the mirror                                     | the mirror        | M                               |
+| Leave                      | the list of modes                              | the list of modes | Tab                             |
+
+- A stroke is one step of the undo. What is seen while the brush moves is what is stored, and what
+  the film shows. Undoing it takes back only its own pixels, however large the picture is.
+- **Another mesh** under the brush becomes the active one: a whole character can be painted part by
+  part without leaving the mode.
+- **A second finger** says that the first was not meant to paint: what it has drawn is taken back and
+  the view moves. After a pen has touched the screen, fingers only move the view.
+- **Pen pressure** changes the size, the strength, or both; the panel has the switches.
+- **Colours** holds the colours of the project, those painted with first, then those of the
+  materials.
+- Going over a place again with Soften or Smear changes it further. With the other brushes a stroke
+  covers a place once, as strongly as the strongest touch, however often it crosses itself.
+
+The panel **Paint** has what the bar leaves out: Mix, Darken or Lighten, a grain like chalk, what the
+bucket takes, and two rows of small pictures. **Lay on** covers a part of the mesh without a brush, in
+the colour in use and as strongly as the brush: what looks up, the lower edge, hollows, edges,
+patches, or a gradient to the previous colour (`texture.paint_fill`, `texture.paint_gradient`).
+**Bake** writes shade, grime, wear or the light of the scene into the painting (`texture.bake`); the
+page stands still for some seconds while it does. What painting means and its operators:
+[film-textures.md](film-textures.md#painting).
 
 ## Graph Editor
 
@@ -983,8 +1029,9 @@ commits it in batches; changes others make to the text meanwhile are merged into
   them.
 - Voices and sounds are not recorded from the microphone: record them elsewhere and bring the file
   in ([Bringing files in](#bringing-files-in)).
-- Textures and weights are not painted and surfaces are not unwrapped by hand in these panels; props
-  are scattered over an area by a form, not with a brush.
+- Props are scattered over an area by a form, not with a brush.
+- Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
+  people may paint the same mesh, but a stroke is seen by the other one when it ends.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the
   first of a set takes some seconds.
 - Of motion capture files, BVH is read (`mocap.import`; docs/film-animation.md), FBX is not.

@@ -1,3 +1,4 @@
+import type { MeshPaint } from '../paint/mesh-paint';
 import type { Mat4 } from '../math/types';
 import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
 import type { AnimTargetType, CurveData, FCurve, NlaTrackData, ObjectData, PoseBone } from '../doc/types';
@@ -39,6 +40,8 @@ export interface FramePreview {
   curves?: ReadonlyMap<string, FCurve | null>;
   /** Objects by id: the tracks of clips they (and their data) play. */
   tracks?: ReadonlyMap<string, readonly NlaTrackData[]>;
+  /** Mesh datablocks by id: paintings shown in place of the stored ones, or of meshes that have none yet. */
+  paints?: ReadonlyMap<string, MeshPaint>;
 }
 
 /** Options of a {@link FrameState}. */

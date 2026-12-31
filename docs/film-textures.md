@@ -227,7 +227,11 @@ A texel holds what it does to the colour below, for red, green and blue:
   points, and touches only what faces the brush. A posed character is painted where the hand points
   and keeps it in every pose. `MIX` covers, `MULTIPLY` tints and lets the picture below show,
   `LIGHTEN` lays light on, `ERASE` takes off, `SOFTEN` blurs, `SMEAR` drags along. `scatter` strews
-  dabs: freckles, spatter, petals.
+  dabs: freckles, spatter, petals. `SOFTEN` and `SMEAR` work dab by dab along the way: where it
+  crosses itself they work twice. The brush of the viewport
+  ([film-interface.md](film-interface.md#texture-paint)) gives its points as `rest` and `normal`,
+  places on the surface at rest that are joined as they are; `radius` 0 lifts it between two pieces
+  of the way.
 - **Fills** (`texture.paint_fill`) go over the whole mesh or the part that `where` describes. All
   conditions of one mask must hold, any mask of a list is enough:
 
@@ -337,7 +341,7 @@ show none.
 | `texture.decal`          | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |
 | `texture.assign`         | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                      |
 | `texture.remove`         | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                      |
-| `texture.paint_stroke`   | `object`, `points` (`co`, `uv` or `place`, `radius`, `strength`), `color`, `blend`, `hardness`, `grain`, `dots`, `scatter`, `mirror`, `size`                                          | A brush stroke, a dab, strewn dabs                                               |
+| `texture.paint_stroke`   | `object`, `points` (`co`, `uv`, `place` or `rest` with `normal`; `radius`, `strength`), `color`, `blend`, `hardness`, `grain`, `cell`, `dots`, `scatter`, `mirror`, `size`            | A brush stroke, a dab, strewn dabs                                               |
 | `texture.paint_fill`     | `object`, `color`, `amount`, `blend`, `where`, `size`                                                                                                                                 | Paints all of a mesh or what a mask describes                                    |
 | `texture.paint_gradient` | `object`, `from`, `to`, `direction`, `start`, `end`, `amount`, `blend`, `where`                                                                                                       | Paints from one colour to another                                                |
 | `texture.paint_clear`    | `object`                                                                                                                                                                              | Takes all paint off                                                              |

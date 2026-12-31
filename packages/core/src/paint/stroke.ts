@@ -1,5 +1,5 @@
 import { decodeFloat32, encodeFloat32 } from '../mesh/shape-keys';
-import { blendTexel, bleedPaint, spaceNoise, type PaintBlend, type PaintPixels } from './pixels';
+import { blendTexel, bleedTexels, spaceNoise, type PaintBlend, type PaintPixels } from './pixels';
 import type { SurfaceAtlas } from './surface';
 
 /*
@@ -17,6 +17,8 @@ export interface PaintStroke {
   hardness: number;
   /** Uneven like chalk or a dry brush, 0 … 1. */
   grain?: number;
+  /** Size of that unevenness in metres (without it: by the mean radius of the points). */
+  cell?: number;
   /** Every point is a dab by itself: freckles, spatter. */
   dots?: boolean;
   /** Also mirrored at x = 0. */
@@ -46,6 +48,19 @@ export function packStrokePoints(points: readonly StrokePoint[]): Uint8Array {
   return encodeFloat32(out);
 }
 
+export function unpackStrokePoints(bytes: Uint8Array): StrokePoint[] {
+  const f = decodeFloat32(bytes);
+  const out: StrokePoint[] = [];
+  for (let i = 0; i + STROKE_POINT <= f.length; i += STROKE_POINT)
+    out.push({
+      at: [f[i]!, f[i + 1]!, f[i + 2]!],
+      normal: [f[i + 3]!, f[i + 4]!, f[i + 5]!],
+      radius: f[i + 6]!,
+      strength: f[i + 7]!,
+    });
+  return out;
+}
+
 /** Texels (places in the atlas's lists) that a brush touches, and how much of its paint each takes. */
 export interface Coverage {
   index: Int32Array;
@@ -60,7 +75,7 @@ const FACING_FULL = -0.05;
 export function strokeCoverage(
   atlas: SurfaceAtlas,
   points: Float32Array,
-  stroke: Pick<PaintStroke, 'hardness' | 'grain' | 'dots'>,
+  stroke: Pick<PaintStroke, 'hardness' | 'grain' | 'cell' | 'dots'>,
   from = 0,
   to = points.length / STROKE_POINT,
 ): Coverage {
@@ -74,17 +89,24 @@ export function strokeCoverage(
   let best = new Float64Array(1024);
   const hard = Math.min(1, Math.max(0, stroke.hardness));
   const grain = Math.min(1, Math.max(0, stroke.grain ?? 0));
-  const reach = 1 / Math.max(1e-6, meanRadius(points, from, to) * 0.6);
+  const reach = 1 / Math.max(1e-6, stroke.cell ?? meanRadius(points, from, to) * 0.6);
+  const runs = runsOf(points, from, pieces, next, to);
   for (let t = 0; t + 1 < start.length; t++) {
     if (start[t] === start[t + 1]) continue;
     // the pieces that come near the triangle
     near.length = 0;
     const [bx, by, bz, br] = [ball[t * 4]!, ball[t * 4 + 1]!, ball[t * 4 + 2]!, ball[t * 4 + 3]!];
-    for (let i = 0; i < pieces; i++) {
-      const a = (from + i) * S;
-      const b = Math.min(from + i + next, to - 1) * S;
-      const r = Math.max(points[a + 6]!, points[b + 6]!) + br;
-      if (distance2(points, a, b, bx, by, bz) < r * r) near.push(i);
+    for (let q = 0; q < runs.length; q += 4) {
+      const [dx, dy, dz] = [runs[q]! - bx, runs[q + 1]! - by, runs[q + 2]! - bz];
+      const all = runs[q + 3]! + br;
+      if (dx * dx + dy * dy + dz * dz > all * all) continue;
+      const last = Math.min(pieces, (q / 4 + 1) * RUN);
+      for (let i = (q / 4) * RUN; i < last; i++) {
+        const a = (from + i) * S;
+        const b = Math.min(from + i + next, to - 1) * S;
+        const r = Math.max(points[a + 6]!, points[b + 6]!) + br;
+        if (distance2(points, a, b, bx, by, bz) < r * r) near.push(i);
+      }
     }
     if (!near.length) continue;
     const first = start[t]!;
@@ -125,6 +147,33 @@ export function strokeCoverage(
     }
   }
   return { index: Int32Array.from(index), amount: Float32Array.from(amount) };
+}
+
+/** Pieces of a stroke that are looked at together: far triangles are passed over at once. */
+const RUN = 24;
+
+/** The balls round every RUN pieces of a stroke: middle and radius. */
+function runsOf(p: Float32Array, from: number, pieces: number, next: number, to: number): Float64Array {
+  const out = new Float64Array(Math.ceil(pieces / RUN) * 4);
+  for (let r = 0; r * RUN < pieces; r++) {
+    const a = from + r * RUN;
+    const b = Math.min(from + Math.min(pieces, (r + 1) * RUN) - 1 + next, to - 1);
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    let wide = 0;
+    for (let i = a; i <= b; i++) {
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k]!, p[i * STROKE_POINT + k]!);
+        hi[k] = Math.max(hi[k]!, p[i * STROKE_POINT + k]!);
+      }
+      wide = Math.max(wide, p[i * STROKE_POINT + 6]!);
+    }
+    const half = [0, 1, 2].map((k) => (hi[k]! - lo[k]!) / 2);
+    for (let k = 0; k < 3; k++) out[r * 4 + k] = lo[k]! + half[k]!;
+    out[r * 4 + 3] =
+      (Math.sqrt(half[0]! * half[0]! + half[1]! * half[1]! + half[2]! * half[2]!) + wide) * 1.0001 + 1e-6;
+  }
+  return out;
 }
 
 /** How much of the piece a … b of a stroke texel `k` of an atlas takes. */
@@ -273,14 +322,21 @@ function pointsOf(stroke: PaintStroke, mirrored: boolean): Float32Array {
 }
 
 /**
- * Draws a stroke on a painting (in place). The colours at the islands' edges must have been carried over
+ * Draws a stroke on a painting (in place); `touched` is told the places in the atlas's lists that change. The colours at the islands' edges must have been carried over
  * them (`bleedPaint`) before SOFTEN and SMEAR, which read their neighbours; both leave them so.
  */
-export function drawStroke(p: PaintPixels, atlas: SurfaceAtlas, stroke: PaintStroke): void {
+export function drawStroke(
+  p: PaintPixels,
+  atlas: SurfaceAtlas,
+  stroke: PaintStroke,
+  touched?: (index: Int32Array) => void,
+): void {
   if (stroke.points.byteLength < STROKE_POINT * 4) return;
   const ways = stroke.mirror ? [pointsOf(stroke, false), pointsOf(stroke, true)] : [pointsOf(stroke, false)];
-  if (stroke.blend === 'SMEAR') {
-    for (const way of ways) smear(p, atlas, way, stroke);
+  if (stroke.blend === 'SMEAR' || stroke.blend === 'SOFTEN') {
+    // (point by point on both sides, as it was drawn)
+    for (let i = 0; i < ways[0]!.length / STROKE_POINT; i++)
+      for (const way of ways) walkBrush(p, atlas, way, i, i + 1, stroke, touched);
     return;
   }
   const covers = ways.map((w) => strokeCoverage(atlas, w, stroke));
@@ -296,10 +352,10 @@ export function drawStroke(p: PaintPixels, atlas: SurfaceAtlas, stroke: PaintStr
     : first!;
   if (second) for (const k of first!.index) most.delete(k);
   const rest: Coverage = { index: Int32Array.from(most.keys()), amount: Float32Array.from(most.values()) };
-  for (const c of [merged, rest])
-    if (stroke.blend === 'SOFTEN')
-      soften(p, atlas, c, meanRadius(ways[0]!, 0, ways[0]!.length / STROKE_POINT));
-    else layOn(p, atlas, c, stroke.blend, stroke.color);
+  for (const c of [merged, rest]) {
+    layOn(p, atlas, c, stroke.blend, stroke.color);
+    touched?.(c.index);
+  }
 }
 
 /** Lays one colour on by a coverage. */
@@ -333,75 +389,98 @@ function sample(p: PaintPixels, x: number, y: number, out: Float64Array): void {
   }
 }
 
-function soften(p: PaintPixels, atlas: SurfaceAtlas, c: Coverage, radius: number): void {
+/** Distance between dabs that move colours, in radii. */
+const DAB_STEP = 0.25;
+
+/**
+ * Takes a brush that moves colours (SMEAR, SOFTEN) from point `from` to point `to` − 1 of its way, dab by dab:
+ * going over a place again does more. The first point of a way is a dab by itself. `touched` is told the
+ * places in the atlas's lists that a dab changed.
+ */
+export function walkBrush(
+  p: PaintPixels,
+  atlas: SurfaceAtlas,
+  way: Float32Array,
+  from: number,
+  to: number,
+  stroke: Pick<PaintStroke, 'blend' | 'hardness' | 'grain' | 'cell'>,
+  touched?: (index: Int32Array) => void,
+): void {
+  const S = STROKE_POINT;
+  const dab = (at: Float32Array, move: readonly number[], share: number) => {
+    const c = strokeCoverage(atlas, at, stroke);
+    if (!c.index.length) return;
+    if (stroke.blend === 'SMEAR') drag(p, atlas, c, move);
+    else soften(p, atlas, c, at[6]!, share);
+    bleedTexels(p, atlas, c.index);
+    touched?.(c.index);
+  };
+  if (stroke.blend === 'SOFTEN' && from === 0) dab(way.slice(0, S), [0, 0, 0], 1);
+  for (let i = Math.max(0, from - 1); i + 1 < to; i++) {
+    const a = way.subarray(i * S, i * S + S);
+    const b = way.subarray((i + 1) * S, (i + 2) * S);
+    // (the brush was lifted between them)
+    if (!(a[6]! > 0) || !(b[6]! > 0)) continue;
+    const d = [0, 1, 2].map((k) => b[k]! - a[k]!);
+    const far = Math.sqrt(d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2) / (DAB_STEP * Math.min(a[6]!, b[6]!));
+    const steps = Math.max(1, Math.min(64, Math.ceil(far)));
+    const move = d.map((x) => x / steps);
+    for (let j = 0; j < steps; j++) {
+      const t = (j + 1) / steps;
+      dab(
+        a.map((v, k) => v + (b[k]! - v) * t),
+        move,
+        Math.min(1, far / steps),
+      );
+    }
+  }
+}
+
+/** One dab that evens colours out with those around them. */
+function soften(p: PaintPixels, atlas: SurfaceAtlas, c: Coverage, radius: number, share: number): void {
   const s = p.size;
-  // three rounds of a small mean, as wide as a part of the brush, at most what runs over the edges
+  // (as wide as a part of the brush, at most what runs over the edges)
   const step = Math.min(4, Math.max(1, Math.round((radius * 0.12) / atlas.texel)));
   const next = new Float32Array(c.index.length * 6);
-  for (let round = 0; round < 3; round++) {
-    bleedPaint(p, atlas);
-    for (let i = 0; i < c.index.length; i++) {
-      const at = atlas.texels[c.index[i]!]!;
-      const x = at % s;
-      const y = (at - x) / s;
-      for (let k = 0; k < 6; k++) {
-        const f = k < 3 ? p.keep : p.add;
-        let sum = 0;
-        for (let q = 0; q < 9; q++) {
-          const nx = Math.min(s - 1, Math.max(0, x + ((q % 3) - 1) * step));
-          const ny = Math.min(s - 1, Math.max(0, y + (Math.floor(q / 3) - 1) * step));
-          sum += f[(ny * s + nx) * 3 + (k % 3)]!;
-        }
-        next[i * 6 + k] = sum / 9;
-      }
-    }
-    for (let i = 0; i < c.index.length; i++) {
-      const o = atlas.texels[c.index[i]!]! * 3;
-      const a = c.amount[i]!;
+  for (let i = 0; i < c.index.length; i++) {
+    const at = atlas.texels[c.index[i]!]!;
+    const x = at % s;
+    const y = (at - x) / s;
+    for (let q = 0; q < 9; q++) {
+      const nx = Math.min(s - 1, Math.max(0, x + ((q % 3) - 1) * step));
+      const ny = Math.min(s - 1, Math.max(0, y + (Math.floor(q / 3) - 1) * step));
+      const o = (ny * s + nx) * 3;
       for (let k = 0; k < 3; k++) {
-        p.keep[o + k] = p.keep[o + k]! * (1 - a) + next[i * 6 + k]! * a + 0.5;
-        p.add[o + k] = p.add[o + k]! * (1 - a) + next[i * 6 + 3 + k]! * a + 0.5;
+        next[i * 6 + k]! += p.keep[o + k]!;
+        next[i * 6 + 3 + k]! += p.add[o + k]!;
       }
     }
   }
-  bleedPaint(p, atlas);
+  for (let i = 0; i < c.index.length; i++)
+    mixIn(p, atlas.texels[c.index[i]!]! * 3, next, i * 6, 1 / 9, c.amount[i]! * share);
 }
 
-/** Drags the colours along the way, a little at a time. */
-function smear(p: PaintPixels, atlas: SurfaceAtlas, way: Float32Array, stroke: PaintStroke): void {
-  const S = STROKE_POINT;
-  const out = new Float64Array(6);
+/** One dab that takes the colours a step along. */
+function drag(p: PaintPixels, atlas: SurfaceAtlas, c: Coverage, d: readonly number[]): void {
   const s = p.size;
-  for (let i = 0; i + 1 < way.length / S; i++) {
-    const a = way.subarray(i * S, i * S + S);
-    const b = way.subarray((i + 1) * S, (i + 2) * S);
-    const d = [0, 1, 2].map((k) => b[k]! - a[k]!);
-    const l = Math.sqrt(d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2);
-    const steps = Math.max(1, Math.min(64, Math.ceil(l / Math.max(1e-6, 0.25 * Math.min(a[6]!, b[6]!)))));
-    for (let j = 0; j < steps; j++) {
-      const t = (j + 1) / steps;
-      const dab = a.map((v, k) => v + (b[k]! - v) * t);
-      const c = strokeCoverage(atlas, Float32Array.from(dab), stroke);
-      const next = new Float32Array(c.index.length * 6);
-      for (let q = 0; q < c.index.length; q++) {
-        const k = c.index[q]!;
-        const at = atlas.texels[k]!;
-        const x = (at % s) + 0.5;
-        const y = Math.floor(at / s) + 0.5;
-        const [du, dv] = onMap(atlas, atlas.tri[k]!, d[0]! / steps, d[1]! / steps, d[2]! / steps);
-        sample(p, x - du * s, y + dv * s, out);
-        next.set(out, q * 6);
-      }
-      for (let q = 0; q < c.index.length; q++) {
-        const o = atlas.texels[c.index[q]!]! * 3;
-        const w = c.amount[q]!;
-        for (let k = 0; k < 3; k++) {
-          p.keep[o + k] = p.keep[o + k]! * (1 - w) + next[q * 6 + k]! * w + 0.5;
-          p.add[o + k] = p.add[o + k]! * (1 - w) + next[q * 6 + 3 + k]! * w + 0.5;
-        }
-      }
-      bleedPaint(p, atlas);
-    }
+  const out = new Float64Array(6);
+  const next = new Float32Array(c.index.length * 6);
+  for (let q = 0; q < c.index.length; q++) {
+    const k = c.index[q]!;
+    const at = atlas.texels[k]!;
+    const [du, dv] = onMap(atlas, atlas.tri[k]!, d[0]!, d[1]!, d[2]!);
+    sample(p, (at % s) + 0.5 - du * s, Math.floor(at / s) + 0.5 + dv * s, out);
+    next.set(out, q * 6);
+  }
+  for (let q = 0; q < c.index.length; q++)
+    mixIn(p, atlas.texels[c.index[q]!]! * 3, next, q * 6, 1, c.amount[q]!);
+}
+
+/** Takes a texel towards six values (keep, add) × f. */
+function mixIn(p: PaintPixels, o: number, from: Float32Array, i: number, f: number, amount: number): void {
+  for (let k = 0; k < 3; k++) {
+    p.keep[o + k] = p.keep[o + k]! * (1 - amount) + from[i + k]! * f * amount + 0.5;
+    p.add[o + k] = p.add[o + k]! * (1 - amount) + from[i + 3 + k]! * f * amount + 0.5;
   }
 }
 

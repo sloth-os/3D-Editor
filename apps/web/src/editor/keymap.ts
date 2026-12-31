@@ -1,6 +1,6 @@
 import { armatureOf } from '@3d-editor/core';
 import { session, openDialog, dialog } from '../app/store';
-import { stageModule } from '../stage/hooks';
+import { modeModules, stageModule } from '../stage/hooks';
 import { hoveredArea, paletteOpen, popupMenu, run, viewport } from './editor';
 
 /**
@@ -105,10 +105,14 @@ const VIEWPORT_COMMON: Record<string, Handler> = {
   'Shift+Tab': () => run('view3d.toggle_snapping', {}, 'hotkey'),
   Tab: () => {
     const s = session.value;
-    if (s?.state.mode === 'POSE') return run('object.mode_set', { mode: 'OBJECT' }, 'hotkey');
-    // a rig has no mesh to edit: its bones are posed
+    // (the modes for work by hand are left with it; a skeleton that is edited goes back to its poses)
+    const now = s?.state.mode;
+    if (now === 'POSE' || now === 'TEXTURE_PAINT' || now === 'WEIGHT_PAINT')
+      return run('object.mode_set', { mode: 'OBJECT' }, 'hotkey');
     const o = s?.state.activeId ? s.doc.getObject(s.state.activeId) : null;
-    const mode = o?.type === 'ARMATURE' && stageModule.load ? 'POSE' : 'EDIT';
+    if (o?.type === 'ARMATURE' && now === 'EDIT_ARMATURE')
+      return run('object.mode_set', { mode: 'OBJECT' }, 'hotkey');
+    const mode = o?.type === 'ARMATURE' && !modeModules.EDIT_ARMATURE && stageModule.load ? 'POSE' : 'EDIT';
     return run('object.mode_set', { mode, toggle: true }, 'hotkey');
   },
   'Ctrl+Tab': () => {
@@ -334,7 +338,11 @@ export function installKeymap(
       e.preventDefault();
       return;
     }
-    if (mode === 'OBJECT' || mode === 'POSE') {
+    if (viewport.interaction?.tools?.key(key)) {
+      e.preventDefault();
+      return;
+    }
+    if (mode !== 'EDIT') {
       const emu = EMULATED_NUMPAD[key];
       if (emu && NUMPAD_VIEWS[emu]) {
         NUMPAD_VIEWS[emu]();

@@ -8,7 +8,7 @@ import { vertexCount } from '../mesh/types';
 import type { MeshSelection } from '../mesh/selection';
 import { flushSelection, selectedVertexSet } from '../mesh/selection';
 import { FrameState } from '../eval/frame-state';
-import type { OperatorContext } from './context';
+import type { EditorMode, OperatorContext } from './context';
 import { OperatorError } from './context';
 
 export const vec3 = z.tuple([z.number(), z.number(), z.number()]);
@@ -56,9 +56,17 @@ export function resolveObjectIds(ctx: OperatorContext, refs: string[] | undefine
   });
 }
 
-/** Object Mode, or Pose Mode, which changes no mesh and holds nothing that is not stored. */
+/** Modes that hold nothing which is not stored: operators on objects work in them as in Object Mode. */
+const STORED_MODES: ReadonlySet<EditorMode> = new Set([
+  'OBJECT',
+  'POSE',
+  'TEXTURE_PAINT',
+  'WEIGHT_PAINT',
+  'EDIT_ARMATURE',
+]);
+
 export function pollObjectMode(ctx: OperatorContext): true | string {
-  return ctx.state.mode === 'OBJECT' || ctx.state.mode === 'POSE' ? true : 'Operator requires Object Mode';
+  return STORED_MODES.has(ctx.state.mode) ? true : 'Operator requires Object Mode';
 }
 
 export function pollHasSelection(ctx: OperatorContext): true | string {

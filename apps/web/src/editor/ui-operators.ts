@@ -251,7 +251,8 @@ export function registerUiOperators(reg: OperatorRegistry): void {
             if (!box.isEmpty()) return e.frameSphere(box.getBoundingSphere(new THREE.Sphere()));
           }
         }
-        const posed = ctx.state.mode === 'POSE' ? viewport.interaction?.stage?.sphere() : null;
+        const it = viewport.interaction;
+        const posed = ctx.state.mode === 'POSE' ? it?.stage?.sphere() : it?.tools?.sphere();
         e.frameSphere(
           posed
             ? new THREE.Sphere(new THREE.Vector3(...posed.center), posed.radius)

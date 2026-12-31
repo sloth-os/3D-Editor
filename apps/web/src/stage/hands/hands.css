@@ -1,0 +1,208 @@
+/* the bars of the modes for hands: painting, weights, bones, flying */
+.hand-bar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.hand-tools,
+.hand-settings {
+  position: absolute;
+  pointer-events: auto;
+  background: rgba(35, 35, 35, 0.92);
+  border-radius: 6px;
+  padding: 3px;
+}
+.hand-tools {
+  top: 8px;
+  left: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hand-tools button,
+.hand-key {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hand-tools button:hover,
+.hand-key:hover {
+  background: var(--bg-hover);
+}
+.hand-tools button.active,
+.hand-key.active {
+  background: var(--accent);
+}
+.hand-tools button:disabled {
+  opacity: 0.4;
+}
+.hand-tools .sep {
+  height: 1px;
+  background: #444;
+  margin: 2px 3px;
+}
+.hand-settings {
+  left: 44px;
+  bottom: 8px;
+  max-width: calc(100% - 52px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 9px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hand-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 96px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.hand-slider span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+.hand-slider b {
+  color: var(--text);
+  font-weight: 500;
+}
+.hand-slider input {
+  width: 100%;
+  margin: 0;
+  height: 16px;
+  accent-color: var(--accent-hi);
+}
+.hand-note {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.hand-colours {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.hand-colours .colorfield {
+  width: 34px;
+  height: 28px;
+  flex: none;
+}
+.hand-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(24px, 1fr));
+  gap: 3px;
+}
+.hand-swatches button {
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0;
+  cursor: pointer;
+}
+.hand-swatches button[aria-pressed='true'] {
+  outline: 2px solid #fff;
+  outline-offset: -1px;
+}
+.viewport:has(.hand-bar) .viewport-hud {
+  bottom: 64px;
+}
+.hand-marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 4px;
+}
+.hand-marks button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #3a3d42;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+}
+.hand-marks button:hover {
+  background: #484c53;
+}
+.hand-marks button:disabled {
+  opacity: 0.45;
+}
+.hand-marks canvas {
+  width: 60px;
+  height: 46px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .hand-tools button,
+  .hand-key {
+    width: 40px;
+    height: 40px;
+  }
+  .hand-slider input {
+    height: 28px;
+  }
+  .hand-colours .colorfield {
+    width: 44px;
+    height: 38px;
+  }
+  .hand-swatches button {
+    height: 34px;
+  }
+}
+/* on a phone everything lies along the lower edge, where the thumbs are */
+@media (max-width: 760px) {
+  .hand-tools {
+    top: auto;
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    flex-direction: row;
+    justify-content: space-between;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hand-tools .sep {
+    height: auto;
+    width: 1px;
+    margin: 4px 2px;
+  }
+  .hand-settings {
+    left: 4px;
+    right: 4px;
+    bottom: 54px;
+    max-width: none;
+  }
+  .hand-slider {
+    flex: 1 0 92px;
+  }
+  .viewport:has(.hand-bar) .viewport-hud {
+    bottom: 120px;
+  }
+}
+.hand-pop {
+  position: fixed;
+  transform: translateY(calc(-100% - 12px));
+  width: 210px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--bg-menu);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.stage-checks {
+  display: flex;
+  gap: 14px;
+}

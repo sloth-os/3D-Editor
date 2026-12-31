@@ -15,7 +15,7 @@
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
-import { stageModule } from '../stage/hooks';
+import { modeModules, stageModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
 import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
@@ -23,6 +23,11 @@ import { registerPanel } from './panels';
 
 stageModule.load = () => import('../stage/stage');
 stageModule.drop = dropMade;
+modeModules.TEXTURE_PAINT = {
+  label: 'Texture Paint',
+  menu: 'Paint',
+  load: () => import('../stage/paint/paint-tools'),
+};
 finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');
@@ -244,4 +249,12 @@ registerPanel({
   before: 'info',
   minHeight: 240,
   load: () => import('./media/MediaBrowser').then((m) => m.MediaBrowser),
+});
+
+registerPanel({
+  id: 'paint',
+  label: 'Paint',
+  slot: 'right',
+  workspaces: ['Shading'],
+  load: () => import('../stage/paint/PaintPanel').then((m) => m.PaintPanel),
 });

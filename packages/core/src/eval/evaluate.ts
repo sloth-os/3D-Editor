@@ -411,7 +411,7 @@ export class SceneEvaluator {
           return null;
         }
         // what is painted on the mesh lies over it, whatever the modifiers make of its faces
-        const drawnOn = o.type === 'MESH' ? doc.getMeshPaint(o.data) : null;
+        const drawnOn = o.type === 'MESH' ? (preview?.paints?.get(o.data) ?? doc.getMeshPaint(o.data)) : null;
         const paint = drawnOn && drawnOn.uvs.length === cornerCount(base.faces) * 2 ? drawnOn : null;
         let paintMap = '';
         if (paint) {
