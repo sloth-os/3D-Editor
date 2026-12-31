@@ -385,7 +385,9 @@ function placeOf(
   };
   const fitsHand = (id: string): boolean => {
     const box = boxAt(id, times.start, times.start);
-    return !!box && Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) < IN_HAND_M;
+    const size = box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : 0;
+    // (a mark has a name and no body)
+    return size > 0 && size < IN_HAND_M;
   };
   /** What somebody made and named so: an object, or an effect. `small`: a thing for the hand alone. */
   const named = (word: string, small = false): PerformThing[] => {

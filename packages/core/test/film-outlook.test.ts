@@ -100,8 +100,11 @@ describe('what somebody sees far away', () => {
     expect(['the sky', 'the first stars', 'the moon over the hill'].every(isOverhead)).toBe(true);
     expect(['the horizon', 'a star-shaped lamp', 'the sea'].some(isOverhead)).toBe(false);
     const up = (y: Yard) => skyView(new DeskScene(y.doc), EYES, [[0, 1]], 28, 1);
+    // where nothing stands that high, with the land at the lower edge: else the picture is empty
     const free = up(yardFilm(QUIET))!;
-    expect(Math.asin(way(free)[2]) * (180 / Math.PI)).toBeCloseTo(38, 0);
+    const steep = Math.asin(way(free)[2]);
+    expect(steep).toBeGreaterThan(0.2);
+    expect(steep).toBeLessThan(Math.atan(lensTangents(28, 16 / 9).tanV));
     expect(way(free)[1]).toBeGreaterThan(0.7);
     // before a high house: more steeply, over its roof
     const house = yardFilm(QUIET);

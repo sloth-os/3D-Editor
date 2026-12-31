@@ -8,7 +8,6 @@ import type {
   ShotObject,
   WorldSettings,
 } from '../../doc/types';
-import type { Vec3 } from '../../math/types';
 import { applyExtras, skyFor, type SetExtras } from '../extras';
 import { LIGHTS, isDark, type SetLight } from '../kinds/light';
 import { SET_KINDS, planSet, type SetRequest } from '../plan';

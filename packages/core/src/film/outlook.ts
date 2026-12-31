@@ -124,6 +124,8 @@ export const isOverhead = (what: string): boolean =>
   OVERHEAD.test(headNoun(what.split(/\s+(?:over|above|between|through)\s+/i)[0]));
 /** How steeply one looks up, the likeliest first (degrees): with the roofs and tree tops at the lower edge. */
 const UPWARD = [38, 48, 58, 68] as const;
+/** Where nothing stands that high the picture would be one plain colour: the clouds low over the land instead. */
+const OVER_LAND = 17;
 /** The part of such a picture that is to be sky, and the least there may be. */
 const SKY_PART = [0.55, 0.3] as const;
 
@@ -147,27 +149,32 @@ export function skyView(
       return [Math.cos(a), Math.sin(a)] as const;
     }),
   ];
+  const { rc } = scene.viewRays(frame);
+  const look = ([x, y]: readonly [number, number], up: number) => {
+    const [c, z] = [Math.cos(rad(up)), Math.sin(rad(up))];
+    const at: Vec3 = [eyes[0] + x * c * AHEAD_M, eyes[1] + y * c * AHEAD_M, eyes[2] + z * AHEAD_M];
+    let open = 0;
+    let bare = true;
+    for (const a of ACROSS)
+      for (const b of ACROSS) {
+        const [side, rise] = [a * tanH, b * tanV];
+        const dir: Vec3 = [x * (c - z * rise) - y * side, y * (c - z * rise) + x * side, z + c * rise];
+        const hit = rc.cast(at, dir, SKY_M);
+        if (hit) bare = false;
+        if (!hit || isOverhead(scene.doc.getObject(hit.target.objectId)?.name ?? '')) open++;
+      }
+    const target: Vec3 = [at[0] + 10 * x * c, at[1] + 10 * y * c, at[2] + 10 * z];
+    return { pose: { position: at, target, lens }, part: open / ACROSS.length ** 2, bare };
+  };
   let best: { pose: CameraPose; part: number } | null = null;
-  for (const [x, y] of ways)
+  for (const way of ways)
     for (const up of UPWARD) {
-      const [c, z] = [Math.cos(rad(up)), Math.sin(rad(up))];
-      const at: Vec3 = [eyes[0] + x * c * AHEAD_M, eyes[1] + y * c * AHEAD_M, eyes[2] + z * AHEAD_M];
-      let open = 0;
-      for (const a of ACROSS)
-        for (const b of ACROSS) {
-          const [side, rise] = [a * tanH, b * tanV];
-          const dir: Vec3 = [x * (c - z * rise) - y * side, y * (c - z * rise) + x * side, z + c * rise];
-          const hit = scene.viewRays(frame).rc.cast(at, dir, SKY_M);
-          if (!hit || isOverhead(scene.doc.getObject(hit.target.objectId)?.name ?? '')) open++;
-        }
-      const part = open / ACROSS.length ** 2;
-      const pose = {
-        position: at,
-        target: [at[0] + 10 * x * c, at[1] + 10 * y * c, at[2] + 10 * z] as Vec3,
-        lens,
-      };
-      if (part >= SKY_PART[0]) return pose;
-      if (part >= SKY_PART[1] && (!best || part > best.part + 0.05)) best = { pose, part };
+      const seen = look(way, up);
+      if (seen.part >= SKY_PART[0]) {
+        const lower = seen.bare ? look(way, OVER_LAND) : null;
+        return lower && lower.part >= SKY_PART[0] ? lower.pose : seen.pose;
+      }
+      if (seen.part >= SKY_PART[1] && (!best || seen.part > best.part + 0.05)) best = seen;
     }
   return best?.pose ?? null;
 }
