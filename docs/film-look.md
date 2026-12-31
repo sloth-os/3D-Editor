@@ -128,6 +128,36 @@ Shadows** in the Object tab of the browser. Use it for what stands in the light 
 belongs in the picture. The clouds, stars and moons of the sets are made so. It counts for every
 renderer, and for copies when their source or what copies them has it.
 
+### Light from a picture of a place
+
+A round picture of a place (an equirectangular panorama, twice as wide as high) lights a scene as
+that place would and stands behind it. Lamps and the sun are thousands of times brighter than what a
+PNG or JPEG file can say, so pictures for lighting are Radiance files (`.hdr`, "HDRI"). They keep
+the brightness of everything in them.
+
+- `world.environment_set {data_base64}` brings one in and lights the world with it; `image` names
+  one that is in the project. `media_import` takes `.hdr` files to the same operator, and in the
+  browser the World tab has **Picture (HDRI)** with a file button. PNG and JPEG panoramas work too;
+  they light evenly, for want of a sun.
+- `sun_rotation` turns the picture until its sun stands where it is wanted, counted like that of
+  `world.sky_set`; `rotation` turns it by hand. `strength` makes it brighter or darker. The answer
+  says where the sun is, how strong it is and how much light arrives on level ground, so that two
+  pictures can be made alike.
+- **The sun of the picture shines as a lamp, with shadows.** It is the brightest place of an `.hdr`
+  file, if that is small and brings a good part of the light: it is taken out of the soft light of
+  the sky and lights the scene with the strength, colour, direction and size it has in the picture.
+  `sun: false` leaves it in the soft light, without shadows. The path tracer samples the picture
+  itself, sun included, and needs no such lamp.
+- A picture whose light comes from large soft sources (an overcast sky, a studio with soft boxes, a
+  room with windows) has no such sun, and lights softly from where it is bright.
+
+A scene or a shot can have a picture of its own: `film.scene` and `film.shot` with
+`world: {environment: "IMAGE", environment_image}`, and there `environment_rotation`,
+`environment_strength` and `environment_sun` for how it lies, how bright it is and whether its sun
+is a lamp. The picture stays in the project as it was given, made smaller when it is wider than
+`max_width` (4096 pixels): 2048 × 1024 pixels (some 6 MB) are plenty for light and for a background
+that is out of focus; 4096 × 2048 look clean behind a wide shot.
+
 ### Light that comes back
 
 What a lamp or the sun shines on gives some light back in its own colour: a red carpet warms the
@@ -263,6 +293,8 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 - `renderShotPicture(entry, shot, sceneFrame, options)` draws a shot with its look. `plain` leaves
   the grain and the blur of the camera out; `filmFrame` is what the grain goes by; `range` are the
   frames of the shot, which the shutter never leaves.
+- `decodeRadiance(bytes)` (`io/radiance.ts`) reads `.hdr` files and `encodeRadiance` writes them;
+  `render/panorama.ts` samples a round picture of either kind and finds its sun (`panoramaSun`).
 - `renderSceneSoftware` draws these only when asked: `shutter`, `lensBlur` and `filmLight`. Without
   them its pictures are the same, byte for byte, as without this chapter.
 - `render/film-blur.ts` spreads the light of every pixel along its way and over its disc, from back
@@ -287,6 +319,9 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 - The viewport, desk pictures and the path tracer show none of the film's values of materials and no
   steps, lines or beams; ground mist (`mist_height`) shows in pictures of the film and the desk.
+- Of high-range pictures only `.hdr` is read, no OpenEXR (`.exr`): most libraries offer both. A
+  picture has one sun at most; other strong lamps in it light softly. It lies infinitely far away:
+  nothing in it can be walked up to, and the ground of the scene is not the ground of the picture.
 - Beams are followed through every sixth pixel (every fourth in `high`) and stay soft; a bar thinner
   than some 3 cm at a few metres throws no shadow into them. They are not seen in mirrors.
 - Drawn pictures are more restless in motion: with a slowly moving camera in a paved street, the

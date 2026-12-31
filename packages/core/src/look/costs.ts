@@ -1,6 +1,8 @@
 import { estimateRenderMemory } from '../export/memory';
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
+import { readImageInfo } from '../io/image-info';
 import { estimateRenderBufferBytes } from '../render';
+import { base64Decode } from '../util/json';
 import { MAX_LUT_SIZE } from './lut';
 
 /*
@@ -36,8 +38,40 @@ const smallRenders: Estimator = (ctx) => {
   };
 };
 
+/** Characters of a base64 file in which the size of its picture is looked for. */
+const HEADER_CHARS = 400_000;
+/** The largest file a picture may have in the project. */
+const MOST_STORED = 32 * 1024 * 1024;
+
+/**
+ * A picture for the world: the file, its pixels (4 bytes each) and, when it is made smaller, the floats of
+ * the smaller one (12) with its own file.
+ */
+const worldPicture: Estimator = (_ctx, p) => {
+  if (typeof p.data_base64 !== 'string') return null;
+  const file = (p.data_base64.length * 3) / 4;
+  let info: ReturnType<typeof readImageInfo> = null;
+  try {
+    info = readImageInfo(base64Decode(p.data_base64.trim().slice(0, HEADER_CHARS)));
+  } catch {
+    // (the operator says what is wrong with the file)
+  }
+  const pixels = Math.min(info ? info.width * info.height : file * 8, 8192 * 8192);
+  const most = typeof p.max_width === 'number' ? p.max_width : 4096;
+  const reduced = info && info.width > most ? pixels * (most / info.width) ** 2 : 0;
+  const stored = Math.min(MOST_STORED, reduced ? reduced * 4 : file);
+  return {
+    bytes: OPERATOR_FIXED_BYTES + file * 2 + pixels * 4 + reduced * 16 + stored,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored * 2,
+    lower: 'the size of the picture, or max_width',
+  };
+};
+
 export const LOOK_COSTS: OperatorCosts = {
   estimates: {
+    'world.environment_set': worldPicture,
     'look.match': smallRenders,
     'look.exposure_check': smallRenders,
     'look.lut_import': (_ctx, p) => {

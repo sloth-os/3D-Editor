@@ -1,8 +1,11 @@
 import type { ExpressionName } from '../character/face-controls';
 import type { Vec3 } from '../math/types';
+import type { DoorPlace } from '../clips/act/door';
+import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
+import type { ActingFault } from '../doc/film-types';
 import { fitsWords, isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
 
@@ -100,6 +103,8 @@ export type Act = ActOf &
         start: Vec3;
         points: Vec3[];
         length: number;
+        /** On the way, without the time for setting off, turning and stopping (m/s). */
+        speed: number;
         gait: 'walk' | 'run';
         clip: string;
         /** They keep facing what they step back from. */
@@ -119,6 +124,20 @@ export type Act = ActOf &
         at: Vec3;
         yaw: number;
         floor: number;
+      }
+    /** Two do something with each other, both with the whole body. */
+    | { type: 'TOGETHER'; with: string; what: TogetherWhat; seconds: number }
+    /** A hand opens or closes a door; `shut` and `open`: its angles (radians). */
+    | {
+        type: 'DOOR';
+        door: string;
+        what: string;
+        does: 'open' | 'closed';
+        swing: 'push' | 'pull';
+        shut: number;
+        open: number;
+        /** Nobody opened it before in the scene, which begins with it open. */
+        stood_open: boolean;
       }
     | {
         type: 'CLIP';
@@ -142,6 +161,10 @@ export type LookAct = Extract<Act, { type: 'LOOK' }>;
 export type ClipAct = Extract<Act, { type: 'CLIP' }>;
 
 /** What of the action nobody acts, and why. */
+/** A fault of the acting in a sentence. */
+export const faultWords = (f: ActingFault): string =>
+  `${f.who ? `${f.who} at frame ${f.frame}` : `Frame ${f.frame}`}${f.text ? ` (${f.text})` : ''}: ${f.why}`;
+
 export interface NotActed {
   text: string;
   frame: number;
@@ -158,6 +181,9 @@ export interface LateAct {
   shot: string;
 }
 
+/** What two do with each other's bodies. */
+export type Bodies = Exclude<TogetherWhat, 'give' | 'hand_in_hand'>;
+
 export interface PerformInput {
   scene: PresenceScene & Pick<ScriptScene, 'lines'>;
   times: SceneTimes;
@@ -168,6 +194,24 @@ export interface PerformInput {
   things(what: string, near: Readonly<Vec3>): readonly PerformThing[];
   /** Somebody's clip for a verb, `rest` the words after it; null when there is none. */
   clip(who: string, verb: string, rest: string, stance: BodyStance): ActClip | null;
+  /**
+   * Where somebody who is at `from` stands to open or close a door that is `was` by then; null for what does not turn
+   * on a hinge.
+   */
+  door?(
+    door: string,
+    who: string,
+    from: Readonly<Vec3>,
+    o: { to: 'open' | 'closed'; swing: 'push' | 'pull'; was: 'open' | 'closed' },
+  ): DoorPlace | null;
+  /** Where `who` coming from `from` stands to do something with somebody on their feet. */
+  meet?(
+    who: string,
+    other: string,
+    what: Bodies,
+    from: Readonly<Vec3>,
+    to: { at: Readonly<Vec3>; yaw: number },
+  ): TogetherPlace;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
   /** The way to the sun in the sky of the scene; null: none is seen. */
@@ -206,6 +250,8 @@ export interface Player {
   /** Where they were before they last went, and by which way. */
   before: Vec3 | null;
   way: { points: Vec3[]; from: number; to: number } | null;
+  /** Where the way through the door leads that they have just opened to go through, null when they have not. */
+  throughDoor: Vec3 | null;
   /** The seat they went to and stand before. */
   seat: Goal | null;
   /** What they hold, by its act. */
@@ -226,6 +272,8 @@ export interface Goal {
   /** Whoever sits down there does so on the ground. */
   low?: boolean;
   what: string;
+  /** To the hand: both the place and the way to face there. */
+  exact?: boolean;
   /** They are gone when they arrive. */
   out?: boolean;
   /** They step back to it. */
@@ -265,6 +313,7 @@ export class PerformStage {
         free: b.frame ?? o.times.start,
         before: null,
         way: null,
+        throughDoor: null,
         seat: null,
         holds: null,
         raised: null,

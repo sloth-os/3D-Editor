@@ -14,6 +14,8 @@ import { registerCurveOperators } from './curve';
 import { registerConstraintOperators } from './constraint';
 import { registerInstancingOperators } from './instancing';
 import { registerArmatureOperators } from './armature';
+import { registerWeightPaintOperators } from './weight-paint';
+import { registerBoneEditOperators } from './bone-edit';
 import { registerShadingOperators } from './shading';
 import { registerGenerateOperators } from './generate';
 import { registerSceneToolsOperators } from './scene-tools';
@@ -60,6 +62,8 @@ export function createOperatorRegistry(): OperatorRegistry {
   registerConstraintOperators(reg);
   registerInstancingOperators(reg);
   registerArmatureOperators(reg);
+  registerWeightPaintOperators(reg);
+  registerBoneEditOperators(reg);
   registerShadingOperators(reg);
   registerGenerateOperators(reg);
   registerSceneToolsOperators(reg);

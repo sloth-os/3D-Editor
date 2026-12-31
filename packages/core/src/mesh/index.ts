@@ -10,4 +10,7 @@ export * from './weld';
 export * from './primitives';
 export * from './ops';
 export * from './sculpt';
+export * from './uv-pack';
+export * from './uv-islands';
+export * from './uv-unwrap';
 export * from './shape-keys';

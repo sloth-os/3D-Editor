@@ -477,6 +477,21 @@ describe('shots from the script in a set', () => {
     expect(filmChecks(y.doc).map((f) => f.code)).not.toContain('subject_blocked');
   });
 
+  it('cuts from the two to the one who speaks, not to nearly the same picture past a shoulder', () => {
+    const { ok, doc } = filmEditor();
+    const text =
+      'INT. KITCHEN - DAY\n\nNORA stands at the table. BEN sits by the window.\n\nNORA\nThis is what we said, and it takes a while to say it all.\n\nBEN\nI know. I was there, and I remember every word of it, whatever you may think.\n\nNora walks to the window.\n';
+    ok('film.script_set', { text });
+    ok('film.script_breakdown', { apply: true });
+    ok('character.random', { name: 'Nora', kind: 'woman', seed: 3 });
+    ok('character.random', { name: 'Ben', kind: 'man', seed: 4 });
+    ok('set.create', { kind: 'INTERIOR', variant: 'KITCHEN', scene: '1' });
+    ok('film.shots_from_script', {});
+    const purposes = getShots(doc).map((s) => doc.getShotFilm(s.id).plan!.purpose);
+    expect(purposes.slice(2, 4)).toEqual(['TWO_SHOT', 'SINGLE']);
+    expect(filmChecks(doc).map((f) => f.code)).not.toContain('jump_cut');
+  }, 120_000);
+
   it('films past no shoulder when somebody else stands between the two', () => {
     const text =
       'EXT. YARD - DAY\n\nANNA stands at the gate. TOM waits at the well. MILA stands at the post.\n\nANNA\nTom, are you there?\n\nTOM\nI am here.\n\nANNA\nThen come over to me, we have to go home now.\n\nTOM\nIn a while, there is still a lot to do here.\n\nANNA\nYou said that an hour ago.\n\nTOM\nSo I did.\n';

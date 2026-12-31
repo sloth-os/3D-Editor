@@ -32,7 +32,11 @@ const yawAt = (doc: SceneDoc, id: string, frame: number): number =>
 const turned = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-function acted(action: string, names: readonly string[]): { y: Yard; acts: Act[]; end: number } {
+function acted(
+  action: string,
+  names: readonly string[],
+  more?: (y: Yard) => void,
+): { y: Yard; acts: Act[]; end: number } {
   const y = yardFilm(`EXT. YARD - DAY\n\n${action}\n`);
   y.box('Gate', [6, 5, 1], [2, 0.2, 2]);
   y.box('Tower', [-9, 9, 4], [2, 2, 8]);
@@ -40,6 +44,7 @@ function acted(action: string, names: readonly string[]): { y: Yard; acts: Act[]
   y.box('Ball', [1.5, -1, 0.12], [0.24, 0.24, 0.24]);
   y.mark('Gate', [6, 3.8, 0]);
   y.mark('Middle', [0, 0, 0]);
+  more?.(y);
   for (const n of names) y.actor(n);
   y.ok('film.shots_from_script', { scene: '1' });
   const r = y.ok('film.perform', {}) as { scenes: { acts: Act[]; frame_end: number }[] };
@@ -64,6 +69,24 @@ describe('one movement after the other', () => {
       for (let f = t.frames[1]; f <= until; f += 6)
         expect(turned(yawAt(y.doc, ben, f), to), `${t.does} at ${f}`).toBeLessThan(0.2);
     });
+  });
+
+  it('gets up from a seat at a table beside the seat, when there is no room before it', () => {
+    const { y, acts } = acted(
+      'ANNA sits on the stool.\n\nAnna gets up.\n\nANNA\nEnough.',
+      ['Anna'],
+      (yard) => {
+        yard.box('Stool', [4, -4, 0.225], [0.4, 0.4, 0.45]);
+        yard.box('Table', [4, -4.7, 0.36], [1.4, 0.9, 0.72]);
+        yard.mark('Seat Stool', [4, -4, 0.45]);
+      },
+    );
+    const rise = acts.find((a) => a.does === 'gets up')!;
+    const feet = at(y.doc, y.id('Anna'), rise.frames[1] + 2);
+    // neither in the stool nor in the table
+    expect(Math.abs(feet[0] - 4)).toBeGreaterThan(0.3);
+    const { findings } = y.ok('film.check', {}) as { findings: { code: string; message: string }[] };
+    expect(findings.filter((f) => f.code === 'stands_inside').map((f) => f.message)).toEqual([]);
   });
 
   it('lets the arm come down again after it held something out', () => {

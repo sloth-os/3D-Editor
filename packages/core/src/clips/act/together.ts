@@ -89,12 +89,25 @@ function settled(doc: SceneDoc, id: string, frame: number): number {
   return Math.max(Math.ceil(frame), ...keys.map(Math.ceil));
 }
 
+/** Where one of the two is and which way they face (degrees). */
+interface Standing {
+  at: Vec3;
+  yaw: number;
+}
+const standing = (f: Figure, frame: number): Standing => ({
+  at: place(f, frame),
+  yaw: f.yaw(frame) / DEG,
+});
+
 interface Spots {
   /** The first one: the place and the facing; the second keeps its place and turns. */
   at: Vec3;
   facing: number;
   turn: number;
 }
+
+/** Who faces this near the way they should does not turn (degrees). */
+const SAME_DEG = 6.5;
 
 /** Brings the two to where they have to stand; gives the frame from which both do. */
 function arrange(
@@ -114,14 +127,14 @@ function arrange(
       const end = moveAlongPath(doc, a.meta.id, [[s.at[0], s.at[1], from[2]]], { frame_start: o.frame });
       frame = settled(doc, a.meta.id, end.frame_end);
     }
-    if (Math.abs(wrap(reacher(doc, a.meta.id).yaw(frame) / DEG - s.facing)) > 4) {
+    if (Math.abs(wrap(reacher(doc, a.meta.id).yaw(frame) / DEG - s.facing)) > SAME_DEG) {
       frame += turns;
       faceTo(doc, a.meta.id, { facing_deg: s.facing, frame, turn_frames: turns });
       frame = settled(doc, a.meta.id, frame);
     }
   }
   const off = Math.abs(wrap(b.yaw(o.frame) / DEG - s.turn));
-  if (off > 4) {
+  if (off > SAME_DEG) {
     // the other one turns while they come
     const at = Math.max(o.frame + turns, frame - Math.round(0.2 * fps));
     faceTo(doc, b.meta.id, { facing_deg: s.turn, frame: at, turn_frames: turns });
@@ -292,9 +305,76 @@ function result(
 }
 
 /** From the second one to the first, on the ground; to where the second looks when they are on one spot. */
-function between(a: Figure, b: Figure, frame: number): Vec3 {
-  const d = flat(vsub(place(a, frame), place(b, frame)));
-  return length3(d) > 0.05 ? normalize3(d) : ahead(b.yaw(frame) / DEG);
+function between(a: Standing, b: Standing): Vec3 {
+  const d = flat(vsub(a.at, b.at));
+  return length3(d) > 0.05 ? normalize3(d) : ahead(b.yaw);
+}
+
+/**
+ * Face to face, `d` metres apart and `off` metres past one another, each with the other on the right. The first
+ * comes straight on, so whoever stands there already stays.
+ */
+function facingSpots(A: Standing, B: Standing, d: number, off: number): Spots {
+  const turn = facingOf(between(A, B)) + Math.atan2(off, d) / DEG;
+  const way = ahead(turn);
+  const at = vadd(vadd(B.at, vscale(way, d)), vscale(leftOf(turn), -off));
+  return { at, facing: facingOf(vscale(way, -1)), turn };
+}
+
+/** The arm of somebody, and half of their shoulders, in metres of the world. */
+const armOf = (f: Figure, frame: number) => f.body.armLen * f.size(frame);
+const wideOf = (f: Figure, frame: number) => f.body.joint('upper_arm.L')[0] * f.size(frame);
+
+export interface TogetherPlace {
+  /** Where the first stands and which way (radians, 0 towards −Y). */
+  at: Vec3;
+  yaw: number;
+  /** Which way the second turns, who keeps the place. */
+  turn: number;
+}
+
+/**
+ * Where the first of two stands to do something with the second, who is on their feet at `to`, when the first comes
+ * from `from`: so that a walk there ends where `actTogether` has them.
+ */
+export function togetherPlace(
+  doc: SceneDoc,
+  first: string,
+  second: string,
+  what: Exclude<TogetherWhat, 'give'>,
+  frame: number,
+  from: Readonly<Vec3>,
+  to: { at: Readonly<Vec3>; yaw: number },
+): TogetherPlace {
+  const [a, b] = [reacher(doc, first), reacher(doc, second)];
+  const [A, B]: Standing[] = [
+    { at: [...from], yaw: 0 },
+    { at: [...to.at], yaw: to.yaw / DEG },
+  ];
+  const s = spotsOf(what, a, b, A, B, frame);
+  return { at: s.at, yaw: s.facing * DEG, turn: s.turn * DEG };
+}
+
+function spotsOf(
+  what: Exclude<TogetherWhat, 'give'>,
+  a: Figure,
+  b: Figure,
+  A: Standing,
+  B: Standing,
+  frame: number,
+): Spots {
+  switch (what) {
+    case 'hug': {
+      const upright = (f: Figure) => new Performance(f.body, blank('stand', 1)).at(0);
+      const h = hugOf(a, b, { frame, kneel: 'auto' }, [A.at[2], B.at[2]], 1, upright);
+      return facingSpots(A, B, h.d, h.aside);
+    }
+    case 'shoulder':
+    case 'arm_around':
+      return laidSpots(what, a, b, A, B, frame).spots;
+    default:
+      return handSpots(what, a, b, A, B, frame).spots;
+  }
 }
 
 // ------------------------------------------------------------------ a hug
@@ -302,8 +382,15 @@ function between(a: Figure, b: Figure, frame: number): Vec3 {
 /** Who is this much smaller is hugged on the knees. */
 const KNEELS = 0.76;
 
-function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
-  const fps = doc.getScene().fps;
+/** How two hug: who kneels, how far apart they stand and past one another, and what each does for `T` seconds. */
+function hugOf(
+  a: Figure,
+  b: Figure,
+  o: Pick<TogetherOptions, 'frame' | 'kneel'>,
+  ground: readonly [number, number],
+  T: number,
+  under: (f: Figure) => BodyPose,
+) {
   const tall = (f: Figure) => f.body.height * f.size(o.frame);
   const [small, big] = tall(a) <= tall(b) ? [a, b] : [b, a];
   const ratio = tall(small) / tall(big);
@@ -312,9 +399,6 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
   const low = kneels ? new Performance(big.body, down).at(down.seconds) : null;
 
   // how they stand in it, each leaning a little past the other
-  const stays = o.until !== undefined ? Math.max(10, o.until - o.frame) : Math.round(2.2 * fps);
-  const T = seconds(stays, fps);
-  const [OPEN, SHUT] = [0.5, 1.05];
   const lean = (f: Figure) => (f === big && !kneels ? 7 + 26 * Math.max(0, 0.95 - ratio) : 5);
   const clipOf = (f: Figure, tilt: number, side: number): HumanClip => {
     const child = f === small && ratio < 0.86;
@@ -370,19 +454,18 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
   };
   const posedIn = (f: Figure, tilt: number, side: number): Map<string, Mat4> => {
     const c = clipOf(f, tilt, side);
-    const base: BodyPose = f === big && low ? low : f.under.at(o.frame);
+    const base: BodyPose = f === big && low ? low : under(f);
     return new Performance(f.body, c, { upper: true, base: () => base }).at(SHUT + 0.1).posed;
   };
   // past one another as little as the heads ask for
-  const ground = (f: Figure) => place(f, o.frame)[2];
   let best = { d: Infinity, aside: 0, tilt: 0, side: 0, cost: Infinity };
   for (const [tilt, side] of [
     [6, 3],
     [11, 6],
     [15, 9],
   ]) {
-    const body = (f: Figure) => ({ f, posed: posedIn(f, tilt, side), k: f.size(o.frame), z: ground(f) });
-    const [A, B] = [body(a), body(b)];
+    const body = (f: Figure, z: number) => ({ f, posed: posedIn(f, tilt, side), k: f.size(o.frame), z });
+    const [A, B] = [body(a, ground[0]), body(b, ground[1])];
     const grid = (x: typeof A, bones: readonly string[]) => frontOf(x.f.body, x.posed, x.k, x.z, bones);
     const trunks = [grid(A, TRUNK), grid(B, TRUNK)];
     const all = [grid(A, [...TRUNK, 'head', 'neck']), grid(B, [...TRUNK, 'head', 'neck'])];
@@ -395,12 +478,30 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
   }
   // clothes give a little
   const d = best.d - 0.012 * tall(small);
-  const way = between(a, b, o.frame);
-  const turn = facingOf(way);
-  // the first stands ahead of the second, past it so that each has the other on its right
-  const at = vadd(vadd(place(b, o.frame), vscale(way, d)), vscale(leftOf(turn), -best.aside));
-  const spots: Spots = { at, facing: facingOf(vscale(way, -1)), turn };
-  const came = arrange(doc, a, b, spots, o);
+  return {
+    small,
+    big,
+    ratio,
+    kneels,
+    down,
+    d,
+    aside: best.aside,
+    clip: (f: Figure) => clipOf(f, best.tilt, best.side),
+  };
+}
+
+/** When the arms open in a hug, and when they are shut (s). */
+const [OPEN, SHUT] = [0.5, 1.05];
+
+function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
+  const fps = doc.getScene().fps;
+  const tall = (f: Figure) => f.body.height * f.size(o.frame);
+  const stays = o.until !== undefined ? Math.max(10, o.until - o.frame) : Math.round(2.2 * fps);
+  const T = seconds(stays, fps);
+  const [P, Q] = [standing(a, o.frame), standing(b, o.frame)];
+  const h = hugOf(a, b, o, [P.at[2], Q.at[2]], T, (f) => f.under.at(o.frame));
+  const { small, big, ratio, kneels, down } = h;
+  const came = arrange(doc, a, b, facingSpots(P, Q, h.d, h.aside), o);
   let start = came.frame;
   if (kneels) {
     // down while the other one comes
@@ -411,12 +512,7 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
   }
   // the arms open on the last steps
   const f0 = Math.max(o.frame, start - (came.moved > 0.06 || kneels ? Math.round(0.5 * fps) : 0));
-  for (const f of [a, b])
-    applyClip(doc, f.meta.id, clipOf(f, best.tilt, best.side), {
-      frame: f0,
-      layer: 'upper',
-      blend_in: 3,
-    });
+  for (const f of [a, b]) applyClip(doc, f.meta.id, h.clip(f), { frame: f0, layer: 'upper', blend_in: 3 });
   const [t0, t1] = [f0 + Math.round(SHUT * fps), f0 + Math.round((SHUT + T) * fps)];
   // each to the back the other one has now
   const [A, B] = [reacher(doc, a.meta.id), reacher(doc, b.meta.id)];
@@ -504,30 +600,36 @@ function roundTo(f: Figure, other: Figure, S: Side, z: number, frame: number) {
 
 // ------------------------------------------------------------------ hand to hand
 
-function handToHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
-  const fps = doc.getScene().fps;
-  const what = o.what as 'hand_in_hand' | 'handshake' | 'high_five';
-  const wide = (f: Figure) => f.body.joint('upper_arm.L')[0] * f.size(o.frame);
-  const arm = (f: Figure) => f.body.armLen * f.size(o.frame);
-  const way = between(a, b, o.frame);
-  let spots: Spots;
-  let sides: [Side, Side] = ['R', 'R'];
+type HandToHand = 'hand_in_hand' | 'handshake' | 'high_five';
+
+function handSpots(
+  what: HandToHand,
+  a: Figure,
+  b: Figure,
+  A: Standing,
+  B: Standing,
+  frame: number,
+): { spots: Spots; sides: [Side, Side] } {
+  const wide = wideOf(a, frame) + wideOf(b, frame);
+  const [p, q] = [armOf(a, frame), armOf(b, frame)];
   if (what === 'hand_in_hand') {
     // beside the other one, on the side they come from
-    const turn = b.yaw(o.frame) / DEG;
+    const turn = B.yaw;
     const left = leftOf(turn);
-    const s = dot3(way, left) >= 0 ? 1 : -1;
-    const d = wide(a) + wide(b) + 0.3 * Math.min(arm(a), arm(b));
-    spots = { at: vadd(place(b, o.frame), vscale(left, s * d)), facing: turn, turn };
-    sides = s > 0 ? ['R', 'L'] : ['L', 'R'];
-  } else {
-    const d = what === 'high_five' ? 0.8 * (arm(a) + arm(b)) : 0.66 * (arm(a) + arm(b)) + 0.1;
-    const turn = facingOf(way);
-    // the right hands before one another
-    const off = 0.5 * (wide(a) + wide(b));
-    const at = vadd(vadd(place(b, o.frame), vscale(way, d)), vscale(leftOf(turn), -off));
-    spots = { at, facing: facingOf(vscale(way, -1)), turn };
+    const s = dot3(between(A, B), left) >= 0 ? 1 : -1;
+    const at = vadd(B.at, vscale(left, s * (wide + 0.3 * Math.min(p, q))));
+    return { spots: { at, facing: turn, turn }, sides: s > 0 ? ['R', 'L'] : ['L', 'R'] };
   }
+  const d = what === 'high_five' ? 0.8 * (p + q) : 0.66 * (p + q) + 0.1;
+  // the right hands before one another
+  return { spots: facingSpots(A, B, d, 0.5 * wide), sides: ['R', 'R'] };
+}
+
+function handToHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
+  const fps = doc.getScene().fps;
+  const what = o.what as HandToHand;
+  const arm = (f: Figure) => armOf(f, o.frame);
+  const { spots, sides } = handSpots(what, a, b, standing(a, o.frame), standing(b, o.frame), o.frame);
   const came = arrange(doc, a, b, spots, o);
   const [A, B] = [reacher(doc, a.meta.id), reacher(doc, b.meta.id)];
   const come = Math.round((what === 'high_five' ? 0.55 : 0.6) * fps);
@@ -632,35 +734,42 @@ function handToHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): To
 
 // ------------------------------------------------------------------ a hand laid on somebody
 
-function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
-  const fps = doc.getScene().fps;
-  const wide = (f: Figure) => f.body.joint('upper_arm.L')[0] * f.size(o.frame);
-  const arm = (f: Figure) => f.body.armLen * f.size(o.frame);
-  const way = between(a, b, o.frame);
-  const beside = o.what === 'arm_around';
-  const turn = b.yaw(o.frame) / DEG;
+/** `s`: on which side of the second the first stands, 1 on the left. */
+function laidSpots(
+  what: 'shoulder' | 'arm_around',
+  a: Figure,
+  b: Figure,
+  A: Standing,
+  B: Standing,
+  frame: number,
+): { spots: Spots; s: 1 | -1 } {
+  const way = between(A, B);
+  const turn = B.yaw;
   const left = leftOf(turn);
   const s = dot3(way, left) >= 0 ? 1 : -1;
-  let spots: Spots;
-  if (beside) {
-    const d = wide(a) + wide(b) + 0.09 * Math.min(arm(a), arm(b));
+  const [p, q] = [armOf(a, frame), armOf(b, frame)];
+  if (what === 'arm_around') {
+    const d = wideOf(a, frame) + wideOf(b, frame) + 0.09 * Math.min(p, q);
     // half a step behind: the arm goes round the back
     const back = girthAt(b.body.girth, b.body.joint('upper_arm.L')[2] - 0.05 * b.body.height).back;
-    const behind = 0.8 * back * b.size(o.frame);
-    const at = vadd(place(b, o.frame), vadd(vscale(left, s * d), vscale(ahead(turn), -behind)));
-    spots = { at, facing: turn, turn };
-  } else {
-    // half before, half beside
-    const dir = normalize3(vadd(vscale(way, 0.8), vscale(left, 0.45 * s)));
-    const rise =
-      b.body.joint('upper_arm.L')[2] * b.size(o.frame) - a.body.joint('upper_arm.L')[2] * a.size(o.frame);
-    const d = Math.sqrt(Math.max(0.1, (0.86 * arm(a)) ** 2 - rise * rise)) + 0.55 * wide(b);
-    spots = {
-      at: vadd(place(b, o.frame), vscale(dir, d)),
-      facing: facingOf(vscale(dir, -1)),
-      turn,
-    };
+    const behind = 0.8 * back * b.size(frame);
+    const at = vadd(B.at, vadd(vscale(left, s * d), vscale(ahead(turn), -behind)));
+    return { spots: { at, facing: turn, turn }, s };
   }
+  // half before, half beside
+  const beside = Math.abs(dot3(way, left)) > 0.4;
+  const dir = beside ? way : normalize3(vadd(vscale(way, 0.8), vscale(left, 0.45 * s)));
+  const rise =
+    b.body.joint('upper_arm.L')[2] * b.size(frame) - a.body.joint('upper_arm.L')[2] * a.size(frame);
+  const d = Math.sqrt(Math.max(0.1, (0.86 * p) ** 2 - rise * rise)) + 0.55 * wideOf(b, frame);
+  return { spots: { at: vadd(B.at, vscale(dir, d)), facing: facingOf(vscale(dir, -1)), turn }, s };
+}
+
+function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherResult {
+  const fps = doc.getScene().fps;
+  const what = o.what as 'shoulder' | 'arm_around';
+  const beside = what === 'arm_around';
+  const { spots, s } = laidSpots(what, a, b, standing(a, o.frame), standing(b, o.frame), o.frame);
   const came = arrange(doc, a, b, spots, o);
   const [A, B] = [reacher(doc, a.meta.id), reacher(doc, b.meta.id)];
   const come = Math.round(0.65 * fps);
@@ -757,7 +866,7 @@ function give(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Together
     : [0.03, 0.03, 0.03];
   const half = Math.min(size[0], size[1]);
 
-  const way = between(a, b, o.frame);
+  const way = between(standing(a, o.frame), standing(b, o.frame));
   const turn = facingOf(way);
   const spots: Spots = {
     at: vadd(place(b, o.frame), vscale(way, 0.64 * (arm(a) + arm(b)) + 2 * half + 0.06)),

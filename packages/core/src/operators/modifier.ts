@@ -12,11 +12,13 @@ import {
   modifierObjectParams,
   modifierObjectRefusal,
   registerBuiltinModifiers,
+  type ModifierContext,
   type ModifierDef,
   type ModifierDisabledContext,
 } from '../modifiers';
 import { SceneEvaluator } from '../eval/evaluate';
 import { buildCurvePath } from '../curve/path';
+import { paintAfter, paintOnFaces } from '../paint/mesh-paint';
 import { newId } from '../util/id';
 import { uniqueName } from '../util/names';
 import { cloneJson } from '../util/json';
@@ -293,7 +295,8 @@ export function registerModifierOperators(reg: OperatorRegistry): void {
         const base = ctx.doc.getMesh(o.data!);
         if (!base) throw new OperatorError('Mesh data missing', 'FAILED');
         const ev = new SceneEvaluator(ctx.doc).evaluate(ctx.state.frame);
-        const result = evaluateModifierStack(base, stack, {
+        const paint = ctx.doc.getMeshPaint(o.data!);
+        const stackContext: ModifierContext = {
           frame: ctx.state.frame,
           objectMatrix: ev.byId.get(o.id)?.worldMatrix ?? ctx.doc.worldMatrix(o.id),
           forRender: false,
@@ -317,7 +320,8 @@ export function registerModifierOperators(reg: OperatorRegistry): void {
           },
           getObjectType: (id) => ctx.doc.getObject(id)?.type ?? null,
           vertexGroups: ctx.doc.getVertexGroups(o.data!),
-        });
+        };
+        const result = evaluateModifierStack(base, stack, stackContext);
         if (result.errors.length) {
           const msg = result.errors
             .map(
@@ -330,6 +334,11 @@ export function registerModifierOperators(reg: OperatorRegistry): void {
         }
         const meshId = singleUserMesh(ctx, o);
         ctx.doc.setMesh(meshId, cloneMesh(result.mesh));
+        // what is painted on it stays where it was on the new faces
+        const spots =
+          paint &&
+          paintAfter(paint, base, result.mesh, (m) => evaluateModifierStack(m, stack, stackContext).mesh);
+        if (paint && spots) ctx.doc.setMeshPaint(meshId, paintOnFaces({ paint, uvs: spots }));
         const applied = new Set(stack.map((m) => m.id));
         writeModifiers(
           ctx,

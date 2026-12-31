@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paintOnFaces } from '../paint/mesh-paint';
 import type { Mat4, Vec3 } from '../math/types';
 import { compose4, invert4, multiply4, translation4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
@@ -310,6 +311,7 @@ function singleUserMesh(
     if (groups.length) ctx.doc.setVertexGroups(copy, groups);
     const keys = ctx.doc.getShapeKeys(o.data);
     if (keys.length) ctx.doc.setShapeKeys(copy, keys);
+    ctx.doc.copyMeshPaint(o.data, copy);
   }
   ctx.doc.updateObject(o.id, { data: copy });
   users?.set(o.data, n - 1).set(copy, 1);
@@ -759,6 +761,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
               if (keys.length) ctx.doc.setShapeKeys(data, keys);
               const groups = ctx.doc.getVertexGroups(o.data);
               if (groups.length) ctx.doc.setVertexGroups(data, groups);
+              ctx.doc.copyMeshPaint(o.data, data);
             } else if (o.type === 'CURVE' || o.type === 'FONT') {
               const { id: _id, ...c } = ctx.doc.getCurve(o.data)!;
               data = ctx.doc.addCurve(c);
@@ -1299,8 +1302,10 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           },
         ];
         const joined: string[] = [];
+        const bare: string[] = [];
         for (const o of selectedObjects(ctx)) {
           if (o.id === active.id || o.type !== 'MESH' || !o.data) continue;
+          if (ctx.doc.getMeshPaint(o.data)) bare.push(`'${o.name}'`);
           const src = ctx.doc.getMesh(o.data);
           if (!src) continue;
           const toActive: Mat4 = multiply4(inv, shownWorld(fs, o.id));
@@ -1332,6 +1337,11 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         if (layers.keys) ctx.doc.setShapeKeys(activeMeshId, layers.keys);
         ctx.doc.updateObject(active.id, { material_slots: slots });
         setSelection(ctx, [active.id], active.id);
+        if (bare.length)
+          ctx.report(
+            'WARNING',
+            `What was painted on ${bare.join(', ')} is gone: a joined mesh keeps the painting of the active object`,
+          );
       },
     }),
   );
@@ -1379,6 +1389,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
             // a copy gets the baked result; the original keeps its modifier stack
             const { id: _id, name, ...rest } = o;
             const copyMesh = ctx.doc.addMesh(ctx.doc.getMeshBlock(o.data)?.name ?? name, cloneMesh(mesh));
+            if (mesh.paint) ctx.doc.setMeshPaint(copyMesh, paintOnFaces(mesh.paint));
             const id = ctx.doc.addObject({ ...rest, name, data: copyMesh, modifiers: [] });
             converted.push({ object: id, name: ctx.doc.getObject(id)!.name, type: 'MESH' });
             continue;
@@ -1386,6 +1397,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           // a copy of a mesh other objects use takes the baked geometry only, no vertex groups or shape keys
           const meshId = singleUserMesh(ctx, o, false, users);
           ctx.doc.setMesh(meshId, cloneMesh(mesh));
+          if (mesh.paint) ctx.doc.setMeshPaint(meshId, paintOnFaces(mesh.paint));
           ctx.doc.updateObject(o.id, { modifiers: [] });
           converted.push({ object: o.id, name: o.name, type: 'MESH' });
         }

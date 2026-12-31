@@ -52,8 +52,23 @@ const FLOOR = 2.7;
 /** How high the walls of a house are. */
 export const wallHeight = (floors: number): number => 0.3 + floors * FLOOR;
 
+const houseRng = (o: Pick<HouseOptions, 'seed'>): Rng => new Rng(o.seed, 0x686f);
+
+/** Which of the openings of a front its door is, and where it is across the front (m). */
+function doorOf(o: Pick<HouseOptions, 'width' | 'shop'>, rng: Rng): { axes: number; at: number; x: number } {
+  const axes = Math.max(2, Math.round(o.width / 2.05));
+  const shop = o.shop !== 'NONE';
+  const at = shop ? (rng.chance(0.5) ? 0 : axes - 1) : rng.int(0, axes - 1);
+  const x = -o.width / 2 + (o.width * (at + 0.5)) / axes + (shop ? (at ? 0.12 : -0.12) : 0);
+  return { axes, at, x };
+}
+
+/** Where the door of a house is across its front (m), to stand before it. */
+export const houseDoorX = (o: Pick<HouseOptions, 'width' | 'shop' | 'seed'>): number =>
+  doorOf(o, houseRng(o)).x;
+
 export function buildHouse(o: HouseOptions): Shape {
-  const rng = new Rng(o.seed, 0x686f);
+  const rng = houseRng(o);
   const b = new Shape();
   const W = o.width;
   const D = o.depth;
@@ -85,16 +100,14 @@ export function buildHouse(o: HouseOptions): Shape {
   b.paint(0, (p) => 0.6 + 0.4 * smoothstep(-0.1, 0.3, p[2]));
 
   // ------------------------------------------------ front
-  const axes = Math.max(2, Math.round(W / 2.05));
-  const ax = (i: number) => -W / 2 + (W * (i + 0.5)) / axes;
   const shop = o.shop !== 'NONE';
-  const doorAt = shop ? (rng.chance(0.5) ? 0 : axes - 1) : rng.int(0, axes - 1);
+  const { axes, at: doorAt, x: doorX } = doorOf(o, rng);
+  const ax = (i: number) => -W / 2 + (W * (i + 0.5)) / axes;
   const doorW = shop ? 1.05 : 0.98;
   const doorH = 2.12;
   const winW = Math.min(1.08, (W / axes) * 0.43);
   const winH = 1.32;
   const front: Opening[] = [];
-  const doorX = ax(doorAt) + (shop ? (doorAt ? 0.12 : -0.12) : 0);
   front.push({ x: doorX, z: 0, w: doorW, h: doorH });
   let shopWin: Opening | null = null;
   if (shop) {

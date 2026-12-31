@@ -4,7 +4,9 @@ import {
   SceneDoc,
   SceneEvaluator,
   boxProjectionScale,
+  RADIANCE_MIME,
   decodePNG,
+  decodeRadiance,
   denoiseFilm,
   encodeGIF,
   evaluatedBounds,
@@ -185,7 +187,7 @@ export class RenderWorkerEngine {
     return this.document;
   }
 
-  /** Decodes the images a render needs (PNG by the core decoder, other formats by the browser). */
+  /** Decodes the images a render needs (PNG and .hdr by the core's decoders, other formats by the browser). */
   private async decodeImages(doc: SceneDoc, ids: readonly string[]): Promise<Map<string, SampledTexture>> {
     const out = new Map<string, SampledTexture>();
     for (const id of ids) {
@@ -197,6 +199,7 @@ export class RenderWorkerEngine {
         const mime = sniffImageMime(bytes) ?? doc.getImage(id)?.mime ?? '';
         try {
           if (mime === 'image/png') tex = decodePNG(bytes);
+          else if (mime === RADIANCE_MIME) tex = decodeRadiance(bytes);
           else if (this.decodeImage && mime.startsWith('image/')) tex = await this.decodeImage(bytes, mime);
         } catch {
           tex = null;
@@ -291,7 +294,14 @@ export class RenderWorkerEngine {
       camera: o.view ? null : viewCameraData(doc, scene, sw),
       width,
       height,
-      images: { get: (id) => images.get(id) ?? null },
+      images: {
+        // (no material shows the full range of light: only the world does)
+        get: (id) => {
+          const image = images.get(id);
+          return image && !image.encoding ? image : null;
+        },
+        panorama: (id) => images.get(id) ?? null,
+      },
       orco: (it) => evaluatedOrco(doc, scene, it.object, true),
       boxScale: (it) => boxProjectionScale(doc, it.object),
       options: {

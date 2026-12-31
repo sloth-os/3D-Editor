@@ -691,6 +691,18 @@ export interface SceneActing {
   parts: { who: string; object: string; mark: string }[];
   /** What was touched, stepped on or let go when, for its sound (absent: not known). */
   touches?: SceneTouch[];
+  /** What did not come out as the script has it (absent: nothing, or not known). */
+  faults?: ActingFault[];
+}
+
+/** Something of a scene's acting that did not come out as the script has it. */
+export interface ActingFault {
+  /** The scene frame, and the words of the script it comes from ('' for none). */
+  frame: number;
+  text: string;
+  /** Whose it is by the script's names; '' for what nobody does at all. */
+  who: string;
+  why: string;
 }
 
 /** A moment of the acting that is heard: a hit of a clip, or a thing taken or let go. */

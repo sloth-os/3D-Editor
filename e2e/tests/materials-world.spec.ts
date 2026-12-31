@@ -18,6 +18,21 @@ const centre = (img: RgbaImage) => region(img, 0.45, 0.42, 0.1, 0.16);
 /** The top rows of the image: background only. */
 const top = (img: RgbaImage) => region(img, 0, 0, 1, 0.1);
 
+/** A Radiance file, 256 × 128: a dim even sky and a sun, 35° high (flat pixels: mantissas and exponent). */
+function placeWithSun(): Buffer {
+  const [w, h] = [256, 128];
+  const pixels = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const sun = Math.hypot(x - 200, y - 39) < 1.6;
+      pixels.set(
+        sun ? [240, 220, 180, 136] : y < h / 2 ? [100, 120, 160, 126] : [80, 76, 64, 126],
+        (y * w + x) * 4,
+      );
+    }
+  return Buffer.concat([Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`), pixels]);
+}
+
 async function openPanel(page: Page, title: string): Promise<void> {
   await page.locator('.panel-header', { hasText: title }).click();
 }
@@ -121,6 +136,51 @@ test.describe('materials and world', () => {
     const misty = await renderStill(page);
     expect(changedFraction(sunset, misty, centre(misty))).toBeGreaterThan(0.5);
     expect(changedFraction(sunset, misty, top(misty), 6)).toBeLessThan(0.02);
+    await client.close();
+  });
+
+  test('world: a picture of a place (HDRI) lights the scene, its sun throws a shadow', async ({ page }) => {
+    const id = await newProject(page);
+    await setOutputPercentage(page, 5);
+    const client = await mcpConnect(PLAIN);
+    // the cube on a floor, under no lamp but the picture
+    await callJson(client, 'run_operator', {
+      project: id,
+      operator: 'mesh.primitive_plane_add',
+      params: { size: 40, location: [0, 0, -1] },
+    });
+    await callJson(client, 'delete_objects', { project: id, objects: ['Light'] });
+
+    await page.getByTestId('prop-tab-world').click();
+    // (the file dialog opens when the project has no picture yet)
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByTestId('world-environment').selectOption('IMAGE');
+    await (await chooser).setFiles({ name: 'quarry.hdr', mimeType: '', buffer: placeWithSun() });
+    await expect(page.getByTestId('world-environment')).toHaveValue('IMAGE');
+    await expect(page.getByTestId('world-picture').locator('option:checked')).toHaveText('quarry');
+    await expect(page.getByTestId('world-picture-hint')).toContainText('256 × 128, with the full range');
+    await expect(page.getByTestId('world-picture-sun')).toHaveClass(/on/);
+    await expect
+      .poll(async () => (await callJson(client, 'get_scene', { project: id })).world)
+      .toMatchObject({ environment: 'IMAGE' });
+
+    // the sun as a lamp: the cube's shadow falls on the floor to its right; without it none does
+    const lamp = await renderStill(page);
+    await page.getByTestId('world-picture-sun').click();
+    await expect(page.getByTestId('world-picture-sun')).not.toHaveClass(/on/);
+    const soft = await renderStill(page);
+    const behind = (img: RgbaImage) => imageStats(img, region(img, 0.72, 0.5, 0.06, 0.08)).mean;
+    const open = (img: RgbaImage) => imageStats(img, region(img, 0.1, 0.5, 0.1, 0.08)).mean;
+    expect(open(lamp) - behind(lamp)).toBeGreaterThan(25);
+    expect(Math.abs(open(soft) - behind(soft))).toBeLessThan(6);
+
+    // the same rows fit a phone
+    await page.setViewportSize({ width: 390, height: 844 });
+    const row = page.getByTestId('world-picture-open');
+    if (await row.isVisible()) {
+      const box = (await row.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
     await client.close();
   });
 });

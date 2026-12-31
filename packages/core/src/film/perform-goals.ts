@@ -97,8 +97,10 @@ export class PerformGoals {
     for (const m of this.s.o.marks) {
       if (isSeat(m) !== seat) continue;
       const how = markCalled(m, word);
-      if (!how || this.s.taken(m.at, p.b, p, 0.6)) continue;
-      const score = 10 * how - flat(m.at, p.at);
+      const taken = this.s.taken(m.at, p.b, p, 0.6);
+      // before a door there is room for two
+      if (!how || (taken && seat)) continue;
+      const score = 10 * how - flat(m.at, p.at) - (taken ? 5 : 0);
       if (!best || score > best.score) best = { m, score };
     }
     return best?.m ?? null;
@@ -447,9 +449,19 @@ export class PerformGoals {
     return best ? { ...this.aroundPoint(p, best.at, best.yaw, best.name), yaw: () => null } : null;
   }
 
+  /** The mark at the way in and out. */
+  doorMark(): StageMark | null {
+    return this.s.o.marks.find((m) => !isSeat(m) && DOOR.test(m.name.replace(/_/g, ' '))) ?? null;
+  }
+
+  /** Whether the scene plays in a room. */
+  get indoors(): boolean {
+    return !/^EXT/.test(this.s.o.scene.int_ext);
+  }
+
   /** The way out: the door, or the mark farthest from everybody. */
   wayOut(p: Player): Goal | null {
-    const door = this.s.o.marks.find((m) => !isSeat(m) && DOOR.test(`${m.name.replace(/_/g, ' ')}`));
+    const door = this.doorMark();
     if (door) return { ...this.aroundPoint(p, door.at, wrap(door.yaw + Math.PI), 'door'), places: [door.at] };
     return this.awayFrom(p, null);
   }

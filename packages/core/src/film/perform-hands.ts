@@ -12,7 +12,9 @@ import {
   yawTo,
   type Act,
   type ActClip,
+  type Bodies,
   type ClipAct,
+  type Goal,
   type HandsAt,
   type PerformThing,
   type Player,
@@ -61,6 +63,9 @@ export const isPutInHand = (d: ScriptDeed): boolean =>
   !/^(?:pull|get)$/.test(d.verb) &&
   [TAKES, HOLDS, GIVES, WORKS, THROWS].some((re) => re.test(d.verb));
 
+/** A thing by its words, without its article. */
+const bare = (what: string): string => what.replace(/^(?:an?|the|his|her|its|their|some)\s+/i, '');
+
 /** What is larger than this is lifted by nobody (m). */
 const LIFTED_M = 1.5;
 /** What is farther off is not what somebody has in mind who lifts or holds it without going there (m). */
@@ -97,6 +102,30 @@ const MISSES = /\b(?:miss(?:es|ed)?|drops? it|too late|past (?:him|her|them))\b/
 const PICKS_UP = 'pick_up';
 /** The clip of hands on a wheel. */
 const STEERS = 'turn_wheel';
+/** Work that goes on until they do or say something else. */
+const WORK = /^(?:stir_pot|eat|type|read)$/;
+/** How long what two do together lasts, and how long they hold it (s). */
+const TOGETHER_S: Readonly<Record<Bodies, number>> = {
+  hug: 4.2,
+  handshake: 2.4,
+  high_five: 1.4,
+  shoulder: 2.6,
+  arm_around: 2.8,
+};
+const HOLDS_S: Readonly<Record<Bodies, number>> = {
+  hug: 1.6,
+  handshake: 1.1,
+  high_five: 0.1,
+  shoulder: 1.4,
+  arm_around: 1.6,
+};
+/** Who is this much smaller is hugged on the knees, which takes so much longer (s) (clips/act/together.ts). */
+const KNEELS = 0.76;
+const KNEEL_S = 2;
+/** What a hand has to do with a door until one can go through it (s). */
+const DOOR_S = 1.25;
+/** So near the mark of a door hangs the door itself (m). */
+const DOOR_NEAR_M = 1.3;
 const TOUCH_M = 0.42;
 /** Farther than this from a thing one goes to it before one takes it (m). */
 const REACH_M = 0.75;
@@ -137,11 +166,12 @@ export class PerformHands extends PerformMoves {
     p: Player,
     clip: ActClip,
     from: number,
-    to: number,
+    by: number,
     text: string,
     strength = 1,
     at?: HandsAt,
   ): number {
+    const to = WORK.test(clip.id) ? Math.max(by, this.needed(p.b.who, true) - this.frames(0.3)) : by;
     const upper = clip.from !== p.stance || p.stance !== 'stand' || (p.way !== null && p.way.to > from + 4);
     const own = this.frames(clip.seconds);
     const speed = clip.loops
@@ -279,6 +309,190 @@ export class PerformHands extends PerformMoves {
     return TOUCH_M + p.b.radius + other.b.radius - 0.3 + (other.stance === 'stand' ? 0 : 0.08);
   }
 
+  /** What two do together by the words of a deed, with the hands of both; null for anything else. */
+  protected togetherIn(d: ScriptDeed): Bodies | null {
+    const words = `${d.object} ${d.rest}`;
+    if (HUGS.test(d.verb) && d.verb !== 'hold') return 'hug';
+    if (d.verb === 'shake' && /\bhands?\b/i.test(words)) return 'handshake';
+    if (
+      /^high-?five$/.test(d.verb) ||
+      (/^(?:give|slap|do)$/.test(d.verb) && /\bhigh[- ]fives?\b/i.test(words))
+    )
+      return 'high_five';
+    if (!d.partner || !/^(?:put|lay|place|wrap|throw|sling|rest|set)$/.test(d.verb)) return null;
+    if (/\barms?\b/i.test(d.object) && /\b(?:around|round|over|about)\b/i.test(d.rest)) return 'arm_around';
+    return /\bhands?\b/i.test(d.object) && /\bshoulders?\b/i.test(d.rest) ? 'shoulder' : null;
+  }
+
+  /** Has two do something with each other, on their feet: whoever begins it goes there. */
+  protected together(
+    p: Player,
+    what: Bodies,
+    d: ScriptDeed,
+    b: ScriptBeat,
+    t: ActTime,
+    lead: Player | null,
+  ): string | null {
+    // 'Pip and Moss shake hands': the first of them has done it for both
+    if (lead) return null;
+    const name = d.partner ?? b.with[0] ?? this.s.partnerOf(p)?.b.who;
+    const other = name ? this.s.players.get(name) : undefined;
+    if (!other?.here || other === p) return name ? `${name} is not there` : 'there is nobody to do it with';
+    if (![p, other].every((x) => x.b.person && x.stance === 'stand'))
+      return d.partner ? this.touches(p, d, b, t) : this.gesture(p, d, t, b.text);
+    // once they are where they go
+    const meets = other.way && other.way.to > t.from ? Math.min(other.free, t.to + this.frames(3)) : 0;
+    const begin = Math.max(t.from, meets);
+    const place = this.o.meet?.(p.b.who, other.b.who, what, p.at, { at: other.at, yaw: other.yaw });
+    if (place) {
+      const goal: Goal = { places: [place.at], yaw: () => place.yaw, what: other.b.who, exact: true };
+      const pace = 1.1 * Math.sqrt(p.b.height / 1.7);
+      // no room to stand before them: as near as they get
+      const why = this.walk(p, goal, this.forHands({ from: begin, to: t.to }), pace, b.text, 'walk');
+      if (why) return d.partner ? this.touches(p, d, b, t) : why;
+      if (other.free <= p.free)
+        this.turn(other, place.turn, Math.max(begin, other.free, p.free - this.frames(0.5)), b.text);
+    }
+    const from = Math.max(begin, p.free, Math.min(other.free, begin + this.frames(3)));
+    const low = Math.min(p.b.height, other.b.height) < KNEELS * Math.max(p.b.height, other.b.height);
+    const to = from + this.frames(TOGETHER_S[what] + (what === 'hug' && low ? KNEEL_S : 0));
+    for (const [x, y] of [
+      [p, other],
+      [other, p],
+    ]) {
+      this.gaze.look(x, { type: 'WHO', who: y.b.who }, from - 4, b.text);
+      // cheek to cheek nobody looks at the other
+      if (what === 'hug') this.gaze.end(x, from + this.frames(0.6));
+      x.yaw = place ? (x === p ? place.yaw : place.turn) : yawTo(x.at, y.at);
+      x.free = to;
+      x.way = null;
+      x.seat = null;
+    }
+    this.s.acts.push({
+      type: 'TOGETHER',
+      who: p.b.who,
+      with: other.b.who,
+      from,
+      to,
+      text: b.text,
+      what,
+      seconds: HOLDS_S[what],
+    });
+    if (what === 'hug' && !this.stepsApart(p, other, to, b.text)) this.stepsApart(other, p, to, b.text);
+    return null;
+  }
+
+  /** After a hug one goes back as far as one talks, eyes on the other; false without room for it. */
+  private stepsApart(p: Player, other: Player, from: number, text: string): boolean {
+    const away = yawTo(other.at, p.at);
+    const d = Math.max(0.75, 0.27 * (p.b.height + other.b.height));
+    for (const r of [d, 0.8 * d, 0.65 * d])
+      for (const off of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+        const [x, y] = [other.at[0] + r * Math.sin(away + off), other.at[1] - r * Math.cos(away + off)];
+        const at = this.s.roomAt(p, x, y, p.at[2], p.yaw);
+        if (!at) continue;
+        const goal = { places: [at], yaw: () => null, what: other.b.who, backwards: true };
+        if (this.walk(p, goal, { from, to: from + this.frames(1) }, 0.7, text, 'step')) continue;
+        this.gaze.look(p, { type: 'WHO', who: other.b.who }, from, text);
+        this.gaze.look(other, { type: 'WHO', who: p.b.who }, from + 4, text);
+        return true;
+      }
+    return false;
+  }
+
+  // --------------------------------------------------------------------------------------- doors
+
+  /** Whether a door stands open by now; one that is first closed in a scene does from its beginning. */
+  private readonly doors = new Map<string, 'open' | 'closed'>();
+
+  /** Opens or closes a door by hand; whoever then comes in by it stands behind it. */
+  protected atDoor(
+    p: Player,
+    d: ScriptDeed,
+    b: ScriptBeat,
+    t: ActTime,
+    does: 'open' | 'closed',
+    lead: Player | null,
+  ): string | null {
+    if (lead) return null;
+    const [thing] = this.s.things(d.object, p.at);
+    if (!thing) return `there is no '${headNoun(d.object)}' in the set`;
+    const next = b.deeds[b.deeds.indexOf(d) + 1];
+    const passage = next ? this.presence.passage(p.b.who, next) : null;
+    const done = this.worksAt(p, thing, does, passage === 'IN', t, b.text);
+    if (typeof done === 'string') return done;
+    if (done && (passage || next?.kind === 'EXIT')) p.throughDoor = done.through;
+    return null;
+  }
+
+  /** Opens the door somebody comes in or goes out by, when it hangs there and is shut; the frame they can go at. */
+  protected throughTheDoor(p: Player, passage: 'IN' | 'OUT', t: ActTime, text: string): number | null {
+    const mark = this.goals.doorMark();
+    const [thing] = mark ? this.s.things('door', mark.at) : [];
+    if (!mark || !thing || flat(middle(thing), mark.at) > DOOR_NEAR_M) return null;
+    // whoever comes in by another way does not come by the door
+    if (passage === 'IN' && flat(p.at, mark.at) > 2 * DOOR_NEAR_M) return null;
+    if (this.doorIs(thing.touch) === 'open') return null;
+    const done = this.worksAt(p, thing, 'open', passage === 'IN', t, text);
+    if (!done || typeof done === 'string') return null;
+    p.throughDoor = done.through;
+    return p.free;
+  }
+
+  private doorIs = (id: string | undefined): 'open' | 'closed' | undefined => this.doors.get(id ?? '');
+
+  /** The answer: the place behind the door, null when it is so already, or why not. */
+  private worksAt(
+    p: Player,
+    thing: PerformThing,
+    does: 'open' | 'closed',
+    behind: boolean,
+    t: ActTime,
+    text: string,
+  ): { through: Vec3 } | string | null {
+    const id = thing.touch;
+    const { door, room } = this.o;
+    const stood = id && !this.doors.has(id) && does === 'closed';
+    const was = this.doorIs(id) ?? (does === 'closed' ? 'open' : 'closed');
+    if (was === does) return null;
+    // a room's door opens into it
+    const swing = behind || !this.goals.indoors ? 'push' : 'pull';
+    const from = behind && id ? door?.(id, p.b.who, p.at, { to: does, swing: 'pull', was })?.through : p.at;
+    const place = id && from ? door?.(id, p.b.who, from, { to: does, swing, was }) : null;
+    if (!id || !place)
+      return `${thing.label} does not turn on a hinge: hang a door_leaf or a room_door_leaf there (set.prop)`;
+    let at = t.from;
+    if (behind) this.put(p, at, place.at, place.yaw, text);
+    else {
+      if (was === 'open') room.open?.(id, true);
+      const goal = { places: [place.at], yaw: () => place.yaw, what: thing.label, exact: true };
+      const why = this.walk(p, goal, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), text, 'walk');
+      if (why) return why;
+    }
+    at = Math.max(at, p.free);
+    this.gaze.look(p, this.gaze.thingAt(thing, middle(thing), thing.label), at - 3, text, {
+      until: at + this.frames(DOOR_S),
+    });
+    this.s.acts.push({
+      type: 'DOOR',
+      who: p.b.who,
+      from: at,
+      to: at + this.frames(DOOR_S),
+      text,
+      door: id,
+      what: thing.label,
+      does,
+      swing,
+      shut: place.shut,
+      open: place.open,
+      stood_open: !!stood,
+    });
+    p.free = at + this.frames(DOOR_S);
+    this.doors.set(id, does);
+    room.open?.(id, does === 'open');
+    return { through: place.through };
+  }
+
   // -------------------------------------------------------------------------------------- things
 
   protected handles(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
@@ -297,7 +511,7 @@ export class PerformHands extends PerformMoves {
     // the lamp that hangs from the ceiling is not the one she gives him
     if (thing && ((GIVES.test(verb) && to) || this.outOfReach(p, thing, verb))) {
       this.takes(p, d, b, t, what, null);
-      return `there is no '${what}' that goes into a hand (${thing.label} does not): make one, called so`;
+      return `there is no '${bare(what)}' that goes into a hand (${thing.label} does not): make one, called so`;
     }
     if (PUTS.test(verb) && (own || thing?.small)) return this.puts(p, d, b, t, what);
     // what one reads or carries is in the hand when the script first tells of it
@@ -324,7 +538,7 @@ export class PerformHands extends PerformMoves {
     if (!what || OWN.test(word) || (p.holds && isCalled(p.holds.act.what, word) > 0)) return null;
     const [thing] = this.s.things(what, p.at).filter((x) => x.small);
     if (!thing?.id && !sure) return null;
-    if (!thing?.id) return `there is no '${what}' that goes into a hand: make one, called so`;
+    if (!thing?.id) return `there is no '${bare(what)}' that goes into a hand: make one, called so`;
     this.inHand(p, thing, word, text);
     return null;
   }
@@ -463,8 +677,10 @@ export class PerformHands extends PerformMoves {
       this.play(p, lifts, then, t.to, b.text);
       this.stays(p, lifts, then, b.text);
     } else if (own && up) this.stays(p, up, from, b.text);
-    if (clip) return null;
-    return what && !thing && !own ? `there is no '${what}'` : `no movement of the library is '${d.verb}'`;
+    // (with empty hands, when nobody made what they take)
+    const lacks = !!what && !thing && !own;
+    if (clip && !(lacks && isPutInHand(d))) return null;
+    return lacks ? `there is no '${bare(what)}'` : `no movement of the library is '${d.verb}'`;
   }
 
   /** What a clip has brought up stays there (`staysUp`), and they look past it. */

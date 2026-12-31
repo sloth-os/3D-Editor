@@ -14,6 +14,7 @@ import { checkReport, filmChecks, isAsBad } from './checks';
 import { COVERAGE_STYLES } from './coverage';
 import { describeFilm } from './describe';
 import type { ReviewNote } from '../doc/film-types';
+import { ordinaryPicture } from '../paint/assign';
 import { MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
 import {
@@ -526,7 +527,7 @@ const sceneOp = defineOperator({
     if (p.mood !== undefined) next.mood = p.mood;
     if (p.palette) next.palette = p.palette;
     if (p.notes !== undefined) next.notes = p.notes;
-    next.world = mergeWorld(next.world, p.world);
+    next.world = mergeWorld(doc, next.world, p.world);
     next.lights = mergeLights(doc, next.lights, p.lights);
     next.look = mergeLook(next.look, p.look);
     if (hide.length || show.length) next.objects = takeOut(doc, next.objects, hide, show);
@@ -650,7 +651,11 @@ const shotOp = defineOperator({
     const sets = p.sets ? p.sets.map((s) => setOf(doc, s)) : p.sets;
     const board =
       typeof p.board === 'string'
-        ? blockOf(doc.listImages(), p.board, 'Image', 'Images are imported or painted first')
+        ? ordinaryPicture(
+            doc,
+            blockOf(doc.listImages(), p.board, 'Image', 'Images are imported or painted first'),
+            'Storyboards',
+          )
         : p.board;
     // (found before anything is written)
     const out = targets.map((s) => {
@@ -670,7 +675,7 @@ const shotOp = defineOperator({
         if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
       if (sets !== undefined) patch.sets = sets;
       if (board !== undefined) patch.board = board;
-      if (p.world !== undefined) patch.world = mergeWorld(base.world, p.world);
+      if (p.world !== undefined) patch.world = mergeWorld(doc, base.world, p.world);
       if (p.lights !== undefined) patch.lights = mergeLights(doc, base.lights, p.lights);
       if (p.look !== undefined) patch.look = mergeLook(base.look, p.look);
       const [hide, show] = out[i];
@@ -1125,9 +1130,19 @@ const checkOp = defineOperator({
   execute(ctx, p) {
     const { doc } = ctx;
     const all = getShots(doc);
+    const scenes = typeof p.scene === 'string' ? [p.scene] : p.scene;
+    if (scenes) {
+      const known = new Set([
+        ...filmBreakdown(doc).scenes.map((s) => s.number),
+        ...all.map((s) => doc.getShotFilm(s.id).scene).filter(Boolean),
+      ]);
+      const missing = scenes.filter((n) => !known.has(n));
+      if (missing.length)
+        refuse(`The film has no scene ${listed(missing)}; its scenes are ${listed([...known])}`, 'NOT_FOUND');
+    }
     const found = filmChecks(doc, {
       shots: p.shots?.map((r) => shotOf(doc, r, all).id),
-      scenes: p.scene === undefined ? undefined : typeof p.scene === 'string' ? [p.scene] : p.scene,
+      scenes,
       desk: p.continuity,
     });
     return checkReport(

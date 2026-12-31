@@ -115,6 +115,25 @@ describe('plants before the lens', () => {
     expect(standing(y.doc, y.shot)).toEqual(['1.6 -1']);
   });
 
+  it('do not count as what covers the picture, nor as what the lens stands in', () => {
+    const y = reeds();
+    const o = { shot: y.shot, at: [0, -3, 1.4], look: 'Anna', lens_mm: 50, move: null };
+    const faults = () => {
+      y.reports.length = 0;
+      y.ok('film.camera', o);
+      return y.reports.filter((r) => /before the lens|camera stands in/.test(r));
+    };
+    // a stem all but before the whole lens, and one it stands in
+    y.scatter('Reeds', [[0, -2.5, 0]], [0.45, 0.1, 2]);
+    expect(faults()).toEqual([]);
+    y.scatter('More Reeds', [[0, -3, 0]], [0.3, 0.3, 2]);
+    expect(faults()).toEqual([]);
+    expect(standing(y.doc, y.shot)).toEqual([]);
+    // a post of the same size stays, and is told of
+    y.box('Post', [0, -2.5, 1], [0.45, 0.1, 2]);
+    expect(faults()).toHaveLength(1);
+  });
+
   it('are the same at every frame of a shot whose camera goes along them', () => {
     const y = reeds();
     // a hedge she is seen past: 0.25 m from stem to stem

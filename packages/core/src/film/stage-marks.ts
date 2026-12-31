@@ -84,6 +84,8 @@ const KINDS: Readonly<Record<string, readonly string[]>> = {
   cupboard: ['cabinet'],
   lamp: ['lantern', 'lamppost'],
   sofa: ['couch', 'settee'],
+  phone: ['telephone'],
+  telephone: ['phone'],
 };
 
 /** Where somebody is to a thing of the set, in the words of the script. */

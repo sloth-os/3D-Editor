@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { filmSteps, getShots, parseFountain, scriptScenes, type SceneDoc } from '../src';
+import {
+  DeskScene,
+  filmSteps,
+  getShots,
+  parseFountain,
+  projectPoint,
+  scriptScenes,
+  type SceneDoc,
+} from '../src';
 import { heldThings } from '../src/film/held';
+import { stageMarks } from '../src/film/set-marks';
 import { nameBook } from '../src/film/beats';
 import { FrameState } from '../src/eval/frame-state';
 import { skyStrike } from '../src/fx/energy/sky';
@@ -76,6 +85,71 @@ describe('what the script puts into hands', () => {
       expect(JSON.stringify(done.scenes.map((s: any) => s.not_acted ?? []))).not.toMatch(/lantern/i);
     },
   );
+});
+
+describe('a thing that stands somewhere until it is taken', () => {
+  const KITCHEN = `INT. KITCHEN - DAY
+
+ODA stands at the stove. FINN stands at the window. A box of flour stands by the door.
+
+The telephone rings.
+
+She takes the box.
+
+She gives him the box.
+
+Finn picks up the phone.
+`;
+
+  it('is there once, where it is said to be, and goes from hand to hand', { timeout: 120_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: KITCHEN });
+    for (const [name, kind] of [
+      ['Oda', 'woman'],
+      ['Finn', 'man'],
+    ])
+      e.ok('desk.actor_add', { name, kind });
+    e.ok('film.script_breakdown', { apply: true });
+    e.ok('set.create', { kind: 'INTERIOR', variant: 'KITCHEN', scene: '1' });
+    for (const c of step(e.doc, 'things').calls) e.ok(c.operator, c.params);
+    expect(step(e.doc, 'things')).toMatchObject({ state: 'done', calls: [] });
+    const made = e.doc.listObjects().filter((o) => /\bbox\b/i.test(o.name) && !o.parent);
+    expect(made.map((o) => o.name)).toEqual(['Box']);
+    // on the floor by the door, not before the stove
+    const set = e.doc.getFilm().scenes['1'].set!;
+    const door = stageMarks(e.doc, set).find((m) => /door/.test(m.name))!;
+    const at = new FrameState(e.doc, 1).world(made[0].id)!;
+    expect(Math.hypot(at[12] - door.at[0], at[13] - door.at[1])).toBeLessThan(1);
+    expect(at[14]).toBeLessThan(0.3);
+
+    e.ok('film.shots_from_script');
+    const [done] = e.ok('film.perform').scenes;
+    expect(done.not_acted).toEqual([]);
+    // nobody stands on the counter, and the hands get to what they take
+    for (const p of done.acts.flatMap((x: { does: string }) => /at \[(.*?)\] from/.exec(x.does)?.[1] ?? []))
+      expect(Math.abs(Number(p.split(', ')[2]))).toBeLessThan(0.1);
+    expect(e.reports.filter((r) => /short of Box/.test(r))).toEqual([]);
+    // a telephone is the phone: no shot is to show what is not there
+    expect(e.ok('film.check').findings.map((f: { code: string }) => f.code)).not.toContain('missing_thing');
+    // the camera goes along with who fetches it from the other end of the room
+    const fetch = getShots(e.doc).find((s) => /takes the box/.test(e.doc.getShotFilm(s.id).plan!.text))!;
+    const scene = new DeskScene(e.doc);
+    const last = scene.subject(fetch.subjects[0], fetch.frame_end)!;
+    const seen = projectPoint(scene.camera(fetch.camera!, fetch.frame_end)!, last.chest);
+    expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(0.9);
+  });
+
+  it('is told of when nobody made it, and what somebody wears is not it', { timeout: 120_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: 'INT. HALL - DAY\n\nODA throws FINN an apron.\n' });
+    e.ok('character.create', { name: 'Oda', about: 'a baker in an apron', detail: 0 });
+    e.ok('desk.actor_add', { kind: 'man', name: 'Finn', location: [2, 0, 0] });
+    e.ok('film.script_breakdown', { apply: true });
+    e.ok('film.shots_from_script');
+    const [done] = e.ok('film.perform').scenes;
+    expect(done.not_acted).toMatchObject([{ why: "there is no 'apron'" }]);
+    expect(e.ok('film.check').findings.map((f: { code: string }) => f.code)).toContain('not_acted');
+  });
 });
 
 describe('lightning without a place', () => {

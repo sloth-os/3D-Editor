@@ -12,11 +12,8 @@ import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
 import { placedByProgram, markCamera } from './camera-mark';
 import { followsAction } from './cut';
-import { actingMadeFrom, outdatedActing } from './perform';
-import { filmBreakdown } from './breakdown';
+import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
-import { sceneTimes } from './scene-times';
-import { heardLines } from './script-lines';
 import { filmStrips, filmTimeline, layFilm, filmCut, type FilmShot, type FilmTimeline } from './timeline';
 
 /*
@@ -410,8 +407,14 @@ function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof fra
       }),
     };
   }
-  if (acting?.touches)
-    out.acting = { ...acting, touches: acting.touches.map((t) => ({ ...t, frame: map.start(t.frame) })) };
+  const moved = <T extends { frame: number }>(list: readonly T[]): T[] =>
+    list.map((t) => ({ ...t, frame: map.start(t.frame) }));
+  if (acting?.touches || acting?.faults)
+    out.acting = {
+      ...acting,
+      ...(acting.touches ? { touches: moved(acting.touches) } : {}),
+      ...(acting.faults ? { faults: moved(acting.faults) } : {}),
+    };
   return out;
 }
 
@@ -433,8 +436,61 @@ export interface RippleReport {
 }
 
 /**
+ * Changes the scene's time, once or many times ({@link rippleFilm}), and keeps what is told by marks: whether what
+ * the program made (acting, cameras, sounds) is still as it made it.
+ */
+export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
+  const info = doc.getFilm();
+  const outdated = new Set(outdatedActing(doc));
+  const mine = new Map(
+    Object.entries(info.scenes).map(([number, s]) => {
+      const span = s.acting && sceneSpan(doc, number);
+      return [
+        number,
+        new Set(
+          span
+            ? s.acting!.parts.flatMap((p) => (doneInSpan(doc, p.object, span) === p.mark ? p.object : []))
+            : [],
+        ),
+      ];
+    }),
+  );
+  const placed = getShots(doc)
+    .filter((s) => placedByProgram(doc, s))
+    .map((s) => s.id);
+  const designed = new Set(
+    (info.sound_design?.strips ?? []).filter((d) => {
+      const s = doc.getStrip(d.strip);
+      return s && stripMark(s) === d.mark;
+    }),
+  );
+  const out = change();
+  for (const s of getShots(doc)) if (placed.includes(s.id)) markCamera(doc, s);
+  markActing(doc, outdated, (number, parts) => {
+    const span = sceneSpan(doc, number);
+    const kept = mine.get(number);
+    return span && kept?.size
+      ? parts.map((p) => (kept.has(p.object) ? { ...p, mark: doneInSpan(doc, p.object, span) ?? '' } : p))
+      : parts;
+  });
+  if (designed.size) {
+    const { sound_design } = doc.getFilm();
+    doc.updateFilm({
+      sound_design: {
+        ...sound_design!,
+        strips: info.sound_design!.strips.map((d) =>
+          designed.has(d) && doc.getStrip(d.strip) ? { ...d, mark: stripMark(doc.getStrip(d.strip)!) } : d,
+        ),
+      },
+    });
+  }
+  return out;
+}
+
+/**
  * Puts frames into the scene's time or takes them out, with everything a film has at frames: what comes later moves
  * along and stays as it was. `through`: objects whose keys within `shot` are spread over its new length instead.
+ * To be called within {@link keepingMarks}.
  */
 export function rippleFilm(
   doc: SceneDoc,
@@ -446,24 +502,6 @@ export function rippleFilm(
   const before = filmTimeline(doc);
   const shotsWere = getShots(doc);
   const info = doc.getFilm();
-  // whether what the program made is still as it made it is told by marks, which hold after the edit too
-  const outdated = new Set(outdatedActing(doc));
-  const mine = new Map(
-    Object.entries(info.scenes).map(([number, s]) => {
-      const span = s.acting && sceneSpan(doc, number);
-      return [
-        number,
-        new Set(span ? s.acting!.parts.filter((p) => doneInSpan(doc, p.object, span) === p.mark) : []),
-      ];
-    }),
-  );
-  const placed = shotsWere.filter((s) => placedByProgram(doc, s)).map((s) => s.id);
-  const designed = new Set(
-    (info.sound_design?.strips ?? []).filter((d) => {
-      const s = doc.getStrip(d.strip);
-      return s && stripMark(s) === d.mark;
-    }),
-  );
   const faces = doc.listObjects().flatMap((o) => {
     const events = o.type === 'ARMATURE' ? faceEvents(o) : [];
     return events.length ? [{ id: o.id, events, made: madeFaceCurves(doc, o.id) }] : [];
@@ -504,21 +542,6 @@ export function rippleFilm(
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);
   const markers = moveMarkers(doc, before, after, map);
-
-  // the marks again
-  for (const s of getShots(doc)) if (placed.includes(s.id)) markCamera(doc, s);
-  markActing(doc, outdated, mine);
-  if (designed.size) {
-    const { sound_design } = doc.getFilm();
-    doc.updateFilm({
-      sound_design: {
-        ...sound_design!,
-        strips: info.sound_design!.strips.map((d) =>
-          designed.has(d) && doc.getStrip(d.strip) ? { ...d, mark: stripMark(doc.getStrip(d.strip)!) } : d,
-        ),
-      },
-    });
-  }
   return {
     film: after.length - before.length,
     shots: after.shots
@@ -568,38 +591,6 @@ function spreadCurves(
     curves,
     list: [...o.through.values()].map((name) => ({ name, by: Math.round(lasts * 100) / 100 })),
   };
-}
-
-/** Marks the acting of the scenes as made for the frames they have now. */
-function markActing(
-  doc: SceneDoc,
-  outdated: ReadonlySet<string>,
-  mine: ReadonlyMap<string, ReadonlySet<{ object: string }>>,
-): void {
-  const film = doc.getFilm();
-  if (!Object.values(film.scenes).some((s) => s.acting)) return;
-  const scenes = { ...film.scenes };
-  const timeline = filmTimeline(doc);
-  for (const scene of filmBreakdown(doc).scenes) {
-    const info = scenes[scene.number];
-    const span = info?.acting && sceneSpan(doc, scene.number);
-    if (!info?.acting || !span) continue;
-    const kept = new Set([...(mine.get(scene.number) ?? [])].map((p) => p.object));
-    const times = outdated.has(scene.number)
-      ? null
-      : sceneTimes(doc, scene, heardLines(doc, scene, timeline));
-    scenes[scene.number] = {
-      ...info,
-      acting: {
-        ...info.acting,
-        ...(times && { made_from: actingMadeFrom(doc, scene, times) }),
-        parts: info.acting.parts.map((p) =>
-          kept.has(p.object) ? { ...p, mark: doneInSpan(doc, p.object, span) ?? '' } : p,
-        ),
-      },
-    };
-  }
-  doc.updateFilm({ scenes });
 }
 
 /** Scene frames of a film frame within a shot. */
@@ -671,6 +662,21 @@ function moveStrips(
     moved++;
   }
   return { moved, sounds, music };
+}
+
+/** Over which shots, in their order, each sound of the cut that lasts longer than one of them is heard. */
+export function heardOver(
+  doc: SceneDoc,
+  film: FilmTimeline,
+): Map<string, { strip: StripData; over: string }> {
+  return new Map(
+    filmStrips(doc, film, { muted: true }).flatMap(({ strip, start, length }) => {
+      const over = film.shots.filter((s) => start < s.start + s.length && start + length > s.start);
+      return strip.type === 'SOUND' && over.length > 1
+        ? [[strip.id, { strip, over: over.map((s) => s.shot.id).join() }] as const]
+        : [];
+    }),
+  );
 }
 
 function moveMarkers(

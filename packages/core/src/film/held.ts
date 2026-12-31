@@ -13,7 +13,7 @@ import { goesWith, IN_HAND_M, isPutInHand, inTheirHands } from './perform-hands'
 import type { ScriptScene } from './scenes';
 import { headNoun } from './script-words';
 import { stageMarks } from './set-marks';
-import { isCalled, mainMark, scriptedStart } from './stage-marks';
+import { isCalled, isSeat, mainMark, markCalled, scriptedStart, type StageMark } from './stage-marks';
 
 /*
  * What the script puts into somebody's hands: a lantern that is mended, given and held up. Nothing brings such a thing
@@ -126,24 +126,57 @@ export function heldCalls(doc: SceneDoc, t: HeldThing, scenes: readonly ScriptSc
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 
-/** On the table before somebody, or on the ground there. */
+/** The mark at what a sentence has the thing stand or lie by: 'A box of flour stands by the door.' */
+function saidPlace(t: HeldThing, scene: ScriptScene, marks: readonly StageMark[]): StageMark | null {
+  const said = new RegExp(
+    `\\b${t.noun}\\b[^.;]{0,40}?\\b(?:stands?|lies?|leans?|waits?|sits?|is)\\s+(?:by|beside|near|at|next to|on|before)\\s+` +
+      `(?:the|a|an)\\s+([\\p{L}' -]+?)(?=[,.;:]|\\s+(?:and|with|under|by|in|on|at|near|that|which|where|to|of)\\b|$)`,
+    'iu',
+  );
+  for (const b of scene.beats) {
+    const at = said.exec(b.text)?.[1];
+    const mark = at && marks.find((m) => markCalled(m, headNoun(at)) === 2);
+    if (mark) return mark;
+  }
+  return null;
+}
+
+/** Where a sentence has it, else on the table before whoever takes it, or on the ground there. */
 function placeFor(doc: SceneDoc, t: HeldThing, scene: ScriptScene | undefined): Vec3 {
   const set = scene && doc.getFilm().scenes[scene.number]?.set;
   if (!scene || !set || !doc.getCollection(set)) return [0, -0.6, 0];
   const marks = stageMarks(doc, set);
-  const mark = scriptedStart(scene, t.who, marks).mark ?? mainMark(scene, marks);
+  const mark =
+    saidPlace(t, scene, marks) ?? scriptedStart(scene, t.who, marks).mark ?? mainMark(scene, marks);
   if (!mark) return [0, -0.6, 0];
   const space = new DeskScene(doc, { physics: false }).setSpace(doc.getScene().frame_start, [set]);
   // (a seat's mark is at the height of the seat)
-  const at = (far: number): Vec3 => [
-    round(mark.at[0] + far * Math.sin(mark.yaw)),
-    round(mark.at[1] - far * Math.cos(mark.yaw)),
+  const at = (far: number, side = 0): Vec3 => [
+    round(mark.at[0] + far * Math.sin(mark.yaw + side)),
+    round(mark.at[1] - far * Math.cos(mark.yaw + side)),
     mark.at[2],
   ];
-  const lies = [0.5, 0.65, 0.8, 0.95].map((far): Vec3 | null => {
-    const p = at(far);
+  /** Whether something as large as a hand lies flat there. */
+  const level = (p: Vec3): boolean =>
+    [
+      [0.09, 0],
+      [-0.09, 0],
+      [0, 0.09],
+      [0, -0.09],
+    ].every(([x, y]) => Math.abs((space?.footing(p[0] + x, p[1] + y, p[2] + 0.7) ?? 9) - p[2]) < 0.02);
+  const top = (p: Vec3): Vec3 | null => {
     const z = space?.footing(p[0], p[1], p[2] + 0.7) ?? null;
     return z === null ? null : [p[0], p[1], round(z)];
-  });
+  };
+  if (isSeat(mark)) {
+    // on what stands beside or before who sits, with room for it; else on the floor before their feet
+    for (const far of [0.6, 0.75, 0.9])
+      for (const side of [0, 0.6, -0.6, 1.1, -1.1, 1.5, -1.5]) {
+        const p = top(at(far, side));
+        if (p && Math.abs(p[2] - mark.at[2] - 0.15) < 0.3 && level(p)) return p;
+      }
+    return top(at(0.72)) ?? at(0.72);
+  }
+  const lies = [0.5, 0.65, 0.8, 0.95].map((far) => top(at(far)));
   return lies.find((p) => p && p[2] > mark.at[2] + 0.3) ?? lies[0] ?? at(0.5);
 }

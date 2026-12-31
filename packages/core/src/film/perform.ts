@@ -14,10 +14,13 @@ import { transformPoint3 } from '../math/vec3';
 import { ContentHash } from '../util/content-hash';
 import { Carriers, carriedBy, tieAboard, worldFrom } from './aboard';
 import { filmBreakdown } from './breakdown';
+import { doorPlace } from '../clips/act/door';
+import { togetherPlace } from '../clips/act/together';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
 import { planPerformance } from './perform-plan';
+import type { ActingFault } from '../doc/film-types';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
-import { PerformWriter } from './perform-write';
+import { DOOR_DEG, PerformWriter } from './perform-write';
 import {
   changesIn,
   clearSpan,
@@ -34,7 +37,7 @@ import { sunOfScene } from './scene-set';
 import { headNoun, wholeOf } from './script-words';
 import { fitsWords, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
-import { stageRoom } from './stage-room';
+import { floorOf, stageRoom } from './stage-room';
 import { thingBox, thingNamed } from './stage-shots';
 import { stageMarks } from './set-marks';
 import { sceneCast, stageBody } from './staging';
@@ -72,7 +75,7 @@ export interface PerformedScene {
   arrives: Map<number, number>;
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
-  warnings: string[];
+  faults: ActingFault[];
 }
 
 /** The parts of an earlier performance whose keys nobody has touched since. */
@@ -120,7 +123,7 @@ function performOnGround(
     needs: new Map(),
     arrives: new Map(),
     left: [],
-    warnings: [],
+    faults: [],
   };
   const info = doc.getFilm().scenes[scene.number];
   const ours = untouched(doc, info?.acting, span);
@@ -160,20 +163,27 @@ function performOnGround(
     ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
     sun: sunOfScene(doc, scene.number),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
+    door: (id, who, from, how) =>
+      doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
+    meet: (who, other, what, from, to) =>
+      togetherPlace(doc, metas.get(who)!.id, metas.get(other)!.id, what, times.start, from, to),
     talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
   });
   /** Things that stay as they are. */
   const stays = new Set<string>();
-  const moved = (a: Act): string | null => (a.type === 'HOLD' || a.type === 'FLY' ? a.thing : null);
+  const moved = (a: Act): string | null =>
+    a.type === 'HOLD' || a.type === 'FLY' ? a.thing : a.type === 'DOOR' ? a.door : null;
   for (const a of plan.acts) {
     const thing = plays.has(a.who) ? moved(a) : null;
     if (!thing || stays.has(thing)) continue;
     const why = kept(thing);
     if (!why) continue;
     stays.add(thing);
-    out.left.push({ who: a.type === 'HOLD' || a.type === 'FLY' ? a.what : a.who, why });
+    out.left.push({ who: 'what' in a ? a.what : a.who, why });
   }
-  out.acts = plan.acts.filter((a) => plays.has(a.who) && !stays.has(moved(a) ?? ''));
+  out.acts = plan.acts.filter(
+    (a) => plays.has(a.who) && !stays.has(moved(a) ?? '') && (a.type !== 'TOGETHER' || plays.has(a.with)),
+  );
   out.not = plan.not;
   out.late = plan.late;
   out.needs = plan.needs;
@@ -190,10 +200,13 @@ function performOnGround(
     for (const id of ids) dropUnused(doc, id);
     const restore = workInScene(doc, ids, span);
     const spoken = (line: number) => heard.get(line)?.strip ?? null;
-    const writer = new PerformWriter(doc, times, span, spoken, out.warnings);
+    const writer = new PerformWriter(doc, times, span, spoken, out.faults);
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
-    for (const p of cast) writer.body(p, metas.get(p.who)!, mine(p));
+    writer.bodies(
+      cast.map((p) => ({ p, meta: metas.get(p.who)! })),
+      out.acts,
+    );
     writer.things(
       out.acts.flatMap((a) => {
         const p = cast.find((x) => x.who === a.who);
@@ -204,6 +217,11 @@ function performOnGround(
     // eyes and faces once everybody is where they are
     for (const p of cast) writer.face(p, mine(p));
     restore();
+    const faults = [
+      ...(info?.acting?.faults ?? []).filter((f) => f.who && !plays.has(f.who)),
+      ...out.faults,
+      ...out.not.map((n) => ({ ...n, who: '' })),
+    ].sort((a, b) => a.frame - b.frame);
     record(doc, scene.number, {
       made_from: actingMadeFrom(doc, scene, times),
       parts: [
@@ -214,6 +232,7 @@ function performOnGround(
         ...(info?.acting?.touches ?? []).filter((t) => !plays.has(t.who)),
         ...writer.touches.sort((a, b) => a.frame - b.frame),
       ],
+      ...(faults.length ? { faults } : {}),
     });
   });
   return out;
@@ -387,7 +406,10 @@ function placeOf(
           effect,
         },
       ];
-    const t = thing({ label: o.name, min: box.min, max: box.max, floor: box.min[2] }, id);
+    // (on what goes somewhere the ground is not what they stand on)
+    const space = sails ? null : desk.setSpace(times.start, set ? [set] : undefined);
+    const floor = space ? floorOf(space, box.min, box.max) : box.min[2];
+    const t = thing({ label: o.name, min: box.min, max: box.max, floor }, id);
     return [effect ? { ...t, effect } : t];
   };
   const found = new Map<string, PerformThing[]>();
@@ -453,21 +475,35 @@ export function leavingActing<T>(doc: SceneDoc, change: () => T): T {
   if (!Object.values(doc.getFilm().scenes).some((s) => s.acting)) return change();
   const before = new Set(outdatedActing(doc));
   const out = change();
-  const scenes = { ...doc.getFilm().scenes };
+  markActing(doc, before);
+  return out;
+}
+
+/**
+ * Marks the acting of all scenes but those in `outdated` as made from what they are made from now. `parts` gives
+ * what each of them does, in all scenes, as it is to be kept.
+ */
+export function markActing(
+  doc: SceneDoc,
+  outdated: ReadonlySet<string>,
+  parts: (scene: string, parts: SceneActing['parts']) => SceneActing['parts'] = (_, p) => p,
+): void {
+  const { scenes } = doc.getFilm();
   const film = filmTimeline(doc);
-  let marked = false;
+  const next = { ...scenes };
   for (const scene of filmBreakdown(doc).scenes) {
     const info = scenes[scene.number];
-    const times =
-      info?.acting && !before.has(scene.number) ? sceneTimes(doc, scene, heardLines(doc, scene, film)) : null;
-    if (!info?.acting || !times) continue;
-    const made_from = actingMadeFrom(doc, scene, times);
-    if (made_from === info.acting.made_from) continue;
-    scenes[scene.number] = { ...info, acting: { ...info.acting, made_from } };
-    marked = true;
+    if (!info?.acting) continue;
+    const times = outdated.has(scene.number) ? null : sceneTimes(doc, scene, heardLines(doc, scene, film));
+    const acting = {
+      ...info.acting,
+      ...(times && { made_from: actingMadeFrom(doc, scene, times) }),
+      parts: parts(scene.number, info.acting.parts),
+    };
+    if (acting.made_from !== info.acting.made_from || acting.parts !== info.acting.parts)
+      next[scene.number] = { ...info, acting };
   }
-  if (marked) doc.updateFilm({ scenes });
-  return out;
+  if (Object.keys(next).some((n) => next[n] !== scenes[n])) doc.updateFilm({ scenes: next });
 }
 
 /** Numbers of the scenes with shots of people in which nobody does anything yet. */

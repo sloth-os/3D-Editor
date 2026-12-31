@@ -27,6 +27,7 @@ const STEPS_OF = {
   ACTING: ['voices', 'acting', 'effects', 'titles'],
   // (all of these go by the final lengths of the shots)
   LIGHT: ['light'],
+  SURFACES: ['surfaces'],
   FINISH: ['subtitles', 'music', 'ambience', 'sounds'],
 } as const satisfies Record<string, readonly FilmStepId[]>;
 /** A step may ask for another round of calls (a set for one scene lets others share it). */
@@ -102,6 +103,8 @@ export interface QuickstartInput {
   look: string | null;
   style: string;
   to: QuickstartStage;
+  /** Whether sets and people get surfaces besides their colours. */
+  surfaces: boolean;
 }
 
 /** Makes the film as far as it is wanted; what is there already stays. `guessed`: scenes whose place nobody knew. */
@@ -122,6 +125,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
     steps('ACTING');
     openWithTitle();
     closeWithEnding();
+    if (o.surfaces) steps('SURFACES');
     steps('LIGHT');
     lightEmptyScenes();
     steps('FINISH');
@@ -135,7 +139,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
       for (let k = 0; k < ROUNDS; k++) {
         const step = filmSteps(doc).find((s) => s.id === id);
         if (!step || step.state === 'done' || step.state === 'none') break;
-        if (step.state === 'optional' && id !== 'subtitles') break;
+        if (step.state === 'optional' && id !== 'subtitles' && id !== 'surfaces') break;
         const calls = step.calls
           .filter(seen)
           .filter((c) => c.operator !== 'fx.bolt' || of !== 'SHOTS')
@@ -152,7 +156,7 @@ export function quickstart(run: CallRunner, doc: SceneDoc, o: QuickstartInput): 
 
   /** Whom the template knows as a voice only gets no body. */
   function seen(c: FilmCall): boolean {
-    const name = c.operator === 'character.create' ? String(c.params.name).toUpperCase() : '';
+    const name = c.operator.startsWith('character.') ? String(c.params.name).toUpperCase() : '';
     return o.template?.cast[name]?.character !== null;
   }
 

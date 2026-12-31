@@ -31,6 +31,7 @@ import {
   type ShapeKeyChange,
   type VertexGroupChange,
 } from './memory-layers';
+import { otherSide } from '../armature/weight-paint';
 import {
   bakeTransformsWrites,
   copiedAnimationWrites,
@@ -1837,19 +1838,26 @@ function shapeKeyOperator(change: (p: Record<string, unknown>) => ShapeKeyChange
 }
 
 /**
- * armature.bone_update renaming a bone (`name`): the vertex groups of the meshes the armature deforms
- * follow it (memory-layers.ts boneRenameWrites); other changes of a bone are a few hundred bytes.
+ * Bones that are renamed, divided or dissolved: the vertex groups of the meshes the armature deforms
+ * follow them (memory-layers.ts boneRenameWrites); other changes of a bone are a few hundred bytes.
  */
-const boneUpdate: Estimator = (ctx, p) => {
-  if (typeof p.name !== 'string' || typeof p.bone !== 'string' || p.name === p.bone) return null;
-  const o =
-    p.object !== undefined
-      ? ctx.doc.resolveObject(String(p.object))
-      : ctx.state.activeId
-        ? ctx.doc.getObject(ctx.state.activeId)
-        : null;
-  return o ? layerEstimate(ctx, boneRenameWrites(ctx.doc, o, p.bone)) : null;
-};
+function bonesOperator(
+  which: (p: Record<string, unknown>) => unknown[],
+  adds?: (p: Record<string, unknown>) => number,
+): Estimator {
+  return (ctx, p) => {
+    const names = [...new Set(which(p).filter((n): n is string => typeof n === 'string'))];
+    if (!names.length) return null;
+    const o =
+      p.object !== undefined
+        ? ctx.doc.resolveObject(String(p.object))
+        : ctx.state.activeId
+          ? ctx.doc.getObject(ctx.state.activeId)
+          : null;
+    return o ? layerEstimate(ctx, boneRenameWrites(ctx.doc, o, names, adds?.(p))) : null;
+  };
+}
+const listed = (v: unknown): unknown[] => (Array.isArray(v) ? (v as unknown[]) : []);
 
 // ---------------------------------------------------------------- the table
 
@@ -1883,7 +1891,6 @@ const editIds = [
   'uv.cylinder_project',
   'uv.sphere_project',
   'uv.smart_project',
-  'uv.unwrap',
   'uv.reset',
   'mesh.select_all',
   'mesh.select_mode',
@@ -1992,10 +1999,37 @@ export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   'anim.keyframe_insert': keyframeInsert,
   'object.parent_set': parentSet,
   'object.parent_to': parentTo,
-  'armature.bone_update': boneUpdate,
+  'armature.bone_update': bonesOperator((p) =>
+    typeof p.name === 'string' && p.name !== p.bone ? [p.bone] : [],
+  ),
+  'armature.bones_set': bonesOperator((p) =>
+    listed(p.bones).flatMap((b) => {
+      const c = b as { bone?: unknown; name?: unknown } | null;
+      return typeof c?.name === 'string' && c.name !== c.bone ? [c.bone] : [];
+    }),
+  ),
+  'armature.subdivide': bonesOperator(
+    (p) => (p.weights === false ? [] : listed(p.bones)),
+    (p) => Math.min(50, Math.max(1, Number(p.cuts ?? 1) || 1)),
+  ),
+  'armature.dissolve': bonesOperator((p) => (p.weights === false ? [] : listed(p.bones))),
   'object.vertex_group_add': vertexGroupOperator(() => ({ op: 'add' })),
   'object.vertex_group_assign': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
   'object.vertex_group_set_weights': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
+  // (a stroke makes the group of its bone and, mirrored, that of the bone on the other side)
+  'object.vertex_group_stroke': vertexGroupOperator((p) => {
+    const group = String(p.group ?? p.bone);
+    return { op: 'ensure', group: p.mirror === true ? [group, otherSide(group)] : group };
+  }),
+  // (every group may get its counterpart)
+  'object.vertex_group_mirror': (ctx, p) => {
+    const mesh = meshTargetOf(ctx, p);
+    if (!mesh) return null;
+    const group = ctx.doc.getVertexGroups(mesh).map((g) => otherSide(g.name));
+    return layerEstimate(ctx, vertexGroupWrites(ctx.doc, mesh, { op: 'ensure', group }));
+  },
+  'object.vertex_group_smooth': vertexGroupOperator(() => ({ op: 'rewrite' })),
+  'object.vertex_group_limit': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_remove': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_remove_from': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_normalize': vertexGroupOperator(() => ({ op: 'rewrite' })),
@@ -2099,6 +2133,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
     'anim.driver_list',
     'anim.fmodifier_type_list',
     'armature.describe',
+    'object.vertex_group_describe',
     'constraint.describe',
     'constraint.type_list',
     'material.preset_list',
@@ -2130,6 +2165,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
       'anim.fmodifier_update',
       'armature.bone_add',
       'armature.properties_set',
+      'armature.roll_set',
       'camera.properties_set',
       'collection.create',
       'constraint.childof_clear_inverse',
@@ -2195,7 +2231,9 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
   ),
   ...because('a bone per point given in the request (the project counts armatures by their JSON)', [
     'armature.chain_add',
+    'armature.extrude',
   ]),
+  ...because('at most one bone more for each bone there is, a few hundred bytes', ['armature.symmetrize']),
   ...because(
     "rigid body world settings: the server checks a simulation's frames before it steps them (physics/memory.ts)",
     ['rigidbody.world_set'],
@@ -2291,6 +2329,9 @@ export const BOUNDED_GROWTH_PARAMETERS: Readonly<Record<string, string>> = (() =
     'armature.bone_add.length': "a bone's length, not a count",
     'armature.bone_remove.bones': 'bones it removes',
     'armature.chain_add.points': given,
+    'armature.extrude.points': given,
+    'armature.roll_set.bones': 'bones it turns',
+    'armature.symmetrize.bones': 'bones there are, each with at most one more for the other side',
     'armature.chain_add.names': given,
     'camera.properties_set.sensor_width': 'a camera setting, not a count',
     'constraint.followpath_path_animate.frame_start': 'two keyframes whatever the frames',

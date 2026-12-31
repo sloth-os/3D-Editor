@@ -351,6 +351,11 @@ function inBrackets(sentence: string, words: readonly { at: number }[]): boolean
   return words.map((w) => spans.some(([from, to]) => w.at > from && w.at < to));
 }
 
+/** What one does with hands, which are no verb then. */
+const WITH_HANDS: ReadonlySet<string> = new Set(
+  'shake hold join clap raise wave wring rub take fold lift clasp wash lower'.split(' '),
+);
+
 /** The verbs of a sentence of action, in order. */
 export function actionVerbs(sentence: string): ScriptVerb[] {
   const parts = scriptWords(sentence);
@@ -382,6 +387,8 @@ export function actionVerbs(sentence: string): ScriptVerb[] {
     const before = words[p] ?? '';
     const next = words[i + 1] ?? '';
     if (BEFORE_NOUN.has(before) || before.endsWith("'s") || (!i && SURROUNDINGS.has(w))) return;
+    // 'shake hands', 'hold hands'
+    if (w === 'hands' && WITH_HANDS.has(verbOf(before)?.base ?? '')) return;
     // the last thing of a list ('ropes, buoys and glass floats')
     if (
       v.form === 'S' &&

@@ -2,7 +2,7 @@ import type { Vec2, Vec3 } from '../../math/types';
 import { namePart } from '../views';
 import { clampNum, smoothstep } from '../../generate/builder';
 import { choice, flag, metres, share } from '../props/define';
-import { SHOPS, wallHeight, type Shop } from '../props/house';
+import { SHOPS, houseDoorX, wallHeight, type Shop } from '../props/house';
 import { linearHex, makePalette, mixHex, type Palette } from '../palette';
 import { Planner, besideWall, daylight, eveningLight, facing, mistDensity } from '../planner';
 import {
@@ -453,6 +453,9 @@ function plan(b: SetBasics, p: Params): SetPlan {
   let shopNo = rng.int(0, kinds.length - 1);
   let coat = rng.int(0, 3);
   const shopsAt: { lot: Lot; shop: Shop; z: number }[] = [];
+  /** The door people live behind that is nearest to half way up the street. */
+  let home: { lot: Lot; x: number } | null = null;
+  const middle = (l: Lot): number => Math.abs(l.t - tAt(0.45));
   const designs: {
     shop: Shop;
     wall: string;
@@ -527,7 +530,22 @@ function plan(b: SetBasics, p: Params): SetPlan {
       },
     });
     if (shop !== 'NONE') shopsAt.push({ lot: l, shop, z });
+    else if (!home || middle(l) < middle(home.lot))
+      home = {
+        lot: l,
+        x: fit[0] * houseDoorX({ width: params.width as number, shop, seed: params.seed as number }),
+      };
   });
+  if (home) {
+    const { lot: l, x } = home as { lot: Lot; x: number };
+    const d = l.d / 2 + 0.95;
+    pl.mark(
+      'house_door',
+      l.at[0] + Math.cos(l.yaw) * x + Math.sin(l.yaw) * d,
+      l.at[1] + Math.sin(l.yaw) * x - Math.cos(l.yaw) * d,
+      { yaw: l.yaw, radius: 0.6, note: 'before the door of a house' },
+    );
+  }
   if (shopsAt.length) {
     const first = shopsAt.reduce((a, c) =>
       Math.abs(c.lot.t - tAt(0.6)) < Math.abs(a.lot.t - tAt(0.6)) ? c : a,

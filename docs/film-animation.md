@@ -131,17 +131,17 @@ desk's mannequins, and a hand laid on the chin arrives at the chin.
 `action.library` takes `who` (`person` or `animal`), `search` (words that must all be found), `verb`
 (a verb of a script in any form, `sat down`, `begs`; the best clip first) and `group`.
 
-| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                                             |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                                           |
-| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                                  |
-| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                                              |
-| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                           |
-| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                    |
-| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                     |
-| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
-| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                               |
-| `dance`    | `dance`, `dance_twist`                                                                                                                                                             |
+| Group      | Clips for people (in brackets: how the figure must be when it begins, if not standing)                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`     | `idle`, `idle_shift`, `look_around`, `sit_idle` (sit), `kneel_idle` (kneel), `sleep` (lie), `float_idle`                                                                                       |
+| `talk`     | `talk`, `talk_excited`, `talk_firm`, `listen`, `whisper`, `phone`                                                                                                                              |
+| `gesture`  | `wave`, `point`, `nod`, `shake_head`, `shrug`, `think`, `open_hands`, `clap`, `bow`, `beckon`, `halt`                                                                                          |
+| `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                                       |
+| `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                                |
+| `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                                 |
+| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `stir_pot`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
+| `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                                           |
+| `dance`    | `dance`, `dance_twist`                                                                                                                                                                         |
 
 Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`, `sniff`, `wag`,
 `shake_dry`, `sit`, `scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`,
@@ -355,6 +355,72 @@ recognised as what; names of the usual exporters are known (`LeftUpLeg`, `mixamo
 - A clip holds 200,000 values: with 25 joints about 100 seconds at 24 frames. `start` and `end`
   bring in longer takes by parts.
 - Animals are not recognised by themselves.
+
+## Skeletons and weights by hand
+
+What Edit Mode and Weight Paint do by hand, operators do in one step each: `armature.*` changes the
+skeleton at rest, `object.vertex_group_*` says how much each bone moves each vertex of a skin.
+
+### Bones
+
+| Operator              | Main parameters                                                                       | What it does                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `armature.bones_set`  | `bones: [{bone, name, head, tail, roll, align_roll, parent, connect, deform}]`, `add` | changes many bones at once; with `add` a whole skeleton in one call                |
+| `armature.extrude`    | `bone`, `end`, `by` or `points`, `name`, `connect`, `mirror`                          | grows a bone, or a chain of them, out of an end; `mirror` makes the pair           |
+| `armature.subdivide`  | `bones`, `cuts`, `weights`                                                            | divides bones into pieces and shares out their weights along the bone              |
+| `armature.symmetrize` | `from: LEFT`, `bones`, `constraints`                                                  | makes the bones of the other side mirror images, with their constraints and limits |
+| `armature.dissolve`   | `bones`, `weights`                                                                    | takes bones out without a gap; the bone before reaches on and takes the weights    |
+| `armature.roll_set`   | `bones`, one of `roll`, `by`, `towards`, `like`                                       | turns bones about their own length, so that joints bend about the axis one expects |
+
+- The head of a connected bone and the tail of its parent are one joint: it is given once and both
+  move. When both are given and lie apart, the connection goes (`loosened`).
+- A bone that is laid in another direction turns by the shortest way and does not twist.
+- Keys, clips on tracks, drivers, constraints, chains that swing, weights and objects that hang on a
+  bone follow its new name. Two bones may swap their names in one call.
+- Keys turn a bone about its axes at rest. When those change, the answer warns with the names of the
+  bones that have keys.
+- A divided bone poses its skin as before: the first piece keeps name and keys, the others are at
+  rest. IK chains that count their bones count on.
+- Sides are read from names: `Arm.L`, `arm_l.001`, `LeftHand`, `L-foot`.
+- Film characters are built from their description: `character.update` and `character.dress` make
+  their skeletons anew, without what was changed here.
+
+### Weights
+
+| Operator                       | Main parameters                                                                                                                      | What it does                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `object.vertex_group_stroke`   | `bone` or `group`, `points: [{co, place or vertex, radius, strength}]`, `weight`, `radius`, `blend`, `normalize`, `locked`, `mirror` | paints with a brush: `MIX`, `ADD`, `SUBTRACT`, `SMOOTH`                            |
+| `object.vertex_group_smooth`   | `groups`, `indices`, `factor`, `iterations`                                                                                          | evens weights out with their neighbours, all bones together                        |
+| `object.vertex_group_mirror`   | `from: LEFT`, `reach`                                                                                                                | copies one side of a skin to the other; the two need not match vertex by vertex    |
+| `object.vertex_group_limit`    | `limit`, `threshold`, `normalize`                                                                                                    | at most so many bones per vertex (4 for games and glTF)                            |
+| `object.vertex_group_describe` | –                                                                                                                                    | each group with its vertices and mean, vertices held by no bone, sums that are off |
+
+The brush works on the mesh as it is posed at the current frame: bend the elbow, then paint the
+crease where it is seen. It reaches vertices within `radius` metres of its way that face it. The
+other bones of a vertex share what is left, so that all add up to 1; `locked` ones keep theirs.
+
+A shoulder that collapses, step by step:
+
+```json
+{ "op": "object.vertex_group_describe", "params": { "object": "Coat" } }
+{ "op": "pose.bone_transform_set", "params": { "object": "Rig", "bone": "Arm.L", "rotation_euler": [0, 0, 1.2] } }
+{ "op": "object.vertex_group_stroke", "params": { "object": "Coat", "bone": "Arm.L", "blend": "SMOOTH",
+  "radius": 0.12, "points": [{ "place": [0.5, 0.6] }, { "place": [0.6, 0.5] }] } }
+{ "op": "object.vertex_group_mirror", "params": { "object": "Coat", "from": "LEFT" } }
+```
+
+### For previews
+
+Pure functions of `packages/core/src/armature` that a viewport calls while something is dragged:
+
+| Function                                                                        | Gives                                                                            |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `boneJoints(bones)`                                                             | the joints to draw and pick, each with the ends of bones that lie in it          |
+| `mapBoneEnds(bones, ends, map)`, `moveBoneEnds(bones, moves)`                   | the bones with ends moved, connected ones along                                  |
+| `extrudeBone`, `subdivideBone`, `symmetrizeBones`, `dissolveBones`, `rollBones` | the bones as the operators then write them                                       |
+| `weightCoverage(positions, normals, dabs, hardness, scale)`                     | how much a brush takes hold of each vertex                                       |
+| `strokeWeights`, `smoothWeights`, `shareRest`                                   | the weights after it, and those of the other bones                               |
+| `weightColours(weights, all)`, `skinColours(groups)`                            | colours per vertex: one bone from blue to red (grey: held by none), or all bones |
 
 ## Life
 

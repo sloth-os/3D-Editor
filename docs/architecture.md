@@ -279,7 +279,7 @@ look like the core renderers: lamps get the intensities the CPU rasterizer and t
 (Blender's watts and W/m², `scene-objects.ts`); exposure and the view transform are applied by an
 output pass with the core's curves (`view-transform.ts`) instead of three.js tone mapping; STUDIO
 and IMAGE worlds are sampled from the core's environment and lit with image-based lighting
-(`world-env.ts`); a scene without any light gets the core renderers' camera-relative studio rig.
+(`world-env.ts`), the sun of an `.hdr` picture as a light with shadows like that of the sky; a scene without any light gets the core renderers' camera-relative studio rig.
 Glass is drawn from a picture of what lies behind it (`transmission.ts`), in levels so that glass
 seen through glass shows (up to three levels, one above about a million drawn triangles), with the
 refraction offset scaled to the object's size. A sun's shadow map is fitted to what the camera

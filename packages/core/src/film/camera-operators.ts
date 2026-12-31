@@ -351,10 +351,15 @@ const camera = defineOperator({
     };
     const view = after.camera(shot.camera!, shot.frame_start)!;
     const last = after.camera(shot.camera!, shot.frame_end)!;
-    const reach = (v: typeof view): Vec3 => v.position.map((c, i) => c + v.forward[i]) as Vec3;
+    /** A point ahead of the lens, as far off as whom the shot is of: nearer than them is before them. */
+    const reach = (v: typeof view, f: number): Vec3 => {
+      const chest = shot.subjects.map((id) => after.subject(id, f)?.chest).find((c) => !!c);
+      const far = chest ? Math.hypot(...chest.map((c, i) => c - v.position[i])) : 1;
+      return v.position.map((c, i) => c + far * v.forward[i]) as Vec3;
+    };
     for (const why of new Set([
-      ...cameraFaults(after, view, reach(view), shot.frame_start),
-      ...cameraFaults(after, last, reach(last), shot.frame_end),
+      ...cameraFaults(after, view, reach(view, shot.frame_start), shot.frame_start),
+      ...cameraFaults(after, last, reach(last, shot.frame_end), shot.frame_end),
     ]))
       ctx.report('WARNING', `Shot ${shot.name}: ${why}`);
     const cam = doc.getCamera(doc.getObject(shot.camera!)!.data!)!;

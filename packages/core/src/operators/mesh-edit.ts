@@ -648,6 +648,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
         for (const part of parts) {
           const { id: _id, ...rest } = t.object;
           const data = ctx.doc.addMesh(meshName, part);
+          ctx.doc.copyMeshPaint(t.meshId, data);
           objects.push(
             ctx.doc.addObject({
               ...rest,
@@ -907,20 +908,6 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
     }),
     run: (_ctx, t, p) =>
       smartProject(t.mesh, t.selection, { angleLimit: p.angle_limit, islandMargin: p.island_margin }),
-  });
-
-  edit({
-    id: 'uv.unwrap',
-    label: 'Unwrap',
-    category: 'UV',
-    description: `Unwrap UVs respecting seams (mark them with mesh.mark_seam). NOTE: angle-based/conformal flattening is not implemented yet; this uses the Smart UV Project chart algorithm (66° angle limit, islands split at seams) and packs islands into 0..1 with the given margin. ${UV_SCOPE}`,
-    schema: z.object({
-      method: z.enum(['ANGLE_BASED', 'CONFORMAL']).default('ANGLE_BASED'),
-      fill_holes: z.boolean().default(true),
-      correct_aspect: z.boolean().default(true),
-      margin: z.number().min(0).max(1).default(0.001),
-    }),
-    run: (_ctx, t, p) => smartProject(t.mesh, t.selection, { islandMargin: p.margin }),
   });
 
   edit({

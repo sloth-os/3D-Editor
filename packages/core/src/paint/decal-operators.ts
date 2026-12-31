@@ -9,6 +9,7 @@ import { evaluatedMesh } from '../operators/object';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { encodePNG, type PNGImage } from '../render/png';
 import { hexRgb } from '../sets/palette';
+import { ordinaryPicture } from './assign';
 import { MAX_NEW_DECAL_FACES } from './costs';
 import {
   DECAL_SHAPES,
@@ -401,7 +402,7 @@ export function registerDecalOperators(reg: OperatorRegistry): void {
 
 const title = (m: string) => m[0] + m.slice(1).toLowerCase().replace(/_/g, ' ');
 
-interface Surface {
+export interface Surface {
   object: ObjectData;
   mesh: MeshData;
   world: number[];
@@ -476,7 +477,7 @@ function nearestOf(surfaces: readonly Surface[], at: Vec3, normal: Vec3 | undefi
 }
 
 /** What is seen at a place of a side of everything that is meant. */
-function fromSide(
+export function fromSide(
   ctx: OperatorContext,
   on: string | string[],
   surfaces: readonly Surface[],
@@ -584,5 +585,6 @@ function imageNamed(ctx: OperatorContext, ref: string) {
       `Image '${ref}' not found: texture.image_import brings one in, texture.describe lists them`,
       'NOT_FOUND',
     );
+  ordinaryPicture(ctx.doc, found.id, 'Decals');
   return found;
 }

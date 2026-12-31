@@ -412,6 +412,9 @@ interface Solid {
   local: Box;
 }
 
+/** Whether a piece of a set is a copy low enough to be trimmed before a lens. */
+const trimmable = (t: RaycastTarget): boolean => !!t.instancer && isTrimmable(t.mesh, t.matrix);
+
 /**
  * One reading of the document for the desk at any frame. Frames are evaluated as the viewport shows
  * them, with the rigid body simulation (from the document's shared cache) where the scene has one.
@@ -1064,16 +1067,12 @@ export class DeskScene {
    */
   seat(id: string, frame: number): BodySeat | null {
     const sub = this.subject(id, frame);
-    if (!sub?.actor || !isActor(this.doc, id)) return null;
+    // (one nobody can measure stands straight)
+    if (!sub?.actor || !sub.posed) return null;
     const state = this.frameState(frame);
     const hips = state.boneMatrix(id, 'hips')?.matrix;
     if (!hips) return null;
-    let height: number;
-    try {
-      height = actorInfo(state, this.doc, id).height_m;
-    } catch {
-      return null;
-    }
+    const height = sub.stature;
     const at: Vec3 = [hips[12]!, hips[13]!, hips[14]!];
     if (!Number.isFinite(height) || height <= 0) return null;
     const low = at[2] - sub.feet[2] < SEATED_HIPS * height;
@@ -1472,15 +1471,24 @@ export class DeskScene {
     return this.reading.clearedRays(frame);
   }
 
-  private clearedRays(frame: number): SolidRays {
-    const rays = this.joinedRays(frame, 'hidden');
+  /** The plants of the sets that are trimmed before the lens of a shot at `frame`; undefined: all stay. */
+  trims(frame: number): ((t: RaycastTarget) => boolean) | undefined {
+    return this.reading.trimsAt(frame);
+  }
+
+  private trimsAt(frame: number): ((t: RaycastTarget) => boolean) | undefined {
     this.setShots ??= this.readSetShots();
     const { all, shots } = this.setShots;
     const on = shots.filter((s) => s.from <= frame && frame <= s.to);
-    if (!all.length || (on.length && on.every((s) => s.through))) return rays;
+    return !all.length || (on.length && on.every((s) => s.through)) ? undefined : trimmable;
+  }
+
+  private clearedRays(frame: number): SolidRays {
+    const rays = this.joinedRays(frame, 'hidden');
+    const trimmed = this.trimsAt(frame);
+    if (!trimmed) return rays;
     let cleared = this.clearedLists.get(rays);
     if (!cleared) {
-      const trimmed = (t: RaycastTarget): boolean => !!t.instancer && isTrimmable(t.mesh, t.matrix);
       this.clearedLists.set(rays, (cleared = { rc: passing(rays.rc, trimmed), owners: rays.owners }));
     }
     return cleared;
@@ -1508,7 +1516,7 @@ export class DeskScene {
    */
   cameraIn(p: Readonly<Vec3>, frame: number): { owner: string; label: string } | null {
     const piece = this.insideSolid(p, frame) && pointInside(this.reading.raysOf(frame, 'hidden'), p);
-    return piece || (this.viewSpace(frame)?.cameraIn(p) ?? null);
+    return piece || (this.viewSpace(frame)?.cameraIn(p, this.trims(frame)) ?? null);
   }
 
   /** The solid a point stands in at `frame` (see {@link solids}), or null. */

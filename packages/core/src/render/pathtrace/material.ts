@@ -1,3 +1,4 @@
+import type { PaintPictures } from '../../paint/pixels';
 import type { Vec3 } from '../../math/types';
 import type { MaterialData, MaterialTextureChannel } from '../../doc/types';
 import { sampleCompiled, type CompiledProcedural } from '../../material/procedural';
@@ -180,6 +181,10 @@ export class ShadingContext {
   u = 0;
   v = 0;
   hasUV = false;
+  /** The painting over the base colour and the place on it, or null. */
+  paint: PaintPictures | null = null;
+  pu = 0;
+  pv = 0;
   /** Object-space position. */
   px = 0;
   py = 0;
@@ -274,6 +279,17 @@ export class SurfaceShader {
     br *= c.cr;
     bg *= c.cg;
     bb *= c.cb;
+    if (c.paint) {
+      // what is painted keeps a share of the colour below, and adds its own
+      sampleImage(c.paint.keep, c.pu, c.pv, true, this);
+      br *= this.tr;
+      bg *= this.tg;
+      bb *= this.tb;
+      sampleImage(c.paint.add, c.pu, c.pv, true, this);
+      br += this.tr;
+      bg += this.tg;
+      bb += this.tb;
+    }
     let metallic = m.metallic;
     if (p?.metallic) {
       this.proc(p.metallic, c);

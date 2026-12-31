@@ -92,6 +92,9 @@ const slot = (t: SetToken): number => SLOTS.indexOf(t);
 /** How far window frames lie behind the face of a wall (m). */
 const REVEAL = 0.24;
 
+/** The hallway behind a door: half as wide, where it begins behind the face of the wall, how deep and high (m). */
+const HALL = { half: 1.1, from: 0.1, deep: 1.7, high: 2.35 } as const;
+
 export class Room {
   readonly walls: Record<WallId, Wall>;
   readonly taken: Taken[] = [];
@@ -455,16 +458,21 @@ export class Room {
     });
     const yaw = this.yawAt(id) * this.mirror;
     const [x, y] = this.spotAt(id, pos, 0);
-    if (id !== 'front')
-      this.pl.put(
-        'door',
-        'room_door',
-        { width: o.width, height: o.height, style: o.style },
-        x * this.mirror,
-        y,
-        { layer: 'structures', yaw, z: 0 },
-      );
-    else this.frontDoor = { u, width: o.width, height: o.height, style: o.style };
+    if (id !== 'front') {
+      const at: Vec2 = [x * this.mirror, y];
+      const put = (key: string, label: string, model: string, params: object, by: Vec2): void => {
+        const [px, py] = [
+          at[0] + by[0] * Math.cos(yaw) - by[1] * Math.sin(yaw),
+          at[1] + by[0] * Math.sin(yaw) + by[1] * Math.cos(yaw),
+        ];
+        const all = { width: o.width, height: o.height, style: o.style, ...params };
+        this.pl.put(key, model, all, px, py, { label, layer: 'structures', yaw, z: 0 });
+      };
+      put('door_frame', 'Door Frame', 'room_door', { leaf: false }, [0, 0]);
+      // a hair of air to its frame, else it would scrape
+      put('door', 'Door', 'room_door_leaf', { width: o.width - 0.01 }, [-o.width / 2 + 0.005, 0.03]);
+      this.hallway(id, u);
+    } else this.frontDoor = { u, width: o.width, height: o.height, style: o.style };
     const [kx, ky] = this.spotAt(id, pos, 0.5);
     this.taken.push({
       key: 'keep:door',
@@ -474,6 +482,29 @@ export class Room {
       z0: 0.03,
       z1: o.height + 0.1,
     });
+  }
+
+  /** What lies behind a door: some steps of a hallway, to come from and to go to. */
+  private hallway(id: WallId, u: number): void {
+    const b = new Shape();
+    const [x0, x1, y0, y1, h] = [u - HALL.half, u + HALL.half, HALL.from, HALL.from + HALL.deep, HALL.high];
+    const side = (points: Vec3[], token: SetToken, shade: number): void => {
+      b.tint(shade);
+      const start = b.vertexCount;
+      for (const p of points) b.vert(p);
+      b.face(
+        points.map((_p, i) => start + i),
+        slot(token),
+        false,
+      );
+    };
+    side([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], 'floor', 0.8); // prettier-ignore
+    side([[x0, y1, 0], [x1, y1, 0], [x1, y1, h], [x0, y1, h]], 'wall', 0.8); // prettier-ignore
+    side([[x0, y0, 0], [x0, y1, 0], [x0, y1, h], [x0, y0, h]], 'wall', 0.72); // prettier-ignore
+    side([[x1, y1, 0], [x1, y0, 0], [x1, y0, h], [x1, y1, h]], 'wall', 0.72); // prettier-ignore
+    side([[x0, y1, h], [x1, y1, h], [x1, y0, h], [x0, y0, h]], 'ceiling', 0.7); // prettier-ignore
+    b.place(0, [this.walls[id].mid[0], this.walls[id].mid[1], 0], this.walls[id].yaw);
+    this.add(b, SLOTS, { key: 'hallway', label: 'Hallway' });
   }
 
   private frontDoor: { u: number; width: number; height: number; style: 'PANEL' | 'PLANK' } | null = null;

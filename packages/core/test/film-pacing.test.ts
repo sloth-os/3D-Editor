@@ -57,4 +57,20 @@ describe('film.reorder', () => {
     expect(names(e)).toEqual(['010', '020', '030', '040']);
     expect(e.no('film.reorder', { shots: '010' })).toMatch(/before or after/);
   });
+
+  it('names the music and the sound of a place that lie under other shots than they were made for', () => {
+    const e = cut([24, 48, 24, 48], 2);
+    e.doc.addSound({ name: 'Hum', duration: 60 } as never);
+    const strip = (name: string, bus: string, shot: string, frame_length: number) =>
+      e.ok('film.strip_add', { type: 'SOUND', sound: 'Hum', name, bus, shot, frame_length });
+    strip('Room', 'AMBIENCE', '010', 72);
+    strip('Score', 'MUSIC', '010', 144);
+    strip('Step', 'EFFECTS', '030', 10);
+    // the last two change places: the room is under the first two still
+    const { to_do } = e.ok('film.reorder', { shots: ['040'], before: '030' }) as { to_do: string[] };
+    expect(to_do).toHaveLength(1);
+    expect(to_do[0]).toMatch(/sound\.score .*Score/);
+    const { to_do: both } = e.ok('film.reorder', { scene: '2', before: '020' }) as { to_do: string[] };
+    expect(both.join(' ')).toMatch(/Room.*Score/);
+  });
 });

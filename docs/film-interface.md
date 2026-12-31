@@ -97,15 +97,16 @@ selected in the viewport is filled in. Rows whose operator the editor does not h
 
 Drop files anywhere on the page, or use **File**, **Import…**; several at once are fine.
 
-| Files                                | Become                                         | Largest | Operator               |
-| ------------------------------------ | ---------------------------------------------- | ------- | ---------------------- |
-| .glb .gltf .obj .stl .ply            | objects of the scene                           |         | `import_scene.gltf` …  |
-| .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit   | 32 MB   | `texture.image_import` |
-| .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                        | 48 MB   | `sound.import`         |
-| .ttf .otf .ttc .woff                 | a typeface for titles                          | 32 MB   | `film.font_import`     |
-| .fountain .txt                       | the film's script, in place of the one before  | 4 MB    | `film.script_set`      |
-| .srt .vtt                            | the film's subtitles, in place of those before | 4 MB    | `film.subtitles`       |
-| .cube                                | a look-up table for the look                   | 12 MB   | `look.lut_import`      |
+| Files                                | Become                                             | Largest | Operator                |
+| ------------------------------------ | -------------------------------------------------- | ------- | ----------------------- |
+| .glb .gltf .obj .stl .ply            | objects of the scene                               |         | `import_scene.gltf` …   |
+| .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit       | 32 MB   | `texture.image_import`  |
+| .hdr                                 | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
+| .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                            | 48 MB   | `sound.import`          |
+| .ttf .otf .ttc .woff                 | a typeface for titles                              | 32 MB   | `film.font_import`      |
+| .fountain .txt                       | the film's script, in place of the one before      | 4 MB    | `film.script_set`       |
+| .srt .vtt                            | the film's subtitles, in place of those before     | 4 MB    | `film.subtitles`        |
+| .cube                                | a look-up table for the look                       | 12 MB   | `look.lut_import`       |
 
 - On the edit timeline a sound or a picture lands at the frame under the pointer; the file and its
   strip are one step of the undo. Pictures stand three seconds.

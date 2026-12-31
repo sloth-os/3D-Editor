@@ -14,11 +14,12 @@ the world, picture strips, storyboard panels and look-up tables name it by its i
 `decodeImage(bytes)` (`packages/core/src/paint/decode.ts`) turns a file into RGBA pixels with the
 project's own code, so that the browser, its workers and the server see the same picture:
 
-| Format | Read                                                                                | Refused                                         |
-| ------ | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
-| PNG    | Every colour type and depth, palettes, transparency, interlacing (16 bits become 8) | —                                               |
-| JPEG   | Baseline and progressive, grey and colour, any subsampling; turned upright (EXIF)   | CMYK, 12 bits per channel, lossless, arithmetic |
-| Others | —                                                                                   | WebP, GIF, BMP, KTX2: save them as PNG or JPEG  |
+| Format | Read                                                                                                         | Refused                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| PNG    | Every colour type and depth, palettes, transparency, interlacing (16 bits become 8)                          | —                                               |
+| JPEG   | Baseline and progressive, grey and colour, any subsampling; turned upright (EXIF)                            | CMYK, 12 bits per channel, lossless, arithmetic |
+| `.hdr` | Radiance RGBE, any orientation: for the light of the world, not for materials ([film-look.md](film-look.md)) | XYZE                                            |
+| Others | —                                                                                                            | WebP, GIF, BMP, KTX2: save them as PNG or JPEG  |
 
 JPEG pictures decode to the same bytes as in browsers and most programs (libjpeg's integer
 arithmetic). `decodeImage` gives null for what it refuses; `readImagePixels` throws an error that
@@ -174,6 +175,120 @@ takes over the weights of the cloth below and bends with it. `object.delete` tak
 - Decals lie over one another in the order they were made. The bumps of a surface textured by BOX
   show through them. In Solid shading they are not drawn.
 
+## Unwrapping
+
+`uv.unwrap` gives a mesh a UV map by cutting its surface open and laying it flat, as a tailor would:
+
+- It is cut along the seams marked with `mesh.mark_seam`. Where none are marked it finds its own:
+  along sharp edges, then along the cheapest path wherever a piece is closed, a tube or too much
+  stretched: at the back (+Y), underneath, in creases, not across a face.
+- Every piece is flattened by a least-squares conformal map, which keeps the angles, and relaxed
+  until its sizes are close to the true ones. A piece that would lie on itself is divided where it
+  is narrow: a sleeve from its coat, a hand from its arm.
+- Flat neighbours unfold together again: a box becomes one cross.
+- The islands stand upright, all with the same texels per metre of the surface as it is seen (with
+  the object's scale), and are packed by their true outlines into the unit square, the largest
+  first.
+
+| Surface                                   | Islands | Stretch: mean, worst 5 % |
+| ----------------------------------------- | ------- | ------------------------ |
+| A box                                     | 1       | 1.00, 1.00               |
+| A bottle                                  | 1       | 1.16, 1.4                |
+| A ball                                    | 2       | 1.18, 1.4                |
+| The head of a film character (6000 faces) | 20      | 1.18, 1.4                |
+| A rain coat with pockets and buttons      | 33      | 1.11, 1.4                |
+
+It takes one to five seconds for the meshes of a character and refuses more than 200 000 faces.
+Small separate parts (nails, planks, rails) are islands of their own: a lighthouse with its railing
+has 3000, and wants a picture of 2048 or more. `method: PROJECT` is the simple projection by
+direction.
+
+A new UV map moves pictures laid by UV; those laid by BOX stay, and so does [paint](#painting),
+which keeps a map of its own.
+
+## Painting
+
+What is painted on a mesh lies over the colour that its material shows there, before the light: over
+a plain colour, a texture, vertex colours. Film pictures, the path tracer and the viewport draw it
+alike. It belongs to the mesh, moves and bends with it, and goes along with a copy.
+
+No UV map is needed. A painting has a map of its own: the mesh's, where that has one place for every
+place of the surface, else one that is [unwrapped](#unwrapping) for it when painting begins. The
+mesh's own map stays as it is. When the mesh is modelled further, faces keep their paint; new ones
+that lie on the old surface take what was there, others are bare until the next stroke lays the
+painting out anew.
+
+A texel holds what it does to the colour below, for red, green and blue:
+`shown = below × keep + add`. Covering paint keeps nothing, a tint keeps a share, light adds.
+
+- **Strokes** (`texture.paint_stroke`) run through points: places in the world (`co`), on the map
+  (`uv`), or as seen from a side (`place`, [across, up] from −1 to 1). Distances are metres on the
+  surface at rest: a stroke runs over seams and round corners, follows the surface between its
+  points, and touches only what faces the brush. A posed character is painted where the hand points
+  and keeps it in every pose. `MIX` covers, `MULTIPLY` tints and lets the picture below show,
+  `LIGHTEN` lays light on, `ERASE` takes off, `SOFTEN` blurs, `SMEAR` drags along. `scatter` strews
+  dabs: freckles, spatter, petals.
+- **Fills** (`texture.paint_fill`) go over the whole mesh or the part that `where` describes. All
+  conditions of one mask must hold, any mask of a list is enough:
+
+| Wanted                    | `where`                                                  | with                                 |
+| ------------------------- | -------------------------------------------------------- | ------------------------------------ |
+| Dirt along the lower edge | `{ below: 0.3, noise: 0.5 }`                             | dark brown, `MULTIPLY`, `amount` 0.7 |
+| Worn corners              | `{ edges: 2, noise: 0.5 }`                               | the bare wood or metal               |
+| Moss in the joints        | `{ hollows: 2, noise: 0.5 }`                             | green                                |
+| Dust, sun bleaching       | `{ facing: "UP" }`                                       | light grey, `amount` 0.4             |
+| Rosier cheeks             | `{ near: { place: [0.45, -0.1], radius: 0.05 } }`, twice | rose, `MULTIPLY`, `amount` 0.4       |
+| One material, one face    | `{ material: "wool" }`, `{ faces: [3, 4] }`              |                                      |
+
+- **Gradients** (`texture.paint_gradient`) go from one colour to another along a direction, through
+  the same masks.
+
+Every call is one step to undo. The document keeps strokes as data (32 bytes a point) over a
+picture, and draws them into it when there are more than 48; two people can paint one mesh at the
+same time. The strokes are reckoned with `+ − × ÷` and square roots only, so that every program gets
+the same pixels. `hollows` and `edges` look round with rays (a second or two for a mesh, once).
+
+A painting is 1024 pixels a side (2048 for things over 2.5 m, as a choice also 256 or 512):
+`texels_per_metre` in every result says how fine that is. A freckle of 2 mm on a head wants 2048.
+`texture.paint_describe` tells what is there, `texture.paint_clear` takes all off.
+
+## Baking
+
+`texture.bake` writes what a surface has, or what arrives at it, into its painting (`to: "PAINT"`)
+or into a new image on its UV map (`to: "IMAGE"`). Rays are cast on the mesh at rest for the first
+three, on the scene of the current frame for the others.
+
+| `what`      | It is                                                                   | As paint                                     |
+| ----------- | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `OCCLUSION` | shade where little sky is seen; `with` names what stands beside it      | multiplied with a warm near-black, at 0.75   |
+| `HOLLOWS`   | how deep a place lies in a narrow corner                                | the same                                     |
+| `EDGES`     | outer edges and corners                                                 | lightened with white, at 0.35                |
+| `COLOR`     | the colours with pictures and paint; with `from` those of finer objects | laid over (only with `from`)                 |
+| `LIGHT`     | the light of lamps, sky and other surfaces, the brightest place 1       | multiplied, at 0.6                           |
+| `NORMAL`    | the bumps of its materials; with `from` the relief of finer objects     | not possible: an image for the `normal` slot |
+
+Occlusion multiplied into a prop makes its simple shapes look rich: parts sit on each other, ledges
+carry shade that no lamp has to make. Bake it last, after the painting; `color` tints it and
+`amount` says how strong. Light that is baked stays where it is when the object or the lamps move,
+so it suits things that stand still.
+
+`EDGES` leaves out the lines where one part sticks in another: nothing wears there. A part that is
+wound inside out (a closed one that is thin or smaller than 1.5 m) is taken from its outer side, by
+brushes and masks too; a room, which is seen from within, stays as it is.
+
+For a relief, a detailed and a simple object lie in the same place; `reach` is how far apart their
+surfaces may be. Texels that find nothing take over what is beside them, and a warning says how many
+there were. The image is laid with `texture.assign` (channel `normal`).
+
+An image needs a UV map with one place for every place of the surface. A mesh whose map is not like
+that is unwrapped, unless its materials lay pictures by the map: then the operator refuses, and
+`PAINT`, which has a map of its own, serves. Colours run 6 texels past the edges of the islands, and
+what lies between them is filled, so that no seam shows from far away.
+
+The work is bounded: 40 million rays, for `LIGHT` 8 million paths. Shade and light are measured on a
+smaller map (at most 1024 and 512 texels a side) when it would be more, and too many `samples` are
+refused. On one core `OCCLUSION` takes 2 to 20 seconds and `LIGHT` up to a minute.
+
 ## How the film draws them
 
 The film's rasterizer reads all channels (`materialMaps`, which `look/picture.ts` sets); code:
@@ -207,19 +322,32 @@ film set 10 to 40, and 0.1 to 0.7 MB in the project; a dressed set 7 to 10 MB. B
 built: outlines stay smooth, so stones at the edge of a wall and cobbles seen from the ground want
 real shapes. A decal has at most 120 000 faces, one call 200 000; on a mesh deformed by other
 modifiers than bones it is cut from the shape at that moment and does not follow later changes.
-There is no brush for painting on a model by hand, no unwrapping and no baking.
+Paint has colour only: no shine, no bumps, and no clear places. It is at most 2048 pixels a side; a
+hero seen from very near is better parted into meshes (head, coat, boots), each with a painting of
+its own. Two objects joined keep the paint of the active one. The plain clay, colour and Solid looks
+show none.
 
 ## Operators
 
-| Operator               | Parameters                                                                                                                                                                            | Does                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `texture.image_import` | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG or JPEG file (32 MB at most); the same file is kept once         |
-| `texture.generate`     | `kind`, `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name`                                   | Makes a material of the library and puts it on; without a target only its images |
-| `texture.dress`        | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                     | Gives every material of a set, a character or objects what suits it              |
-| `texture.decal`        | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |
-| `texture.assign`       | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                      |
-| `texture.remove`       | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                      |
-| `texture.describe`     | `material` or `object` (default: the whole project), `library`                                                                                                                        | Lists images and slots, and what keeps a picture from showing                    |
+| Operator                 | Parameters                                                                                                                                                                            | Does                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `texture.image_import`   | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG, JPEG or `.hdr` file (32 MB at most); the same file is kept once |
+| `texture.generate`       | `kind`, `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name`                                   | Makes a material of the library and puts it on; without a target only its images |
+| `texture.dress`          | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                     | Gives every material of a set, a character or objects what suits it              |
+| `texture.decal`          | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                   |
+| `texture.assign`         | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                      |
+| `texture.remove`         | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                      |
+| `texture.paint_stroke`   | `object`, `points` (`co`, `uv` or `place`, `radius`, `strength`), `color`, `blend`, `hardness`, `grain`, `dots`, `scatter`, `mirror`, `size`                                          | A brush stroke, a dab, strewn dabs                                               |
+| `texture.paint_fill`     | `object`, `color`, `amount`, `blend`, `where`, `size`                                                                                                                                 | Paints all of a mesh or what a mask describes                                    |
+| `texture.paint_gradient` | `object`, `from`, `to`, `direction`, `start`, `end`, `amount`, `blend`, `where`                                                                                                       | Paints from one colour to another                                                |
+| `texture.paint_clear`    | `object`                                                                                                                                                                              | Takes all paint off                                                              |
+| `texture.bake`           | `object`, `what`, `to`, `size`, `samples`, `amount`, `color`, `reach`, `from`, `with`, `name`                                                                                         | Bakes shade, edges, colours, light or relief into the painting or an image       |
+| `texture.paint_describe` | `object`                                                                                                                                                                              | Size, share covered, mean colour, strokes                                        |
+| `uv.unwrap`              | `object`, `faces`, `method`, `seams` (`AUTO`, `MARKED`), `stretch`, `margin`, `rotate`                                                                                                | Cuts a mesh open and lays it flat                                                |
+| `uv.pack_islands`        | `object`, `faces`, `margin`, `rotate`, `even`                                                                                                                                         | Packs the islands of a UV map anew, with equal texels per metre                  |
+| `uv.transform`           | `object`, `islands` or `faces`, `move`, `rotate`, `scale`, `mirror`, `pivot`, `each`                                                                                                  | Moves, turns, scales or mirrors parts of a UV map                                |
+| `uv.describe`            | `object`, `size`, `faces_listed`                                                                                                                                                      | Lists islands, stretch, overlaps, texels per metre                               |
+| `texture.describe`       | `material` or `object` (default: the whole project), `library`                                                                                                                        | Lists images and slots, and what keeps a picture from showing                    |
 
 ### A lighthouse on the coast
 
@@ -262,5 +390,13 @@ ops('texture.assign', {
 ## glTF
 
 Images laid by UV are exported with their scale, offset and rotation, normal and occlusion maps with
-their strength. glTF has no BOX projection and no strength for other channels: the export leaves
-such an image out, or at full strength, and says so in its warnings.
+their strength. glTF has no strength for other channels: the export writes such an image at full
+strength and says so in its warnings.
+
+glTF has no projection by `BOX` and no paint. A mesh that needs either is exported with its whole
+look baked: the colours, roughness, metallic, bumps and glow of all its materials in the same
+pictures, on a UV map with one place for every place of the surface (the painting's, the mesh's own
+when it is like that, else a new one). Copies of a mesh share them. The pictures have about 256
+texels a metre and at least the size of the painting; those of a file stay within 12.6 million
+texels, a large set gets smaller ones, down to 128 a side. `bake_resolution` sets the size of all.
+Occlusion maps are left out. A warning says how many meshes were exported that way.

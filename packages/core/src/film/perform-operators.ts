@@ -10,6 +10,7 @@ import { placedByProgram } from './camera-mark';
 import { asList, listed, refs, refuse, sceneNumberParam } from './params';
 import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
+import { faultWords } from './perform-stage';
 import type { ScriptScene } from './scenes';
 import { camerasOfScene } from './stage-shots';
 import { facingDeg, sceneCast } from './staging';
@@ -29,11 +30,11 @@ const STANCE_WORDS = {
 } as const;
 
 /** What somebody does in a few words, for a caller who cannot see it. */
-function inWords(a: Act, fps: number): string {
+function inWords(a: Act): string {
   switch (a.type) {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
-      const speed = a.length / Math.max(0.1, (a.to - a.from) / fps);
+      const speed = a.speed;
       if (a.backwards) return `steps back ${round(a.length)} m to ${point(a.points[a.points.length - 1])}`;
       return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s)`;
     }
@@ -47,6 +48,10 @@ function inWords(a: Act, fps: number): string {
       return STANCE_WORDS[a.stance];
     case 'CLIP':
       return `${a.clip.replace(/^pose:/, 'pose ')}${a.upper ? ' (arms and head only)' : ''}${a.at ? `, hands at ${a.at.what}` : ''}`;
+    case 'TOGETHER':
+      return `${a.what.replace(/_/g, ' ')} with ${a.with}`;
+    case 'DOOR':
+      return `${a.does === 'open' ? 'opens' : 'closes'} ${a.what}`;
     case 'HOLD':
       return `takes ${a.what}${a.let_go === null ? '' : ` and lets go of it at frame ${a.let_go}`}`;
     case 'FLY':
@@ -174,7 +179,7 @@ const perform = defineOperator({
       if (!r) return [];
       acts += r.acts.length;
       for (const x of sceneCast(doc, s)) if (!x.actor) missing.add(x.who);
-      for (const w of r.warnings) ctx.report('WARNING', `Scene ${s.number}: ${w}`);
+      for (const f of r.faults) ctx.report('WARNING', `Scene ${s.number}: ${faultWords(f)}`);
       if (r.late.length)
         ctx.report(
           'WARNING',
@@ -217,7 +222,7 @@ function report(
     acts: r.acts.map((a) => ({
       who: a.who,
       frames: [a.from, a.to],
-      does: inWords(a, fps),
+      does: inWords(a),
       ...(a.text ? { by: a.text } : {}),
     })),
     not_acted: r.not.map((n) => ({ frame: n.frame, by: n.text, why: n.why })),

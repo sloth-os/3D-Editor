@@ -1,24 +1,30 @@
 import { z } from 'zod';
 import type { MaterialData, MaterialMapChannel, TextureSlot } from '../doc/types';
 import { sniffImageMime } from '../io/image-info';
+import { RADIANCE_MIME, decodeRadiance, type RadianceImage } from '../io/radiance';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { PNGImage } from '../render/png';
+import { worldPictures } from '../render/textures';
 import { base64Decode } from '../util/json';
 import {
   MAP_CHANNEL_READS,
   MATERIAL_MAP_CHANNELS,
+  ordinaryPicture,
   hasUVMap,
   materialUsers,
   metresPerUV,
   textureProblems,
   textureUses,
 } from './assign';
+import { registerBakeOperators } from './bake-operators';
 import { registerDecalOperators } from './decal-operators';
-import { readImagePixels, MAX_IMAGE_FILE_BYTES } from './decode';
+import { readImagePixels, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_PIXELS } from './decode';
 import { keepImage } from './generated';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
 import { registerLibraryOperators } from './library-operators';
+import { registerSurfacePaintOperators } from './paint-operators';
+import { registerUVOperators } from './uv-operators';
 import {
   materialNamed,
   materialParam,
@@ -65,6 +71,32 @@ function pictureFacts(img: PNGImage) {
   };
 }
 
+/** An .hdr picture: it is for the light of the world, no surface can show it. */
+function keepPanorama(ctx: OperatorContext, name: string, bytes: Uint8Array) {
+  let img: RadianceImage;
+  try {
+    img = decodeRadiance(bytes, MAX_IMAGE_PIXELS);
+  } catch (e) {
+    throw new OperatorError(`The picture cannot be read: ${(e as Error).message}`, 'INVALID_PARAMS');
+  }
+  const { width, height } = img;
+  const { id, there } = keepImage(ctx.doc, name, { mime: RADIANCE_MIME, width, height, bytes });
+  ctx.report(
+    'INFO',
+    `An .hdr picture is for the light of the world, not for surfaces: world.environment_set {image: "${id}"} lights the scene with it`,
+  );
+  return {
+    image: id,
+    name: ctx.doc.getImage(id)!.name,
+    width,
+    height,
+    mime: RADIANCE_MIME,
+    file_bytes: bytes.length,
+    already_there: there,
+    high_dynamic_range: true,
+  };
+}
+
 function resolveImage(ctx: OperatorContext, ref: string): string {
   if (ctx.doc.getImage(ref)) return ref;
   const found = ctx.doc.listImages().filter((i) => i.name === ref);
@@ -82,6 +114,9 @@ function resolveImage(ctx: OperatorContext, ref: string): string {
 }
 
 export function registerPaintOperators(reg: OperatorRegistry): void {
+  registerUVOperators(reg);
+  registerSurfacePaintOperators(reg);
+  registerBakeOperators(reg);
   reg.register(
     defineOperator({
       id: 'texture.image_import',
@@ -94,7 +129,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
           .string()
           .min(1)
           .describe(
-            'The file as base64 (a data: URI works too): PNG, or JPEG (baseline or progressive, not CMYK). At most 32 MB and 8192 × 8192 pixels; 1024–2048 pixels a side are plenty for most surfaces.',
+            'The file as base64 (a data: URI works too): PNG, or JPEG (baseline or progressive, not CMYK); .hdr is kept for the light of the world. At most 32 MB and 8192 × 8192 pixels; 1024–2048 pixels a side are plenty for most surfaces.',
           ),
         name: z
           .string()
@@ -117,6 +152,8 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
             `The file has ${round(bytes.length / 1048576, 1)} MB; images may have 32 MB: save it smaller (1024–2048 pixels a side are plenty) or as JPEG`,
             'INVALID_PARAMS',
           );
+        const name = p.name;
+        if (sniffImageMime(bytes) === RADIANCE_MIME) return keepPanorama(ctx, name, bytes);
         let img: PNGImage;
         try {
           img = readImagePixels(bytes);
@@ -124,7 +161,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
           throw new OperatorError(`The picture cannot be read: ${(e as Error).message}`, 'INVALID_PARAMS');
         }
         const mime = sniffImageMime(bytes)!;
-        const { id, there } = keepImage(ctx.doc, p.name, {
+        const { id, there } = keepImage(ctx.doc, name, {
           ...{ mime, width: img.width, height: img.height, bytes },
         });
         if (Math.max(img.width, img.height) > LARGE_SIDE)
@@ -224,7 +261,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
         const channels: MaterialMapChannel[] = [
           ...new Set(Array.isArray(p.channel) ? p.channel : [p.channel]),
         ];
-        const image = resolveImage(ctx, p.image);
+        const image = ordinaryPicture(ctx.doc, resolveImage(ctx, p.image), 'Surfaces');
         if (p.size !== undefined && p.scale !== undefined)
           throw new OperatorError('Give either size (metres) or scale (repeats), not both', 'INVALID_PARAMS');
         const scale =
@@ -390,7 +427,13 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
         };
         for (const m of only ? shown : all)
           for (const u of textureUses(ctx.doc, m)) use(u.image, `${m.name}: ${u.channel}`);
-        if (!only) use(ctx.doc.getWorld().environment_image, 'world: environment');
+        if (!only) {
+          const own = ctx.doc.getWorld().environment_image;
+          for (const image of worldPictures(ctx.doc))
+            use(image, image === own ? 'world: environment' : 'world of a film scene or shot');
+          // (a picture the world would show again)
+          if (own && !usedBy.has(own)) use(own, 'world: environment');
+        }
         const images = ctx.doc
           .listImages()
           .filter((i) => !only || usedBy.has(i.id))
@@ -401,7 +444,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
             height: i.height,
             mime: i.mime,
             file_bytes: ctx.doc.getImageBytes(i.id)?.length ?? 0,
-            render_bytes: Math.round((i.width * i.height * 16) / 3),
+            render_bytes: Math.round((i.width * i.height * (i.mime === RADIANCE_MIME ? 12 : 16)) / 3),
             used_by: usedBy.get(i.id) ?? [],
           }));
         return {

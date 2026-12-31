@@ -81,13 +81,14 @@ Each is one undo step and works in Object Mode. `character.create` takes the fie
 | Beard        | `bearded`, `a long white beard`, `a moustache`, `unshaven`                                  |
 | Clothes      | Every item of the table [Clothes](#clothes), `cardigan`, `jeans`, `rucksack` and their like |
 | Their look   | Colours before the item, `striped`, `checked`, `spotted`, `long`, `thick`, `too large`      |
+| Creature     | `a small green creature`, `an old fox`, `a bear`; the colour is that of its coat            |
 | Trade        | `baker`, `sailor`, `fisherman`, `gardener`, `knight`, `astronaut`, `detective`, `musician`  |
 
 What the words leave open (skin, face, the other clothes) is left to chance by the name, so two
 people of whom a script says nothing do not look alike, and the same name always gives the same
-person. Hats, scarves and glasses are only put on when the words have them. A `preset` beside it
-gives what is left open instead, and every other field counts over the words. The answer's `wears`
-says what was read.
+person; each `seed` gives another one whom the words fit. Hats, scarves and glasses are only put on
+when the words have them. A `preset` beside it gives what is left open instead, and every other
+field counts over the words. The answer's `wears` says what was read.
 
 `character.dress` takes `actor`, `preset` and the fields. Without a `height` the actor keeps the one
 it has, so that its steps still fit; a character of another age (a child for a grown-up) brings its

@@ -48,14 +48,17 @@ const SPEC_KEYS = Object.keys(spec) as (keyof CharacterSpec)[];
 
 /** The spec fields of an operator's parameters over a preset's. */
 function specOf(
-  p: Record<string, unknown> & { preset?: CharacterPresetName; about?: string; name?: string },
+  p: Record<string, unknown> & { preset?: CharacterPresetName; about?: string; name?: string; seed?: number },
 ): CharacterSpec {
   const own = Object.fromEntries(
     SPEC_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]),
   ) as CharacterSpec;
   const base = p.preset && CHARACTER_PRESETS[p.preset].spec;
   if (p.about)
-    return mergeCharacterSpec(describedCharacterSpec(p.about, { kind: own.kind, name: p.name, base }), own);
+    return mergeCharacterSpec(
+      describedCharacterSpec(p.about, { kind: own.kind, name: p.name, seed: p.seed, base }),
+      own,
+    );
   return base ? mergeCharacterSpec(base, own) : own;
 }
 
@@ -140,7 +143,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           .describe(
             'Who it is, as a script says it: "a bearded man in a thick grey coat". Age, build, hair, beard, trade, ' +
               'clothes and their colours are read from it; what it leaves open is chosen by the name, always the ' +
-              'same for the same one. The other fields count over it',
+              'same for the same one, with each `seed` another one. The other fields count over it',
           ),
         ...spec,
         location: vec3.optional().describe('Where the feet stand, in metres (default: the 3D cursor)'),
