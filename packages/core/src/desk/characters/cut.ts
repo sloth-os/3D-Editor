@@ -31,7 +31,7 @@ export interface ActorCut {
 }
 
 /** The scale an object is shown at: what it is stored at, or, put away there, the largest it is keyed at. */
-function shownScale(doc: SceneDoc, o: ObjectData): Vec3 {
+export function shownScale(doc: SceneDoc, o: ObjectData): Vec3 {
   return o.scale.map((stored, index) => {
     if (Math.abs(stored) >= COLLAPSED_SCALE_MAX) return stored;
     const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: o.id, path: 'scale', index }));

@@ -17,7 +17,7 @@ import { listRigs } from '../sets/light/rig-write';
 import { listSets } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
-import { castCall, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { filmChecks, type FilmFinding } from './checks';
 import { heldCalls, heldThings, scenesWithout } from './held';
 import { filmLibrary } from './library';
@@ -276,9 +276,9 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       'cast',
       stateOf(people.length - missing.length, people.length),
       missing.length
-        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The call reads their looks from what the script says`
+        ? `Not in the scene yet: ${few(missing.map(told), 6)}. The calls read their looks from what the script says, no two alike`
         : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene`,
-      missing.map(castCall),
+      castCalls(people, missing),
     );
   }
 
@@ -318,7 +318,8 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   /** What the script puts into hands has to be there before shots show it and people take it. */
   function things(): void {
     const held = heldThings(scenes);
-    const stand = standingThings(doc, scenes);
+    // what somebody takes later is made to fit a hand, and put where it is said to stand
+    const stand = standingThings(doc, scenes).filter((t) => !held.some((h) => h.noun === t.noun));
     const lacking = stand.filter((t) => !t.there);
     const all = [...held, ...stand];
     if (!all.length)

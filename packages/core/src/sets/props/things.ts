@@ -1681,10 +1681,46 @@ export function buildRoomWindow(o: {
 }
 
 /** Slots: door, trim, brass. A panelled door seen from inside, closed; the wall's face at y = 0. */
-export function buildRoomDoor(o: { width: number; height: number; style: 'PANEL' | 'PLANK' }): Shape {
+export function buildRoomDoor(o: {
+  width: number;
+  height: number;
+  style: 'PANEL' | 'PLANK';
+  leaf: boolean;
+}): Shape {
   const b = new Shape();
   const [w, h] = [o.width / 2, o.height];
-  const y = 0.03;
+  if (o.leaf) roomDoorLeaf(b, o);
+  for (const s of [-1, 1])
+    box(b, [s > 0 ? w : -w - 0.09, -0.028, 0], [s > 0 ? w + 0.09 : -w, 0.05, h + 0.09], 1);
+  box(b, [-w, -0.028, h], [w, 0.05, h + 0.09], 1);
+  // what a leaf of its own closes against
+  if (!o.leaf) {
+    for (const s of [-1, 1]) box(b, [s > 0 ? w - 0.025 : -w, 0.078, 0], [s > 0 ? w : -w + 0.025, 0.1, h], 1);
+    box(b, [-w, 0.078, h - 0.025], [w, 0.1, h], 1);
+  }
+  return b;
+}
+
+/** Slots: wood_c, trim, brass. The leaf of such a door by itself: its hinge is the Z axis, it lies along +X. */
+export function buildRoomDoorLeaf(o: { width: number; height: number; style: 'PANEL' | 'PLANK' }): Shape {
+  const b = new Shape();
+  roomDoorLeaf(b, o, true);
+  // the hinge is at the face towards the room: open, the leaf stands clear of its frame
+  b.place(0, [o.width / 2, -LEAF_Y, 0]);
+  return b;
+}
+
+/** How far the leaf lies in the wall (m). */
+const LEAF_Y = 0.03;
+
+/** The leaf in its frame; `both`: with a back that can be looked at. */
+function roomDoorLeaf(
+  b: Shape,
+  o: { width: number; height: number; style: 'PANEL' | 'PLANK' },
+  both = false,
+): void {
+  const [w, h] = [o.width / 2, o.height];
+  const y = LEAF_Y;
   if (o.style === 'PANEL') {
     box(b, [-w, y, 0.008], [w, y + 0.04, h], 0, 0.86);
     const st = 0.11;
@@ -1721,27 +1757,25 @@ export function buildRoomDoor(o: { width: number; height: number; style: 'PANEL'
       );
     for (const z of [0.25, h - 0.3]) box(b, [-w + 0.03, y - 0.025, z], [w - 0.03, y, z + 0.11], 0, 0.92);
   }
-  for (const s of [-1, 1])
-    box(b, [s > 0 ? w : -w - 0.09, -0.028, 0], [s > 0 ? w + 0.09 : -w, 0.05, h + 0.09], 1);
-  box(b, [-w, -0.028, h], [w, 0.05, h + 0.09], 1);
-  const s = b.vertexCount;
-  b.tint(1);
-  addTurned(
-    b,
-    [
-      [0, 0],
-      [0.026, 0],
-      [0.026, 0.006],
-      [0.009, 0.01],
-      [0.009, 0.035],
-      [0.026, 0.045],
-      [0.022, 0.066],
-      [0, 0.07],
-    ],
-    { mat: 2 },
-  );
-  tipX(b, s, Math.PI / 2, [w - 0.065, y - 0.014, 1.0]);
-  return b;
+  for (const side of both ? [1, -1] : [1]) {
+    const s = b.vertexCount;
+    b.tint(1);
+    addTurned(
+      b,
+      [
+        [0, 0],
+        [0.026, 0],
+        [0.026, 0.006],
+        [0.009, 0.01],
+        [0.009, 0.035],
+        [0.026, 0.045],
+        [0.022, 0.066],
+        [0, 0.07],
+      ],
+      { mat: 2 },
+    );
+    tipX(b, s, (side * Math.PI) / 2, [w - 0.065, side > 0 ? y - 0.014 : y + 0.04, 1.0]);
+  }
 }
 
 /** Slots: wood, book, book_b, book_c, ceramic, ceramic_b, food, leaf_b. A board on the wall with things on it; its top at z = 0. */
@@ -2062,9 +2096,24 @@ export const THING_PROPS: readonly SetPropDef[] = [
       width: metres(0.6, 1.8, 0.9, 'Width'),
       height: metres(1.5, 2.8, 2.05, 'Height'),
       style: choice(['PANEL', 'PLANK'] as const, 'PANEL', 'Panelled or of planks'),
+      leaf: flag(true, 'The door itself; without it only the frame, for a room_door_leaf to hang in'),
     },
     slots: ['wood_c', 'trim', 'brass'],
     build: buildRoomDoor,
+  }),
+  prop({
+    id: 'room_door_leaf',
+    name: 'Leaf of a Room Door',
+    category: 'BUILDINGS',
+    description:
+      'The door of a room without its frame: its hinge is the Z axis, so turning it about Z opens it (action.door)',
+    params: {
+      width: metres(0.6, 1.8, 0.9, 'Width'),
+      height: metres(1.5, 2.8, 2.05, 'Height'),
+      style: choice(['PANEL', 'PLANK'] as const, 'PANEL', 'Panelled or of planks'),
+    },
+    slots: ['wood_c', 'trim', 'brass'],
+    build: buildRoomDoorLeaf,
   }),
   prop({
     id: 'wall_shelf',

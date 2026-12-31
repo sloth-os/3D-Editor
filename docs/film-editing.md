@@ -125,6 +125,14 @@ settings of which only those given change (`{"rate": 110}`), with `like` those o
 (`{"like": "OLD_MAN", "rough": 0.6}`). `rename` changes the name in the script too, in cues and in
 the action.
 
+Who has no actor yet is brought in with the calls of [the step `cast`](#what-to-do-next). They make
+people as the script tells of them where they come in:
+`NORA (34), a baker in a red dress and a straw hat,` is a woman of that age in those clothes,
+`MOSS, a small green creature,` a green monster. Whether a man or a woman is meant is taken from he
+or she, from words such as `mother`, else from the first name. What is not told is left to chance,
+by the name: the same script gives the same people, and no two of them have the same hair or the
+same main colour of clothes. `character.update` or a preset changes them.
+
 `film.scene {number, set?, only?, not_only?, hide?, show?, mood?, palette?, world?, lights?, look?, notes?, clear?}`
 says what holds for all shots of a scene: its set, its light, its look
 ([inheritance](film.md#the-film-in-a-project)). A scene that gets a set gets the sky, sun and mist
@@ -386,27 +394,30 @@ it makes are keys on the characters and the things they use, to be changed like 
 
 **What a sentence makes them do.**
 
-| The script says                                                             | What happens                                                                                                                                                                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `walks to the window`, `runs over to Ben`                                   | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person                                                                                                                        |
-| `crosses the square`, `walks across the yard`                               | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                                                                  |
-| `stops`, `pauses`, `stays`                                                  | They stand where the way has brought them, and breathe                                                                                                                                                                              |
-| `comes in`, `leaves`, `runs out into the yard`                              | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                    |
-| `follows the firefly`, `runs after the ball`                                | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect                                                                                                                   |
-| `steps back from the fire`, `paces`                                         | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                                                                   |
-| `sits down on the bench beside her`                                         | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                                                      |
-| `kneels`, `lies down`, `gets up`                                            | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                                                           |
-| `jumps up`, `wakes` as the first thing told                                 | They begin on a seat, or in a bed, near what they do next                                                                                                                                                                           |
-| `looks at the tower`, `turns to him`                                        | Eyes and head; the body too when it is beside or behind them. At a window they look out of it. `looks at the lamp, then at her`, `looks from the boat to the shore`: one after the other                                            |
-| `picks up the lamp`, `holds the lamp`                                       | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start. What has a handle (a lantern, a bucket, a bag) hangs upright from the hand                                     |
-| `lifts the lamp`, `holds it up`                                             | Off its place into the hand, and then up; `lifts it high` holds a lamp over the head as a sign and swings it; what is in the hand already goes up from there. It stays up until what comes next has happened, and they look past it |
-| `gives her the lamp`, `takes it from him`                                   | Both hands go out, and it changes hands                                                                                                                                                                                             |
-| `taps the glass`, `shakes the lever`, `turns the wheel`, `touches the door` | The hands go to the thing itself: fingertips on the pane, a fist round the lever, hands along with the wheel while the eyes look ahead; the back bends as far as it must                                                            |
-| `throws the ball to Ben`, `Ben catches it`                                  | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground                                                                                                                   |
-| `puts the lamp on the bench`                                                | Down on the top of the bench, or on the ground before them                                                                                                                                                                          |
-| `hugs`, `takes her hand`, `touches his arm`                                 | They go close enough for it                                                                                                                                                                                                         |
-| `smiles`, `in tears`, `(angry)`                                             | An expression, from there until the shot is over or another feeling comes                                                                                                                                                           |
-| `waves`, `laughs`, `points at the tower` …                                  | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                                                                |
+| The script says                                                                                          | What happens                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `walks to the window`, `runs over to Ben`                                                                | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person                                                                                                                                                                                                                 |
+| `crosses the square`, `walks across the yard`                                                            | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                                                                                                                                                           |
+| `stops`, `pauses`, `stays`                                                                               | They stand where the way has brought them, and breathe                                                                                                                                                                                                                                                                       |
+| `comes in`, `leaves`, `runs out into the yard`                                                           | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                                                                                                             |
+| `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect                                                                                                                                                                                                            |
+| `steps back from the fire`, `paces`                                                                      | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                                                                                                                                                            |
+| `sits down on the bench beside her`                                                                      | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                                                                                                                                               |
+| `kneels`, `lies down`, `gets up`                                                                         | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                                                                                                                                                    |
+| `jumps up`, `wakes` as the first thing told                                                              | They begin on a seat, or in a bed, near what they do next                                                                                                                                                                                                                                                                    |
+| `looks at the tower`, `turns to him`                                                                     | Eyes and head; the body too when it is beside or behind them. At a window they look out of it. `looks at the lamp, then at her`, `looks from the boat to the shore`: one after the other                                                                                                                                     |
+| `picks up the lamp`, `holds the lamp`                                                                    | They go to it, bend for what lies low, and it goes with the hand; who holds it from the start has it from the start. What has a handle (a lantern, a bucket, a bag) hangs upright from the hand                                                                                                                              |
+| `lifts the lamp`, `holds it up`                                                                          | Off its place into the hand, and then up; `lifts it high` holds a lamp over the head as a sign and swings it; what is in the hand already goes up from there. It stays up until what comes next has happened, and they look past it                                                                                          |
+| `gives her the lamp`, `takes it from him`                                                                | Both hands go out, and it changes hands                                                                                                                                                                                                                                                                                      |
+| `taps the glass`, `shakes the lever`, `turns the wheel`, `touches the door`                              | The hands go to the thing itself: fingertips on the pane, a fist round the lever, hands along with the wheel while the eyes look ahead; the back bends as far as it must                                                                                                                                                     |
+| `throws the ball to Ben`, `Ben catches it`                                                               | It leaves the hand, flies as things fall and lands in the other hand; "misses it" lets it come down on the ground                                                                                                                                                                                                            |
+| `puts the lamp on the bench`                                                                             | Down on the top of the bench, or on the ground before them                                                                                                                                                                                                                                                                   |
+| `opens the door and comes in`, `closes the gate`                                                         | A hand opens it by the handle, they go through, and it stays open until somebody closes it. Who comes in stands behind it before; who comes in or goes out by a door that is shut opens it first. The door has to turn on its hinge: those of a room set do, elsewhere hang a `door_leaf` or a `room_door_leaf` (`set.prop`) |
+| `hugs him`, `Anna and Ben shake hands`, `high-fives`, `puts an arm around her`, `a hand on his shoulder` | Whoever begins it walks to the other, and both do it with the hands where the other's body is ([together](film-animation.md)); a grown-up kneels to hug a child; after a hug one steps back. Somebody who sits is only reached for                                                                                           |
+| `takes her hand`, `touches his arm`                                                                      | They go close enough for it                                                                                                                                                                                                                                                                                                  |
+| `stirs the pot`, `eats the soup`, `reads`, `types`                                                       | Work goes on until they do or say something else                                                                                                                                                                                                                                                                             |
+| `smiles`, `in tears`, `(angry)`                                                                          | An expression, from there until the shot is over or another feeling comes                                                                                                                                                                                                                                                    |
+| `waves`, `laughs`, `points at the tower` …                                                               | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                                                                                                                                                         |
 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
@@ -436,7 +447,8 @@ when its way has changed.
 this scene only: other scenes and what was animated between them stay. Who has other animation in
 the scene, or whose keys were changed by hand since, is left alone (`left_as_they_are`) until
 `replace: true` says otherwise. When shots or script change, or a line is heard at another time than
-before, `film.check` finds `acting_outdated`: `film.perform` again puts it right.
+before, `film.check` finds `acting_outdated`: `film.perform` again puts it right. What went wrong or
+could not be acted stays in the film too: `film.check` says it as `acting_fault` and `not_acted`.
 
 **Cameras.** When people walk, a camera that was placed for where they stood is wrong. `AUTO` places
 those of the scene's cameras anew that still stand as the program put them; one that was moved by
@@ -649,7 +661,9 @@ more shots in a row of one length (`even_beat`), a shot that lasts long after it
 beginning (`no_build`).
 
 **Another order.** `film.reorder` moves shots in the film alone. Scene time and script stay as they
-are, and lines, sounds and titles tied to the shots go along.
+are, and lines, sounds and titles tied to the shots go along. What lies under several shots, the
+music and the sound of a room, was made for the old order: `to_do` in the answer names it, with the
+operator that makes it anew.
 
 ## Storyboards
 
@@ -873,6 +887,8 @@ timecode and a line of text, as the operator answers them.
 | `places_outdated`        | warning  | Shots or cast of a scene changed after its characters' places were keyed         |
 | `nobody_acts`            | info     | A scene has shots of its characters, but none of them moves yet                  |
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
+| `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
+| `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
@@ -1080,14 +1096,15 @@ them.
 cameras, voices, acting, light, a look, title and credits, subtitles, music and sounds. It calls the
 operators of [the steps](#what-to-do-next) one after the other, and all it makes can be changed.
 
-| Parameter                    | What it is                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `template`                   | A ready story (below)                                                        |
-| `script`                     | Or your own script                                                           |
-| `title`, `author`, `logline` | For the settings, the title and the credits                                  |
-| `style`, `look`              | How it is cut (`film.shots_from_script`), and a look of `look.apply_preset`  |
-| `to`                         | `SCRIPT`, `SHOTS` (people, places and cameras) or `FILM` (all of it)         |
-| `replace`                    | Puts the story in the place of the film there is; without it that is refused |
+| Parameter                    | What it is                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `template`                   | A ready story (below)                                                                         |
+| `script`                     | Or your own script                                                                            |
+| `title`, `author`, `logline` | For the settings, the title and the credits                                                   |
+| `style`, `look`              | How it is cut (`film.shots_from_script`), and a look of `look.apply_preset`                   |
+| `to`                         | `SCRIPT`, `SHOTS` (people, places and cameras) or `FILM` (all of it)                          |
+| `surfaces`                   | Wood, stone and cloth on sets and people in place of plain colours; it takes about 10 s a set |
+| `replace`                    | Puts the story in the place of the film there is; without it that is refused                  |
 
 | `template`  | Story                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------ |

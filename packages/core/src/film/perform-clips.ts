@@ -12,6 +12,7 @@ import type { ScriptLine } from './scenes';
 const BY_WORDS: readonly [verb: RegExp, rest: RegExp, clip: string][] = [
   [/^shake$/, /\bhead\b/i, 'shake_head'],
   [/^shake$/, /\b(?:hands?|fist)\b/i, 'talk_firm'],
+  [/^stir$/, /./, 'stir_pot'],
   [/^(?:tap|knock|rap)$/, /./, 'tap_glass'],
   [
     /^(?:lift|raise|hold|swing|wave)$/,

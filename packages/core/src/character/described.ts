@@ -1,6 +1,7 @@
 import { seedOf } from '../audio/picture/cue';
 import { COLOR_WORDS } from '../desk/brief/plan';
 import type { HumanoidKind } from '../desk/characters/mannequin';
+import { sexOf } from './he-she';
 import { CHARACTER_PRESETS, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
 import {
@@ -13,6 +14,7 @@ import {
   type ClothesSlot,
   type HairStyle,
 } from './spec';
+import type { Species } from './species';
 
 /*
  * A person from the words of a script: '60, a bearded man in a thick grey coat'. What the words say is read
@@ -80,7 +82,7 @@ const CLOTHES: readonly (readonly [string, ClothesItem])[] = [
   ['shorts', 'shorts'],
   ['trousers|jeans|pants|breeches', 'trousers'],
   ['apron', 'apron'],
-  ['wellies|wellingtons|rubber boots|wellington boots', 'wellies'],
+  ['wellies|wellingtons|(?:rubber|rain|wellington) boots', 'wellies'],
   ['boots', 'boots'],
   ['sneakers|trainers', 'sneakers'],
   ['gloves|mittens', 'gloves'],
@@ -156,6 +158,8 @@ const NOT = '\\b(?:(no|without)\\s+(?:an?\\s+|any\\s+)?)?';
 const SAID_ONLY: ReadonlySet<ClothesSlot> = new Set(['head', 'eyes', 'neck', 'back', 'cape', 'hands']);
 const GREYS_AT = 55;
 const BEARD_AT = 21;
+/** How far the numbers of one name lie apart. */
+const SEED_STEP = 7919;
 
 const colourIn = (words: string, table: Readonly<Record<string, string>>): string | undefined =>
   words
@@ -184,31 +188,95 @@ function piece(item: ClothesItem, words: string): CharacterClothes {
   };
 }
 
-const SHE = /\b(?:woman|girl|mother|grandmother|grandma|granny|lady|sister|daughter|queen|aunt)\b/;
-const HE = /\b(?:man|boy|father|grandfather|grandpa|brother|son|king|uncle)\b/;
+const CREATURES: readonly (readonly [RegExp, Species])[] = [
+  [/\b(?:cat|kitten|tomcat)$/, 'cat'],
+  [/\b(?:fox|vixen)$/, 'fox'],
+  [/\b(?:dog|puppy|hound|terrier|wolf)$/, 'dog'],
+  [/\bbear$/, 'bear'],
+  [/\b(?:rabbit|bunny|hare)$/, 'rabbit'],
+  [/\b(?:mouse|rat)$/, 'mouse'],
+  [/\b(?:monster|creature|goblin|troll|gremlin|ogre|imp|alien|beast)$/, 'monster'],
+];
+/** The parts of a description that say who it is, not what is with them: 'a boy with a toy bear' is no bear. */
+export const beings = (words: string): string[] =>
+  words
+    .toLowerCase()
+    .split(/[,.;:()]/)
+    .map((part) => part.split(/\s(?:in|with|of|on|at|from|who|and|wearing|like)\s/)[0].trim());
 
-const kindIn = (words: string, age: number | null): HumanoidKind | undefined => {
+/** The creature the words speak of; null for a person. */
+export function creatureIn(words: string): Species | null {
+  const parts = beings(words);
+  return CREATURES.find(([re]) => parts.some((part) => re.test(part)))?.[1] ?? null;
+}
+
+/** Of what age and sex the person is the words speak of, as far as they tell. */
+export function kindInWords(about: string, age: number | null = null): HumanoidKind | undefined {
+  const words = beings(about).join(' , ');
   if (/\b(?:toddler|baby)\b/.test(words) || (age !== null && age < 4)) return 'toddler';
   if (age === null ? /\b(?:boy|girl|child|kid)\b/.test(words) : age < 14) return 'child';
-  if (age === null ? /\b(?:old|elderly|grand[a-z]+)\b/.test(words) : age >= 65) return 'elder';
-  if (SHE.test(words)) return 'woman';
-  if (HE.test(words)) return 'man';
-  return undefined;
-};
+  if (
+    age === null
+      ? /\b(?:old(?! friend)|elderly|grand(?:[mp]a|mother|father|dad)|granny)\b/.test(words)
+      : age >= 65
+  )
+    return 'elder';
+  const sex = sexOf(words);
+  return sex ? (sex === 'she' ? 'woman' : 'man') : undefined;
+}
+
+/** The clothes the words speak of, the parts of the body they leave bare, and the other words. */
+function clothesIn(words: string): {
+  worn: Map<ClothesSlot, CharacterClothes>;
+  bare: Set<ClothesSlot>;
+  left: string;
+} {
+  const worn = new Map<ClothesSlot, CharacterClothes>();
+  const bare = new Set<ClothesSlot>();
+  let left = words;
+  for (const [names, item] of CLOTHES)
+    left = left.replace(
+      new RegExp(`${NOT}${BEFORE}(?:${names})\\b`, 'g'),
+      (_, no: string, before: string) => {
+        const slot = CLOTHES_SLOT[item];
+        if (no) bare.add(slot);
+        else if (!worn.has(slot)) worn.set(slot, piece(item, before));
+        return ' ,';
+      },
+    );
+  return { worn, bare, left };
+}
+
+/** A creature has the coat of its kind, unless a colour is said of it, and wears what is said. */
+function describedCreature(species: Species, words: string, kind?: HumanoidKind): CharacterSpec {
+  const { worn, left } = clothesIn(words);
+  const skin = colourIn(beings(left).join(' '), COLOR_WORDS);
+  let spec: CharacterSpec = {
+    species,
+    ...(kind ? { kind } : {}),
+    ...(skin ? { skin } : {}),
+    ...(worn.size ? { clothes: [...worn.values()] } : {}),
+  };
+  for (const [re, change] of BUILDS)
+    if (change.build && re.test(left)) spec = mergeCharacterSpec(spec, change);
+  return spec;
+}
 
 /**
- * The person `about` speaks of. `kind` counts over the words, `base` gives what they leave open (default: chance,
- * by `name`).
+ * The person or creature `about` speaks of. `kind` counts over the words, `base` gives what they leave open
+ * (default: chance, by `name`; each `seed` another one whom the words fit).
  */
 export function describedCharacterSpec(
   about: string,
-  o: { kind?: HumanoidKind; name?: string; base?: CharacterSpec } = {},
+  o: { kind?: HumanoidKind; name?: string; seed?: number; base?: CharacterSpec } = {},
 ): CharacterSpec {
   let rest = ` ${about.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')} `;
   const age = Number(/\b(\d{1,2})\b/.exec(rest)?.[1] ?? NaN);
-  const kind = o.kind ?? kindIn(rest, Number.isNaN(age) ? null : age) ?? o.base?.kind;
-  const sex = SHE.test(rest) ? 'she' : HE.test(rest) ? 'he' : undefined;
-  const chosen = o.base ?? randomCharacterSpec(seedOf((o.name ?? about).toLowerCase()), kind, sex);
+  const kind = o.kind ?? kindInWords(rest, Number.isNaN(age) ? null : age) ?? o.base?.kind;
+  const species = o.base ? null : creatureIn(about);
+  if (species) return describedCreature(species, rest, o.kind);
+  const seed = (seedOf((o.name ?? about).toLowerCase()) + (o.seed ?? 0) * SEED_STEP) >>> 0;
+  const chosen = o.base ?? randomCharacterSpec(seed, kind, sexOf(rest) ?? undefined);
   const trade = TRADES.find(([re]) => re.test(rest));
   const outfit = trade
     ? CHARACTER_PRESETS[trade[1]].spec.clothes!
@@ -253,15 +321,8 @@ export function describedCharacterSpec(
   );
 
   // clothes: what is said takes the place of what covers the same part
-  const worn = new Map<ClothesSlot, CharacterClothes>();
-  const bare = new Set<ClothesSlot>();
-  for (const [names, item] of CLOTHES)
-    rest = rest.replace(new RegExp(`${NOT}${BEFORE}(?:${names})\\b`, 'g'), (_, no: string, words: string) => {
-      const slot = CLOTHES_SLOT[item];
-      if (no) bare.add(slot);
-      else if (!worn.has(slot)) worn.set(slot, piece(item, words));
-      return ' ,';
-    });
+  const { worn, bare, left: others } = clothesIn(rest);
+  rest = others;
   const dressed = (slot: ClothesSlot): string | undefined => worn.get(slot)?.item;
   const left = outfit.filter((c) => {
     const slot = CLOTHES_SLOT[c.item];

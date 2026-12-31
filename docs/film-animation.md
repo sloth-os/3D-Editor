@@ -139,7 +139,7 @@ desk's mannequins, and a hand laid on the chin arrives at the chin.
 | `feeling`  | `laugh`, `cry`, `scared`, `cheer`, `plead`, `wonder`, `stop_shy`, `raise_head`, `facepalm`, `stretch`, `shiver`, `stomp`                                                           |
 | `reaction` | `startle`, `jump_up` (sit), `hear_turn`, `fall`                                                                                                                                    |
 | `stance`   | `sit_down`, `stand_up` (sit), `kneel`, `rise` (kneel), `lie_down`, `wake_up` (lie), `stand_from_ground` (ground, after `fall`)                                                     |
-| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
+| `action`   | `pick_up`, `put_down`, `hug`, `push`, `pull`, `read`, `eat`, `stir_pot`, `drink`, `type` (sit), `tap_glass`, `shake_lever`, `lift_lamp`, `signal_lamp`, `turn_wheel`, `throw`, `catch`, `kick` |
 | `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                               |
 | `dance`    | `dance`, `dance_twist`                                                                                                                                                             |
 

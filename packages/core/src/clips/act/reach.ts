@@ -10,6 +10,8 @@ import { FrameState } from '../../eval/frame-state';
 import { newId } from '../../util/id';
 import { refreshAttached } from '../../desk/characters';
 import { freeHeldArm } from '../../desk/characters/attach';
+import { shownScale } from '../../desk/characters/cut';
+import { COLLAPSED_SCALE_MAX } from '../../desk/hide';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import {
   SIDES,
@@ -404,10 +406,11 @@ export class Figure {
     return posedBody(this.body, this.under.at(frame));
   }
 
-  /** Metres of the world to one of its own. */
+  /** Metres of the world to one of its own; of who is put away by then, as they are when they are seen. */
   size(frame: number): number {
     const m = this.world(frame);
-    return Math.hypot(m[0], m[1], m[2]) || 1;
+    const k = Math.hypot(m[0], m[1], m[2]);
+    return k > COLLAPSED_SCALE_MAX ? k : shownScale(this.doc, this.doc.getObject(this.meta.id)!)[0];
   }
 
   /** Which way it looks, degrees as desk.actor_face counts them, and radians about Z. */

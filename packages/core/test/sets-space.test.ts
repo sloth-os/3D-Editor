@@ -149,6 +149,23 @@ describe('the pieces of a set, for cameras and people', () => {
     expect(space.outside([c[0], y0 - 6, 1.2], [c[0], y0 - 20, 1.2], broad)).toBe(0);
   });
 
+  it('has a hallway behind the door of a room, for those who go through it', () => {
+    const { doc, ok } = filmEditor();
+    const { collection, marks } = ok('set.create', { kind: 'INTERIOR', variant: 'KITCHEN' });
+    const space = spaceOf(doc, collection);
+    const [x, y] = marks.find((m: { name: string }) => m.name === 'door').at;
+    const hall = space.pieces((label) => /hallway$/i.test(label))[0];
+    const behind: Vec3 = [(hall.min[0] + hall.max[0]) / 2, y, 1];
+    expect(Math.abs(behind[0] - x)).toBeLessThan(2.5);
+    expect(space.inRoom(behind)).toBe(false);
+    expect(space.inRoom(behind, true)).toBe(true);
+    // the way there leaves no gap between the room and the hallway
+    for (let t = 0; t <= 1; t += 0.05) {
+      const p: Vec3 = [x + (behind[0] - x) * t, y, 1];
+      expect(space.inRoom(p, true), `${p}`).toBe(true);
+    }
+  });
+
   it('is nothing for a set without meshes', () => {
     const { doc } = filmEditor();
     const empty = doc.addCollection({ name: 'Empty' });

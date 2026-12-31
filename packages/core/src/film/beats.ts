@@ -1,3 +1,4 @@
+import { sexOf, sexOfName } from '../character/he-she';
 import { moodDeed, readDeed, type ScriptDeed } from './deeds';
 import type { FountainElement } from './fountain';
 import { fountainPlain, isCapitals } from './fountain';
@@ -274,11 +275,25 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
   const votes = new Map<string, number>();
   let last: string | null = null;
   for (const s of sentences) {
-    const words = scriptWords(s).map((w) => w.word);
-    const who = [...new Set(find(words).map((x) => x.name))];
-    const low = words.map((w) => w.toLowerCase());
+    const read = scriptWords(s);
+    const words = read.map((w) => w.word);
+    const hits = find(words);
+    const who = [...new Set(hits.map((x) => x.name))];
+    // in 'NORA stares at him' he is somebody else than Nora
+    const acts = hits.length && !hits[0].owns ? (actionVerbs(s).find((v) => v.at >= hits[0].to)?.at ?? 0) : 0;
+    const low = words.map((w, i) => {
+      const p = w.toLowerCase();
+      return acts && i > acts && isObject(p, words, i, s, read) ? '' : p;
+    });
     const she = low.some((w) => w === 'she' || w === 'her' || w === 'herself' || w === 'hers');
     const he = low.some((w) => w === 'he' || w === 'his' || w === 'him' || w === 'himself');
+    // 'She runs to BEN and hugs him': she is who was named before, and nothing is told of Ben but that he is another
+    const opens = /^s?he$/.exec(low[0] ?? '')?.[0];
+    if (opens && hits.length) {
+      if (last && !who.includes(last)) votes.set(last, (votes.get(last) ?? 0) + (opens === 'she' ? 1 : -1));
+      last = who[0];
+      continue;
+    }
     const one = who.length === 1 ? who[0] : !who.length && /^(?:he|she|his|her)$/.test(low[0]) ? last : null;
     // 'BEN wipes her face', after ANNA who is called she: that tells nothing of BEN
     const own = low.some((w) => /^(?:s?he|himself|herself)$/.test(w));
@@ -294,7 +309,8 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
   }
   const called = new Map<string, 'he' | 'she'>();
   for (const [name, n] of votes) if (n) called.set(name, n > 0 ? 'she' : 'he');
-  // nobody says he or she of them: what they are introduced as, 'PIM, 9, a boy in a yellow coat', 'OLD WOMAN'
+  // nobody says he or she of them: what they are introduced as, 'PIM, 9, a boy in a yellow coat', 'OLD WOMAN', or
+  // what most who are named so are
   for (const name of names) {
     if (called.has(name)) continue;
     const kind =
@@ -311,20 +327,11 @@ export function nameBook(elements: readonly FountainElement[], cast: readonly st
         // 'the old woman HALDA'
         const before = /\b(?:an?|the)\s+([^,.;:]+)$/i.exec(s.slice(0, words[hit.at].at).trimEnd());
         return sexOf((after?.[1] ?? before?.[1] ?? '').split(/\s+(?:in|with|of|who|from|and)\s+/i)[0]);
-      }, null);
+      }, null) ??
+      sexOfName(name);
     if (kind) called.set(name, kind);
   }
   return { names, find, called };
-}
-
-const WOMAN =
-  /\b(?:woman|girl|mother|mum|mom|grandmother|granny|grandma|aunt|sister|daughter|wife|widow|lady|queen|princess|witch|waitress|actress|mrs|ms|miss)\b/i;
-const MAN =
-  /\b(?:man|boy|father|dad|grandfather|grandpa|uncle|brother|son|husband|widower|gentleman|king|prince|wizard|waiter|fisherman|mr|sir)\b/i;
-/** What words that say who somebody is make of them; null when they tell neither or both. */
-function sexOf(words: string): 'he' | 'she' | null {
-  const [she, he] = [WOMAN.test(words), MAN.test(words)];
-  return she === he ? null : she ? 'she' : 'he';
 }
 
 /** Kinds of action nothing without life does: of the wind, 'takes the sail' is how things are. */
@@ -461,6 +468,9 @@ const SUPER = /^(?:SUPER|TITLE|CAPTION|CHYRON|TITLE CARD|TEXT ON SCREEN|ON SCREE
 /** What a thing does without going anywhere. */
 const SHOWS_UP = /^(?:appear|emerge|disappear|vanish)$/;
 const COMES_OUT = /\bout (?:of|from)\b/i;
+const COMES_BY = /\bout(?:side)?\b/i;
+/** Out of the picture into something farther on. */
+const OUT_TO = /\bout (?:to|into|onto|through|over|across|towards?)\b/i;
 const lastOf = (text: string): string => scriptWords(text).pop()?.word ?? '';
 
 /** Reads the action of a scene paragraph by paragraph. */
@@ -554,8 +564,12 @@ export class BeatReader {
         const lately = not
           ? [...this.recent].reverse().find((n) => n !== not && this.book.called.get(n) === g)
           : this.lastOf.get(g);
+        // 'runs to BEN and hugs him', when nothing else tells what Ben is called
+        const beside = not
+          ? people.filter((x) => x.at < i && x.name !== not && !this.book.called.get(x.name)).pop()?.name
+          : undefined;
         const one = this.last === not || this.book.called.get(this.last ?? '') ? null : this.last;
-        const name = earlier ?? lately ?? one;
+        const name = earlier ?? beside ?? lately ?? one;
         if (name && !named.some((n) => i >= n.at && i < n.to))
           people.push({
             name,
@@ -651,6 +665,11 @@ export class BeatReader {
     // 'She steps out of the door', first seen in the yard: she comes
     if (by && this.outside && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_OUT.test(text))
       kinds[0] = doing[0].kind = 'ENTER';
+    // 'Nora comes out': wherever the scene plays, that is towards us
+    else if (by && kinds[0] === 'EXIT' && !this.seen.includes(by) && COMES_BY.test(text)) {
+      const comes = doing[0].base === 'come' || (this.outside && !OUT_TO.test(text));
+      if (comes) kinds[0] = doing[0].kind = 'ENTER';
+    }
     if (!kinds.length)
       kinds = [sounds.length ? 'SOUND' : /\b(?:beat|pause|silence)\b/i.test(text) ? 'WAIT' : 'STATE'];
     const kind = RANK.find((k) => kinds.includes(k)) ?? 'STATE';

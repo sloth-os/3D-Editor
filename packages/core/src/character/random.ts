@@ -157,7 +157,7 @@ const SHAPES: readonly FaceShapeName[] = ['oval', 'round', 'square', 'heart', 'l
 const NOSES: readonly NoseName[] = ['button', 'snub', 'round', 'straight', 'long', 'broad', 'hooked'];
 const KINDS: readonly HumanoidKind[] = ['man', 'woman', 'man', 'woman', 'child', 'child', 'elder', 'toddler'];
 
-/** A person by chance: the same seed and kind give the same one. `sex`: when a child or an old one is known to be it. */
+/** A person by chance: the same seed, kind and sex give the same one. `sex`: when a child or an old one is known to be it. */
 export function randomCharacterSpec(seed: number, kind?: HumanoidKind, sex?: 'he' | 'she'): CharacterSpec {
   let n = 0;
   const u = (): number => chance(seed, 500 + n++);
@@ -195,12 +195,12 @@ export function randomCharacterSpec(seed: number, kind?: HumanoidKind, sex?: 'he
   );
   const extra = who === 'toddler' ? null : pick(EXTRAS[small ? 'child' : 'grown']);
   const clothes = [...outfit, ...(extra ? [extra] : [])].map((x) => {
-    const drawn = x.p !== undefined && u() < 0.5;
+    const patterned = x.p !== undefined && u() < 0.5;
     return {
       item: x.item,
       color: palette[x.c],
       ...(x.t !== undefined ? { trim: palette[x.t] } : {}),
-      ...(drawn
+      ...(patterned
         ? { pattern: pick(['stripes', 'checks', 'dots'] as const), pattern_color: palette[x.p!] }
         : {}),
     };

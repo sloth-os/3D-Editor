@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   characterSpecSchema,
   checkCharacterSpec,
+  creatureIn,
   describedCharacterSpec,
+  kindInWords,
   readCharacterSpec,
 } from '../src/index';
 import { filmEditor } from './film-script-fixture';
@@ -83,6 +85,33 @@ describe('a person in words', () => {
     expect(new Set(looks).size).toBe(looks.length);
   });
 
+  it('reads creatures by what somebody is, not by what they have', () => {
+    expect(read('60, a sailor in a big red woolly hat and rubber boots, from the escape')).toMatchObject({
+      clothes: expect.arrayContaining([
+        expect.objectContaining({ item: 'beanie', color: '#c8322d' }),
+        expect.objectContaining({ item: 'wellies' }),
+      ]),
+    });
+    expect(describedCharacterSpec('a small green creature in a blue scarf')).toEqual({
+      species: 'monster',
+      skin: '#3d9a4f',
+      clothes: [{ item: 'scarf', color: '#2f6fd0' }],
+    });
+    expect(creatureIn('a girl with a black cat')).toBeNull();
+    expect(creatureIn('9, an old fox')).toBe('fox');
+    expect([
+      kindInWords("a girl in her father's coat"),
+      kindInWords('an old fisherman'),
+      kindInWords('a nurse'),
+    ]).toEqual(['child', 'elder', undefined]);
+  });
+
+  it('has another one for each seed, whom the words fit as well', () => {
+    const [a, b] = [read('a woman in a red coat', { seed: 1 }), read('a woman in a red coat', { seed: 2 })];
+    expect([a.wears('coat')!.color, b.wears('coat')!.color]).toEqual(['#c8322d', '#c8322d']);
+    expect(JSON.stringify([a.skin, a.hair, a.face])).not.toBe(JSON.stringify([b.skin, b.hair, b.face]));
+  });
+
   it('takes any text', () => {
     for (const about of [
       '',
@@ -131,7 +160,7 @@ describe('character.create {about}', () => {
       expect(cast.map((c: { params: unknown }) => c.params)).toEqual([
         { name: 'Nuri', kind: 'child', about: '11, a girl with a red scarf' },
         { name: 'Bo', kind: 'man', about: '60, a bearded man in a thick coat' },
-        { name: 'Tess', kind: 'adult', about: 'a grown-up' },
+        { name: 'Tess', kind: 'woman', about: 'a woman', seed: 1 },
       ]);
     },
   );

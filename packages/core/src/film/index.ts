@@ -39,6 +39,7 @@ export * from './cut';
 export * from './ripple';
 export * from './pacing';
 export * from './calls';
+export * from './role-looks';
 export * from './checks';
 export * from './shots-from-script';
 export * from './describe';

@@ -1,10 +1,12 @@
 import type { SceneDoc } from '../doc/scene-doc';
+import { CHARACTER_PART_PROP } from '../character/parts';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import type { DeskAngle, DeskFraming, ShotData, ShotPlan, TransitionData } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import { defaultTransition } from '../doc/film-defaults';
 import { lyingInShots, tieCamera } from '../desk/aboard';
+import { jumpCut } from '../desk/checks';
 import { freeAmount, outsideIn } from '../desk/free-view';
 import {
   boxCenter,
@@ -119,7 +121,9 @@ export function thingNamed(
 ): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
-  const last = wordsOf(thing.split(WHERE_IT_IS)[0]).pop() ?? want[want.length - 1];
+  // 'a box of flour' is a box; 'the glass of the lamp' is part of one
+  const what = thing.split(WHERE_IT_IS)[0].replace(/\s+of\s+(?!(?:the|an?|his|her|its|their)\s).*$/i, '');
+  const last = wordsOf(what).pop() ?? want[want.length - 1];
   const sets = doc.getFilm().sets.filter((id) => doc.getCollection(id));
   const named = new Map(sets.map((id) => [id, new Set(wordsOf(doc.getCollection(id)!.name))]));
   const roots = new Set(listSets(doc).map((r) => r.root));
@@ -128,6 +132,8 @@ export function thingNamed(
   let best: { id: string; score: number } | null = null;
   for (const o of objects) {
     if (o.type === 'CAMERA' || o.type === 'LIGHT' || o.hide_render || roots.has(o.id)) continue;
+    // the apron somebody wears is none to take
+    if (o.custom_props?.[CHARACTER_PART_PROP]) continue;
     if (scene !== undefined && keptFrom(byId, o.id, scene)) continue;
     const label = deskProp(o, DESK_PROPS.label) ?? '';
     const has = new Set([...wordsOf(o.name), ...wordsOf(label)]);
@@ -838,7 +844,14 @@ function placeView(
 
 // ---------------------------------------------------------------------------- things
 
-/** The angles somebody alone is filmed from when a piece of the set is before the planned one, the best first. */
+/** How much stands before what a camera shows: 0 nothing; a piece of the set counts more than somebody passing. */
+const hidden = (r: {
+  blocked?: unknown;
+  occluded: readonly { frames: readonly number[]; body_frames: readonly number[] }[];
+}): number =>
+  (r.blocked ? 100 : 0) + r.occluded.reduce((n, x) => n + x.frames.length + 0.5 * x.body_frames.length, 0);
+
+/** The angles to film from when something stands before the planned one, the best first. */
 const OTHER_ANGLES: readonly (DeskAngle | null)[] = [
   null,
   'three_quarter_left',
@@ -1052,6 +1065,8 @@ const SHOULDER_MOST_M = 6;
 
 /** So near to those who do something somebody stands with them (m). */
 const COMPANY_M = 5;
+/** Over a longer way than this the camera goes along with somebody (m). */
+const FOLLOWED_M = 1.6;
 
 /** How far from where a shot finds somebody they get in it (m). */
 function goesIn(scene: DeskScene, id: string, s: Pick<ShotData, 'frame_start' | 'frame_end'>): number {
@@ -1341,9 +1356,6 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     const away = !!line && (looksAway(scene, line, id, s) || goesAside(scene, line, id, s));
     const partner = away ? null : (partners.get(s.id) ?? null);
     const pts = away ? null : linePointsAt(scene, line, s.frame_start);
-    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
-    if (NEAR_FRAMINGS.has(s.framing ?? 'medium') && !(s.move && FOLLOW_MOVES.has(s.move)))
-      if (goesIn(scene, id, s) > GOES_M) s.framing = 'full';
     const near = NEAR_FRAMINGS.has(s.framing ?? 'medium');
     const t = towardAngle(scene, id, partner, s.frame_start, pts, near ? shotSamples(s) : []);
     s.angle = t.angle;
@@ -1360,6 +1372,18 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       place[s.id] = s.framing === 'medium' && close ? 0.5 : t.place;
   };
   for (const s of mine) {
+    const goer = free.has(s.id) && s.subjects.length === 1 && !views.has(s.id) ? s.subjects[0] : null;
+    const still = !s.move || !FOLLOW_MOVES.has(s.move);
+    // who goes somewhere in a near picture would leave it: it shows them whole, where they go
+    if (goer && still && isActor(doc, goer) && NEAR_FRAMINGS.has(s.framing ?? 'medium')) {
+      const goes = goesIn(scene, goer, s);
+      if (goes > GOES_M) {
+        s.framing = 'full';
+        // and over a longer way the camera goes along, where there is room for it
+        if (goes > FOLLOWED_M && (!s.move || s.move === 'locked_off')) s.move = 'tracking_follow';
+        toward.add(s.id);
+      }
+    }
     if (toward.has(s.id)) single(s);
     // past the shoulder of somebody far away the other is a speck
     if (free.has(s.id) && s.framing === 'over_shoulder' && s.subjects.length > 1)
@@ -1380,14 +1404,15 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
         how,
       ).map((s) => [s.id, s]),
     );
-    // no room behind a shoulder, or no view past it: the one looked at, alone
+    // no room behind a shoulder, no view past it, or a picture like that of the two before: the one looked at, alone
     const now = new DeskScene(doc);
     const shots = getShots(doc);
-    const alone = shots.filter((s) => {
+    const alone = shots.filter((s, i) => {
       const r = solved.get(s.id);
       if (!r || s.framing !== 'over_shoulder' || s.subjects.length < 2) return false;
       // or a third one stands between the two
       if (r.blocked || r.occluded.some((x) => x.subject === s.subjects[1])) return true;
+      if (i && jumpCut(now, shots[i - 1], s) !== null) return true;
       const own = lineOfShot(now, line, shots, s);
       return crossesLine(now, own, s, linePointsAt(now, own, s.frame_start));
     });
@@ -1411,46 +1436,55 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       said = said.filter(([, text]) => !stuck.some((s) => text.startsWith(`Shot '${s.name}'`)));
       for (const s of solveShotCameras(quiet, [...ids], how)) solved.set(s.id, s);
     }
-    // a piece of the set stands before what is shown from the angle it was planned with, or before most of it: from
-    // another then
+    // a piece of the set, or somebody else, stands before what is shown from the angle it was planned with, or
+    // before most of it: from another then, or from the one that shows the most
     const before = new DeskScene(doc);
     for (const s of getShots(doc)) {
-      if (!solved.has(s.id) || s.framing === 'over_shoulder' || s.subjects.length !== 1) continue;
+      if (s.framing === 'over_shoulder' || !s.subjects.length || s.subjects.length > 2) continue;
       if (views.has(s.id) || things.has(s.id) || watched.has(s.id)) continue;
-      const [id] = s.subjects;
-      const blocked = !!solved.get(s.id)!.blocked;
-      const covered = blocked ? 2 : isActor(doc, id) ? coveredShare(before, s, id) : 0;
-      if (covered <= COVERED_MOST) continue;
-      const planned = s.angle;
-      let tried: typeof said = [];
-      const from = (angle: DeskAngle | null): boolean => {
+      const first = solved.get(s.id);
+      if (!first) continue;
+      /** What stands before them (`hides`), and how much of the one it covers most, when that is too much. */
+      const seen = (r: typeof first, scene?: DeskScene) => {
+        const now = scene ?? new DeskScene(doc);
+        const shot = getShots(doc).find((x) => x.id === s.id)!;
+        const share = r.blocked
+          ? 0
+          : Math.max(...s.subjects.map((id) => (isActor(doc, id) ? coveredShare(now, shot, id) : 0)));
+        return { r, hides: hidden(r), covered: share > COVERED_MOST ? share : 0 };
+      };
+      const from = (angle: DeskAngle | null, move: ShotData['move']) => {
         setShots(
           doc,
-          getShots(doc).map((x) => (x.id === s.id ? { ...x, angle } : x)),
+          getShots(doc).map((x) => (x.id === s.id ? { ...x, angle, move } : x)),
         );
-        tried = [];
-        const [r] = solveShotCameras({ ...ctx, report: (...x) => void tried.push(x) }, [s.id], how);
-        solved.set(s.id, r);
-        return !r.blocked;
+        const tells: typeof said = [];
+        const [r] = solveShotCameras({ ...ctx, report: (...x) => void tells.push(x) }, [s.id], how);
+        return { angle, move, tells, ...seen(r) };
       };
-      const others = (ranked.get(s.id) ?? OTHER_ANGLES).filter((a) => a !== planned);
-      let best: { angle: DeskAngle | null; covered: number } = { angle: planned, covered };
-      let last: DeskAngle | null | undefined;
-      for (const angle of others) {
-        last = angle;
-        if (!from(angle)) continue;
-        const now = isActor(doc, id)
-          ? coveredShare(
-              new DeskScene(doc),
-              getShots(doc).find((x) => x.id === s.id)!,
-              id,
-            )
-          : 0;
-        if (now < best.covered - COVERED_LESS) best = { angle, covered: now };
-        if (now <= COVERED_MOST) break;
+      let best: ReturnType<typeof from> = { angle: s.angle, move: s.move, tells: [], ...seen(first, before) };
+      if (!best.hides && !best.covered) continue;
+      let last = best;
+      const others: readonly (DeskAngle | null)[] = ranked.get(s.id) ?? OTHER_ANGLES;
+      const ways = others.filter((a) => a !== s.angle).map((a) => [a, s.move] as const);
+      // a camera that goes along may get behind somebody: one that stands
+      const stands = !!s.move && FOLLOW_MOVES.has(s.move);
+      for (const [angle, move] of [
+        ...ways,
+        ...(stands ? [s.angle, ...others].map((a) => [a, null] as const) : []),
+      ]) {
+        last = from(angle, move);
+        if (
+          last.hides < best.hides ||
+          (last.hides === best.hides && last.covered < best.covered - COVERED_LESS)
+        )
+          best = last;
+        if (!best.hides && !best.covered) break;
       }
-      if (best.angle !== last) from(best.angle);
-      said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...tried];
+      if (last.r === first) continue;
+      if (last !== best) best = from(best.angle, best.move);
+      solved.set(s.id, best.r);
+      said = [...said.filter(([, text]) => !text.startsWith(`Shot '${s.name}'`)), ...best.tells];
     }
     for (const s of solved.values())
       out.solved.push({

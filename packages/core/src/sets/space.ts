@@ -167,9 +167,11 @@ export class SetSpace implements SolidCaster {
     return this.rooms.length > 0;
   }
 
-  /** Whether a point is in one of the rooms. */
-  inRoom(p: Readonly<Vec3>): boolean {
-    return this.rooms.some((r) => p.every((v, i) => v >= r.min[i] && v <= r.max[i]));
+  /** Whether a point is in one of the rooms, or with `hallways` in what lies behind their doors. */
+  inRoom(p: Readonly<Vec3>, hallways = false): boolean {
+    return this.rooms.some(
+      (r) => (hallways || !HALLWAY.test(r.label)) && p.every((v, i) => v >= r.min[i] && v <= r.max[i]),
+    );
   }
 
   /** The single pieces (no copies of a wood) whose label a test accepts. */
@@ -275,9 +277,9 @@ export class SetSpace implements SolidCaster {
 
   /**
    * What a camera at `p` cannot stand in: a piece round it, one it all but touches, or the ground it would
-   * be under or hardly over; null in the open.
+   * be under or hardly over; null in the open. `skip` leaves out pieces a camera does not see.
    */
-  cameraIn(p: Readonly<Vec3>): SetPieceRef | null {
+  cameraIn(p: Readonly<Vec3>, skip?: (t: RaycastTarget) => boolean): SetPieceRef | null {
     const over = this.ground.cast(p, [0, 0, 1], REACH_M);
     const under = this.ground.cast(p, [0, 0, -1], REACH_M);
     // below the ground, or below a floor with nothing under it
@@ -285,7 +287,7 @@ export class SetSpace implements SolidCaster {
     if (under && under.distance < CAMERA_ABOVE_M) return this.ref(under);
     const held = new Map<string, number>();
     for (const d of AROUND) {
-      const hit = this.cast(p, d, REACH_M);
+      const hit = this.cast(p, d, REACH_M, { skip });
       if (!hit) continue;
       if (hit.distance < CAMERA_ROOM_M) return this.ref(hit);
       if (hit.front) continue;
@@ -300,16 +302,21 @@ export class SetSpace implements SolidCaster {
   /**
    * How much of a picture (0 … 1) pieces before its subject cover: a branch before the lens, the corner of
    * a house. `far` is how far away the subject is, `ray` the direction at x and y in −1 … 1 of the frame.
-   * The ground covers nothing.
+   * The ground covers nothing, nor does what `skip` leaves out.
    */
-  cover(eye: Readonly<Vec3>, ray: (x: number, y: number) => Readonly<Vec3>, far: number): number {
+  cover(
+    eye: Readonly<Vec3>,
+    ray: (x: number, y: number) => Readonly<Vec3>,
+    far: number,
+    skip?: (t: RaycastTarget) => boolean,
+  ): number {
     const near = Math.min(FOREGROUND_M, 0.45 * far);
     const [nx, ny] = [9, 6];
     let n = 0;
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < ny; j++) {
         const d = ray(((i + 0.5) / nx) * 2 - 1, ((j + 0.5) / ny) * 2 - 1);
-        const hit = this.cast(eye, d, near);
+        const hit = this.cast(eye, d, near, { skip });
         if (hit && this.owners.get(hit.target.id)!.kind === 'SOLID') n++;
       }
     return n / (nx * ny);
@@ -478,6 +485,14 @@ const FLOOR_UNDER_WALLS_M = 0.12;
 
 const SHELL = /\b(?:floor|wall|ceiling|roof)$/i;
 
+/** What lies behind the door of a room (kinds/room.ts), and how far it reaches into the wall between (m). */
+const HALLWAY = /\bhallway(?: \d+)?$/i;
+const HALL_REACH_M = 0.25;
+const reaching = (b: Pick<SetPiece, 'min' | 'max'>, by: number): Pick<SetPiece, 'min' | 'max'> => ({
+  min: [b.min[0] - by, b.min[1] - by, b.min[2]],
+  max: [b.max[0] + by, b.max[1] + by, b.max[2]],
+});
+
 /** The rooms among some sets: from their floors to their ceilings. */
 function roomsOf(
   doc: SceneDoc,
@@ -503,7 +518,11 @@ function roomsOf(
       over('min', Math.min, FLOOR_UNDER_WALLS_M),
       over('max', Math.max, -FLOOR_UNDER_WALLS_M),
     ];
-    return [{ owner: set, label: 'Room', min, max }];
+    const halls = targets.filter((t) => mine.has(t.id) && HALLWAY.test(parts.get(t.id)!.label)).map(boxOf);
+    return [
+      { owner: set, label: 'Room', min, max },
+      ...halls.map((b) => ({ owner: set, label: 'Hallway', ...reaching(b, HALL_REACH_M) })),
+    ];
   });
 }
 
