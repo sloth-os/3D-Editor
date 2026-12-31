@@ -41,6 +41,8 @@ interface Words {
   /** The words without side, prefixes and numbers, joined. */
   key: string;
   number: number | null;
+  /** The digits its name ends with, as they are written. */
+  digits: string;
   helper: boolean;
 }
 
@@ -68,7 +70,14 @@ function wordsOf(name: string): Words {
   }
   const plain = rest.filter((w) => !IGNORED.test(w));
   const key = (plain.length ? plain : rest).join('');
-  return { side, key, number, helper: /twist|roll|helper|nub|end$|ik|pole|target|effector|tip$/.test(key) };
+  return {
+    side,
+    key,
+    number,
+    digits: /\d*$/.exec(name)![0],
+    // ('NeckTwist01' is the neck itself where a neck has two bones)
+    helper: /twist|roll|helper|nub|end$|ik|pole|target|effector|tip$/.test(key) && !/^necktwist/.test(key),
+  };
 }
 
 const HIPS = /^(hips?|pelvis|root|hipsroot)$/;
@@ -79,6 +88,8 @@ const FOOT = /^(foot|ankle)$/;
 const TOE = /^(toe|toes|toebase|ball|football)$/;
 const FINGER =
   /^(?:hand|finger)?(thumb|index|middle|mid|ring|pinky|little)(?:finger)?(?:proximal|intermediate|distal|metacarpal)?$/;
+/** Fingers that have a number for a name: 'Bip01 L Finger0' is a thumb, 'Finger11' the second bone of an index. */
+const NUMBERED = /^finger$/;
 const JOINT_WORDS = ['proximal', 'intermediate', 'distal'];
 
 /**
@@ -164,16 +175,22 @@ export function slotsOf(
           bones.find((b) => b.parent === foot && !w(b.name).helper && /toe|ball/.test(w(b.name).key))?.name,
       );
     }
+    // (numbers are names only where they begin at 0, with the thumb)
+    const counted = bones.some(
+      (b) => w(b.name).side === S && NUMBERED.test(w(b.name).key) && w(b.name).digits === '0',
+    );
     for (const f of FINGERS) {
       const list = bones
         .filter((b) => {
           const x = w(b.name);
           const m = x.side === S ? FINGER.exec(x.key) : null;
+          if (x.side === S && NUMBERED.test(x.key) && counted) return FINGERS[Number(x.digits[0])] === f;
           const said = m && (m[1] === 'mid' ? 'middle' : m[1] === 'little' ? 'pinky' : m[1]);
           return said === f && !x.key.endsWith('metacarpal');
         })
         .sort((a, b) => up(a.name).length - up(b.name).length);
-      const zero = list.length > 3 && w(list[0].name).number === 0 ? 1 : 0;
+      const zero =
+        list.length > 3 && !NUMBERED.test(w(list[0].name).key) && w(list[0].name).number === 0 ? 1 : 0;
       list.slice(zero, zero + 3).forEach((b, i) => {
         const word = JOINT_WORDS.findIndex((j) => w(b.name).key.endsWith(j));
         put(`${f}.${(word < 0 ? i : word) + 1}.${S}`, b.name);

@@ -153,7 +153,8 @@ export function meshOf(n: FbxNode, place: Readonly<Mat4>, warn: (m: string) => v
     }
   }
   if (odd) warn(`${odd} polygons or corners of a mesh are broken in the file and were left out`);
-  if (loop.length && !faces.length && !loose.length) throw new FbxError('none of its polygons can be read');
+  if (loop.length && !faces.length && !loose.length)
+    throw new FbxError('The file is damaged: none of the polygons of a mesh can be read');
   // a line: a chain of points
   const line = numbersOf(childOf(n, 'PointsIndex'));
   for (let i = 0; i + 1 < line.length; i++) {

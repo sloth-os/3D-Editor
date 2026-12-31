@@ -163,7 +163,7 @@ export function stageOf(s: FbxScene, name: string, warn: (m: string) => void): S
   frames.forEach((n, i) => {
     depth[i] = n.parent ? depth[index.get(n.parent)!] + 1 : 0;
     if (depth[i] > MAX_CHAIN)
-      throw new FbxError(`its objects hang on each other more than ${MAX_CHAIN} deep`);
+      throw new FbxError(`The objects of the file hang on each other more than ${MAX_CHAIN} deep`);
   });
   const placed = stillPlaces(roots);
   const still = frames.map((n) => placed.get(n)!);

@@ -9,12 +9,31 @@ import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
 import { findObject, frameNumber, freeName, objectRef, round3, Warnings } from '../lookup';
 import { placeStrip } from '../place';
 import { libraryClip } from '../library';
-import { BvhError, looksLikeBvh, parseBvh } from './bvh';
+import { BvhError, looksLikeBvh, parseBvh, type Bvh } from './bvh';
+import { FbxError, looksLikeFbx } from '../../io/fbx/container';
+import { base64Decode } from '../../util/json';
+import { utf8Encode } from '../../io/bytes';
 import { armatureSource, clipSource, librarySource, retargetMotion, type MotionSource } from './retarget';
 import { SLOTS } from './slots';
+import { recordingOfFbx } from './fbx-take';
 import { takeOfBvh } from './take';
 
 /* Operators of motion capture (docs/film-animation.md, "Motion capture"). */
+
+/** The bytes of an FBX file given as base64, or as its own text; null for anything else. */
+function fbxBytes(data: string): Uint8Array | null {
+  const head = data.slice(0, 400);
+  if (/^\s*[A-Za-z\d+/=\s]+$/.test(head)) {
+    let bytes: Uint8Array;
+    try {
+      bytes = base64Decode(data);
+    } catch {
+      return null;
+    }
+    return looksLikeFbx(bytes) ? bytes : null;
+  }
+  return looksLikeFbx(utf8Encode(head)) ? utf8Encode(data) : null;
+}
 
 /** Letters of a file one call takes. */
 export const MAX_BVH_TEXT = 64 * 1024 * 1024;
@@ -82,13 +101,19 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
       id: 'mocap.import',
       label: 'Import Motion Capture',
       description:
-        'Read a recorded motion (the text of a BVH file) into a clip of the project: upright, in metres, at the ' +
+        'Read a recorded motion (a BVH or FBX file) into a clip of the project: upright, in metres, at the ' +
         "project's frame rate, with the skeleton it was recorded on. The clip fits no figure of the film by " +
         'itself: mocap.retarget puts it on one. Returns {clip, frames, seconds, height_m, travels_m, bones, ' +
         'recognised, missing, notes}.',
       category: 'Animation',
       schema: z.object({
-        data: z.string().min(1).max(MAX_BVH_TEXT).describe('The text of the .bvh file'),
+        data: z
+          .string()
+          .min(1)
+          .max(MAX_BVH_TEXT)
+          .describe(
+            'The text of the .bvh file, or an .fbx file in base64 (of its skeletons only the motion is taken)',
+          ),
         name: z.string().min(1).max(200).default('Take').describe('Name of the clip'),
         start: z
           .number()
@@ -96,6 +121,14 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('First second of the take that is wanted (its beginning)'),
         end: z.number().positive().optional().describe('Last second that is wanted (its end)'),
+        take: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            'Which take of an FBX file with several: its name, or its number from 1 (the first that moves)',
+          ),
         person: z
           .number()
           .int()
@@ -129,26 +162,42 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
             `'end' (${p.end}) must lie after 'start' (${p.start ?? 0})`,
             'INVALID_PARAMS',
           );
-        if (!looksLikeBvh(p.data))
+        const bytes = looksLikeBvh(p.data) ? null : fbxBytes(p.data);
+        if (!bytes && !looksLikeBvh(p.data))
           throw new OperatorError(
-            /^Kaydara FBX|^; FBX/.test(p.data)
-              ? 'This is an FBX file: save the take as BVH, which every program for motion capture writes'
-              : 'This is no BVH file: one begins with the word HIERARCHY',
+            'This is no BVH or FBX file: a BVH file begins with the word HIERARCHY',
             'INVALID_PARAMS',
           );
+        let fbx: { take: string; takes: string[] } | null = null;
         let take: ReturnType<typeof takeOfBvh>;
         try {
-          take = takeOfBvh(parseBvh(p.data), {
+          let bvh: Bvh;
+          if (bytes) {
+            const r = recordingOfFbx(bytes, doc.getScene().fps, p.take);
+            bvh = r.bvh;
+            fbx = { take: r.take, takes: r.takes };
+            if (r.takes.length > 1 && p.take === undefined)
+              w.add(
+                `The file has ${r.takes.length} takes, this is '${r.take}' (take: ${nameList(r.takes, 12)})`,
+              );
+          } else bvh = parseBvh(p.data);
+          take = takeOfBvh(bvh, {
             fps: doc.getScene().fps,
             ...(p.start === undefined ? {} : { start: p.start }),
             ...(p.end === undefined ? {} : { end: p.end }),
             ...(p.person === undefined ? {} : { person: p.person }),
             ...(p.height_m === undefined ? {} : { height: p.height_m }),
-            ...(p.up === undefined ? {} : { up: p.up }),
+            // (an FBX file says which way is up)
+            ...(p.up === undefined ? (bytes ? { up: 'Z' as const } : {}) : { up: p.up }),
             ...(p.rest === undefined ? {} : { rest: p.rest }),
           });
         } catch (err) {
           if (err instanceof BvhError) throw new OperatorError(err.message, 'INVALID_PARAMS');
+          if (err instanceof FbxError)
+            throw new OperatorError(
+              `${err.message.replace(/\.$/, '')} (the same take as a BVH file works too)`,
+              'INVALID_PARAMS',
+            );
           throw err;
         }
         const samples = take.channels.reduce((n, c) => n + (c.samples ? take.frames + 1 : 1), 0);
@@ -206,6 +255,9 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
             fps: round3(take.file.fps),
             seconds: round3(take.file.seconds),
             ...(take.file.people > 1 ? { people: take.file.people } : {}),
+            ...(fbx
+              ? { take: fbx.take, ...(fbx.takes.length > 1 ? { takes: fbx.takes.slice(0, 100) } : {}) }
+              : {}),
           },
           height_m: round3(take.height),
           travels_m: round3(take.travel),

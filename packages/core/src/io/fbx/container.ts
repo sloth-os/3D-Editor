@@ -134,6 +134,7 @@ export function parseFbx(data: Uint8Array): FbxFile {
 
 function supported(version: number): void {
   if (version >= 6000 && version < 8000) return;
+  if (version < 1000 || version > 9999) throw new FbxError(CUT);
   const said = `${Math.floor(version / 1000)}.${Math.floor((version % 1000) / 100)}`;
   throw new FbxError(
     `The file is of FBX version ${said}; versions 6.1 to 7.7 are read. Save it as FBX 2011 or later`,

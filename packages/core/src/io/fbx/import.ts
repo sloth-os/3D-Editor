@@ -74,7 +74,7 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
   };
   const s = sceneOf(parseFbx(data));
   const stage = stageOf(s, opts.name || 'Armature', warn);
-  if (!stage.items.length) throw new FbxError('it has no objects');
+  if (!stage.items.length) throw new FbxError('The file has no objects');
   const scene = doc.getScene();
   const fps = scene.fps > 0 ? scene.fps : 24;
   const still = new Map(stage.items.map((it) => [it, it.own]));
@@ -108,7 +108,7 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
     keyBytes += channels.reduce((n, c) => n + c.targets.length, 0) * read.mesh.positions.length * 4;
     if (keyBytes > MAX_KEY_BYTES)
       throw new FbxError(
-        'its blend shapes take too much room; save fewer of them, or a mesh with fewer vertices',
+        'The blend shapes of the file take too much room; save fewer of them, or a mesh with fewer vertices',
       );
     for (const c of channels) {
       const values = targetValues(c, c.percent);
@@ -472,7 +472,7 @@ function groupsOf(skin: Skin, count: number): VertexGroupData[] {
       if (!list) {
         if ((lists.size + 1) * count * 4 > MAX_GROUP_BYTES)
           throw new FbxError(
-            `the weights of ${count} vertices on ${skin.clusters.length} bones take too much room; save a mesh with fewer vertices`,
+            `The weights of ${count} vertices on ${skin.clusters.length} bones take too much room; save a mesh with fewer vertices`,
           );
         lists.set(c.bone, (list = new Float32Array(count)));
       }
