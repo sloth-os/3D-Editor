@@ -315,13 +315,22 @@ export function shapeKeyCount(doc: SceneDoc, id: string): number {
  * of the project copies them outside the JavaScript heap ({@link SAVE_BYTES_PER_LAYER_BYTE}).
  */
 export function vertexGroupBytes(doc: SceneDoc, id: string): number {
-  const groups = (doc.map('meshes').get(id) as { get(key: string): unknown } | undefined)?.get(
-    'vertex_groups',
-  );
-  if (!Array.isArray(groups)) return 0;
-  let bytes = 0;
+  const block = doc.map('meshes').get(id) as { get(key: string): unknown } | undefined;
+  const groups = block?.get('vertex_groups');
+  let bytes = paintBytes(block);
+  if (!Array.isArray(groups)) return bytes;
   for (const g of groups)
     bytes += (g as { weights?: { byteLength?: number } } | null)?.weights?.byteLength ?? 0;
+  return bytes;
+}
+
+/** Bytes of what is painted on a stored mesh (paint/mesh-paint.ts): its map, picture and strokes. */
+function paintBytes(block: { get(key: string): unknown } | undefined): number {
+  const paint = block?.get('paint') as { uvs?: Uint8Array; base?: Uint8Array } | undefined;
+  if (!paint) return 0;
+  let bytes = (paint.uvs?.byteLength ?? 0) + (paint.base?.byteLength ?? 0);
+  const strokes = block!.get('paint_strokes') as Iterable<{ points?: Uint8Array }> | undefined;
+  for (const s of strokes ?? []) bytes += (s.points?.byteLength ?? 0) + 200;
   return bytes;
 }
 

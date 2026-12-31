@@ -1,6 +1,7 @@
 import { estimateRenderMemory } from '../export/memory';
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
 import { readImageInfo } from '../io/image-info';
+import { isOpenEXR, openEXRSize } from '../io/openexr-read';
 import { estimateRenderBufferBytes } from '../render';
 import { base64Decode } from '../util/json';
 import { MAX_LUT_SIZE } from './lut';
@@ -44,24 +45,27 @@ const HEADER_CHARS = 400_000;
 const MOST_STORED = 32 * 1024 * 1024;
 
 /**
- * A picture for the world: the file, its pixels (4 bytes each) and, when it is made smaller, the floats of
- * the smaller one (12) with its own file.
+ * A picture for the world: the file, its pixels (4 bytes each, and 12 for the floats of an OpenEXR one)
+ * and, when it is made smaller, the floats of the smaller one (12) with its own file.
  */
 const worldPicture: Estimator = (_ctx, p) => {
   if (typeof p.data_base64 !== 'string') return null;
   const file = (p.data_base64.length * 3) / 4;
-  let info: ReturnType<typeof readImageInfo> = null;
+  let info: { width: number; height: number } | null = null;
+  let exr = false;
   try {
-    info = readImageInfo(base64Decode(p.data_base64.trim().slice(0, HEADER_CHARS)));
+    const head = base64Decode(p.data_base64.trim().slice(0, HEADER_CHARS));
+    exr = isOpenEXR(head);
+    info = exr ? openEXRSize(head) : readImageInfo(head);
   } catch {
     // (the operator says what is wrong with the file)
   }
   const pixels = Math.min(info ? info.width * info.height : file * 8, 8192 * 8192);
   const most = typeof p.max_width === 'number' ? p.max_width : 4096;
   const reduced = info && info.width > most ? pixels * (most / info.width) ** 2 : 0;
-  const stored = Math.min(MOST_STORED, reduced ? reduced * 4 : file);
+  const stored = Math.min(MOST_STORED, reduced || exr ? (reduced || pixels) * 4 : file);
   return {
-    bytes: OPERATOR_FIXED_BYTES + file * 2 + pixels * 4 + reduced * 16 + stored,
+    bytes: OPERATOR_FIXED_BYTES + file * 2 + pixels * (exr ? 16 : 4) + reduced * 16 + stored,
     faces: 0,
     addedStoredBytes: stored,
     addedSaveBytes: stored * 2,

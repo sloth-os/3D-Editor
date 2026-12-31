@@ -454,6 +454,20 @@ describe('what the hands do', () => {
     expect(s.of('Anna', 'FLY')[0].at[2]).toBeCloseTo(0.1, 1);
   });
 
+  it('has with them what they go about with, and nothing where it is no thing', () => {
+    const s = act('ANNA walks to the gate with the BALL. BEN walks to the bench with a limp.');
+    expect(s.of('Anna', 'HOLD')).toHaveLength(1);
+    expect(s.of('Anna', 'WALK')).toHaveLength(1);
+    expect(s.of('Ben', 'HOLD')).toEqual([]);
+    expect(s.not).toEqual([]);
+  });
+
+  it('goes some steps through what is all about, and to no place that is not there', () => {
+    const s = act('ANNA walks through the deep snow. BEN walks to the fountain.');
+    expect(s.of('Anna', 'WALK')).toHaveLength(1);
+    expect(s.not.map((n) => n.why)).toEqual([expect.stringContaining('the fountain')]);
+  });
+
   it('holds from the start what somebody holds when the script first tells of it, without a gesture', () => {
     const s = act('ANNA and BEN stand in the yard. Ben holds a BALL.\n\nBEN\nMine.');
     expect(s.of('Ben', 'HOLD')[0].from).toBe(s.start);

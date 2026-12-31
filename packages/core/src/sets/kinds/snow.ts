@@ -11,6 +11,9 @@ import { fence, footShade, lake, mountains, woods } from './land';
 import { isDark, lightChoice, type SetLight } from './light';
 import { eyeOver, hourColors, openSky } from './outside';
 
+/** Where the sun of the morning and the evening stands: degrees from the audience to its side. */
+const LOW_SUN = 122;
+
 /*
  * SNOWFIELD: open land under snow. A cabin with light in its window at the edge of firs, a camp on the
  * ice under northern lights, or a pass among the peaks. A trodden path leads through all of them.
@@ -551,6 +554,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       arc: [0, 1.9],
       height: b.size * (0.7 + 2.3 * p.mountains),
       peak: -s * 0.42,
+      saddle: s * (Math.PI - LOW_SUN * (Math.PI / 180)),
       snow: 0.02,
       sharp: 0.9,
       wood: 'far',
@@ -575,7 +579,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     aurora: p.aurora,
     ground: '#b9c6d6',
     high: 74,
-    low: 122,
+    low: LOW_SUN,
     elevation: p.light === 'DAY' ? 30 : undefined,
     moon: { azimuth: -s * 0.5, height: 0.36, size: 1 },
     change:

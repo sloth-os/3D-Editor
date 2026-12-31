@@ -47,6 +47,15 @@ describe('what the script puts into hands', () => {
     ).toEqual([]);
   });
 
+  it('is what they go about with, when there is such a thing', () => {
+    expect(things('EXT. HILL - DAY\n\nANNA walks up the hill with a LANTERN.\n')).toMatchObject([
+      { noun: 'lantern', scenes: ['1'], who: 'ANNA' },
+    ]);
+    expect(things('EXT. HILL - DAY\n\nANNA comes down with a limp. BEN walks with the others.\n')).toEqual(
+      [],
+    );
+  });
+
   it('tells he from she by how somebody is introduced', () => {
     const { called } = nameBook(parseFountain(SCRIPT).elements, ['HALDA', 'PIM']);
     expect(Object.fromEntries(called)).toEqual({ HALDA: 'she', PIM: 'he' });
@@ -129,6 +138,31 @@ Finn picks up the phone.
     const seen = projectPoint(scene.camera(fetch.camera!, fetch.frame_end)!, last.chest);
     expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(0.9);
   });
+
+  it(
+    'is not the lamp post of the set, and no fault when it is in the hand from the cut on',
+    { timeout: 120_000 },
+    () => {
+      const e = filmEditor();
+      e.ok('film.script_set', {
+        text: 'EXT. HILL - DAY\n\nODA stands there.\n\nEXT. SNOWFIELD - DAWN\n\nODA walks through the snow with the lantern.\n',
+      });
+      e.ok('desk.actor_add', { name: 'Oda', kind: 'woman' });
+      e.ok('film.script_breakdown', { apply: true });
+      e.ok('set.create', { kind: 'SNOWFIELD', scene: '2' });
+      expect(e.doc.listObjects().some((o) => o.name === 'Lantern')).toBe(true);
+      const { object } = e.ok('set.prop', {
+        model: 'thing',
+        params: { item: 'LANTERN' },
+        name: 'Lantern',
+        location: [9, 9, 0],
+      });
+      e.ok('film.shots_from_script');
+      e.ok('film.perform');
+      expect(e.doc.getObject(object)!.constraints).toHaveLength(1);
+      expect(e.reports.filter((r) => /beyond its reach/.test(r))).toEqual([]);
+    },
+  );
 
   it('is told of when nobody made it, and what somebody wears is not it', { timeout: 120_000 }, () => {
     const e = filmEditor();

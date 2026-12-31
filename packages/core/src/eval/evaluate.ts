@@ -28,6 +28,8 @@ import {
 import { curveMemoryRefusal, geometryMemoryRefusals } from './memory';
 import { isMeshMemoryError } from '../mesh/memory';
 import { stableStringify } from '../util/json';
+import { paintAfter, sameFaces, withPaint, type MeshPaint } from '../paint/mesh-paint';
+import { cornerCount } from '../paint/surface';
 import type { ArmaturePose } from '../armature/types';
 import type { ConstraintError } from '../constraints/types';
 import { curveToMesh, type CurveMeshResult } from '../curve/to-mesh';
@@ -38,10 +40,10 @@ import type { SpriteBatch } from '../fx/types';
 import { crowdOf } from '../fx/crowd/data';
 import { evaluateCrowds } from '../fx/crowd/evaluate';
 import { evaluateEffects, hasEmitters } from '../fx/evaluate';
-import { isEmitterSystem } from '../fx/settings';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { SceneHistory } from './history';
+import { copiedInShot } from './copied';
 import { shotScene } from './shot-scene';
 import { trimmedFor } from './trimmed';
 
@@ -127,6 +129,8 @@ interface MeshCacheEntry {
   key: string;
   mesh: MeshData;
   errors: EvaluatedObject['modifierErrors'];
+  /** Where the painting lies on its faces. */
+  spots?: Float32Array;
 }
 
 interface CurveCacheEntry {
@@ -136,11 +140,6 @@ interface CurveCacheEntry {
 }
 
 const fmtMatrix = (m: Mat4 | null | undefined): string => (m ? m.map((x) => x.toFixed(5)).join(',') : 'none');
-
-/** Whether an object's particle systems draw copies of objects (scatters, or emitters of objects). */
-const copiesObjects = ({ particle_systems: list }: Pick<ObjectData, 'particle_systems'>): boolean =>
-  Array.isArray(list) &&
-  list.some((p) => !isEmitterSystem(p) || (p.emitter as { draw?: unknown } | undefined)?.draw === 'OBJECTS');
 
 /**
  * Whether the scene simulates rigid bodies: its world is enabled and an object has an enabled body.
@@ -166,9 +165,11 @@ function hasRigidBodies(doc: SceneDoc): boolean {
  */
 export class SceneEvaluator {
   private meshCache = new Map<string, MeshCacheEntry>();
+  /** Where the painting of an object lies on its faces after the modifiers, while those stay the same. */
+  private spotsCache = new Map<string, { by: string; of: MeshData; spots: Float32Array }>();
   private curveCache = new Map<string, CurveCacheEntry>();
   private curveCounter = 0;
-  private overrideTokens = new WeakMap<MeshData, number>();
+  private overrideTokens = new WeakMap<object, number>();
   private overrideCounter = 0;
   /** Wire display of modified wire curves, keyed by the evaluated mesh key. */
   private wireLineCache = new Map<string, { key: string; token: number; lines: Float32Array | null }>();
@@ -183,6 +184,7 @@ export class SceneEvaluator {
 
   clearCache(): void {
     this.meshCache.clear();
+    this.spotsCache.clear();
     this.curveCache.clear();
     this.wireLineCache.clear();
     this.rigidBodies.reset();
@@ -343,6 +345,10 @@ export class SceneEvaluator {
       return parts.join(':');
     };
 
+    /** The result with what is painted on the mesh, where that lies on its faces. */
+    const paintedResult = (r: MeshResult, paint: MeshPaint | null, spots?: Float32Array): MeshResult =>
+      paint && spots ? { ...r, mesh: withPaint(r.mesh, spots, paint), key: `${r.key}|${paint.key}` } : r;
+
     const evalMesh = (id: string): MeshResult | null => {
       if (evaluated.has(id)) return evaluated.get(id)!;
       const o = fs.byId.get(id);
@@ -399,11 +405,20 @@ export class SceneEvaluator {
           evaluated.set(id, null);
           return null;
         }
+        // what is painted on the mesh lies over it, whatever the modifiers make of its faces
+        const drawnOn = o.type === 'MESH' ? doc.getMeshPaint(o.data) : null;
+        const paint = drawnOn && drawnOn.uvs.length === cornerCount(base.faces) * 2 ? drawnOn : null;
+        let paintMap = '';
+        if (paint) {
+          let t = this.overrideTokens.get(paint.record.uvs);
+          if (t === undefined) this.overrideTokens.set(paint.record.uvs, (t = ++this.overrideCounter));
+          paintMap = `p${t}`;
+        }
         const ctxFlags = { forRender, editMode };
         const active = o.modifiers.filter((m) => isModifierEnabled(m, ctxFlags));
         const hasKeys = shapeKeys.some((k) => !k.mute && k.value !== 0);
         if (active.length === 0 && !hasKeys) {
-          const r: MeshResult = { mesh: base, key: baseToken, errors: [], base };
+          const r = paintedResult({ mesh: base, key: baseToken, errors: [], base }, paint, paint?.uvs);
           evaluated.set(id, r);
           return r;
         }
@@ -415,6 +430,7 @@ export class SceneEvaluator {
         }
         const key: string = [
           baseToken,
+          ...(paint ? [paintMap] : []),
           stableStringify(active),
           timeDep ? `f${frame}` : '',
           deps.map(depSignature).join('|'),
@@ -427,7 +443,11 @@ export class SceneEvaluator {
         ].join('#');
         const cached = this.meshCache.get(id);
         if (cached && cached.key === key) {
-          const r: MeshResult = { mesh: cached.mesh, key, errors: cached.errors, base };
+          const r = paintedResult(
+            { mesh: cached.mesh, key, errors: cached.errors, base },
+            paint,
+            cached.spots,
+          );
           evaluated.set(id, r);
           return r;
         }
@@ -464,15 +484,24 @@ export class SceneEvaluator {
           getObjectType: (dep) => fs.byId.get(dep)?.type ?? null,
           vertexGroups: o.type === 'MESH' ? doc.getVertexGroups(o.data) : undefined,
         };
-        const res = evaluateModifierStack(input, active, context, (i) =>
-          opts.noPhysics ? undefined : this.history.of(id, active[i], forRender),
-        );
+        const past = (i: number) => (opts.noPhysics ? undefined : this.history.of(id, active[i], forRender));
+        const res = evaluateModifierStack(input, active, context, past);
         errors.push(...res.errors);
+        let spots: Float32Array | undefined;
+        if (paint) {
+          const run = (mesh: MeshData) => evaluateModifierStack(mesh, active, context, past).mesh;
+          const known = this.spotsCache.get(id);
+          const by = `${paintMap}#${stableStringify(active)}`;
+          if (known?.by === by && sameFaces(known.of, res.mesh)) spots = known.spots;
+          else spots = paintAfter(paint, input, res.mesh, run);
+          if (spots) this.spotsCache.set(id, { by, of: res.mesh, spots });
+          else this.spotsCache.delete(id);
+        }
         // a modifier the host's memory check skipped (memory.ts) may fit later, when memory was
         // freed elsewhere: such a result is not kept
         if (geometryMemoryRefusals() !== refusals) this.meshCache.delete(id);
-        else this.meshCache.set(id, { key, mesh: res.mesh, errors });
-        const r: MeshResult = { mesh: res.mesh, key, errors, base };
+        else this.meshCache.set(id, { key, mesh: res.mesh, errors, spots });
+        const r = paintedResult({ mesh: res.mesh, key, errors, base }, paint, spots);
         evaluated.set(id, r);
         return r;
       } finally {
@@ -480,12 +509,9 @@ export class SceneEvaluator {
       }
     };
 
-    // objects of sets the shot leaves out need no geometry, unless something still seen instances them
-    const skipHidden =
-      !!view?.hidesAny &&
-      !fs.objects.some(
-        (o) => !view.hides(o) && (o.instance_type === 'COLLECTION' || copiesObjects(o) || !!o.crowd),
-      );
+    // what the shot leaves out needs no geometry, but for what something still seen draws copies of
+    const copied = view?.hidesAny && !only ? copiedInShot(doc, opts.shot!, view) : null;
+    const unseen = new Set<string>();
     const out: EvaluatedObject[] = [];
     const visibleCollections = new Map<string, boolean>();
     const collectionVisible = (cid: string) => {
@@ -509,11 +535,13 @@ export class SceneEvaluator {
       };
       const ruled = view ? view.hidden(o) : null;
       if (ruled !== null) ev.visible = ev.renderVisible = !ruled && collectionVisible(o.collection);
-      const away = !!view?.hides(o);
-      if (away) ev.visible = ev.renderVisible = false;
-      if (away && skipHidden) {
-        out.push(ev);
-        continue;
+      if (view?.hides(o)) {
+        ev.visible = ev.renderVisible = false;
+        unseen.add(o.id);
+        if (!copied?.has(o.id)) {
+          out.push(ev);
+          continue;
+        }
       }
       if (o.type === 'MESH' || o.type === 'CURVE' || o.type === 'FONT') {
         const r = evalMesh(o.id);
@@ -556,6 +584,7 @@ export class SceneEvaluator {
     }
     // prune cache entries of deleted objects
     for (const id of this.meshCache.keys()) if (!fs.byId.has(id)) this.meshCache.delete(id);
+    for (const id of this.spotsCache.keys()) if (!fs.byId.has(id)) this.spotsCache.delete(id);
     for (const id of this.curveCache.keys()) if (!fs.byId.has(id)) this.curveCache.delete(id);
     for (const id of this.wireLineCache.keys()) if (!fs.byId.has(id)) this.wireLineCache.delete(id);
 
@@ -563,7 +592,7 @@ export class SceneEvaluator {
     let instances: EvaluatedInstance[] = [];
     if (!only && fs.objects.some((o) => o.instance_type === 'COLLECTION' || o.particle_systems?.length)) {
       try {
-        const res = expandInstances({ doc, frame, forRender, objects: out, byId });
+        const res = expandInstances({ doc, frame, forRender, objects: out, byId, unseen });
         instances = opts.shot ? trimmedFor(doc, opts.shot, res.instances, byId) : res.instances;
         for (const e of res.errors) fs.errors.push({ source: `instances:${e.objectId}`, message: e.message });
       } catch (e) {

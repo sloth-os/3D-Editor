@@ -17,7 +17,7 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 450 operators, shared by menus, hotkeys, the JavaScript console
+> operator in one registry: about 470 operators, shared by menus, hotkeys, the JavaScript console
 > and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves or
 > armatures in the viewport, bones have XYZ Euler rotations, fire and smoke are sprites, the path
 > tracer runs on CPUs only, and UV unwrapping projects charts instead of computing a conformal
@@ -92,7 +92,7 @@ editor can be improved from real usage.
   film of a minute to begin with (`film.quickstart`). A screenplay in Fountain, broken down into
   scenes, roles and lines; storyboards; a camera plan with everybody on their marks; 27 ready
   characters, people and creatures, and any other from a few numbers, with faces, hands, hair and
-  clothes; 14 kinds of places in 60 variants with hours, weather and light that sets itself; 86
+  clothes; 14 kinds of places in 60 variants with hours, weather and light that sets itself; 87
   ready movements, motion capture from BVH files, and `film.perform`, which acts what the script
   says with voices and moving lips; fire, rain, snow, clouds, sea, cloth, ropes, swarms, crowds,
   lightning and things that break; motion blur, focus, soft shadows, reflections, beams of light,
@@ -102,8 +102,9 @@ editor can be improved from real usage.
   and what mends it. See [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
   subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
-  between exports, so a changed title or a new mix takes seconds. See
-  [docs/film-export.md](docs/film-export.md).
+  between exports, so a changed title or a new mix takes seconds. For editing, grading and
+  compositing elsewhere: a ProRes master with timecode, and shots as OpenEXR layers (linear light,
+  depth, normals, motion, Cryptomatte). See [docs/film-export.md](docs/film-export.md).
 - **Model store** – 173 original procedural models (furniture, props, food, nature, buildings,
   street, sports, vehicles, people and animals) and, through the server, the Khronos glTF samples,
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and

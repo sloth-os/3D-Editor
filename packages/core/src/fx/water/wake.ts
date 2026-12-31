@@ -35,7 +35,11 @@ export interface WakeMap {
 
 /** Seconds a wake is seen. */
 export const WAKE_SECONDS = 14;
+/** Cells of the map along its longer side, at most, and their least size (m). */
 const MOST = 512;
+const CELL = 0.12;
+/** Size of a grain of the lumps in the foam (m). */
+const GRAIN = CELL / 3;
 /** Half the angle of a wake, as the tangent. */
 const SPREAD = 0.3536;
 
@@ -57,12 +61,17 @@ export function wakeMap(tracks: readonly WakeTrack[]): WakeMap | null {
       maxX = Math.max(maxX, p.x + r);
       maxY = Math.max(maxY, p.y + r);
     }
-  const cell = Math.max(0.12, Math.max(maxX - minX, maxY - minY) / MOST);
-  const nx = Math.ceil((maxX - minX) / cell) + 1;
-  const ny = Math.ceil((maxY - minY) / cell) + 1;
+  // Sizes in steps, and cells at whole numbers of them: while the boat goes on they stay where they are in the water,
+  // and what is drawn into them does not slide along with it.
+  const least = Math.max(maxX - minX, maxY - minY) / (MOST - 2) / CELL;
+  const cell = CELL * (least <= 1 ? 1 : 2 ** (Math.ceil(Math.log2(least) * 4) / 4));
+  const x0 = Math.floor(minX / cell) * cell;
+  const y0 = Math.floor(minY / cell) * cell;
+  const nx = Math.ceil((maxX - x0) / cell) + 1;
+  const ny = Math.ceil((maxY - y0) / cell) + 1;
   const map: WakeMap = {
-    x0: minX,
-    y0: minY,
+    x0,
+    y0,
     nx,
     ny,
     cell,
@@ -114,7 +123,11 @@ function lay(map: WakeMap, t: WakeTrack): void {
         const old = smooth(WAKE_SECONDS, WAKE_SECONDS * 0.35, age);
         // the water its screw or its keel has stirred up
         const band = t.width * (0.36 + 0.1 * Math.min(5, age));
-        const lump = lumps[((j * 3) & (NOISE_TILE - 1)) * NOISE_TILE + ((k * 3) & (NOISE_TILE - 1))];
+        const lump =
+          lumps[
+            (Math.round(y / GRAIN) & (NOISE_TILE - 1)) * NOISE_TILE +
+              (Math.round(x / GRAIN) & (NOISE_TILE - 1))
+          ];
         const wash = smooth(band, band * 0.25, side) * old * strong * (0.75 + 0.35 * lump);
         // the two arms, with a trough inside them and small crests following
         const arm = t.width * 0.45 + age * speed * SPREAD * 0.82;

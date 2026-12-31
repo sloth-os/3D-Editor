@@ -7,6 +7,7 @@ import {
   estimateRenderBufferBytes,
   estimateTextureBytes,
   renderSceneSoftware,
+  shutterEnds,
   type RenderedImage,
   type SoftwareAovName,
   type SoftwareRenderOptions,
@@ -45,23 +46,17 @@ export interface ShotPictureOptions {
 type ShotRef = Pick<ShotData, 'id' | 'camera'>;
 
 /**
- * The scene frames a shot's picture at `sceneFrame` is drawn from: that frame, and with motion blur the
- * moments the shutter is open, inside `range`. Whatever else a picture comes to be drawn from must be
+ * The moments of the scene a shot's picture at `sceneFrame` is drawn from: the one it shows, and with motion
+ * blur those at which the shutter opens and closes. Whatever else a picture comes to be drawn from must be
  * named here, because kept pictures are found again by what these moments show (film/picture-key.ts).
  */
 export function pictureMoments(
   doc: SceneDoc,
-  _shotId: string,
   sceneFrame: number,
-  opts: Pick<ShotPictureOptions, 'range' | 'plain'>,
+  opts: Pick<ShotPictureOptions, 'quality' | 'plain' | 'range'>,
 ): number[] {
-  const r = doc.getRender();
-  if (opts.plain || !r.use_motion_blur) return [sceneFrame];
-  const steps = Math.max(2, Math.min(64, Math.round(r.motion_blur_steps ?? 8)));
-  const open = Math.max(0, r.motion_blur_shutter ?? 0.5);
-  const [from, to] = opts.range ?? [-Infinity, Infinity];
-  const at = Array.from({ length: steps }, (_, i) => sceneFrame + open * ((i + 0.5) / steps - 0.5));
-  return [...new Set(at.map((f) => Math.min(to, Math.max(from, f))))];
+  const { frame, shutter } = shutterOf(doc, sceneFrame, opts);
+  return shutter ? [...new Set([frame, ...shutterEnds(frame, shutter)])] : [frame];
 }
 
 /** The renderer's options for a shot of the film at a quality, without the frame and the camera. */
@@ -137,12 +132,19 @@ export function renderShotLinear(
     linear: true,
     aovs: opts.aovs,
     shutter,
+    // (a picture that is not blurred here is to be blurred elsewhere)
+    ways: opening(entry.doc, sceneFrame, opts.range).shutter,
     lensBlur: !opts.plain,
   });
 }
 
 /** Part of a frame the shutter is open for unless the render settings say otherwise (180°). */
 const SHUTTER = 0.5;
+
+interface Opening {
+  frame: number;
+  shutter?: [number, number];
+}
 
 /**
  * When the shutter opens and closes for a scene frame, and the moment in its middle that is drawn. It opens
@@ -153,14 +155,18 @@ export function shutterOf(
   doc: SceneDoc,
   frame: number,
   opts: Pick<ShotPictureOptions, 'quality' | 'plain' | 'range'>,
-): { frame: number; shutter?: [number, number] } {
-  const set = doc.getRender();
-  const on = set.use_motion_blur ?? (opts.quality ?? 'standard') !== 'draft';
-  const open = Math.min(1, Math.max(0, set.motion_blur_shutter ?? SHUTTER));
-  if (!on || opts.plain || !(open > 0)) return { frame };
-  const end = opts.range ? opts.range[1] : Infinity;
-  if (frame + open <= end) return { frame: frame + open / 2, shutter: [frame, frame + open] };
-  const start = Math.max(opts.range![0], frame - open);
+): Opening {
+  const on = doc.getRender().use_motion_blur ?? (opts.quality ?? 'standard') !== 'draft';
+  return on && !opts.plain ? opening(doc, frame, opts.range) : { frame };
+}
+
+/** `shutterOf` a camera that has one: also of pictures that are not blurred. */
+export function opening(doc: SceneDoc, frame: number, range?: readonly [number, number]): Opening {
+  const open = Math.min(1, Math.max(0, doc.getRender().motion_blur_shutter ?? SHUTTER));
+  if (!(open > 0)) return { frame };
+  if (frame + open <= (range?.[1] ?? Infinity))
+    return { frame: frame + open / 2, shutter: [frame, frame + open] };
+  const start = Math.max(range![0], frame - open);
   return start < frame ? { frame, shutter: [start, frame] } : { frame };
 }
 
@@ -215,21 +221,24 @@ export function renderShotPicture(
 export function estimateShotPictureBytes(
   doc: SceneDoc,
   shotId: string,
-  opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'>,
+  opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'> & { aovs?: SoftwareAovName[] },
 ): number {
-  const { width, height } = opts;
+  const { width, height, aovs } = opts;
   const look = finalLook(doc, shotId);
   const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
-  const render = { ...qualityOptions(opts), ...drawnOptions(look), beams: beams(doc, look) ? 1 : 0 };
+  const render = { ...qualityOptions(opts), ...drawnOptions(look), beams: beams(doc, look) ? 1 : 0, aovs };
   const view = shotScene(doc, shotId);
   const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
   const shutter = shutterOf(doc, 0, opts).shutter;
   const lensBlur = focuses(doc, { camera: getShots(doc).find((s) => s.id === shotId)?.camera ?? null });
-  if (isPlainFinish(plan) && plan.exposure === 1 && !render.beams && !shutter && !lensBlur)
+  if (isPlainFinish(plan) && plan.exposure === 1 && !render.beams && !shutter && !lensBlur && !aovs)
     return textures + estimateRenderBufferBytes(render, doc);
   return (
     textures +
-    estimateRenderBufferBytes({ ...render, linear: true, shutter, lensBlur }, doc) +
+    estimateRenderBufferBytes(
+      { ...render, linear: true, shutter, ways: opening(doc, 0).shutter, lensBlur },
+      doc,
+    ) +
     estimateFinishBytes(look, width, height)
   );
 }

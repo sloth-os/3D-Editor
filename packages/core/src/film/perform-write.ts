@@ -319,7 +319,7 @@ export class PerformWriter {
   things(list: readonly ThingAct[], acts: readonly Act[]): void {
     const { doc, span, times, faults } = this;
     const tried = (p: Performer, a: Act, f: () => void) => void this.tried(p, a, f);
-    writeThings({ doc, span, fps: times.fps, acts, faults, tried }, list);
+    writeThings({ doc, span, start: times.start, fps: times.fps, acts, faults, tried }, list);
     for (const { p, a } of list) {
       if (a.type === 'FLY') this.touched(p.who, p.actor, a, '', [{ frame: a.to, what: 'land' }], a.thing);
       else {

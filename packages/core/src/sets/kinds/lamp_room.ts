@@ -777,7 +777,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
       energy: 9,
       color: '#ffd9b0',
       size: 1,
-      shadow: false,
+      fill: true,
     });
   const [side, elevation] = {
     DAY: [s * 60, 40],

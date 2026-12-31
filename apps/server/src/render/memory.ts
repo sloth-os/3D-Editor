@@ -1210,6 +1210,11 @@ export function snapshotRefusal(
       chars += snapshotMeshChars(layout);
       for (const k of scene.getShapeKeys(b.id)) other += base64Chars(k.data.byteLength) + 256;
       for (const g of scene.getVertexGroups(b.id)) other += base64Chars(g.weights.byteLength) + 256;
+      const paint = scene.getMeshPaint(b.id);
+      if (paint) {
+        other += base64Chars(paint.record.uvs.byteLength + (paint.record.base?.byteLength ?? 0)) + 256;
+        for (const s of paint.strokes) other += base64Chars(s.points.byteLength) + 256;
+      }
     }
   } catch (err) {
     if (isMeshMemoryError(err)) return err.message;

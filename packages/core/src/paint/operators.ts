@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { MaterialData, MaterialMapChannel, TextureSlot } from '../doc/types';
 import { sniffImageMime } from '../io/image-info';
-import { RADIANCE_MIME, decodeRadiance, type RadianceImage } from '../io/radiance';
+import { isOpenEXR, radianceFromOpenEXR } from '../io/openexr-read';
+import { RADIANCE_MIME, decodeRadiance, encodeRadiance, type RadianceImage } from '../io/radiance';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { PNGImage } from '../render/png';
@@ -17,11 +18,14 @@ import {
   textureProblems,
   textureUses,
 } from './assign';
+import { registerBakeOperators } from './bake-operators';
 import { registerDecalOperators } from './decal-operators';
 import { readImagePixels, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_PIXELS } from './decode';
 import { keepImage } from './generated';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
 import { registerLibraryOperators } from './library-operators';
+import { registerSurfacePaintOperators } from './paint-operators';
+import { registerUVOperators } from './uv-operators';
 import {
   materialNamed,
   materialParam,
@@ -68,19 +72,26 @@ function pictureFacts(img: PNGImage) {
   };
 }
 
-/** An .hdr picture: it is for the light of the world, no surface can show it. */
-function keepPanorama(ctx: OperatorContext, name: string, bytes: Uint8Array) {
+/** An .hdr or .exr picture: it is for the light of the world, no surface can show it. */
+function keepPanorama(ctx: OperatorContext, name: string, file: Uint8Array) {
   let img: RadianceImage;
+  let bytes = file;
   try {
-    img = decodeRadiance(bytes, MAX_IMAGE_PIXELS);
+    if (isOpenEXR(file)) bytes = encodeRadiance((img = radianceFromOpenEXR(file, MAX_IMAGE_PIXELS)));
+    else img = decodeRadiance(file, MAX_IMAGE_PIXELS);
   } catch (e) {
     throw new OperatorError(`The picture cannot be read: ${(e as Error).message}`, 'INVALID_PARAMS');
   }
   const { width, height } = img;
+  if (bytes.length > MAX_IMAGE_FILE_BYTES)
+    throw new OperatorError(
+      `The picture takes ${round(bytes.length / 1048576, 1)} MB in the project, more than the 32 MB an image may have: world.environment_set brings it in smaller (max_width)`,
+      'INVALID_PARAMS',
+    );
   const { id, there } = keepImage(ctx.doc, name, { mime: RADIANCE_MIME, width, height, bytes });
   ctx.report(
     'INFO',
-    `An .hdr picture is for the light of the world, not for surfaces: world.environment_set {image: "${id}"} lights the scene with it`,
+    `An ${isOpenEXR(file) ? '.exr' : '.hdr'} picture is for the light of the world, not for surfaces: world.environment_set {image: "${id}"} lights the scene with it`,
   );
   return {
     image: id,
@@ -111,6 +122,9 @@ function resolveImage(ctx: OperatorContext, ref: string): string {
 }
 
 export function registerPaintOperators(reg: OperatorRegistry): void {
+  registerUVOperators(reg);
+  registerSurfacePaintOperators(reg);
+  registerBakeOperators(reg);
   reg.register(
     defineOperator({
       id: 'texture.image_import',
@@ -123,7 +137,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
           .string()
           .min(1)
           .describe(
-            'The file as base64 (a data: URI works too): PNG, or JPEG (baseline or progressive, not CMYK); .hdr is kept for the light of the world. At most 32 MB and 8192 × 8192 pixels; 1024–2048 pixels a side are plenty for most surfaces.',
+            'The file as base64 (a data: URI works too): PNG, or JPEG (baseline or progressive, not CMYK); .hdr and .exr are kept for the light of the world. At most 32 MB and 8192 × 8192 pixels; 1024–2048 pixels a side are plenty for most surfaces.',
           ),
         name: z
           .string()
@@ -147,7 +161,8 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
             'INVALID_PARAMS',
           );
         const name = p.name;
-        if (sniffImageMime(bytes) === RADIANCE_MIME) return keepPanorama(ctx, name, bytes);
+        if (isOpenEXR(bytes) || sniffImageMime(bytes) === RADIANCE_MIME)
+          return keepPanorama(ctx, name, bytes);
         let img: PNGImage;
         try {
           img = readImagePixels(bytes);

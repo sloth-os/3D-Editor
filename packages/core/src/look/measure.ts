@@ -181,7 +181,7 @@ export function faceBrightness(
 }
 
 export type ExposureCode =
-  'TOO_DARK' | 'TOO_BRIGHT' | 'CRUSHED' | 'CLIPPED' | 'FLAT' | 'FACE_DARK' | 'FACE_BRIGHT';
+  'TOO_DARK' | 'TOO_BRIGHT' | 'PALE' | 'CRUSHED' | 'CLIPPED' | 'FLAT' | 'FACE_DARK' | 'FACE_BRIGHT';
 
 export interface ExposureFinding {
   code: ExposureCode;
@@ -226,6 +226,12 @@ export function exposureFindings(s: PictureStats, faces: readonly FaceBrightness
       code: 'TOO_BRIGHT',
       message: `The picture is very bright: ${percent(s.mean)} bright on average`,
       fix: 'Lower the exposure by one stop, then check again',
+    });
+  else if (s.mean > 0.68)
+    out.push({
+      code: 'PALE',
+      message: `The picture is pale: ${percent(s.mean)} bright on average`,
+      fix: 'Lower the exposure by half a stop; light_rig.auto does it for the shots of a scene together',
     });
   if (s.clipped > 0.06)
     out.push({

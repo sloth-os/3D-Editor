@@ -396,6 +396,15 @@ export interface VertexGroupData {
   weights: Uint8Array;
 }
 
+/** A painting in a snapshot: its map, base picture and strokes. */
+export interface MeshPaintSnapshot {
+  size: number;
+  scale: Vec3;
+  uvs_base64: string;
+  base_base64?: string;
+  strokes: (Omit<import('../paint/stroke').PaintStroke, 'points'> & { points_base64: string })[];
+}
+
 export interface MeshBlock {
   id: string;
   name: string;
@@ -433,6 +442,11 @@ export interface LightData {
    * the glow around a lantern, whatever the look's `shafts` say. Only with `use_shadow`. Absent: 0.
    */
   beam?: number;
+  /**
+   * How strongly it shows as a highlight on smooth surfaces (0…1). A large lamp that only fills would else lie
+   * as a pale disc on still water. Rendered pictures; viewport and path tracer show it as it is. Absent: 1.
+   */
+  specular_factor?: number;
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';
@@ -925,6 +939,8 @@ export interface SceneSnapshot {
     mesh: import('../mesh/types').MeshData;
     shape_keys?: (Omit<ShapeKeyData, 'data'> & { data_base64: string })[];
     vertex_groups?: { name: string; weights_base64: string }[];
+    /** What is painted on it (paint/mesh-paint.ts). */
+    paint?: MeshPaintSnapshot;
   })[];
   materials: MaterialData[];
   lights: LightData[];

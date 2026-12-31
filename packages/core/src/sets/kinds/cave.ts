@@ -466,7 +466,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       energy: 160 * p.shaft,
       color: '#e2f0b8',
       size: 1,
-      shadow: false,
+      fill: true,
     });
   }
 
@@ -723,7 +723,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
         energy: (620 * p.crystals + 80) * (size / 2.4),
         color: GLOW[p.glow][0],
         size: 0.6,
-        shadow: false,
+        fill: true,
       });
     });
     c.filter((q) => great.every((g) => Math.hypot(q[0] - g[0], q[1] - g[1]) > 2)).forEach((q, i) => {
@@ -752,7 +752,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
           energy: 260 * p.crystals + 60,
           color: GLOW[p.glow][0],
           size: 0.4,
-          shadow: false,
+          fill: true,
         }),
       );
   }
@@ -849,7 +849,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     energy: (120 + 700 * p.brightness) * (b.size / 26) ** 2,
     color: p.mine || p.fire ? '#ffd2a0' : mixHex('#b7c8ff', GLOW[p.glow][1], 0.4),
     size: 6,
-    shadow: false,
+    fill: true,
   });
   const paints: GroundPaint[] = [
     { token: 'ground', mask: () => 1 },

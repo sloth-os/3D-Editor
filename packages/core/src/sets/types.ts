@@ -95,6 +95,8 @@ export interface SetLamp {
   size: number;
   spot_deg?: number;
   shadow?: boolean;
+  /** Only fills: it stands for the light of a whole place and shows in no highlight. */
+  fill?: boolean;
   /** Burns at night only (street lamps, windows); the planner lights it when the set is dark. */
   night?: boolean;
   /**

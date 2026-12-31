@@ -7,6 +7,7 @@ import {
   ALONG,
   comesByDoor,
   headingMark,
+  isCalled,
   isSeat,
   linesBetween,
   mainMark,
@@ -815,7 +816,9 @@ export function planPlaces(o: StageInput): PlannedPlace[] {
       const far = (m: StageMark): number =>
         Math.max(0, ...company.map((p) => (flat(p.at, m.at) - 2 * TALK_M) / FAR_M));
       const shut = new Set(o.marks.filter((m) => isSeat(m) && !onSeat(b, m)));
-      const there = (word: string): boolean => (room.things?.(word).length ?? 0) > 0;
+      // a lamp of the stage is near the stage, not the stage
+      const there = (word: string, on: boolean): boolean =>
+        room.things?.(word).some((t) => !on || isCalled(t.label, word) === 2) ?? false;
       const begins = () =>
         scriptedStart(
           o.scene,

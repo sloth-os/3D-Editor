@@ -84,7 +84,7 @@ const propEstimate: Estimator = () => {
       addedStoredBytes: stored,
       lower: "the prop's own size",
     },
-    { objects: 1, datablocks: { meshes: 1, materials: 12 } },
+    { objects: 2, datablocks: { meshes: 1, materials: 12, lights: 1 } },
   );
 };
 

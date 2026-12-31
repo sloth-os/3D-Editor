@@ -270,6 +270,52 @@ describe('light_rig.auto', () => {
     expect(doc.getObject(lamp.id)).toBeNull();
   }, 60_000);
 
+  it('takes a pale scene down for all its shots, and keeps an exposure somebody has set', () => {
+    const { doc, run } = stage();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    const of = () => doc.getFilm().scenes['1'];
+    const codes = () =>
+      run('look.exposure_check', { shots: ['A'] }).shots[0].findings.map((f: { code: string }) => f.code);
+    expect(codes()).toContain('PALE');
+    const film = doc.getFilm().look.exposure;
+    const { exposure } = run('light_rig.auto', {}).scenes[0];
+    expect(exposure.stops).toBeLessThan(0);
+    expect(exposure.stops).toBeGreaterThanOrEqual(-1);
+    expect(exposure.picture_pct.after).toBeLessThan(exposure.picture_pct.before);
+    expect(of().look!.exposure).toBeCloseTo(film + exposure.stops, 6);
+    expect(codes()).not.toContain('PALE');
+    // measured from the start each time, not taken down further
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toEqual(exposure);
+
+    run('look.set', { target: 'scene', id: '1', exposure: 0.4 });
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    expect(of().look!.exposure).toBe(0.4);
+  }, 60_000);
+
+  it('leaves the exposure alone in the dark, and when told to', () => {
+    const { doc, run } = stage();
+    expect(run('light_rig.auto', {}).scenes[0].exposure).toBeUndefined();
+    doc.updateWorld({ environment: 'NONE', color: [1, 1, 1], strength: 1 });
+    expect(run('light_rig.auto', { exposure: false }).scenes[0].exposure).toBeUndefined();
+    expect(doc.getFilm().scenes['1'].look?.exposure).toBeUndefined();
+  }, 60_000);
+
+  it('knows no moon and no night sky under water, and gives skin its colour back there', () => {
+    const { doc, run } = setup();
+    run('film.script_set', {
+      text: 'EXT. REEF - NIGHT\n\nIDA stands by the edge.\n\nIDA\nHere we are at last.\n',
+    });
+    run('film.script_breakdown', { apply: true });
+    run('desk.actor_add', { name: 'Ida', kind: 'woman' });
+    run('set.create', { kind: 'UNDERWATER', scene: '1' });
+    run('film.shots_from_script', {});
+    const { light } = run('light_rig.auto', {}).scenes[0];
+    expect(light).toMatch(/from the (light from above|place itself)/);
+    const keys = listRigs(doc).flatMap((r) => r.lamps.filter((l) => l.key === 'key'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const { light: l } of keys) expect(l.color[0]).toBeGreaterThan(l.color[2]);
+  }, 60_000);
+
   it('asks for shots first', () => {
     const { fail } = setup();
     expect(fail('light_rig.auto', {}).error).toContain('no shots');

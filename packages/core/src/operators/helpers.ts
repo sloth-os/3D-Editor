@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Mat4, Vec3 } from '../math/types';
 import { invert4, multiply4 } from '../math/mat4';
 import { transformDirection3, transformPoint3 } from '../math/vec3';
+import type { SceneDoc } from '../doc/scene-doc';
 import type { ObjectData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import { vertexCount } from '../mesh/types';
@@ -23,6 +24,17 @@ export function selectedObjects(ctx: OperatorContext): ObjectData[] {
     if (o) out.push(o);
   }
   return out;
+}
+
+/** Custom property of a lamp that is a part of the prop it hangs under: it is copied and deleted with it. */
+export const PART_LAMP = 'part_lamp';
+
+/** Objects and the lamps that are parts of them. */
+export function withPartLamps(doc: SceneDoc, ids: readonly string[]): string[] {
+  const all = new Set(ids);
+  for (const o of doc.listObjects())
+    if (o.type === 'LIGHT' && o.custom_props?.[PART_LAMP] && o.parent && all.has(o.parent)) all.add(o.id);
+  return [...all];
 }
 
 export function activeObject(ctx: OperatorContext): ObjectData | null {

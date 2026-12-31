@@ -6,6 +6,7 @@ import type { Vec3 } from '../math/types';
 import { MAX_IMAGE_PIXELS, decodeImage } from '../paint/decode';
 import { linearToSrgb } from './color';
 import type { SampledTexture } from './raster';
+import type { MeshPaint } from '../paint/mesh-paint';
 
 /*
  * Images as the renderers use them: decoded once per file (`TextureCache`), reduced to mip levels for
@@ -667,6 +668,27 @@ export function surfaceMaps(
   out.uv = all.some((x) => x && !x.box);
   out.blend = Math.max(0, ...all.map((x) => (x?.box ? x.blend : 0)));
   if (out.box) out.boxScale = on.boxScale();
+  return out;
+}
+
+const paintings = new WeakMap<MeshPaint, SurfaceMaps>();
+
+/** The painting of a mesh for `MapSampler`: what it keeps of the colour below as `base`, what it adds as `emission`. */
+export function paintMaps(paint: MeshPaint): SurfaceMaps {
+  let out = paintings.get(paint);
+  if (out) return out;
+  const { keep, add } = paint.pictures();
+  const map = (picture: SampledTexture): SurfaceMap => ({
+    ...{ a: 1, b: 0, c: 0, d: 1, ox: 0, oy: 0, cos: 1, sin: 0 },
+    ...{ box: false, blend: 0, strength: 1, channel: -1, group: 0 },
+    mip: mipTexture(picture, 'colour'),
+  });
+  out = {
+    ...{ base: map(keep), emission: map(add) },
+    ...{ metallic: null, roughness: null, normal: null, alpha: null, occlusion: null },
+    ...{ normalStrength: 0, box: false, uv: true, blend: 0, boxScale: [1, 1, 1] },
+  };
+  paintings.set(paint, out);
   return out;
 }
 

@@ -164,14 +164,15 @@ test.describe('materials and world', () => {
       .poll(async () => (await callJson(client, 'get_scene', { project: id })).world)
       .toMatchObject({ environment: 'IMAGE' });
 
-    // the sun as a lamp: a part of the floor lies in the cube's shadow; without it none does
+    // the sun as a lamp: the cube's shadow falls on the floor to its right; without it none does
     const lamp = await renderStill(page);
     await page.getByTestId('world-picture-sun').click();
     await expect(page.getByTestId('world-picture-sun')).not.toHaveClass(/on/);
     const soft = await renderStill(page);
-    const floor = (img: RgbaImage) => imageStats(img, region(img, 0.05, 0.3, 0.9, 0.65));
-    expect(floor(lamp).std).toBeGreaterThan(floor(soft).std + 4);
-    expect(changedFraction(lamp, soft, region(soft, 0, 0.2, 1, 0.8), 12)).toBeGreaterThan(0.03);
+    const behind = (img: RgbaImage) => imageStats(img, region(img, 0.72, 0.5, 0.06, 0.08)).mean;
+    const open = (img: RgbaImage) => imageStats(img, region(img, 0.1, 0.5, 0.1, 0.08)).mean;
+    expect(open(lamp) - behind(lamp)).toBeGreaterThan(25);
+    expect(Math.abs(open(soft) - behind(soft))).toBeLessThan(6);
 
     // the same rows fit a phone
     await page.setViewportSize({ width: 390, height: 844 });

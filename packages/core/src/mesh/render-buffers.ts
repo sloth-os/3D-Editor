@@ -12,6 +12,8 @@ export interface RenderBuffers {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array | null;
+  /** Place on the painting (`MeshData.paint`) per render vertex; −1 where nothing can be painted. */
+  paintUvs?: Float32Array;
   colors: Float32Array | null;
   indices: Uint32Array;
   /** Triangle ranges per material slot, sorted by material index. */
@@ -113,6 +115,7 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
   const hasUV = !!m.uvs;
   const hasColor = !!m.colors && m.colors.length === vertexCount(m) * 4;
   const uvs = m.uvs;
+  const painted = m.paint?.uvs.length === nCorners * 2 ? m.paint.uvs : null;
   const sameUV = (a: unknown, b: unknown) => a === b || (a !== a && b !== b);
   const head = new Int32Array(nv).fill(-1);
   const next = new Int32Array(nCorners);
@@ -133,7 +136,12 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
       const u1 = uv ? uv[i * 2 + 1] : 0;
       let idx = head[v];
       while (idx >= 0) {
-        if (rvRoot[idx] === r) {
+        const other = painted ? faceCornerStart[rvFace[idx]] + rvCorner[idx] : 0;
+        if (
+          rvRoot[idx] === r &&
+          (!painted ||
+            (painted[other * 2] === painted[c * 2] && painted[other * 2 + 1] === painted[c * 2 + 1]))
+        ) {
           if (!hasUV) break;
           const ouv = uvs![rvFace[idx]];
           const k = rvCorner[idx] * 2;
@@ -156,6 +164,7 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
   const normals = new Float32Array(count * 3);
   const uvOut = hasUV ? new Float32Array(count * 2) : null;
   const colors = hasColor ? new Float32Array(count * 4) : null;
+  const paintUvs = painted ? new Float32Array(count * 2) : null;
   const vertexSource = new Uint32Array(count);
   const cc = m.colors;
   for (let k = 0; k < count; k++) {
@@ -177,6 +186,11 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
       const uv = uvs![f];
       uvOut[k * 2] = (uv ? uv[i * 2] : 0) as number;
       uvOut[k * 2 + 1] = (uv ? uv[i * 2 + 1] : 0) as number;
+    }
+    if (paintUvs) {
+      const c = (faceCornerStart[f] + i) * 2;
+      paintUvs[k * 2] = painted![c];
+      paintUvs[k * 2 + 1] = painted![c + 1];
     }
     if (colors) {
       colors[k * 4] = cc![v * 4];
@@ -239,6 +253,7 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
     positions,
     normals,
     uvs: uvOut,
+    ...(paintUvs ? { paintUvs } : {}),
     colors,
     indices,
     groups,

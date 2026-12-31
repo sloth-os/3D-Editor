@@ -255,10 +255,12 @@ describe('glTF', () => {
     expect(m.textures.base_color!.offset[1]).toBeCloseTo(0.3);
     expect(m.textures.occlusion!.strength).toBe(0.5);
 
-    ok('texture.assign', { image, projection: 'BOX' });
+    // a strength that glTF does not have is named; baked with what lies by BOX, nothing is lost
     ok('texture.assign', { image, channel: 'roughness', projection: 'UV', strength: 0.5 });
-    const warnings = (exportGLTF(doc, {}, true).warnings ?? []).join('\n');
-    expect(warnings).toMatch(/BOX/);
-    expect(warnings).toMatch(/roughness/);
+    const warnings = () => (exportGLTF(doc, {}, true).warnings ?? []).join('\n');
+    expect(warnings()).toMatch(/roughness/);
+    ok('texture.assign', { image, projection: 'BOX' });
+    expect(warnings()).toMatch(/BOX/);
+    expect(warnings()).not.toMatch(/roughness/);
   });
 });

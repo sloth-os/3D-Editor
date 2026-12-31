@@ -260,7 +260,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     'media_import',
     {
       title: 'Import media',
-      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a round picture of a place that lights the world (.hdr), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT), motion capture (BVH). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
+      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a round picture of a place that lights the world (.hdr, .exr), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT), motion capture (BVH). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
       annotations: { ...EDIT, openWorldHint: true },
     },
     {
@@ -313,7 +313,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     {
       title: 'Export the film',
       description:
-        'Export the film as one file with picture and sound: every shot in the order of the edit with its transitions, titles, looks and the mastered mix, MP4 or WebM, with poster, contact sheet and subtitles beside it. Runs in the background and returns at once with the export id: follow it with export_status (wait_s waits; film.check then says what the finished file holds), stop it with cancel_export. Pictures are kept: the next export draws only what has changed. quality draft with size 720p is quick. film_publish keeps the finished one for good.',
+        'Export the film as one file with picture and sound: every shot in the order of the edit with its transitions, titles, looks and the mastered mix, MP4 or WebM, with poster, contact sheet and subtitles beside it. Runs in the background and returns at once with the export id: follow it with export_status (wait_s waits; film.check then says what the finished file holds), stop it with cancel_export. Pictures are kept: the next export draws only what has changed. quality draft with size 720p is quick. For further work in other programs: codec prores (a master), layers (shots as OpenEXR for compositing). film_publish keeps the finished one for good.',
       annotations: EDIT,
     },
     { project: projectArg, ...filmExportParamsShape },

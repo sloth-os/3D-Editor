@@ -40,6 +40,9 @@ const STANCES: readonly [RegExp, BodyStance][] = [
   [/^(?:stand|rise|arise|get|wake|awake|awaken)$/, 'stand'],
 ];
 /** Going down on a seat by other words: 'sinks into the chair'. */
+/** What is everywhere about one: who walks through it goes some steps, to no place. */
+const ALL_ROUND =
+  /^(?:snow|snowdrifts?|rain|grass|sand|mud|mist|fog|smoke|dust|dark|darkness|night|wind|storm|leaves|flowers|puddles|moonlight|sunlight|sunshine|light|crowd|silence)$/i;
 const DROPS = /^(?:sink|drop|fall|slump|flop|collapse|plop|climb|jump|crawl|slide)$/;
 /** What eyes do. */
 const LOOKS =
@@ -284,7 +287,8 @@ class Performance extends PerformHands {
     if (d.kind === 'ENTER' && !goal) goal = this.goals.comesTo(p, this.part);
     if (!goal) {
       const named = d.ways.find((w) => w.where && !FROM.test(w.how))?.where || (leaves ? '' : d.object);
-      if (named && !leaves) return `there is no '${named}' in the set to go to`;
+      if (named && !leaves && !ALL_ROUND.test(headNoun(named)))
+        return `there is no '${named}' in the set to go to`;
       goal = this.goals.someSteps(p);
       if (!goal) return 'there is no room to go anywhere';
     }

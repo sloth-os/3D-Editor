@@ -4,6 +4,7 @@ import {
   base64Encode,
   createCube,
   createPlane,
+  encodeOpenEXR,
   encodePNG,
   encodeRadiance,
   environmentIrradiance,
@@ -337,6 +338,48 @@ describe('world.environment_set', () => {
     expect(less.light_on_ground.sun / whole.light_on_ground.sun).toBeCloseTo(1, 1);
   });
 
+  it('reads OpenEXR pictures too and keeps them as .hdr, with the same light', () => {
+    const { doc, run, fail, reports } = setup();
+    const exr = (width: number) => {
+      const { height, data } = placeOf({ width, sun: SUN });
+      const channels = ['R', 'G', 'B'].map((name, offset) => ({
+        name,
+        type: 'HALF' as const,
+        data,
+        stride: 3,
+        offset,
+      }));
+      return base64Encode(encodeOpenEXR({ width, height, channels }));
+    };
+    const as = run('world.environment_set', { data_base64: b64(), name: 'Quarry' });
+    const r = run('world.environment_set', { data_base64: exr(256), name: 'Quarry in EXR' });
+    expect(r).toMatchObject({
+      width: 256,
+      height: 128,
+      mime: 'image/vnd.radiance',
+      high_dynamic_range: true,
+      sun: { lamp: true },
+    });
+    expect(r.light_on_ground.sky / as.light_on_ground.sky).toBeCloseTo(1, 2);
+    expect(r.light_on_ground.sun / as.light_on_ground.sun).toBeCloseTo(1, 2);
+    expect(doc.getImage(r.image)?.mime).toBe('image/vnd.radiance');
+    expect(run('world.environment_set', { data_base64: exr(256), max_width: 64 })).toMatchObject({
+      width: 64,
+      height: 32,
+      reduced_from: [256, 128],
+    });
+    // brought in as an image it lights nothing yet, and no surface can show it
+    const kept = run('texture.image_import', { data_base64: exr(64), name: 'Sky' });
+    expect(kept).toMatchObject({ mime: 'image/vnd.radiance', high_dynamic_range: true, width: 64 });
+    expect(reports.at(-1)).toMatch(/An \.exr picture is for the light of the world/);
+    const cut = base64Encode(
+      encodeOpenEXR({ width: 2, height: 1, channels: [{ name: 'Z', type: 'FLOAT', data: [1, 2] }] }),
+    );
+    expect(fail('world.environment_set', { data_base64: cut }).error).toMatch(
+      /no colours \(R, G, B\), only Z/,
+    );
+  });
+
   it('takes ordinary panoramas and images of the project, and says what they cannot do', () => {
     const { run, fail, reports } = setup();
     const png = (width: number, height: number) =>
@@ -359,9 +402,9 @@ describe('world.environment_set', () => {
     expect(why({ data_base64: b64(), image: 'x' }).error).toMatch(/either data_base64 or image/);
     expect(why({ data_base64: b64(), rotation: 1, sun_rotation: 1 }).error).toMatch(/either rotation or/);
     expect(why({ data_base64: '***' }).error).toMatch(/base64/);
-    expect(why({ data_base64: base64Encode(new Uint8Array([0x76, 0x2f, 0x31, 1, 2])) }).error).toMatch(
-      /OpenEXR/,
-    );
+    const channels = [{ name: 'Y', type: 'HALF' as const, data: [1, 2] }];
+    const exr = encodeOpenEXR({ width: 2, height: 1, channels });
+    expect(why({ data_base64: base64Encode(exr.slice(0, 99)) }).error).toMatch(/OpenEXR file is damaged/);
     expect(why({ data_base64: base64Encode(hdr({ width: 64 }).slice(0, 90)) }).error).toMatch(/cut off/);
     // nothing of it is left behind
     expect(doc.listImages()).toEqual([]);

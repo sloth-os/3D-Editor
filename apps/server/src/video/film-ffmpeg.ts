@@ -1,5 +1,12 @@
-import type { FilmVideoQuality } from '@3d-editor/core';
-import { encoderArgs, type EncodeSettings, type EncodingSettings, type VideoQuality } from './ffmpeg';
+import { filmTimecode, type FilmCodec, type FilmVideoQuality } from '@3d-editor/core';
+import {
+  bt709Args,
+  encoderArgs,
+  rawInputArgs,
+  type EncodeSettings,
+  type EncodingSettings,
+  type VideoQuality,
+} from './ffmpeg';
 
 /*
  * The ffmpeg command lines of a film export: the picture on its own first, then the sound and the
@@ -20,12 +27,44 @@ export const FILM_ENCODER_MEMORY: Readonly<Record<FilmVideoQuality, VideoQuality
   best: 'high',
 };
 
+/** Masters: ProRes 422, 422 HQ and 4444, 10 bits, every frame on its own. */
+const PRORES: Readonly<Record<FilmVideoQuality, { profile: number; pixels: string }>> = {
+  small: { profile: 2, pixels: 'yuv422p10le' },
+  good: { profile: 3, pixels: 'yuv422p10le' },
+  best: { profile: 4, pixels: 'yuv444p10le' },
+};
+
+/** The container of a film. */
+export const filmExtension = (codec: FilmCodec): 'mp4' | 'webm' | 'mov' =>
+  codec === 'vp9' ? 'webm' : codec === 'prores' ? 'mov' : 'mp4';
+
+/** The codec a film is written with by an ffmpeg with these encoders. */
+export function filmCodec(codec: FilmCodec, encoders: ReadonlySet<string>): FilmCodec {
+  const needs = codec === 'vp9' ? 'libvpx-vp9' : codec === 'prores' ? 'prores_ks' : null;
+  return needs && !encoders.has(needs) ? 'h264' : codec;
+}
+
 /** The arguments that encode the film's frames (RGBA on stdin), a key frame at every cut. */
-export function filmEncoderArgs(
-  s: Omit<EncodeSettings, 'quality' | 'input' | 'encoding'> & { video_quality: FilmVideoQuality },
-): string[] {
+export function filmEncoderArgs({
+  codec,
+  ...s
+}: Omit<EncodeSettings, 'quality' | 'input' | 'encoding' | 'codec'> & {
+  codec: FilmCodec;
+  video_quality: FilmVideoQuality;
+}): string[] {
+  if (codec === 'prores') {
+    const { profile, pixels } = PRORES[s.video_quality];
+    return [
+      ...rawInputArgs({ ...s, input: 'rgba' }),
+      // (the maker's mark some programs look for)
+      ...['-c:v', 'prores_ks', '-profile:v', String(profile), '-vendor', 'apl0'],
+      ...bt709Args(pixels),
+      ...['-f', 'mov', s.output],
+    ];
+  }
   return encoderArgs({
     ...s,
+    codec,
     input: 'rgba',
     quality: FILM_ENCODER_MEMORY[s.video_quality],
     encoding: FILM_ENCODING[s.video_quality],
@@ -40,16 +79,20 @@ export interface MuxSettings {
   /** SubRip subtitles for a track viewers can switch on. */
   subtitles?: string | null;
   output: string;
-  codec: 'h264' | 'vp9';
-  /** kbit/s. */
+  codec: FilmCodec;
+  /** kbit/s; the sound of a master is not packed. */
   audio_bitrate: number;
+  /** Film frame a master begins with, and frames a second: its timecode is the film's. */
+  from?: number;
+  fps?: number;
   title?: string;
   author?: string;
 }
 
 /** The arguments that put picture, sound and subtitles into one file; the picture is copied. */
 export function filmMuxArgs(m: MuxSettings): string[] {
-  const mp4 = m.codec === 'h264';
+  const webm = m.codec === 'vp9';
+  const master = m.codec === 'prores';
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', m.video];
   if (m.sound) args.push('-i', m.sound);
   if (m.subtitles) args.push('-f', 'srt', '-i', m.subtitles);
@@ -59,16 +102,19 @@ export function filmMuxArgs(m: MuxSettings): string[] {
   args.push('-map_metadata', '-1', '-c:v', 'copy');
   if (m.sound)
     args.push(
-      ...['-c:a', mp4 ? 'aac' : 'libopus', '-b:a', `${m.audio_bitrate}k`],
+      ...(master ? ['-c:a', 'pcm_s24le'] : ['-c:a', webm ? 'libopus' : 'aac', '-b:a', `${m.audio_bitrate}k`]),
       ...['-ar', '48000', '-ac', '2'],
     );
-  if (m.subtitles) args.push('-c:s', mp4 ? 'mov_text' : 'webvtt');
+  if (m.subtitles) args.push('-c:s', webm ? 'webvtt' : 'mov_text');
   const line = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 200);
   if (m.title?.trim()) args.push('-metadata', `title=${line(m.title)}`);
   if (m.author?.trim()) args.push('-metadata', `artist=${line(m.author)}`);
+  if (master && m.fps) args.push('-timecode', filmTimecode(m.from ?? 0, m.fps));
   // tracks are cut to whole units of the file's clock: samples, so that sound and picture end together
-  if (mp4) args.push('-movflags', '+faststart', '-movie_timescale', '48000');
-  args.push('-f', mp4 ? 'mp4' : 'webm', m.output);
+  if (!webm) args.push('-movie_timescale', '48000');
+  // (a master is opened from a disk: its index may stand at its end)
+  if (m.codec === 'h264') args.push('-movflags', '+faststart');
+  args.push('-f', filmExtension(m.codec), m.output);
   return args;
 }
 

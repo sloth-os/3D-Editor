@@ -257,7 +257,10 @@ because its passive and animated bodies need the unsimulated transforms. The ste
 
 Asked for a shot of the film (`EvaluateOptions.shot`), the evaluation leaves out the sets the shot
 does not play in and applies its world and lights (`eval/shot-scene.ts`); without it the scene is
-seen as it is.
+seen as it is. What is left out keeps its place, but its geometry is computed only where something
+that is seen needs it: a modifier that reads it, or a collection instance, a scatter, an emitter or
+a crowd that draws copies of it (`eval/copied.ts`). Scatters and collection instances that are left
+out are not expanded either. A film with five islands and their seas costs one island a frame.
 
 Operators that need the scene at another frame (`scene.measure` with `frame`,
 `anim.bake_transforms`) evaluate those frames without changing the current one.

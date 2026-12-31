@@ -3,7 +3,7 @@ import { addIcoSphere, addLathe, addPrism, addTube, smoothstep } from '../../gen
 import { GradientNoise } from '../../generate/noise';
 import { Rng } from '../../generate/random';
 import { Shape, addBeam, addBevelBox, addDrum, arc } from '../shape';
-import { setFlame } from './castle';
+import { setFlame } from './fire';
 import { choice, count, flag, metres, prop, seed, share, type SetPropDef } from './define';
 
 /*
@@ -1752,7 +1752,7 @@ export const WILD_PROPS: SetPropDef[] = [
     category: 'LAMPS',
     description: 'Ring of stones with logs that burn',
     params: { radius: metres(0.2, 2, 0.5, 'Radius of the ring'), lit: flag(true, 'It burns'), seed: seed() },
-    slots: ['rock', 'timber', 'black', 'ember', 'lamp'],
+    slots: ['rock', 'timber', 'black', 'fire', 'fire_hot'],
     build: buildCampfire,
   }),
   prop({

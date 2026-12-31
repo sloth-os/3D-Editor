@@ -713,6 +713,8 @@ class MainThread implements RenderThread {
         return this.engine.exportFile(req.doc, req.format, req.options);
       case 'film-frame':
         return this.engine.filmFrame(req.doc, req);
+      case 'film-layers':
+        return this.engine.filmLayers(req.doc, req);
       case 'film-sheet':
         return this.engine.filmSheet(req.frames, req.labels, req.options);
       case 'film-ask':

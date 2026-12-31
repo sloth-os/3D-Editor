@@ -642,6 +642,8 @@ export interface FilmSceneInfo {
   acting?: SceneActing;
   /** What its light was laid for (light_rig.auto, sets/light/lit.ts); absent: it was not laid by itself. */
   lit?: string;
+  /** The exposure light_rig.auto gave its look; another value there is somebody's own, and stays. */
+  lit_exposure?: number;
   /** The room its lines and effects sound in (absent: none). */
   room?: SoundRoom;
 }

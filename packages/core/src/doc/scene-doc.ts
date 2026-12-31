@@ -13,6 +13,8 @@ import {
 } from '../constraints/math';
 import type { MeshData } from '../mesh/types';
 import { cloneMesh } from '../mesh/types';
+import { MeshPaint, carryPaint, type PaintRecord } from '../paint/mesh-paint';
+import type { PaintStroke } from '../paint/stroke';
 import { decodeMesh, encodeMesh, peekMeshCounts } from '../mesh/codec';
 import { createCube } from '../mesh/primitives';
 import { newId } from '../util/id';
@@ -59,6 +61,7 @@ import type {
   FontData,
   ShapeKeyData,
   VertexGroupData,
+  MeshPaintSnapshot,
   ImageData,
   LightData,
   LightType,
@@ -148,6 +151,19 @@ const SHOT_FILM_MORE = [
   'transition_out',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
+/** A painting in a snapshot. */
+function paintSnapshot(paint: MeshPaint | null): { paint?: MeshPaintSnapshot } {
+  if (!paint) return {};
+  const { size, scale, uvs, base } = paint.record;
+  return {
+    paint: {
+      ...{ size, scale: [...scale] as Vec3, uvs_base64: base64Encode(uvs) },
+      ...(base ? { base_base64: base64Encode(base) } : {}),
+      strokes: paint.strokes.map(({ points, ...s }) => ({ ...s, points_base64: base64Encode(points) })),
+    },
+  };
+}
+
 export function fcurveKey(fc: Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>): string {
   return `${fc.target_type}:${fc.target_id}:${fc.path}:${fc.index}`;
 }
@@ -187,6 +203,7 @@ export class SceneDoc {
   private transactionDepth = 0;
   private readonly namesInTransaction = new Map<DatablockKind, BlockNames>();
   private readonly blobVersions = new WeakMap<object, number>();
+  private readonly paintCache = new Map<string, { of: MeshData; paint: MeshPaint }>();
   private blobCounter = 0;
   private readonly unobserve: (() => void)[] = [];
 
@@ -911,7 +928,72 @@ export class SceneDoc {
     const y = this.map('meshes').get(id) as Y.Map<any> | undefined;
     if (!y) throw new Error(`mesh ${id} not found`);
     const bytes = encodeMesh(mesh);
-    this.transact(() => y.set('data', bytes));
+    // what is painted on it goes along with its surface
+    const paint = y.get('paint') ? this.getMeshPaint(id) : null;
+    const carried = paint && carryPaint(paint, this.getMesh(id)!, mesh);
+    this.transact(() => {
+      y.set('data', bytes);
+      if (carried) this.setMeshPaint(id, carried);
+    });
+  }
+
+  // ---------------------------------------------------------------- painting (stored on meshes)
+
+  /** The painting of a mesh (paint/mesh-paint.ts), or null; the same object until it changes. */
+  getMeshPaint(meshId: string): MeshPaint | null {
+    const y = this.map('meshes').get(meshId) as Y.Map<any> | undefined;
+    const record = y?.get('paint') as PaintRecord | undefined;
+    const mesh = record && this.getMesh(meshId);
+    if (!record || !mesh) return null;
+    const strokes = ((y!.get('paint_strokes') as Y.Array<PaintStroke> | undefined)?.toArray() ??
+      []) as PaintStroke[];
+    const had = this.paintCache.get(meshId);
+    if (
+      had &&
+      had.of === mesh &&
+      had.paint.record === record &&
+      had.paint.strokes.length === strokes.length &&
+      strokes.every((s, i) => s === had.paint.strokes[i])
+    )
+      return had.paint;
+    const paint = new MeshPaint(mesh, record, strokes, `${meshId}:${++this.blobCounter}`, had?.paint);
+    this.paintCache.set(meshId, { of: mesh, paint });
+    return paint;
+  }
+
+  /** Replaces the painting of a mesh by a picture (its strokes are drawn into it already), or takes it off. */
+  setMeshPaint(meshId: string, record: PaintRecord | null): void {
+    const y = this.map('meshes').get(meshId) as Y.Map<any> | undefined;
+    if (!y) throw new Error(`mesh ${meshId} not found`);
+    this.transact(() => {
+      if (record) y.set('paint', { ...record });
+      else y.delete('paint');
+      // (the list of strokes is there from the beginning: two people who made one each would lose one)
+      const strokes = y.get('paint_strokes') as Y.Array<PaintStroke> | undefined;
+      if (strokes?.length) strokes.delete(0, strokes.length);
+      else if (!strokes && record) y.set('paint_strokes', new Y.Array());
+    });
+  }
+
+  /** Adds strokes to a mesh that has a painting; two people may paint at the same time. */
+  addPaintStrokes(meshId: string, strokes: readonly PaintStroke[]): void {
+    const y = this.map('meshes').get(meshId) as Y.Map<any> | undefined;
+    if (!y?.get('paint')) throw new Error(`mesh ${meshId} has no painting`);
+    this.transact(() => {
+      let list = y.get('paint_strokes') as Y.Array<PaintStroke> | undefined;
+      if (!list) y.set('paint_strokes', (list = new Y.Array()));
+      list.push(strokes.map((s) => ({ ...s })));
+    });
+  }
+
+  /** Copies the painting of one mesh to another: a copy, or a part of it. */
+  copyMeshPaint(from: string, to: string): void {
+    const paint = this.getMeshPaint(from);
+    if (!paint) return;
+    const carried = carryPaint(paint, this.getMesh(from)!, this.getMesh(to)!);
+    if (carried) return this.setMeshPaint(to, carried);
+    this.setMeshPaint(to, paint.record);
+    if (paint.strokes.length) this.addPaintStrokes(to, paint.strokes);
   }
 
   removeMesh(id: string): void {
@@ -1573,6 +1655,7 @@ export class SceneDoc {
                 vertex_groups: groups.map((g) => ({ name: g.name, weights_base64: base64Encode(g.weights) })),
               }
             : {}),
+          ...paintSnapshot(this.getMeshPaint(b.id)),
         };
       }),
       materials: this.listMaterials(),
@@ -1654,6 +1737,19 @@ export class SceneDoc {
               }
             : {}),
         });
+      for (const m of s.meshes)
+        if (m.paint) {
+          const { size, scale, uvs_base64, base_base64, strokes } = m.paint;
+          doc.setMeshPaint(m.id, {
+            ...{ size, scale, uvs: base64Decode(uvs_base64) },
+            ...(base_base64 ? { base: base64Decode(base_base64) } : {}),
+          });
+          if (strokes.length)
+            doc.addPaintStrokes(
+              m.id,
+              strokes.map(({ points_base64, ...x }) => ({ ...x, points: base64Decode(points_base64) })),
+            );
+        }
       for (const c of s.curves ?? []) put('curves', c.id, c as unknown as Record<string, unknown>);
       for (const a of s.armatures ?? []) put('armatures', a.id, a as unknown as Record<string, unknown>);
       for (const m of s.materials) put('materials', m.id, m as unknown as Record<string, unknown>);

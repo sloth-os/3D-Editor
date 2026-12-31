@@ -833,7 +833,7 @@ function theatre(b: SetBasics, p: Params): SetPlan {
       energy: (p.backdrop === 'NIGHT' ? 420 : 620) * (hx / 5.5) ** 2,
       color: '#fff3e2',
       size: hx,
-      shadow: false,
+      fill: true,
     });
   }
   pl.lamp({
@@ -845,7 +845,7 @@ function theatre(b: SetBasics, p: Params): SetPlan {
     energy: (show ? 90 : 560) * (hx / 5.5) ** 2 * (p.curtain < 0.1 && !show ? 0.45 : 1),
     color: colors.length > 2 ? '#8d8fd0' : mixHex(colors[0], '#ffffff', 0.3),
     size: 5,
-    shadow: false,
+    fill: true,
   });
 
   // ------------------------------------------------------------ the audience
@@ -1058,7 +1058,7 @@ function studio(b: SetBasics, p: Params): SetPlan {
     energy: 420 * (hx / 6) ** 2,
     color: tone(1),
     size: 3,
-    shadow: false,
+    fill: true,
   });
   // a soft round light on the wall, behind what is shown
   const behind: Vec3 = [0, hy * 0.2, H * 1.25];

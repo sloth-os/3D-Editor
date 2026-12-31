@@ -13,6 +13,7 @@ import {
 } from '@3d-editor/core';
 import { lightLinks, linkedDecay, listRectLinks, setLinking } from './light-links';
 import { buildMaterial, materialKey, TextureCache, type ShadingKind } from './materials';
+import { installPaint } from './mesh-paint';
 import { boneLines, cameraLines, emptyLines, lightLines, linesObject } from './helpers';
 import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
 import { HIDDEN_LAYER, transmissionOf, transmissionThickness } from './transmission';
@@ -157,6 +158,10 @@ export function geometryFromMesh(mesh: MeshData): { geometry: THREE.BufferGeomet
   g.setAttribute('normal', new THREE.BufferAttribute(rb.normals, 3));
   if (rb.uvs) g.setAttribute('uv', new THREE.BufferAttribute(rb.uvs, 2));
   if (rb.colors) g.setAttribute('color', new THREE.BufferAttribute(rb.colors, 4));
+  if (rb.paintUvs) {
+    g.setAttribute('paintUv', new THREE.BufferAttribute(rb.paintUvs, 2));
+    g.userData.paint = mesh.paint!.paint;
+  }
   g.setIndex(new THREE.BufferAttribute(rb.indices, 1));
   for (const grp of rb.groups) g.addGroup(grp.start, grp.count, grp.materialIndex);
   g.computeBoundingSphere();
@@ -537,6 +542,7 @@ export class SceneObjects {
     }
     const kind: ShadingKind = opts.shading === 'SOLID' || opts.shading === 'WIREFRAME' ? 'SOLID' : 'PBR';
     const hasColors = !!v.mesh.geometry.getAttribute('color');
+    const painted = kind === 'PBR' && !!v.mesh.geometry.getAttribute('paintUv');
     const slots = o.materials.length ? o.materials : [null];
     const usedSlots = Math.max(
       slots.length,
@@ -551,12 +557,14 @@ export class SceneObjects {
     let changed = built.length !== usedSlots;
     for (let i = 0; i < usedSlots; i++) {
       const m = slots[i] ?? null;
-      const key = slotMaterialKey(m, kind, hasColors, opts.imagesRevision, o.data.color);
+      const key =
+        slotMaterialKey(m, kind, hasColors, opts.imagesRevision, o.data.color) + (painted ? '|paint' : '');
       if (built[i]?.key === key) continue;
       const material = buildMaterial(m, kind, doc, this.textures, {
         objectColor: o.data.color,
         vertexColors: hasColors,
       });
+      if (painted) installPaint(material);
       built[i] = this.replaceSlot(built[i], key, material);
       changed = true;
     }
