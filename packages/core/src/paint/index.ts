@@ -15,7 +15,6 @@ export {
   PAINT_BLENDS,
   blankPaint,
   bleedPaint,
-  bleedPaint,
   blendTexel,
   copyPaint,
   paintPictures,
