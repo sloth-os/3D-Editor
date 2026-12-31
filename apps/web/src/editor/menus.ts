@@ -5,8 +5,9 @@ import {
   ROOT_COLLECTION_ID,
   type ConstraintCategory,
 } from '@3d-editor/core';
-import { session } from '../app/store';
-import { registry, viewport } from './editor';
+import { session, toast } from '../app/store';
+import { flyModule } from '../stage/hooks';
+import { registry, run, viewport } from './editor';
 import { lastRepeat } from './runner';
 import { readableBones } from '../ui/properties/bones';
 
@@ -198,6 +199,16 @@ export const ADD_MENU: MenuItem[] = [
   { label: 'Text', op: 'object.text_add' },
   sep,
   { label: 'Armature', op: 'object.armature_add' },
+  {
+    // (as tall as the mesh that is selected, and in its place)
+    label: 'Human Skeleton',
+    action: () => {
+      const s = session.value;
+      const active = s?.state.activeId ? s.doc.getObject(s.state.activeId) : null;
+      const inside = active?.type === 'MESH' && s!.state.selectedIds.includes(active.id) ? active.id : null;
+      run('object.armature_add', { name: 'Skeleton', preset: 'HUMAN', ...(inside ? { inside } : {}) }, 'ui');
+    },
+  },
   { label: 'Actor', submenu: ADD_ACTOR_MENU },
   { label: 'Empty', submenu: ADD_EMPTY },
   sep,
@@ -267,6 +278,16 @@ export const HELP_MENU = (open: (k: 'shortcuts' | 'about') => void): MenuItem[] 
   { label: 'About 3D Editor', action: () => open('about') },
 ];
 
+/** Begins to fly through the scene, with the camera when one looks through it. */
+export function fly(): void {
+  const s = session.peek();
+  if (!s || !flyModule.load) return;
+  void flyModule
+    .load()
+    .then((m) => viewport.engine && m.startFlight(viewport.engine, s))
+    .catch((err) => toast(`Flying could not be loaded: ${String(err)}`, 'error'));
+}
+
 export const VIEW_MENU = (): MenuItem[] => [
   {
     label: 'Toolbar',
@@ -297,6 +318,15 @@ export const VIEW_MENU = (): MenuItem[] => [
     checked: () => !!session.value?.view.cameraGuides.value,
   },
   { label: 'Perspective/Orthographic', op: 'view3d.view_persportho', shortcut: 'Numpad 5' },
+  ...(flyModule.load
+    ? [
+        {
+          label: 'Fly',
+          shortcut: 'Shift `',
+          action: fly,
+        },
+      ]
+    : []),
   {
     label: 'Viewpoint',
     submenu: [

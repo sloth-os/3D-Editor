@@ -354,9 +354,12 @@ export class ViewportInteraction {
     this.mouse.y = p.y;
     this.el.focus({ preventScroll: true });
     if (this.modal) {
-      this.finishModal(e.button === 0);
+      // the second finger says that the first was not meant to drag: both move the view
+      const second = this.posing && e.pointerType === 'touch';
+      this.finishModal(!second && e.button === 0);
       e.preventDefault();
-      return;
+      if (!second) return;
+      this.posing = false;
     }
     if (e.pointerType === 'pen') this.penSeen = true;
     if (e.pointerType === 'touch') {
@@ -441,6 +444,7 @@ export class ViewportInteraction {
     const p = this.local(e);
     this.mouse.x = p.x;
     this.mouse.y = p.y;
+    this.mouse.inside = p.x >= 0 && p.y >= 0 && p.x <= this.engine.width && p.y <= this.engine.height;
     if (this.modal) {
       this.modal.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
       return;

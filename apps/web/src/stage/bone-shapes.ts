@@ -172,6 +172,20 @@ export function nearestShape(
   return best;
 }
 
+/** The bone whose middle line is nearest to a place, within `reach` pixels: a click inside its shape. */
+export function nearestMiddle(
+  shapes: readonly ProjectedShape[],
+  x: number,
+  y: number,
+  reach: number,
+): string | null {
+  const far = shapes
+    .filter((s) => seen(s.head) && seen(s.tail))
+    .map((s) => ({ name: s.name, distance: segment(x, y, s.head, s.tail) }))
+    .sort((a, b) => a.distance - b.distance);
+  return far.length && far[0].distance <= reach ? far[0].name : null;
+}
+
 /**
  * The chosen shape at a place of the screen: it goes before its neighbours there, so that what was chosen is
  * what a drag moves. A hand or a foot counts at its joint too, which it shares with the limb.

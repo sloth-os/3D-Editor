@@ -15,7 +15,7 @@
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { filmModule } from '../playback/hooks';
-import { modeModules, stageModule, uvModule } from '../stage/hooks';
+import { flyModule, modeModules, stageModule, uvModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
 import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
@@ -34,6 +34,12 @@ modeModules.WEIGHT_PAINT = {
   menu: 'Weights',
   load: () => import('../stage/weights/weight-tools'),
 };
+modeModules.EDIT_ARMATURE = {
+  label: 'Edit Skeleton',
+  menu: 'Bones',
+  load: () => import('../stage/bones/bone-tools'),
+};
+flyModule.load = () => import('../stage/fly/fly');
 finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');

@@ -115,6 +115,9 @@ export const Icons = {
   /** Armature object (rig). */
   armature: P(`${circle(8, 3.5, 1.5)}M8 5v4.5M4.5 7h7M8 9.5 5.5 14M8 9.5l2.5 4.5`),
   /** Bone (octahedral). */
+  grow: P('M2 14 3.2 9.8 8 5.5 5.8 11.4zM11.5 1.5v6M8.5 4.5h6'),
+  letters: P('M2 13 6 3l4 10M3.4 9.6h5.2M11.5 13V8.5M11.5 6v.2M14 13V6'),
+  divide: P('M2 14 14 2M5.5 6.5l4 4M8.5 3.5l4 4'),
   bone: P('M3 13 4.2 8.8 13 3 7.2 11.8zM4.2 8.8l3 3'),
   /** Object constraint. */
   constraint: P('M2.5 8.5h5v5h-5zM8.5 2.5h5v5h-5zM7.5 8.5l1-1'),

@@ -690,7 +690,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
       >
         <canvas ref={canvasRef} />
         {stageModule.load && <div class="stage-host" ref={stageRef} />}
-        {s.view.toolbar.value && !filming && !tools?.pen && (
+        {s.view.toolbar.value && !filming && !tools?.pen && !tools?.ownTools && (
           <div class="toolbar" onPointerDown={(e) => e.stopPropagation()} data-testid="toolbar">
             {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (
               <button

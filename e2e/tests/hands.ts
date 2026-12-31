@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { SceneDoc } from '@3d-editor/core';
 import { PLAIN, decodePng, newProject, viewportDrawn, type RgbaImage } from './helpers';
 
 /* What a hand does in a test: a mouse on a wide screen, fingers on a phone. */
@@ -27,6 +28,16 @@ export const told = <T>(page: Page, id: string, params: Record<string, unknown> 
       ).__editor.run(op, p, 'ui').result,
     [id, params] as const,
   ) as Promise<T>;
+
+/** The project as it is stored now. */
+export const docOf = async (page: Page): Promise<SceneDoc> =>
+  SceneDoc.fromUpdate(
+    Uint8Array.from(
+      await page.evaluate(() => [
+        ...(window as unknown as { __editor: { snapshot(): Uint8Array } }).__editor.snapshot(),
+      ]),
+    ),
+  );
 
 export type Place = [number, number];
 /** A mouse, or fingers: `way` starts where they touch. */

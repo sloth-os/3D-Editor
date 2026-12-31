@@ -12,6 +12,8 @@ import { OperatorError } from '../../operators/context';
 import { nameList } from '../../operators/datablocks';
 import { createActor, isActor, refreshAttached } from '../../desk/characters';
 import { HUMANOID_KINDS, type ActorKind } from '../../desk/characters/types';
+import type { GaitName } from '../../desk/characters/gait';
+import { moveActor } from '../../desk/characters/locomotion';
 import { requireActor } from '../../desk/characters/rig';
 import { actBody, clearFace, clearHead, clearThighs, clearTrunk, type ActBody } from '../act/body';
 import {
@@ -180,13 +182,22 @@ export function armatureSource(
   };
 }
 
-/** A clip of the motion library, acted by a figure of ordinary build. */
+/** Ways to go that are a source too, beside the clips of the library: metres of it for a figure of ordinary build. */
+export const GOING = { walk: 7, run: 14 } as const;
+
+/** A clip of the motion library, or a walk or run straight ahead, acted by a figure of ordinary build. */
 export function librarySource(id: string, fps: number): MotionSource | null {
-  const clip = libraryClip(id);
-  if (!clip) return null;
+  const metres = Object.hasOwn(GOING, id) ? GOING[id as keyof typeof GOING] : null;
+  const clip = metres ? null : libraryClip(id);
+  if (!clip && !metres) return null;
   const doc = SceneDoc.create({ empty: true });
   doc.updateScene({ fps });
   const { actor } = createActor(doc, { kind: 'man', name: 'Model' });
+  if (!clip) {
+    const way = moveActor(doc, actor, [[0, -metres!, 0]], { frame_start: 1, gait: id as GaitName });
+    const s = armatureSource(doc, doc.getObject(requireActor(doc, actor).id)!);
+    return { ...s, name: id, kind: 'library', from: 1, to: way.frame_settled };
+  }
   const done = applyClip(doc, actor, clip, { frame: 1, blend_in: 0, blend_out: 0, face: false });
   const s = armatureSource(doc, doc.getObject(requireActor(doc, actor).id)!);
   return { ...s, name: clip.id, kind: 'library', from: done.frames[0], to: done.frames[1] };

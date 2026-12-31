@@ -88,6 +88,8 @@ export interface ModeTools extends SharedTools {
   readonly map?: MapPen;
   /** What lies over the viewport in this mode: tools and settings in reach of a thumb. */
   readonly Bar?: ComponentType;
+  /** The tools for clicking, moving, turning and scaling are in its bar: the toolbar is not shown. */
+  readonly ownTools?: boolean;
 }
 
 /** The UV Editor that edits; without it the tab only shows the map, as in the embedded desk. */
@@ -123,3 +125,8 @@ export const stageModule: { load: StageLoader | null; drop: ((e: DragEvent) => b
   load: null,
   drop: null,
 };
+
+/** Flying through the scene, loaded when it is first begun; none in the embedded desk. */
+export const flyModule: {
+  load: (() => Promise<{ startFlight(engine: ViewportEngine, session: ProjectSession): void }>) | null;
+} = { load: null };

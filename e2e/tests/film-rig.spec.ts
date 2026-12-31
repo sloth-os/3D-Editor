@@ -95,6 +95,96 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
       await ok(page, 'ed.undo');
       expect(await held()).toBe(0);
     });
+
+    test('draws a chain of three bones and poses it', async ({ page }) => {
+      test.setTimeout(180_000);
+      await start(page);
+      await ok(page, 'object.select_all', { action: 'SELECT' });
+      await ok(page, 'object.delete');
+      await ok(page, 'object.armature_add', { name: 'Rig', bone_name: 'Lower', radius: 1 });
+      await ok(page, 'view3d.view_axis', { type: 'FRONT' });
+      await page.getByTestId('mode-select').selectOption('EDIT_ARMATURE');
+      await expect(page.getByTestId('bone-bar')).toBeVisible({ timeout: 60_000 });
+      const overlay = page.getByTestId('bones-overlay');
+      const joints = async () => {
+        const box = (await overlay.boundingBox())!;
+        const list = JSON.parse((await overlay.getAttribute('data-joints')) ?? '[]') as [
+          string,
+          number,
+          number,
+        ][];
+        return new Map(list.map(([name, x, y]): [string, Place] => [name, [box.x + x, box.y + y]]));
+      };
+      const tip = async (bone: string) => {
+        await expect.poll(async () => (await joints()).has(`${bone} TAIL`)).toBe(true);
+        return (await joints()).get(`${bone} TAIL`)!;
+      };
+
+      // two bones grow, each out of the tip of the one before
+      await page.getByTestId('bone-grow').click();
+      const first = await tip('Lower');
+      await drag(page, [first, [first[0] + 30, first[1] - 30], [first[0] + 60, first[1] - 60]]);
+      const second = await tip('Lower.001');
+      expect(Math.hypot(second[0] - first[0] - 60, second[1] - first[1] + 60)).toBeLessThan(6);
+      await drag(page, [second, [second[0] + 30, second[1]], [second[0] + 60, second[1]]]);
+      const third = await tip('Lower.002');
+      expect(Math.hypot(third[0] - second[0] - 60, third[1] - second[1])).toBeLessThan(6);
+      // the bar names the last one
+      const name = page.getByTestId('bone-bar-name');
+      await name.fill('Hand');
+      await name.press('Enter');
+      await tip('Hand');
+
+      // a joint is dragged: both bones that meet there follow
+      await page.getByTestId('bone-tool-select').click();
+      await drag(page, [second, [second[0] - 10, second[1] - 10], [second[0] - 20, second[1] - 20]]);
+      const moved = await tip('Lower.001');
+      expect(Math.hypot(moved[0] - second[0] + 20, moved[1] - second[1] + 20)).toBeLessThan(6);
+      await ok(page, 'ed.undo');
+      await expect.poll(async () => Math.abs((await tip('Lower.001'))[0] - second[0])).toBeLessThan(2);
+
+      if (narrow(page)) {
+        // two fingers move the view, one of them on a joint
+        await drag(
+          page,
+          [second, [second[0], second[1] - 40]],
+          [
+            [second[0] - 80, second[1]],
+            [second[0] - 80, second[1] - 40],
+          ],
+        );
+        await expect.poll(async () => (await tip('Lower.001'))[1]).toBeLessThan(second[1] - 20);
+        await drag(
+          page,
+          [
+            [second[0], second[1] - 40],
+            [second[0], second[1]],
+          ],
+          [
+            [second[0] - 80, second[1] - 40],
+            [second[0] - 80, second[1]],
+          ],
+        );
+      }
+
+      // posed: the hand is led, the bones follow
+      await page.getByTestId('mode-select').selectOption('POSE');
+      const posed = page.getByTestId('stage-overlay');
+      await expect(posed).toBeVisible({ timeout: 60_000 });
+      const [hx, hy] = [(second[0] + third[0]) / 2, second[1]];
+      await drag(page, [[hx, hy]]); // (a tap on the bone)
+      const lead = async () => {
+        const box = (await posed.boundingBox())!;
+        const [x, y] = ((await posed.getAttribute('data-active')) ?? '').split(',').map(Number);
+        return [box.x + x, box.y + y] as Place;
+      };
+      await expect(posed).toHaveAttribute('data-active', /,/);
+      const from = await lead();
+      await drag(page, [from, [from[0], from[1] + 20], [from[0] - 15, from[1] + 45]]);
+      await expect.poll(async () => (await lead())[1] - from[1]).toBeGreaterThan(20);
+      await ok(page, 'ed.undo');
+      await expect.poll(async () => Math.abs((await lead())[1] - from[1])).toBeLessThan(2);
+    });
   });
 
 describeAt('on a wide screen', { viewport: { width: 1280, height: 800 } });

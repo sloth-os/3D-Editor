@@ -1,7 +1,8 @@
 import { armatureOf } from '@3d-editor/core';
 import { session, openDialog, dialog } from '../app/store';
-import { modeModules, stageModule } from '../stage/hooks';
+import { flyModule, modeModules, stageModule } from '../stage/hooks';
 import { hoveredArea, paletteOpen, popupMenu, run, viewport } from './editor';
+import { fly } from './menus';
 
 /**
  * Blender-style keymap. Keys are resolved per hovered area; viewport keys depend on the mode.
@@ -329,6 +330,12 @@ export function installKeymap(
       e.preventDefault();
       return;
     }
+    // (the key is another letter on other keyboards)
+    if (e.code === 'Backquote' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && flyModule.load) {
+      fly();
+      e.preventDefault();
+      return;
+    }
     const mode = s.state.mode;
     if (mode === 'EDIT' && handle(EDIT_MODE, key, e)) {
       e.preventDefault();
@@ -376,7 +383,7 @@ export const SHORTCUT_HELP: [string, string][] = [
   ],
   [
     'Views',
-    'Numpad 1/3/7 (Ctrl = opposite) · 5 persp/ortho · 0 camera · . frame selected · Home frame all · ` view menu',
+    'Numpad 1/3/7 (Ctrl = opposite) · 5 persp/ortho · 0 camera · . frame selected · Home frame all · ` view menu · Shift+` fly: W A S D, Q E, wheel, G ground, R record, Enter stay, Escape back',
   ],
   [
     'Select',

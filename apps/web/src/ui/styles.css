@@ -216,6 +216,10 @@ a {
 .tab-strip[data-more='both'] {
   mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
+/* (a mask also hides what hangs out of the strip: its open menus) */
+.tab-strip[data-more]:has(.menu) {
+  mask-image: none;
+}
 .splitter {
   flex: none;
   background: var(--border);
