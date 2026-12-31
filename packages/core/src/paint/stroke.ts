@@ -64,13 +64,14 @@ export function strokeCoverage(
   from = 0,
   to = points.length / STROKE_POINT,
 ): Coverage {
-  const { ball, start, position: P, normal: N } = atlas;
+  const { ball, start, position: P } = atlas;
   const S = STROKE_POINT;
   const next = stroke.dots ? 0 : 1;
   const pieces = Math.max(1, to - from - next);
   const index: number[] = [];
   const amount: number[] = [];
   const near: number[] = [];
+  let best = new Float64Array(1024);
   const hard = Math.min(1, Math.max(0, stroke.hardness));
   const grain = Math.min(1, Math.max(0, stroke.grain ?? 0));
   const reach = 1 / Math.max(1e-6, meanRadius(points, from, to) * 0.6);
@@ -86,50 +87,152 @@ export function strokeCoverage(
       if (distance2(points, a, b, bx, by, bz) < r * r) near.push(i);
     }
     if (!near.length) continue;
-    for (let k = start[t]!; k < start[t + 1]!; k++) {
-      const x = P[k * 3]!;
-      const y = P[k * 3 + 1]!;
-      const z = P[k * 3 + 2]!;
-      let most = 0;
-      for (const i of near) {
-        const a = (from + i) * S;
-        const b = Math.min(from + i + next, to - 1) * S;
-        const s = along(points, a, b, x, y, z);
-        const px = points[a]! + (points[b]! - points[a]!) * s - x;
-        const py = points[a + 1]! + (points[b + 1]! - points[a + 1]!) * s - y;
-        const pz = points[a + 2]! + (points[b + 2]! - points[a + 2]!) * s - z;
-        const r = points[a + 6]! + (points[b + 6]! - points[a + 6]!) * s;
-        const d2 = px * px + py * py + pz * pz;
-        if (!(d2 < r * r)) continue;
-        const q = Math.sqrt(d2) / r;
-        // (an edge is never harder than the texels can show)
-        const soft = Math.max(1 - hard, Math.min(1, (1.4 * atlas.texel) / r));
-        let v = (1 - q) / soft;
-        v = v >= 1 ? 1 : v * v * (3 - 2 * v);
-        const nx = points[a + 3]! + (points[b + 3]! - points[a + 3]!) * s;
-        const ny = points[a + 4]! + (points[b + 4]! - points[a + 4]!) * s;
-        const nz = points[a + 5]! + (points[b + 5]! - points[a + 5]!) * s;
-        const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-        if (l > 1e-6) {
-          const facing = (nx * N[k * 3]! + ny * N[k * 3 + 1]! + nz * N[k * 3 + 2]!) / (127 * l);
-          if (facing <= FACING_NONE) continue;
-          if (facing < FACING_FULL) v *= (facing - FACING_NONE) / (FACING_FULL - FACING_NONE);
+    const first = start[t]!;
+    const count = start[t + 1]! - first;
+    if (best.length < count) best = new Float64Array(count);
+    let low = count;
+    let high = -1;
+    for (const i of near) {
+      const a = (from + i) * S;
+      const b = Math.min(from + i + next, to - 1) * S;
+      const rows = count > 64 ? rowsNear(atlas, t, points, a, b) : null;
+      if (rows && !rows.length) continue;
+      for (let q = 0; q < (rows ? rows.length : 2); q += 2) {
+        const j0 = rows ? rows[q]! : 0;
+        const j1 = rows ? rows[q + 1]! : count;
+        for (let j = j0; j < j1; j++) {
+          const v = cover(points, a, b, atlas, first + j, hard);
+          if (!(v > best[j]!)) continue;
+          best[j] = v;
+          if (j < low) low = j;
+          if (j > high) high = j;
         }
-        v *= points[a + 7]! + (points[b + 7]! - points[a + 7]!) * s;
-        if (v > most) most = v;
       }
+    }
+    for (let j = low; j <= high; j++) {
+      let most = best[j]!;
+      best[j] = 0;
       if (grain > 0 && most > 0) {
-        const v = (most - grain * 1.1 * spaceNoise(x, y, z, reach * 5, 17)) / 0.25;
+        const k = (first + j) * 3;
+        const v = (most - grain * 1.1 * spaceNoise(P[k]!, P[k + 1]!, P[k + 2]!, reach * 5, 17)) / 0.25;
         const w = v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v);
         most *= 1 - grain + grain * w;
       }
       if (most > 0.001) {
-        index.push(k);
+        index.push(first + j);
         amount.push(Math.min(1, most));
       }
     }
   }
   return { index: Int32Array.from(index), amount: Float32Array.from(amount) };
+}
+
+/** How much of the piece a … b of a stroke texel `k` of an atlas takes. */
+function cover(
+  points: Float32Array,
+  a: number,
+  b: number,
+  atlas: SurfaceAtlas,
+  k: number,
+  hard: number,
+): number {
+  const { position: P, normal: N } = atlas;
+  const x = P[k * 3]!;
+  const y = P[k * 3 + 1]!;
+  const z = P[k * 3 + 2]!;
+  const s = along(points, a, b, x, y, z);
+  const px = points[a]! + (points[b]! - points[a]!) * s - x;
+  const py = points[a + 1]! + (points[b + 1]! - points[a + 1]!) * s - y;
+  const pz = points[a + 2]! + (points[b + 2]! - points[a + 2]!) * s - z;
+  const r = points[a + 6]! + (points[b + 6]! - points[a + 6]!) * s;
+  const d2 = px * px + py * py + pz * pz;
+  if (!(d2 < r * r)) return 0;
+  const q = Math.sqrt(d2) / r;
+  // (an edge is never harder than the texels can show)
+  const soft = Math.max(1 - hard, Math.min(1, (1.4 * atlas.texel) / r));
+  let v = (1 - q) / soft;
+  v = v >= 1 ? 1 : v * v * (3 - 2 * v);
+  const nx = points[a + 3]! + (points[b + 3]! - points[a + 3]!) * s;
+  const ny = points[a + 4]! + (points[b + 4]! - points[a + 4]!) * s;
+  const nz = points[a + 5]! + (points[b + 5]! - points[a + 5]!) * s;
+  const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  if (l > 1e-6) {
+    const facing = (nx * N[k * 3]! + ny * N[k * 3 + 1]! + nz * N[k * 3 + 2]!) / (127 * l);
+    if (facing <= FACING_NONE) return 0;
+    if (facing < FACING_FULL) v *= (facing - FACING_NONE) / (FACING_FULL - FACING_NONE);
+  }
+  return v * (points[a + 7]! + (points[b + 7]! - points[a + 7]!) * s);
+}
+
+/**
+ * The runs of a triangle's texels (from, to: counted from its first) that a piece of a stroke can reach: the
+ * box, on the map, round the piece's shadow on the triangle's plane. Null when the triangle has no plane.
+ */
+function rowsNear(
+  atlas: SurfaceAtlas,
+  t: number,
+  points: Float32Array,
+  a: number,
+  b: number,
+): number[] | null {
+  const { corners: C, uv, size, texels, start } = atlas;
+  const o = t * 9;
+  const e = [C[o + 3]! - C[o]!, C[o + 4]! - C[o + 1]!, C[o + 5]! - C[o + 2]!] as const;
+  const g = [C[o + 6]! - C[o]!, C[o + 7]! - C[o + 1]!, C[o + 8]! - C[o + 2]!] as const;
+  const ee = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+  const gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+  const eg = e[0] * g[0] + e[1] * g[1] + e[2] * g[2];
+  const det = ee * gg - eg * eg;
+  if (!(det > 1e-12 * ee * gg)) return null;
+  const u = t * 6;
+  const box = [0, 0, 0, 0];
+  for (let axis = 0; axis < 2; axis++) {
+    // texel coordinate = at + grad · (place − corner), along the plane
+    const sign = axis ? -size : size;
+    const at = (axis ? 1 - uv[u + 1]! : uv[u]!) * size;
+    const de = (uv[u + 2 + axis]! - uv[u + axis]!) * sign;
+    const dg = (uv[u + 4 + axis]! - uv[u + axis]!) * sign;
+    const p = (de * gg - dg * eg) / det;
+    const q = (dg * ee - de * eg) / det;
+    const G = [p * e[0] + q * g[0], p * e[1] + q * g[1], p * e[2] + q * g[2]] as const;
+    const steep = Math.sqrt(G[0] * G[0] + G[1] * G[1] + G[2] * G[2]);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const i of [a, b]) {
+      const c =
+        at +
+        G[0] * (points[i]! - C[o]!) +
+        G[1] * (points[i + 1]! - C[o + 1]!) +
+        G[2] * (points[i + 2]! - C[o + 2]!);
+      const r = points[i + 6]! * steep + 1.5;
+      min = Math.min(min, c - r);
+      max = Math.max(max, c + r);
+    }
+    box[axis * 2] = Math.max(0, Math.floor(min));
+    box[axis * 2 + 1] = Math.min(size - 1, Math.ceil(max));
+  }
+  const [x0, x1, y0, y1] = box as [number, number, number, number];
+  const first = start[t]!;
+  const end = start[t + 1]!;
+  const seek = (value: number, from: number) => {
+    let low = from;
+    let high = end;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (texels[mid]! < value) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
+  const out: number[] = [];
+  let at = first;
+  for (let y = Math.max(y0, Math.floor(texels[first]! / size)); y <= y1 && at < end && x0 <= x1; y++) {
+    at = seek(y * size + x0, at);
+    const to = seek(y * size + x1 + 1, at);
+    if (to > at) out.push(at - first, to - first);
+    at = to;
+  }
+  return out;
 }
 
 function meanRadius(p: Float32Array, from: number, to: number): number {

@@ -251,6 +251,39 @@ A painting is 1024 pixels a side (2048 for things over 2.5 m, as a choice also 2
 `texels_per_metre` in every result says how fine that is. A freckle of 2 mm on a head wants 2048.
 `texture.paint_describe` tells what is there, `texture.paint_clear` takes all off.
 
+## Baking
+
+`texture.bake` writes what a surface has, or what arrives at it, into its painting (`to: "PAINT"`)
+or into a new image on its UV map (`to: "IMAGE"`). Rays are cast on the mesh at rest for the first
+three, on the scene of the current frame for the others.
+
+| `what`      | It is                                                                   | As paint                                     |
+| ----------- | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `OCCLUSION` | shade where little sky is seen; `with` names what stands beside it      | multiplied with a warm near-black, at 0.75   |
+| `HOLLOWS`   | how deep a place lies in a narrow corner                                | the same                                     |
+| `EDGES`     | outer edges and corners                                                 | lightened with white, at 0.35                |
+| `COLOR`     | the colours with pictures and paint; with `from` those of finer objects | laid over (only with `from`)                 |
+| `LIGHT`     | the light of lamps, sky and other surfaces, the brightest place 1       | multiplied, at 0.6                           |
+| `NORMAL`    | the bumps of its materials; with `from` the relief of finer objects     | not possible: an image for the `normal` slot |
+
+Occlusion multiplied into a prop makes its simple shapes look rich: parts sit on each other, ledges
+carry shade that no lamp has to make. Bake it last, after the painting; `color` tints it and
+`amount` says how strong. Light that is baked stays where it is when the object or the lamps move,
+so it suits things that stand still.
+
+For a relief, a detailed and a simple object lie in the same place; `reach` is how far apart their
+surfaces may be. Texels that find nothing take over what is beside them, and a warning says how many
+there were. The image is laid with `texture.assign` (channel `normal`).
+
+An image needs a UV map with one place for every place of the surface. A mesh whose map is not like
+that is unwrapped, unless its materials lay pictures by the map: then the operator refuses, and
+`PAINT`, which has a map of its own, serves. Colours run 6 texels past the edges of the islands, and
+what lies between them is filled, so that no seam shows from far away.
+
+The work is bounded: 40 million rays, for `LIGHT` 8 million paths. Shade and light are measured on a
+smaller map (at most 1024 and 512 texels a side) when it would be more, and too many `samples` are
+refused. On one core `OCCLUSION` takes 2 to 20 seconds and `LIGHT` up to a minute.
+
 ## How the film draws them
 
 The film's rasterizer reads all channels (`materialMaps`, which `look/picture.ts` sets); code:
@@ -303,6 +336,7 @@ show none.
 | `texture.paint_fill`     | `object`, `color`, `amount`, `blend`, `where`, `size`                                                                                                                                 | Paints all of a mesh or what a mask describes                                    |
 | `texture.paint_gradient` | `object`, `from`, `to`, `direction`, `start`, `end`, `amount`, `blend`, `where`                                                                                                       | Paints from one colour to another                                                |
 | `texture.paint_clear`    | `object`                                                                                                                                                                              | Takes all paint off                                                              |
+| `texture.bake`           | `object`, `what`, `to`, `size`, `samples`, `amount`, `color`, `reach`, `from`, `with`, `name`                                                                                         | Bakes shade, edges, colours, light or relief into the painting or an image       |
 | `texture.paint_describe` | `object`                                                                                                                                                                              | Size, share covered, mean colour, strokes                                        |
 | `uv.unwrap`              | `object`, `faces`, `method`, `seams` (`AUTO`, `MARKED`), `stretch`, `margin`, `rotate`                                                                                                | Cuts a mesh open and lays it flat                                                |
 | `uv.pack_islands`        | `object`, `faces`, `margin`, `rotate`, `even`                                                                                                                                         | Packs the islands of a UV map anew, with equal texels per metre                  |
@@ -351,5 +385,13 @@ ops('texture.assign', {
 ## glTF
 
 Images laid by UV are exported with their scale, offset and rotation, normal and occlusion maps with
-their strength. glTF has no BOX projection and no strength for other channels: the export leaves
-such an image out, or at full strength, and says so in its warnings.
+their strength. glTF has no strength for other channels: the export writes such an image at full
+strength and says so in its warnings.
+
+glTF has no projection by `BOX` and no paint. A mesh that needs either is exported with its whole
+look baked: the colours, roughness, metallic, bumps and glow of all its materials in the same
+pictures, on a UV map with one place for every place of the surface (the painting's, the mesh's own
+when it is like that, else a new one). Copies of a mesh share them. The pictures have about 256
+texels a metre and at least the size of the painting; those of a file stay within 12.6 million
+texels, a large set gets smaller ones, down to 128 a side. `bake_resolution` sets the size of all.
+Occlusion maps are left out. A warning says how many meshes were exported that way.

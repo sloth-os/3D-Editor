@@ -1995,6 +1995,11 @@ export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   'object.vertex_group_add': vertexGroupOperator(() => ({ op: 'add' })),
   'object.vertex_group_assign': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
   'object.vertex_group_set_weights': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group) })),
+  // (a stroke makes the group of its bone and, mirrored, that of the bone on the other side)
+  'object.vertex_group_stroke': vertexGroupOperator((p) => ({ op: 'ensure', group: String(p.group ?? p.bone) })),
+  'object.vertex_group_mirror': vertexGroupOperator(() => ({ op: 'add' })),
+  'object.vertex_group_smooth': vertexGroupOperator(() => ({ op: 'rewrite' })),
+  'object.vertex_group_limit': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_remove': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_remove_from': vertexGroupOperator(() => ({ op: 'rewrite' })),
   'object.vertex_group_normalize': vertexGroupOperator(() => ({ op: 'rewrite' })),

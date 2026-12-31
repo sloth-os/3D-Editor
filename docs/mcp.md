@@ -1108,8 +1108,10 @@ What the formats contain:
     without UVs, or with overlapping UVs, gets generated UVs (Smart UV Project) for its
     GENERATED/OBJECT-mapped textures, with a warning; when image textures or UV-mapped procedurals
     need its own UVs, those are kept and a warning says the bake is wrong where faces overlap. Image
-    textures on a mesh without UVs are dropped, with a warning, and so are pictures laid on by `BOX`
-    projection, as `texture.dress` lays most surfaces.
+    textures on a mesh without UVs are dropped, with a warning. Pictures laid on by `BOX` projection, as
+    `texture.dress` lays most surfaces, and paint on meshes are baked: the mesh is written with a UV
+    map and pictures of its whole look, with a warning that says how many were
+    ([film-textures.md](film-textures.md#gltf)).
   - **Not exported**: the sky, mist, the world, drivers and constraints themselves, soft particles
     (fire, smoke, weather, swarms: in no format, with a warning), and animated camera, light,
     material and world properties (a warning names them; the file keeps their values at the export

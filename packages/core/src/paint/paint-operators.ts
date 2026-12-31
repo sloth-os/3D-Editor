@@ -7,7 +7,7 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { evaluatedMesh } from '../operators/object';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { srgbToLinear } from '../render/color';
-import { fieldAt, surfaceField, type FieldKind } from './bake';
+import { REACH, fieldAt, surfaceField, type FieldKind } from './bake';
 import { fromSide } from './decal-operators';
 import { anyMask, maskOf, type Mask } from './masks';
 import {
@@ -124,7 +124,7 @@ const maskParam = z.object({
     .positive()
     .max(100)
     .optional()
-    .describe('How far `hollows` and `edges` reach in metres (default: 4 % of the object’s size).'),
+    .describe('How far `hollows` and `edges` reach in metres (default: 4 % and 1.5 % of the object’s size).'),
   noise: z
     .number()
     .min(0)
@@ -495,9 +495,13 @@ export function paintMask(
         at: new PlaceFinder(ctx, t, paint, side).find(w.near).at,
         radius: w.near.radius,
       };
-    const reach = w.reach ?? wide * 0.04;
-    if (w.hollows) m.hollows = { at: fieldOf(t, paint, 'HOLLOWS', reach), gain: w.hollows * 1.4 };
-    if (w.edges) m.edges = { at: fieldOf(t, paint, 'EDGES', reach), gain: w.edges * 2.6 };
+    if (w.hollows)
+      m.hollows = {
+        at: fieldOf(t, paint, 'HOLLOWS', w.reach ?? wide * REACH.HOLLOWS),
+        gain: w.hollows * 1.4,
+      };
+    if (w.edges)
+      m.edges = { at: fieldOf(t, paint, 'EDGES', w.reach ?? wide * REACH.EDGES), gain: w.edges * 2.6 };
     if (w.noise) m.noise = { size: w.noise_size ?? wide * 0.06, amount: w.noise, seed: w.seed };
     return maskOf(atlas, m);
   });

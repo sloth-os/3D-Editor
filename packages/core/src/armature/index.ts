@@ -39,4 +39,5 @@ export {
   syncPoseChannels,
   uniqueBoneName,
 } from './edit';
+export * from './weight-paint';
 export * from './rig';

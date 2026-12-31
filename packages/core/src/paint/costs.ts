@@ -124,6 +124,16 @@ export function paintEstimate(
   };
 }
 
+/** Working memory of rays per face of what they meet: corners, normals and boxes. */
+const RAY_BYTES_PER_FACE = 700;
+
+/** A bake: the painting or image it goes into, what it measures, and the shapes its rays meet. */
+function bakeEstimate(ctx: OperatorContext, p: Record<string, unknown>): OperatorEstimate {
+  const e = paintEstimate(ctx, p.to === 'IMAGE' ? { ...p, size: p.size ?? 1024 } : p);
+  const side = typeof p.size === 'number' && Number.isFinite(p.size) ? Math.min(2048, p.size) : 2048;
+  return { ...e, bytes: e.bytes + side * side * 40 + allFaces(ctx) * RAY_BYTES_PER_FACE };
+}
+
 /** What the operators of textures cost (operators/memory-base.ts OperatorCosts). */
 export const PAINT_COSTS: OperatorCosts = {
   estimates: {
@@ -144,6 +154,7 @@ export const PAINT_COSTS: OperatorCosts = {
     'texture.paint_stroke': (ctx, p) => paintEstimate(ctx, p, true),
     'texture.paint_fill': (ctx, p) => paintEstimate(ctx, p),
     'texture.paint_gradient': (ctx, p) => paintEstimate(ctx, p),
+    'texture.bake': (ctx, p) => bakeEstimate(ctx, p),
     'uv.pack_islands': (ctx, p) => uvEstimate(ctx, p, 1200),
     'uv.transform': (ctx, p) => uvEstimate(ctx, p, 800),
     'texture.assign': () => withObjects(null, { objects: 0, datablocks: { materials: 1 } }),

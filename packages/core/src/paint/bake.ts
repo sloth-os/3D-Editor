@@ -15,6 +15,9 @@ import type { SurfaceAtlas } from './surface';
 /** What `surfaceField` can measure. */
 export type FieldKind = 'OCCLUSION' | 'HOLLOWS' | 'EDGES';
 
+/** How far the rays of each look unless told otherwise, in shares of the object's size. */
+export const REACH: Record<FieldKind, number> = { OCCLUSION: 0.25, HOLLOWS: 0.04, EDGES: 0.015 };
+
 export interface FieldOptions {
   /** Rays per texel. */
   samples: number;

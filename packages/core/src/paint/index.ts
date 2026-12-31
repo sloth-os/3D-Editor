@@ -35,6 +35,7 @@ export { nearestOnSurface, surfaceAtlas, type SurfaceAtlas } from './surface';
 export { MeshPaint, type PaintOnMesh, type PaintRecord } from './mesh-paint';
 export { maskOf, type Mask } from './masks';
 export { surfaceField, type FieldKind, type FieldOptions } from './bake';
+export { MAX_BAKE_PATHS, MAX_BAKE_RAYS } from './bake-operators';
 export { followSurface, scatterDabs } from './paint-operators';
 export { DECAL_PROP } from './decal-operators';
 export { cutDecal, type DecalCut, type DecalMesh, type DecalSource } from './decal-shape';

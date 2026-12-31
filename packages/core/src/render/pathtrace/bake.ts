@@ -253,6 +253,8 @@ export function readTexels(
   reader: SurfaceReader,
   item: RenderItem,
   visit: (texel: number, surface: SurfaceShader, at: PathIntegrator, slot: number, k: number) => void,
+  /** Only places and smooth normals: no material is evaluated. */
+  plain = false,
 ): void {
   const inst = reader.instance(item.id);
   if (inst < 0) return;
@@ -262,7 +264,7 @@ export function readTexels(
   const p = places.place;
   for (let k = 0; k < atlas.texels.length; k++) {
     if (!places.at(k)) continue;
-    const s = it.surfaceAt(inst, p.tri, p.b1, p.b2, atlas.texel);
+    const s = it.surfaceAt(inst, p.tri, p.b1, p.b2, atlas.texel, plain);
     visit(atlas.texels[k]!, s, it, g.slot[p.tri]!, k);
   }
 }

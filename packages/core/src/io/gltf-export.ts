@@ -47,6 +47,10 @@ import {
   type GltfTextureInfo,
 } from './gltf-types';
 import { sniffImageMime } from './image-info';
+import { bakeLook, lookChannels, lookMesh, needsLook, type BakedLook } from './bake-appearance';
+import { sameFaces, withPaint } from '../paint/mesh-paint';
+import { TextureCache, boxProjectionScale } from '../render/textures';
+import { defaultMaterial } from '../doc/defaults';
 import type { ExportOptions, ExportResult } from './types';
 import {
   bakeGeometryKey,
@@ -110,6 +114,8 @@ import { encodePNG, type PNGImage } from '../render/png';
  *   with overlapping UVs (`uvOverlapFraction`), whose material has GENERATED/OBJECT-mapped procedural
  *   textures gets generated UVs (Smart UV Project) to bake them into, unless image textures or
  *   UV-mapped procedurals need its UVs (then a warning says the bake is wrong where faces overlap).
+ * - Pictures laid by projection BOX and paint on meshes, which glTF does not have: every material of such
+ *   a mesh is baked into pictures on one UV map (bake-appearance.ts), the mesh's own or a new one.
  * - Materials: Principled values as pbrMetallicRoughness plus KHR_materials_emissive_strength,
  *   _transmission, _ior, _clearcoat and _sheen (colour = tint × weight, roughness 0.5).
  */
@@ -358,6 +364,12 @@ const BAKE_TEXELS_PER_METRE = 64;
 const BAKE_MIN_SIZE = 512;
 const BAKE_MAX_SIZE = 2048;
 const BAKE_BUDGET = 3 * 2048 * 2048;
+/**
+ * Pictures of the whole look of a mesh (bake-appearance.ts): texels per metre, never less than LOOK_MIN_SIZE a
+ * side, all together within BAKE_BUDGET as long as that leaves LOOK_MIN_SIZE to each.
+ */
+const LOOK_TEXELS_PER_METRE = 256;
+const LOOK_MIN_SIZE = 128;
 /** Share of a UV layout used twice above which position-dependent bakes do not use it. */
 const UV_OVERLAP_LIMIT = 0.005;
 
@@ -967,6 +979,8 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     mesh: MeshData;
     it: ExportItem;
     generatedUvs: boolean;
+    /** The pictures of its whole look, when it is exported that way. */
+    look?: Look | null;
   }
   let bakeTexels = 0;
   const explicitBakeSize =
@@ -974,7 +988,12 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
       ? Math.max(64, Math.min(4096, Math.round(opts.bakeResolution)))
       : null;
   /** Automatic image size for a bake onto `mesh` of item `it` (before the budget). */
-  const wantedSize = (mesh: MeshData, it: ExportItem): number => {
+  const wantedSize = (
+    mesh: MeshData,
+    it: ExportItem,
+    density = BAKE_TEXELS_PER_METRE,
+    least = BAKE_MIN_SIZE,
+  ): number => {
     let area = 0;
     let uvArea = 0;
     const P = mesh.positions;
@@ -1003,8 +1022,8 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     const det = Math.abs(determinant4(it.ev.worldMatrix));
     const worldArea = area * (Number.isFinite(det) && det > 0 ? Math.pow(det, 2 / 3) : 1);
     const coverage = Math.min(1, Math.max(0.05, uvArea));
-    let size = BAKE_MIN_SIZE;
-    const want = Math.sqrt(worldArea / coverage) * BAKE_TEXELS_PER_METRE;
+    let size = least;
+    const want = Math.sqrt(worldArea / coverage) * density;
     while (size < BAKE_MAX_SIZE && size < want) size *= 2;
     return size;
   };
@@ -1102,6 +1121,115 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     }
     return { result, key };
   };
+  // ---- meshes whose whole look is baked: painted, or with pictures laid by BOX
+  interface Look {
+    id: number;
+    mesh: MeshData;
+    size: number;
+    baked: BakedLook;
+    textures: Partial<Record<'baseColor' | 'metallicRoughness' | 'normal' | 'emissive', number>>;
+  }
+  const looks = new Map<string, Look>();
+  const lookMeshes = new Map<MeshData, MeshData>();
+  /** The mesh an item is written from, with what is painted on it. */
+  const paintedMesh = (it: ExportItem): MeshData => {
+    const { mesh, meshId } = plans.get(it)!;
+    if (mesh.paint || !meshId) return mesh;
+    const paint = doc.getMeshPaint(meshId);
+    const base = paint && doc.getMesh(meshId);
+    return base && sameFaces(base, mesh) ? withPaint(mesh, paint!.uvs, paint!) : mesh;
+  };
+  const lookOf = (it: ExportItem): { key: string; from: MeshData; mesh: MeshData } | null => {
+    const from = paintedMesh(it);
+    if (!needsLook(from, it.materials)) return null;
+    let mesh = lookMeshes.get(from);
+    if (!mesh) lookMeshes.set(from, (mesh = lookMesh(from)));
+    const which = [...lookMeshes.keys()].indexOf(from);
+    const scale = boxProjectionScale(doc, it.ev).map((x) => x.toPrecision(5));
+    return { key: `${which}|${it.materials.map((m) => m?.id ?? '-').join()}|${scale.join()}`, from, mesh };
+  };
+  let lookSizes: Map<string, number> | null = null;
+  const sizeOfLook = (key: string): number => {
+    if (!lookSizes) {
+      const wanted = new Map<string, number>();
+      for (const it of items) {
+        const l = plans.has(it) ? lookOf(it) : null;
+        if (!l) continue;
+        const size = Math.max(
+          wantedSize(l.mesh, it, LOOK_TEXELS_PER_METRE, LOOK_MIN_SIZE),
+          l.from.paint?.paint.size ?? 0,
+        );
+        wanted.set(l.key, Math.max(wanted.get(l.key) ?? 0, size));
+      }
+      const all = (part: number) => {
+        let sum = 0;
+        for (const s of wanted.values()) sum += Math.max(LOOK_MIN_SIZE, s * part) ** 2;
+        return sum;
+      };
+      let part = 1;
+      while (part > 1 / 16 && all(part) > BAKE_BUDGET) part /= 2;
+      lookSizes = new Map(
+        [...wanted].map(([k, s]) => [k, explicitBakeSize ?? Math.max(LOOK_MIN_SIZE, s * part)]),
+      );
+    }
+    return lookSizes.get(key) ?? LOOK_MIN_SIZE;
+  };
+  const lookDeps = {
+    images: new TextureCache(doc, { jpeg: true }),
+    orco: (i: { mesh: MeshData; object: EvaluatedObject }) =>
+      i.mesh === i.object.mesh ? evaluatedOrco(doc, scene, i.object, true) : null,
+    boxScale: (i: { object: EvaluatedObject }) => boxProjectionScale(doc, i.object),
+  };
+  const bakedLook = (it: ExportItem): Look | null => {
+    const l = lookOf(it);
+    if (!l) return null;
+    const had = looks.get(l.key);
+    if (had) return had;
+    const size = sizeOfLook(l.key);
+    const baked = bakeLook(
+      {
+        id: it.ev.id,
+        object: it.ev,
+        data: it.ev.data,
+        ownerId: it.ev.id,
+        mesh: l.from,
+        meshKey: '',
+        worldMatrix: it.ev.worldMatrix,
+        materials: it.materials,
+        instance: false,
+      },
+      l.mesh,
+      size,
+      lookDeps,
+    );
+    for (const msg of baked.warnings) warn(`Mesh '${it.ev.name}': ${msg}`);
+    const look: Look = { id: looks.size, mesh: l.mesh, size, baked, textures: {} };
+    for (const [k, what] of [
+      ['baseColor', 'base color'],
+      ['metallicRoughness', 'metallic roughness'],
+      ['normal', 'normal'],
+      ['emissive', 'emission'],
+    ] as const) {
+      const img = baked[k];
+      if (img) look.textures[k] = pngTexture(img, `${it.ev.name} ${what}`);
+      delete baked[k];
+    }
+    looks.set(l.key, look);
+    return look;
+  };
+  /** The part of a look that a material takes, as if it had been baked for it. */
+  const lookResult = (m: MaterialData, surf: Surface): { result: BakeResult; key: string } => {
+    const look = surf.look!;
+    const c = lookChannels(paintedMesh(surf.it), m);
+    const t = look.textures;
+    const result: BakeResult = {
+      ...(c.color && { baseColor: t.baseColor, baseColorFactor: [1, 1, 1, 1] as Vec4 }),
+      ...(c.shine && { metallicRoughness: t.metallicRoughness }),
+      ...(c.normal && { normal: t.normal }),
+      ...(c.glow && { emissive: t.emissive }),
+    };
+    return { result, key: Object.keys(result).length ? `look${look.id}` : 'plain' };
+  };
   const materialIndex = (m: MaterialData, surf: Surface): number => {
     // glTF texture bindings need TEXCOORD_0: primitives without UVs get texture-less materials
     const hasUv = !!surf.mesh.uvs && surf.mesh.faces.length > 0;
@@ -1109,8 +1237,12 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     // distinct names: Beech, Beech.001 … (images named after them)
     let glName: string | null = null;
     const name = () => (glName ??= nameFor(m));
-    const baked = hasProceduralTextures(m) ? bake(m, surf, hasUv, name) : null;
-    const t = m.textures ?? {};
+    const baked = surf.look
+      ? lookResult(m, surf)
+      : hasProceduralTextures(m)
+        ? bake(m, surf, hasUv, name)
+        : null;
+    const t = surf.look ? {} : (m.textures ?? {});
     // whether UVs change the exported material: only image textures (procedurals: `baked.key`),
     // which are dropped on meshes without UVs and on generated UVs (made for procedural bakes only)
     const imageSlots = Object.values(t).some((slot) => !!slot && !!slot.image && !slot.procedural);
@@ -1191,7 +1323,8 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     if (b?.normal !== undefined) out.normalTexture = { index: b.normal };
     // emission: factor in [0, 1], anything brighter goes to KHR_materials_emissive_strength
     // an emission texture replaces the emission color (like a texture plugged into Emission Color)
-    const es = Math.max(0, m.emission_strength);
+    const es =
+      b?.emissive !== undefined && surf.look ? surf.look.baked.glow : Math.max(0, m.emission_strength);
     const emissiveTex =
       es > 0 ? (b?.emissive !== undefined ? { index: b.emissive } : imageTexture(t.emission)) : undefined;
     const ec: Vec3 = emissiveTex
@@ -1438,8 +1571,16 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
    */
   const writtenMesh = (
     it: ExportItem,
-  ): { mesh: MeshData; needing: (MaterialData | null)[]; overlap: number; kept: boolean } => {
+  ): {
+    mesh: MeshData;
+    needing: (MaterialData | null)[];
+    overlap: number;
+    kept: boolean;
+    look?: true;
+  } => {
     const mesh = plans.get(it)!.mesh;
+    const whole = lookOf(it);
+    if (whole) return { mesh: whole.mesh, needing: [], overlap: 0, kept: false, look: true };
     const positional = mesh.faces.length
       ? it.materials.filter((m) => !!proceduralSurface(m)?.usesObject)
       : [];
@@ -1463,8 +1604,10 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
   const exportMesh = (n: XNode): number | undefined => {
     const it = n.item!;
     const plan = plans.get(it)!;
-    const { mesh, needing, overlap, kept } = writtenMesh(it);
+    const { mesh, needing, overlap, kept, look: whole } = writtenMesh(it);
+    const look = whole ? bakedLook(it) : null;
     const generatedUvs = needing.length > 0 && !kept;
+    const variant = whole ? 'look' : generatedUvs;
     const mats = needing.map((m) => `'${m!.name}'`).join(', ');
     const share = `${Math.max(1, Math.round(overlap * 100))}% of the UV layout is used by more than one face`;
     if (kept)
@@ -1483,7 +1626,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     let g: Geometry;
     if (plan.mode === 'skin') {
       const xf = it.ev.worldMatrix;
-      g = geometryOf(it, `skin|${generatedUvs}`, () => {
+      g = geometryOf(it, `skin|${variant}`, () => {
         const geo = writeGeometry(mesh, xf, false);
         if (plan.keys.length) {
           writeTargets(geo, mesh, keyShapes(plan), xf);
@@ -1492,14 +1635,14 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
         return geo;
       });
     } else if (plan.mode === 'morph') {
-      g = geometryOf(plan.mesh, `morph|${generatedUvs}`, () => {
+      g = geometryOf(plan.mesh, `morph|${variant}`, () => {
         const geo = writeGeometry(mesh, null, false);
         writeTargets(geo, mesh, keyShapes(plan), null);
         geo.targetNames = plan.keys.map((k) => k.name);
         return geo;
       });
     } else if (baked) {
-      g = geometryOf(it, `baked|${generatedUvs}`, () => {
+      g = geometryOf(it, `baked|${variant}`, () => {
         const geo = writeGeometry(mesh, null, false);
         writeTargets(
           geo,
@@ -1510,8 +1653,8 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
         geo.targetNames = baked.frames.map((fi) => `frame ${frames[fi]}`);
         return geo;
       });
-    } else g = geometryOf(plan.mesh, `static|${generatedUvs}`, () => writeGeometry(mesh, null, true));
-    const surface: Surface = { mesh, it, generatedUvs };
+    } else g = geometryOf(plan.mesh, `static|${variant}`, () => writeGeometry(mesh, null, true));
+    const surface: Surface = { mesh, it, generatedUvs, look };
     const primitives: GltfPrimitive[] = [];
     const skinAttrs = plan.mode === 'skin' ? skinAttributes(n, g) : null;
     for (const grp of g.groups) {
@@ -1519,7 +1662,9 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
         attributes: skinAttrs ? { ...g.attributes, ...skinAttrs } : g.attributes,
         indices: grp.indices,
       };
-      const mat = it.materials[grp.materialIndex];
+      const mat =
+        it.materials[grp.materialIndex] ??
+        (look?.textures.baseColor !== undefined ? defaultMaterial(`paint:${it.ev.id}`, it.ev.name) : null);
       if (mat) prim.material = materialIndex(mat, surface);
       if (g.targets.length) prim.targets = g.targets;
       primitives.push(prim);
@@ -1855,12 +2000,21 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     const list =
       names.length > 3 ? `${names[0]}, ${names[1]} … ${names[names.length - 1]}` : names.join(', ');
     const why =
-      m && proceduralBakeNeedsGeometry(m)
-        ? 'its procedural textures depend on the surface (GENERATED/OBJECT mapping or a bump), so they are baked for each mesh'
-        : m && hasProceduralTextures(m)
-          ? 'meshes without UVs get its UV-mapped procedural textures as constant values (as the renderers show them), the others baked images'
-          : 'meshes without UVs cannot use its image textures';
+      m && looks.size && !hasProceduralTextures(m)
+        ? 'its pictures laid by BOX projection, or the paint on it, are baked for each mesh'
+        : m && proceduralBakeNeedsGeometry(m)
+          ? 'its procedural textures depend on the surface (GENERATED/OBJECT mapping or a bump), so they are baked for each mesh'
+          : m && hasProceduralTextures(m)
+            ? 'meshes without UVs get its UV-mapped procedural textures as constant values (as the renderers show them), the others baked images'
+            : 'meshes without UVs cannot use its image textures';
     warn(`Material '${m?.name ?? names[0]}' is exported as ${names.length} glTF materials (${list}): ${why}`);
+  }
+  if (looks.size) {
+    const sizes = [...looks.values()].map((l) => l.size).sort((a, b) => a - b);
+    const span = sizes[0] === sizes.at(-1) ? `${sizes[0]}` : `${sizes[0]} to ${sizes.at(-1)}`;
+    warn(
+      `Paint and pictures laid by BOX projection, which glTF does not have, are baked: ${looks.size} mesh${looks.size > 1 ? 'es have' : ' has'} pictures of ${span} pixels a side on a UV map of ${looks.size > 1 ? 'their' : 'its'} own (occlusion maps are left out; bake_resolution sets the size)`,
+    );
   }
   for (const m of missing) warn(m);
   if (!nodes.length) warn('No objects to export');
