@@ -1,10 +1,19 @@
-import { SceneDoc, createCube, encodeFloat32, evaluateModifierStack, identity4 } from '@3d-editor/core';
+import {
+  SceneDoc,
+  createCube,
+  encodeFloat32,
+  evaluateModifierStack,
+  identity4,
+  registerBuiltinModifiers,
+} from '@3d-editor/core';
 import type { ModifierData } from '@3d-editor/core';
 import { describe, expect, it } from 'vitest';
 import { SkinMap } from '../src/stage/weights/skin-map';
 import { boneOf, skinOfActive, weightStateOf, weightsAt } from '../src/stage/weights/weight-state';
 
 /* What the weight brush shows and where it meets the skin (docs/film-interface.md, "Weight Paint"). */
+
+registerBuiltinModifiers();
 
 const stack = (type: string, params: object) =>
   [

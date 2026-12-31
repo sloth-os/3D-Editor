@@ -17,13 +17,14 @@ import {
   type WeightBlend,
   type WeightDab,
 } from '@3d-editor/core';
-import { toast } from '../../app/store';
+import { toast, workspace } from '../../app/store';
 import { viewport } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
 import { lastOperator } from '../../editor/runner';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import type { ViewportEngine } from '../../viewport/engine';
+import { showSide } from '../../ui/panels';
 import { run } from '../act';
 import { boneShapes, nearestShape, projectShapes, type BoneShape } from '../bone-shapes';
 import { SurfaceBrush, type BrushHit, type BrushSize } from '../hands/surface-brush';
@@ -51,6 +52,7 @@ import {
 
 export function createTools(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): ModeTools {
   const brush = new WeightBrush(engine, session, host);
+  showSide(workspace.peek(), 'weights');
   return {
     pen: brush,
     Bar: () => <WeightBar s={session} />,
@@ -227,9 +229,12 @@ class WeightBrush extends SurfaceBrush {
     const names = this.stroke?.names ?? skin.names;
     const share = this.stroke?.share ?? skin.share;
     const list = weightsAt({ names, groups, share }, [[v, 1]]);
-    const lines = [`Vertex ${v}`, ...(list.length ? [] : ['held by no bone'])];
-    const rows = list.map((w) => [w.name, w.weight.toFixed(2)] as const);
-    this.canvas.dataset.vertex = JSON.stringify({ vertex: v, weights: Object.fromEntries(rows) });
+    const all = list.map((w) => [w.name, w.weight.toFixed(2)] as const);
+    this.canvas.dataset.vertex = JSON.stringify({ vertex: v, weights: Object.fromEntries(all) });
+    // (while the brush is down only its own bone, so that the box does not cover what is painted)
+    const lines = this.pressed ? [] : [`Vertex ${v}`, ...(list.length ? [] : ['held by no bone'])];
+    const rows = this.pressed ? all.filter(([name]) => name === this.bone) : all;
+    if (!lines.length && !rows.length) return;
     g.font = '11px system-ui, sans-serif';
     g.textBaseline = 'middle';
     const wide = Math.max(

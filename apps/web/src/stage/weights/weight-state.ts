@@ -69,21 +69,31 @@ export interface Skin {
   share: number[];
 }
 
-const read = new WeakMap<Uint8Array, Float32Array>();
+/** What was read of the groups, by what they are stored in. */
+const read = new WeakMap<object, { names: string[]; groups: Float32Array[] }>();
+
+function groupsOf(doc: SceneDoc, id: string, n: number) {
+  const token = doc.vertexGroupsToken(id);
+  const had = token && read.get(token);
+  if (had && had.groups[0]?.length === n) return had;
+  const list = doc.getVertexGroups(id);
+  const now = {
+    names: list.map((g) => g.name),
+    groups: list.map((g) => {
+      const w = decodeFloat32(g.weights);
+      return w.length === n ? w : new Float32Array(n);
+    }),
+  };
+  if (token) read.set(token, now);
+  return now;
+}
 
 /** The skin of the active object, or null. The arrays of weights are the same as long as they are stored so. */
 export function skinOfActive(s: { doc: SceneDoc; state: { activeId: string | null } }): Skin | null {
   const o = s.state.activeId ? s.doc.getObject(s.state.activeId) : null;
   const mesh = o?.type === 'MESH' && o.data ? s.doc.getMesh(o.data) : null;
   if (!o || !mesh?.faces.length) return null;
-  const n = mesh.positions.length / 3;
-  const list = s.doc.getVertexGroups(o.data!);
-  const names = list.map((g) => g.name);
-  const groups = list.map((g) => {
-    let w = read.get(g.weights);
-    if (!w) read.set(g.weights, (w = decodeFloat32(g.weights)));
-    return w.length === n ? w : new Float32Array(n);
-  });
+  const { names, groups } = groupsOf(s.doc, o.data!, mesh.positions.length / 3);
   const rig = armatureOf(s.doc, o);
   const armature = rig?.data ? s.doc.getArmature(rig.data) : null;
   const deform = armature?.bones.filter((b) => b.use_deform).map((b) => b.name) ?? [];

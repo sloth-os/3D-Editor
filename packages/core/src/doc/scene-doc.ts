@@ -1301,6 +1301,12 @@ export class SceneDoc {
     return Array.isArray(groups) ? (cloneJson(groups) as VertexGroupData[]) : [];
   }
 
+  /** Something that stays the same as long as the vertex groups of a mesh do: what is read of them can be kept. */
+  vertexGroupsToken(meshId: string): object | null {
+    const groups = (this.map('meshes').get(meshId) as Y.Map<any> | undefined)?.get('vertex_groups');
+    return Array.isArray(groups) ? groups : null;
+  }
+
   setVertexGroups(meshId: string, groups: VertexGroupData[]): void {
     const y = this.map('meshes').get(meshId) as Y.Map<any> | undefined;
     if (!y) throw new Error(`mesh ${meshId} not found`);

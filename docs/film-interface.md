@@ -329,7 +329,8 @@ all. The skeleton is drawn over it, the bone being painted in orange.
 | Bend the bone while painting  | **Bend** turns it; the letter says about which axis | the same                    |            |
 | Put it straight again         | click the value, or **Straight**                  | the same                      | Alt+R      |
 
-- Beside the brush stand the number of the vertex under it and its weights, the largest first.
+- Beside the brush stand the number of the vertex under it and its weights, the largest first; while the
+  brush is down only the weight of the bone being painted.
 - The bend is only shown: the pose of the figure stays what it was. The skin follows when the brush is
   lifted.
 - The Weights panel lists the bones with the number of vertices each holds. A lock keeps a bone's

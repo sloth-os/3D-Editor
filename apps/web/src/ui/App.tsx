@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { signal } from '@preact/signals';
 import { session, workspace, toasts, serverConfig, online, openDialog } from '../app/store';
 import { prefs } from '../app/prefs';
 import { MenuButton, PopupMenuHost, CommandPalette } from './Menu';
@@ -20,7 +19,7 @@ import { SequenceStrip } from './director/SequenceStrip';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
-import { LoadedPanel, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
+import { LoadedPanel, chosenSide, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
 import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
@@ -453,9 +452,6 @@ function sideTabsOf(s: ProjectSession, ws: Workspace): SideTab[] {
     })),
   );
 }
-
-/** The panel chosen in the right column of each workspace, kept while the page is open. */
-const chosenSide = signal<Partial<Record<Workspace, string>>>({});
 
 /** The workspace's panels in the right column: one as it is, several under a strip of tabs. */
 function SidePanels({ s, ws }: { s: ProjectSession; ws: Workspace }) {

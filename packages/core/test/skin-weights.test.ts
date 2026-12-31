@@ -270,7 +270,8 @@ describe('a stroke drawn by hand', () => {
   it('is stored as it was shown, from places on the mesh at rest', () => {
     const t = arm();
     const scale: [number, number, number] = [1, 1, 1];
-    const normals = skinNormals(t.mesh, scale);
+    const mesh = t.doc.getMesh(t.data)!;
+    const normals = skinNormals(mesh, scale);
     const points = [0.9, 1, 1.15].map((z, i) => ({
       rest: [0.2, 0, z],
       normal: [1, 0, 0],
@@ -283,9 +284,9 @@ describe('a stroke drawn by hand', () => {
       normal: [1, 0, 0] as const,
     }));
     // piece by piece, as the pointer goes
-    const cover = new Float32Array(t.mesh.positions.length / 3);
+    const cover = new Float32Array(mesh.positions.length / 3);
     for (const way of [dabs.slice(0, 1), dabs.slice(0, 2), dabs.slice(1)])
-      weightCoverage(t.mesh.positions, normals, way, 0.3, scale).forEach(
+      weightCoverage(mesh.positions, normals, way, 0.3, scale).forEach(
         (k, v) => (cover[v] = Math.max(cover[v]!, k)),
       );
     const start = [t.weights('Lower'), t.weights('Upper')];

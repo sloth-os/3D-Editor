@@ -17,7 +17,7 @@ import {
   type StrokePoint,
   type Vec3,
 } from '@3d-editor/core';
-import { toast } from '../../app/store';
+import { toast, workspace } from '../../app/store';
 import { viewport } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
 import { lastOperator } from '../../editor/runner';
@@ -26,6 +26,7 @@ import type { ProjectSession } from '../../project/session';
 import type { ViewportEngine } from '../../viewport/engine';
 import { showStroke } from '../../viewport/mesh-paint';
 import { run, runResult } from '../act';
+import { showSide } from '../../ui/panels';
 import { SurfaceBrush, type BrushHit, type BrushSize } from '../hands/surface-brush';
 import type { MapPen, MapPoint, ModeTools, PenKeys } from '../hooks';
 import { PaintBar } from './PaintBar';
@@ -43,6 +44,7 @@ const FULL = MAX_STROKE_POINTS - 24;
 
 export function createTools(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): ModeTools {
   const brush = new PaintBrush(engine, session, host);
+  showSide(workspace.peek(), 'paint');
   return {
     pen: brush,
     map: brush.map,

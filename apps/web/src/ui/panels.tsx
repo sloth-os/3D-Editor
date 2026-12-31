@@ -83,6 +83,15 @@ export function showMain(workspace: Workspace, id: string | null): void {
   chosenMain.value = { ...chosenMain.peek(), [workspace]: id };
 }
 
+/** The panel chosen in the right column of each workspace, kept while the page is open. */
+export const chosenSide = signal<Partial<Record<Workspace, string>>>({});
+
+/** Brings a panel of the right column forward in a workspace; nothing happens where it is not offered. */
+export function showSide(workspace: Workspace, id: string): void {
+  if (panelsOf(workspace, 'right').some((p) => p.id === id))
+    chosenSide.value = { ...chosenSide.peek(), [workspace]: id };
+}
+
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */
 export function placeTabs<T extends { id: string; before?: string }>(
   tabs: readonly T[],
