@@ -25,7 +25,7 @@ function setup(primitive = 'cube', params: Record<string, unknown> = {}) {
   const tryRun = (id: string, p?: unknown) => reg.run(ctx, id, p);
   const run = (id: string, p?: unknown): Record<string, unknown> => {
     const r = reg.run(ctx, id, p);
-    if (!r.ok) throw new Error(`${id}: ${r.error.message}`);
+    if (!r.ok) throw new Error(`${id}: ${r.error}`);
     return r.result as Record<string, unknown>;
   };
   run(`mesh.primitive_${primitive}_add`, params);

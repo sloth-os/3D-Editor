@@ -9,7 +9,8 @@ import { getModifierDef } from '../modifiers';
 import { newId } from '../util/id';
 import { uniqueName } from '../util/names';
 import { meshTarget, targetVertices } from './armature';
-import { defineOperator, OperatorError, type OperatorContext, type OperatorRegistry } from './registry';
+import { defineOperator, type OperatorRegistry } from './registry';
+import { OperatorError, type OperatorContext } from './context';
 
 /*
  * Hooks: an empty (or another object) that moves chosen vertices of a mesh through a HOOK modifier.
@@ -90,7 +91,8 @@ export function registerMeshHookOperators(reg: OperatorRegistry): void {
         if (!verts.length)
           throw new OperatorError('No vertices are selected: select those that shall follow', 'POLL_FAILED');
         const given = p.hook === undefined ? null : ctx.doc.resolveObject(p.hook);
-        if (p.hook !== undefined && !given) throw new OperatorError(`Object '${p.hook}' not found`, 'NOT_FOUND');
+        if (p.hook !== undefined && !given)
+          throw new OperatorError(`Object '${p.hook}' not found`, 'NOT_FOUND');
         if (given?.id === object.id)
           throw new OperatorError('A mesh cannot be its own hook: use another object', 'INVALID_PARAMS');
         for (let up = given; up; up = up.parent ? (ctx.doc.getObject(up.parent) ?? null) : null)
@@ -183,6 +185,7 @@ export function registerMeshHookOperators(reg: OperatorRegistry): void {
 
 function spread(p: readonly number[], verts: readonly number[], c: Vec3): number {
   let far = 0;
-  for (const v of verts) far = Math.max(far, Math.hypot(p[v * 3] - c[0], p[v * 3 + 1] - c[1], p[v * 3 + 2] - c[2]));
+  for (const v of verts)
+    far = Math.max(far, Math.hypot(p[v * 3] - c[0], p[v * 3 + 1] - c[1], p[v * 3 + 2] - c[2]));
   return far;
 }

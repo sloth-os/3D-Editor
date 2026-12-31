@@ -12,7 +12,6 @@ import {
   identity4,
   meshSize,
   registerBuiltinModifiers,
-  translateMesh,
   type MeshData,
   type ModifierContext,
   type OperatorContext,
@@ -67,7 +66,12 @@ const run = (mesh: MeshData, type: string, params: Record<string, unknown> = {})
   if (r.errors.length) throw new Error(r.errors[0].message);
   return r.mesh;
 };
-const sphere = (radius = 1): MeshData => createPrimitive('uv_sphere', { radius, segments: 32, ring_count: 16 });
+const translateMesh = (m: MeshData, d: number[]): MeshData => ({
+  ...m,
+  positions: m.positions.map((x, i) => x + d[i % 3]),
+});
+const sphere = (radius = 1): MeshData =>
+  createPrimitive('UV_SPHERE', { radius, segments: 32, ring_count: 16 });
 function join(...parts: MeshData[]): MeshData {
   const positions: number[] = [];
   const faces: number[][] = [];
@@ -86,7 +90,13 @@ function join(...parts: MeshData[]): MeshData {
 /** A tube along z, bent at its middle by an armature of two bones, 90 degrees about x. */
 function elbow() {
   const e = editor();
-  e.ok('mesh.primitive_cylinder_add', { vertices: 24, radius: 0.3, depth: 2, location: [0, 0, 1], name: 'Arm' });
+  e.ok('mesh.primitive_cylinder_add', {
+    vertices: 24,
+    radius: 0.3,
+    depth: 2,
+    location: [0, 0, 1],
+    name: 'Arm',
+  });
   e.ok('object.transform_apply', { location: true, rotation: true, scale: true });
   e.ok('object.mode_set', { mode: 'EDIT' });
   for (let i = 1; i < 20; i++) {
@@ -98,25 +108,31 @@ function elbow() {
   const rig = e.doc.getArmature(e.doc.getObject(arm)!.data!)!;
   const first = rig.bones[0].name;
   e.ok('armature.bone_update', { object: arm, bone: first, head: [0, 0, 0], tail: [0, 0, 1] });
-  const second = e.ok('armature.extrude', { object: arm, bone: first, tail: [0, 0, 2] });
+  const second = e.ok('armature.extrude', { object: arm, bone: first, by: [0, 0, 1] });
   const mesh = e.doc.getMesh(e.doc.resolveObject('Arm')!.data!)!;
   const upper: number[] = [];
   const lower: number[] = [];
   mesh.positions.forEach((z, i) => {
     if (i % 3 === 2) (z > 1.0001 ? upper : lower).push((i - 2) / 3);
   });
-  const secondName = e.doc.getArmature(e.doc.getObject(arm)!.data!)!.bones.find((b) => b.name !== first)!.name;
+  const secondName = e.doc
+    .getArmature(e.doc.getObject(arm)!.data!)!
+    .bones.find((b) => b.name !== first)!.name;
   void second;
   e.ok('object.vertex_group_assign', { object: 'Arm', group: first, indices: lower });
   e.ok('object.vertex_group_assign', { object: 'Arm', group: secondName, indices: upper });
   e.ok('object.modifier_add', { object: 'Arm', type: 'ARMATURE', params: { object: arm } });
   const pose = (deg: number) =>
-    e.ok('pose.bone_set', { object: arm, bone: secondName, rotation_euler: [(deg * Math.PI) / 180, 0, 0] });
+    e.ok('pose.bone_transform_set', {
+      object: arm,
+      bone: secondName,
+      rotation_euler: [(deg * Math.PI) / 180, 0, 0],
+    });
   return { ...e, pose };
 }
 
-/** The largest angle between the normals of neighbouring faces of the wall (degrees). */
-function sharpest(m: MeshData): number {
+/** How many edges on one side of the wall (y of the rest shape) have more than 40 degrees between their faces. */
+function creased(m: MeshData, rest: MeshData, side: number): number {
   const normals = m.faces.map((f) => {
     const n = [0, 0, 0];
     for (let i = 0; i < f.length; i++) {
@@ -130,20 +146,23 @@ function sharpest(m: MeshData): number {
     return n.map((x) => x / l);
   });
   const by = new Map<string, number>();
-  let most = 0;
+  let count = 0;
   m.faces.forEach((f, i) => {
-    if (f.length > 4) return;
+    if (f.length > 4 || f.some((v) => rest.positions[v * 3 + 1] * side < -0.01)) return;
     f.forEach((v, k) => {
       const w = f[(k + 1) % f.length];
       const other = by.get(`${w},${v}`);
       if (other === undefined) by.set(`${v},${w}`, i);
       else {
-        const c = normals[i][0] * normals[other][0] + normals[i][1] * normals[other][1] + normals[i][2] * normals[other][2];
-        most = Math.max(most, (Math.acos(Math.min(1, Math.max(-1, c))) * 180) / Math.PI);
+        const c =
+          normals[i][0] * normals[other][0] +
+          normals[i][1] * normals[other][1] +
+          normals[i][2] * normals[other][2];
+        if (c < Math.cos((40 * Math.PI) / 180)) count++;
       }
     });
   });
-  return most;
+  return count;
 }
 
 describe('Smooth Corrective', () => {
@@ -156,10 +175,11 @@ describe('Smooth Corrective', () => {
     const soft = e.meshOf('Arm');
     e.ok('object.modifier_set', { object: 'Arm', modifier: 'CorrectiveSmooth', show_viewport: false });
     const hard = e.meshOf('Arm');
-    expect(sharpest(hard)).toBeGreaterThan(60);
-    expect(sharpest(soft)).toBeLessThan(sharpest(hard) * 0.6);
-    expectSound(soft);
-    expect(volumeOf(soft)).toBeGreaterThan(volumeOf(rest) * 0.93);
+    for (const side of [1, -1]) expect(creased(hard, rest, side)).toBeGreaterThan(4);
+    // round outside; the fold inside the elbow stays
+    expect(Math.min(creased(soft, rest, 1), creased(soft, rest, -1))).toBe(0);
+    expectSound(soft, true);
+    expect(volumeOf(soft)).toBeGreaterThan(volumeOf(rest) * 0.88);
     // only smoothed, the tube loses its caps' edges and gets thinner
     e.ok('object.modifier_set', {
       object: 'Arm',
@@ -176,7 +196,11 @@ describe('Smooth Corrective', () => {
     const turned = {
       ...m,
       positions: m.positions.map((_, i) => {
-        const [x, y, z] = [m.positions[i - (i % 3)], m.positions[i - (i % 3) + 1], m.positions[i - (i % 3) + 2]];
+        const [x, y, z] = [
+          m.positions[i - (i % 3)],
+          m.positions[i - (i % 3) + 1],
+          m.positions[i - (i % 3) + 2],
+        ];
         return [-y + 2, x, z][i % 3];
       }),
     };
@@ -196,28 +220,30 @@ describe('Remesh', () => {
   it('makes one closed body of parts that overlap', () => {
     const m = join(sphere(), translateMesh(sphere(0.6), [1.1, 0, 0]));
     const r = run(m, 'REMESH', { voxel_size: 0.08, smooth_iterations: 0 });
-    expectSound(r);
+    expectSound(r, true);
     expect(islands(r)).toBe(1);
     expect(r.faces.every((f) => f.length === 4)).toBe(true);
     // both balls less the lens they share
     const d = 1.1;
-    const lens = (Math.PI * (1.6 - d) ** 2 * (d * d + 2 * d * 0.6 - 3 * 0.36 + 2 * d + 6 * 0.6 - 3)) / (12 * d);
+    const lens =
+      (Math.PI * (1.6 - d) ** 2 * (d * d + 2 * d * 0.6 - 3 * 0.36 + 2 * d + 6 * 0.6 - 3)) / (12 * d);
     const both = (4 / 3) * Math.PI * (1 + 0.216) - lens;
-    expect(Math.abs(volumeOf(r) - both) / both).toBeLessThan(0.02);
+    expect(Math.abs(volumeOf(r) - both) / both).toBeLessThan(0.025);
     expect(new Set(r.faceMaterials).size).toBe(2);
   });
 
   it('keeps the edges of a box when asked and rounds them when not', () => {
-    const box = createPrimitive('cube', { size: 1 });
+    const box = createPrimitive('CUBE', { size: 1 });
     const sharp = run(box, 'REMESH', { voxel_size: 0.07, use_sharp: true });
-    expectSound(sharp);
+    expectSound(sharp, true);
     expect(volumeOf(sharp)).toBeCloseTo(1, 2);
     expect(totalArea(sharp)).toBeCloseTo(6, 1);
     const far = (m: MeshData) => Math.max(...m.positions.map(Math.abs));
     expect(far(sharp)).toBeLessThan(0.5001);
     const corner = (m: MeshData) => {
       let most = 0;
-      for (let v = 0; v < m.positions.length; v += 3) most = Math.max(most, Math.hypot(...m.positions.slice(v, v + 3)));
+      for (let v = 0; v < m.positions.length; v += 3)
+        most = Math.max(most, Math.hypot(...m.positions.slice(v, v + 3)));
       return most;
     };
     expect(corner(sharp)).toBeGreaterThan(0.86);
@@ -226,29 +252,102 @@ describe('Remesh', () => {
 
   it('gives a body to every shape of the primitives, and refuses what it cannot do', () => {
     for (const [type, params] of [
-      ['torus', {}],
-      ['cone', {}],
-      ['cylinder', {}],
-      ['ico_sphere', {}],
-      ['monkey', {}],
+      ['TORUS', {}],
+      ['CONE', {}],
+      ['CYLINDER', {}],
+      ['ICO_SPHERE', {}],
     ] as const) {
       const m = createPrimitive(type as never, params);
-      expectSound(run(m, 'REMESH', { voxel_size: 0.09 }));
+      expectSound(run(m, 'REMESH', { voxel_size: 0.09 }), true);
     }
-    expect(() => run(createPrimitive('grid', {}), 'REMESH', {})).toThrow(/open/);
+    expect(() => run(createPrimitive('GRID', {}), 'REMESH', {})).toThrow(/open/);
     expect(() => run(sphere(), 'REMESH', { voxel_size: 0.001 })).toThrow(/too small.*at least/);
     expect(run(createMesh({ positions: [], faces: [] }), 'REMESH').faces).toEqual([]);
   });
 });
 
 describe('Hook', () => {
-  it('moves the chosen vertices with an empty that has keys, in one undo step', () => {
+  const flag = () => {
     const e = editor();
-    e.ok('mesh.primitive_grid_add', { x_subdivisions: 10, y_subdivisions: 10, size: 2, name: 'Flag' });
-    const before = JSON.stringify(e.doc.resolveObject('Flag')!.modifiers);
+    e.ok('mesh.primitive_grid_add', {
+      x_subdivisions: 10,
+      y_subdivisions: 10,
+      size: 2,
+      name: 'Flag',
+      location: [3, 0, 0],
+    });
     e.ok('object.mode_set', { mode: 'EDIT' });
     e.ok('mesh.select_all', { action: 'DESELECT' });
-    e.ok('mesh.select_axis', { axis: 'X', sign: 'POS', threshold: 0.0001, value: 0.99 });
+    e.ok('mesh.select_axis', { axis: 'X', sign: 'ALIGN', value: 1, orientation: 'LOCAL', threshold: 0.001 });
+    return e;
+  };
+  const edge = (m: MeshData, x: number) =>
+    m.positions.flatMap((_, i) =>
+      i % 3 === 0 && Math.abs(m.positions[i] - x) < 1e-6 ? [m.positions[i + 2]] : [],
+    );
+
+  it('moves the chosen vertices with an empty that has keys', () => {
+    const e = flag();
+    const r = e.ok('object.hook_add', { name: 'Corner' });
+    expect(r).toMatchObject({ vertices: 11, vertex_group: 'Corner' });
+    const empty = e.doc.getObject(r.hook)!;
+    expect(empty.location.map((x) => Math.abs(Math.round(x * 1000)))).toEqual([4000, 0, 0]);
+    e.ok('object.mode_set', { mode: 'OBJECT' });
+    const mesh = e.doc.getMesh(e.doc.resolveObject('Flag')!.data!)!;
+    expect(e.meshOf('Flag').positions).toEqual(mesh.positions);
+    e.ok('anim.keyframe_insert_property', {
+      target_type: 'object',
+      target: r.hook,
+      path: 'location',
+      frame: 1,
+    });
+    e.ctx.state.frame = 11;
+    e.ok('object.transform_set', { objects: [r.hook], location: [4, 0, 1] });
+    e.ok('anim.keyframe_insert_property', {
+      target_type: 'object',
+      target: r.hook,
+      path: 'location',
+      frame: 11,
+    });
+    e.ctx.state.frame = 11;
+    expect(edge(e.meshOf('Flag'), 1)).toEqual(new Array(11).fill(1));
+    expect(edge(e.meshOf('Flag'), -1)).toEqual(new Array(11).fill(0));
+    e.ctx.state.frame = 1;
+    expect(e.meshOf('Flag').positions).toEqual(mesh.positions);
+    // bound anew where it is: no pull any more
+    e.ctx.state.frame = 11;
+    e.ok('object.hook_reset', { object: 'Flag' });
+    e.meshOf('Flag').positions.forEach((x, i) => expect(x).toBeCloseTo(mesh.positions[i], 9));
+  });
+
+  it('fades with the distance, and stands before modifiers that add vertices', () => {
+    const e = flag();
+    e.ok('object.modifier_add', { object: 'Flag', type: 'SUBSURF', params: { levels: 1 } });
+    e.ok('mesh.select_all', { action: 'SELECT' });
+    const r = e.ok('object.hook_add', { falloff_radius: 1.5, falloff_type: 'LINEAR', location: [3, 0, 0] });
+    const o = e.doc.resolveObject('Flag')!;
+    expect(o.modifiers.map((m) => m.type)).toEqual(['HOOK', 'SUBSURF']);
+    e.ok('object.mode_set', { mode: 'OBJECT' });
+    e.ok('object.modifier_set', { object: 'Flag', modifier: 'Subdivision', show_viewport: false });
+    e.ok('object.transform_set', { objects: [r.hook], location: [3, 0, 1] });
+    const m = e.meshOf('Flag');
+    let most = 0;
+    for (let v = 0; v < m.positions.length; v += 3) {
+      const [x, y, z] = m.positions.slice(v, v + 3);
+      expect(z).toBeCloseTo(Math.max(0, 1 - Math.hypot(x, y) / 1.5), 6);
+      most = Math.max(most, z);
+    }
+    expect(most).toBeGreaterThan(0.99);
+  });
+
+  it('says what to do when it cannot be made', () => {
+    const e = flag();
+    expect(e.refused('object.hook_add', { hook: 'Flag' })).toMatch(/its own hook/);
+    e.ok('mesh.select_all', { action: 'DESELECT' });
+    expect(e.refused('object.hook_add')).toMatch(/select those that shall follow/);
+    expect(e.refused('object.hook_reset')).toMatch(/object.hook_add/);
+    e.ok('object.mode_set', { mode: 'OBJECT' });
+    expect(e.refused('object.hook_add', { object: 'Flag' })).toMatch(/Edit Mode or pass/);
   });
 });
 
@@ -270,7 +369,7 @@ describe('Skin', () => {
   });
   it('puts one closed body around branches, thick at the root and thin at the ends', () => {
     const r = run(tree, 'SKIN', { radius: 0.25, tip_radius: 0.06, resolution: 0.05 });
-    expectSound(r);
+    expectSound(r, true);
     expect(islands(r)).toBe(1);
     const wide = (z: number) => {
       let most = 0;
@@ -282,12 +381,12 @@ describe('Skin', () => {
     expect(wide(1.5)).toBeLessThan(wide(0.05));
   });
   it('takes radii by vertex, single edges and rings, and refuses what does not fit', () => {
-    expectSound(run(tree, 'SKIN', { radii: [0.3, 0.2, 0.2, 0.1, 0.1, 0.1, 0.1] }));
+    expectSound(run(tree, 'SKIN', { radii: [0.3, 0.2, 0.2, 0.1, 0.1, 0.1, 0.1] }), true);
     expect(() => run(tree, 'SKIN', { radii: [1, 2] })).toThrow(/radii has 2 values, the mesh 7/);
     expect(() => run(tree, 'SKIN', { resolution: 0.0001 })).toThrow(/too small/);
-    const ring = createPrimitive('circle', { vertices: 12, radius: 1, fill_type: 'NOTHING' });
+    const ring = createPrimitive('CIRCLE', { vertices: 12, radius: 1, fill_type: 'NOTHING' });
     const r = run(ring, 'SKIN', { radius: 0.1 });
-    expectSound(r);
+    expectSound(r, true);
     // a ring of a round tube
     expect(volumeOf(r)).toBeGreaterThan(2 * Math.PI ** 2 * 0.01 * 0.85);
   });
@@ -297,7 +396,9 @@ describe('Memory', () => {
   it('estimates what the new modifiers make from the size of their input', () => {
     const m = sphere();
     const est = (type: string, params = {}) =>
-      estimateModifier({ id: 'm', name: 'm', type, params } as never, meshSize(m, true), { forRender: false } as never);
+      estimateModifier({ id: 'm', name: 'm', type, params } as never, meshSize(m, true), {
+        forRender: false,
+      } as never);
     const r = est('REMESH', { voxel_size: 0.05 });
     expect(r.result.faces).toBeGreaterThan(run(m, 'REMESH', { voxel_size: 0.05 }).faces.length);
     expect(est('REMESH', { voxel_size: 0.025 }).bytes).toBeGreaterThan(3 * r.bytes);

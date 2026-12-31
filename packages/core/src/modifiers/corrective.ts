@@ -20,8 +20,14 @@ const schema = z.object({
     .enum(['SIMPLE', 'LENGTH_WEIGHTED'])
     .default('SIMPLE')
     .describe('LENGTH_WEIGHTED minds the lengths of the edges, for meshes with very uneven faces'),
-  use_only_smooth: z.boolean().default(false).describe('Smooth without giving the detail back (to see what it does)'),
-  use_pin_boundary: z.boolean().default(false).describe('Leave vertices at open borders where the pose has them'),
+  use_only_smooth: z
+    .boolean()
+    .default(false)
+    .describe('Smooth without giving the detail back (to see what it does)'),
+  use_pin_boundary: z
+    .boolean()
+    .default(false)
+    .describe('Leave vertices at open borders where the pose has them'),
   vertex_group: z.string().default('').describe('Vertex group that says where it works (empty: everywhere)'),
   invert_vertex_group: z.boolean().default(false).describe('Work where the group has no weight'),
 });
@@ -66,7 +72,12 @@ function netOf(m: MeshData): Net {
   return net;
 }
 
-function smoothed(positions: ArrayLike<number>, net: Net, p: Params, weight: Float32Array | null): Float64Array {
+function smoothed(
+  positions: ArrayLike<number>,
+  net: Net,
+  p: Params,
+  weight: Float32Array | null,
+): Float64Array {
   let cur = Float64Array.from(positions);
   let out = new Float64Array(cur.length);
   const n = net.border.length;
@@ -156,7 +167,13 @@ function cornerAxes(p: Float64Array, a: number, v: number, b: number, out: Float
 /** The detail of the rest shape in the axes of every corner. */
 const details = new WeakMap<ArrayLike<number>, { key: string; delta: Float32Array }>();
 
-function restDetail(m: MeshData, rest: MeshData, net: Net, p: Params, weight: Float32Array | null): Float32Array {
+function restDetail(
+  m: MeshData,
+  rest: MeshData,
+  net: Net,
+  p: Params,
+  weight: Float32Array | null,
+): Float32Array {
   const key = `${p.factor}|${p.iterations}|${p.smooth_type}|${p.use_pin_boundary}|${p.vertex_group}|${p.invert_vertex_group}`;
   const known = details.get(rest.positions);
   // weights are read from outside: with them the detail is made anew
@@ -176,13 +193,19 @@ function restDetail(m: MeshData, rest: MeshData, net: Net, p: Params, weight: Fl
       const dx = P[v * 3] - soft[v * 3];
       const dy = P[v * 3 + 1] - soft[v * 3 + 1];
       const dz = P[v * 3 + 2] - soft[v * 3 + 2];
-      for (let k = 0; k < 3; k++) delta[c + k] = axes[k * 3] * dx + axes[k * 3 + 1] * dy + axes[k * 3 + 2] * dz;
+      for (let k = 0; k < 3; k++)
+        delta[c + k] = axes[k * 3] * dx + axes[k * 3 + 1] * dy + axes[k * 3 + 2] * dz;
     }
   details.set(rest.positions, { key, delta });
   return delta;
 }
 
-export function correctiveSmooth(m: MeshData, rest: MeshData, p: Params, weight: Float32Array | null): number[] {
+export function correctiveSmooth(
+  m: MeshData,
+  rest: MeshData,
+  p: Params,
+  weight: Float32Array | null,
+): number[] {
   const net = netOf(m);
   const soft = smoothed(m.positions, net, p, weight);
   if (p.use_only_smooth) return Array.from(soft);

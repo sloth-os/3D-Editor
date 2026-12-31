@@ -4,7 +4,7 @@ import type { MeshData } from '../mesh/types';
 import { edgeKey, parseEdgeKey, vertexCount } from '../mesh/types';
 import type { ModifierDef } from './registry';
 import { smoothPositions } from './smooth';
-import { SurfaceNet } from './surface-net';
+import { SurfaceNet, closeTouching } from './surface-net';
 import { withPositions } from './util';
 
 /*
@@ -16,14 +16,21 @@ import { withPositions } from './util';
 export const SKIN_MAX_POINTS = 1_500_000;
 
 const schema = z.object({
-  radius: z.number().positive().max(1000).default(0.1).describe('Radius of the tube at the root (object units)'),
+  radius: z
+    .number()
+    .positive()
+    .max(1000)
+    .default(0.1)
+    .describe('Radius of the tube at the root (object units)'),
   tip_radius: z
     .number()
     .min(0)
     .max(1000)
     .nullable()
     .default(null)
-    .describe('Radius at the free ends: the tubes grow thinner from the root to them (null: the same everywhere)'),
+    .describe(
+      'Radius at the free ends: the tubes grow thinner from the root to them (null: the same everywhere)',
+    ),
   root: z.number().int().min(0).default(0).describe('Vertex where the thinning begins (the foot of a trunk)'),
   radii: z
     .array(z.number().min(0).max(1000))
@@ -37,7 +44,12 @@ const schema = z.object({
     .max(16)
     .default(4)
     .describe('Parts of each edge: more than 1 lets the tubes run in curves through the vertices'),
-  blend: z.number().min(0).max(2).default(0.6).describe('How softly the tubes grow into each other, in radii'),
+  blend: z
+    .number()
+    .min(0)
+    .max(2)
+    .default(0.6)
+    .describe('How softly the tubes grow into each other, in radii'),
   resolution: z
     .number()
     .min(0)
@@ -56,7 +68,8 @@ interface Node {
 function linesOf(m: MeshData): { lines: number[][]; next: number[][] } {
   const keys = new Set<string>();
   for (const f of m.faces) f.forEach((v, i) => keys.add(edgeKey(v, f[(i + 1) % f.length])));
-  for (let i = 0; i + 1 < m.looseEdges.length; i += 2) keys.add(edgeKey(m.looseEdges[i], m.looseEdges[i + 1]));
+  for (let i = 0; i + 1 < m.looseEdges.length; i += 2)
+    keys.add(edgeKey(m.looseEdges[i], m.looseEdges[i + 1]));
   const next: number[][] = Array.from({ length: vertexCount(m) }, () => []);
   for (const k of keys) {
     const [a, b] = parseEdgeKey(k);
@@ -122,7 +135,8 @@ function radiiOf(m: MeshData, next: number[][], p: z.infer<typeof schema>): numb
 function curved(nodes: Node[], steps: number, closed: boolean): Node[] {
   if (steps === 1 || nodes.length < 3) return nodes;
   const n = nodes.length;
-  const at = (i: number): Node => (closed ? nodes[(i + n - 1) % (n - 1)] : nodes[Math.min(n - 1, Math.max(0, i))]);
+  const at = (i: number): Node =>
+    closed ? nodes[(i + n - 1) % (n - 1)] : nodes[Math.min(n - 1, Math.max(0, i))];
   const out: Node[] = [];
   for (let i = 0; i + 1 < n; i++) {
     const [a, b, c, d] = [at(i - 1), nodes[i], nodes[i + 1], at(i + 2)];
@@ -185,7 +199,9 @@ export function skinMesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
         Math.floor((Math.min(a.p[k], b.p[k]) - reach - o[k]) / h),
         Math.ceil((Math.max(a.p[k], b.p[k]) + reach - o[k]) / h),
       ]);
-      if (box.some((s) => s[1] > 65000)) throw new Error(`resolution ${h} is too small for this skeleton: use a larger one`);
+      const room = box.reduce((v, s) => v * (s[1] - s[0]), 1);
+      if (room > 10 * SKIN_MAX_POINTS || box.some((s) => s[1] > 65000))
+        throw new Error(`resolution ${h} is too small for this skeleton: use a larger one`);
       for (let z = Math.max(0, box[2][0]); z <= box[2][1]; z++)
         for (let y = Math.max(0, box[1][0]); y <= box[1][1]; y++)
           for (let x = Math.max(0, box[0][0]); x <= box[0][1]; x++) {
@@ -194,7 +210,8 @@ export function skinMesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
             const dz = o[2] + z * h - a.p[2];
             const t = l2 > 0 ? Math.min(1, Math.max(0, (dx * e[0] + dy * e[1] + dz * e[2]) / l2)) : 0;
             const d =
-              Math.sqrt((dx - e[0] * t) ** 2 + (dy - e[1] * t) ** 2 + (dz - e[2] * t) ** 2) - (a.r + (b.r - a.r) * t);
+              Math.sqrt((dx - e[0] * t) ** 2 + (dy - e[1] * t) ** 2 + (dz - e[2] * t) ** 2) -
+              (a.r + (b.r - a.r) * t);
             if (d > reach - r) continue;
             const k = key(x, y, z);
             const old = own.get(k);
@@ -213,6 +230,21 @@ export function skinMesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
       }
     }
   }
+  const cells: number[] = [];
+  for (const [k, d] of field)
+    if (d < 0) {
+      const [x, y, z] = [k % 65536, Math.floor(k / 65536) % 65536, Math.floor(k / 4294967296)];
+      // deep inside there is nothing to look at
+      if (d > -2 * h) for (let c = 0; c < 8; c++) cells.push(x - (c & 1), y - ((c >> 1) & 1), z - (c >> 2));
+    }
+  closeTouching(
+    {
+      inside: (x, y, z) => (field.get(key(x, y, z)) ?? 1) < 0,
+      distance: (x, y, z) => field.get(key(x, y, z)) ?? Infinity,
+      add: (x, y, z) => field.set(key(x, y, z), -0.05 * h),
+    },
+    cells,
+  );
   const net = new SurfaceNet(o, h);
   const mat = m.faceMaterials[0] ?? 0;
   const step = [1, 65536, 65536 * 65536];

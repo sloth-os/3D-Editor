@@ -14,7 +14,12 @@ const schema = z.object({
     .enum(['NONE', 'SMOOTH', 'SPHERE', 'ROOT', 'SHARP', 'LINEAR', 'CONSTANT'])
     .default('SMOOTH')
     .describe('How the pull fades with the distance from the hook'),
-  falloff_radius: z.number().min(0).max(10000).default(0).describe('Distance where the pull ends (0: it does not fade)'),
+  falloff_radius: z
+    .number()
+    .min(0)
+    .max(10000)
+    .default(0)
+    .describe('Distance where the pull ends (0: it does not fade)'),
   matrix_inverse: z
     .array(z.number())
     .length(16)
@@ -53,19 +58,27 @@ export const hookModifier: ModifierDef<typeof schema> = {
   schema,
   dependencies: (p) => (p.object ? [p.object] : []),
   disabled: (p, ctx) =>
-    !p.object || ctx.objectType(p.object) === null ? 'has no object' : p.strength === 0 ? 'has a strength of 0' : null,
+    !p.object || ctx.objectType(p.object) === null
+      ? 'has no object'
+      : p.strength === 0
+        ? 'has a strength of 0'
+        : null,
   apply(mesh, p, ctx) {
     const n = vertexCount(mesh);
     const hook = p.object ? (ctx.getObjectMatrix?.(p.object) ?? null) : null;
     if (!n || !hook) return mesh;
     if (!p.matrix_inverse)
-      throw new Error('the hook is not bound to the mesh: use object.hook_add in Edit Mode with the vertices selected');
+      throw new Error(
+        'the hook is not bound to the mesh: use object.hook_add in Edit Mode with the vertices selected',
+      );
     let weight: Float32Array | null = null;
     if (p.vertex_group) {
       const g = ctx.vertexGroups?.find((x) => x.name === p.vertex_group);
       if (!g) throw new Error(`vertex group '${p.vertex_group}' not found`);
       if (g.weights.byteLength >> 2 !== n)
-        throw new Error('the vertex group does not match the mesh: place the hook above modifiers that add vertices');
+        throw new Error(
+          'the vertex group does not match the mesh: place the hook above modifiers that add vertices',
+        );
       weight = vertexGroupWeights(g, n);
     }
     const bound = p.matrix_inverse as unknown as Mat4;

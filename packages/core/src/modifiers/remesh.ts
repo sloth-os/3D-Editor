@@ -5,7 +5,7 @@ import { triangulateMesh } from '../mesh/triangulate';
 import { faceNormal } from '../mesh/normals';
 import type { ModifierDef } from './registry';
 import { smoothPositions } from './smooth';
-import { SurfaceNet } from './surface-net';
+import { SurfaceNet, closeTouching } from './surface-net';
 import { withPositions } from './util';
 
 /*
@@ -57,7 +57,9 @@ export function voxelRemesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
   const total = n[0] * n[1] * n[2];
   if (total > REMESH_MAX_POINTS) {
     const least = h * Math.cbrt(total / REMESH_MAX_POINTS);
-    throw new Error(`voxel_size ${h} is too small for this mesh: use at least ${Number(least.toPrecision(2)) * 1.1}`);
+    throw new Error(
+      `voxel_size ${h} is too small for this mesh: use at least ${Number(least.toPrecision(2)) * 1.1}`,
+    );
   }
   const { indices, triFace } = triangulateMesh(m);
   const lines = [0, 1, 2].map((axis) => linesAlong(m, indices, axis, o, h, n));
@@ -80,6 +82,29 @@ export function voxelRemesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
         }
       }
   });
+  const mixed: number[] = [];
+  for (let z = 0; z + 1 < n[2]; z++)
+    for (let y = 0; y + 1 < n[1]; y++)
+      for (let x = 0; x + 1 < n[0]; x++) {
+        const i = x + y * stride[1] + z * stride[2];
+        const first = votes[i] >= 2;
+        for (let c = 1; c < 8; c++)
+          if (votes[i + (c & 1) + ((c >> 1) & 1) * stride[1] + (c >> 2) * stride[2]] >= 2 !== first) {
+            mixed.push(x, y, z);
+            break;
+          }
+      }
+  const at3 = (x: number, y: number, z: number): number => x + y * stride[1] + z * stride[2];
+  closeTouching(
+    {
+      inside: (x, y, z) => votes[at3(x, y, z)] >= 2,
+      distance: (x, y, z) => 3 - votes[at3(x, y, z)],
+      add: (x, y, z) => {
+        votes[at3(x, y, z)] = 3;
+      },
+    },
+    mixed,
+  );
   const net = new SurfaceNet(o, h, p.use_sharp);
   const normals = new Map<number, Vec3>();
   const normalOf = (f: number): Vec3 => {
@@ -115,14 +140,25 @@ export function voxelRemesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
           const q: Vec3 = [o[0] + x * h, o[1] + y * h, o[2] + z * h];
           q[axis] = o[axis] + place * h;
           const f = tri < 0 ? -1 : triFace[tri];
-          net.cross(x, y, z, axis, q, inside, f < 0 ? null : normalOf(f), f < 0 ? 0 : (m.faceMaterials[f] ?? 0));
+          net.cross(
+            x,
+            y,
+            z,
+            axis,
+            q,
+            inside,
+            f < 0 ? null : normalOf(f),
+            f < 0 ? 0 : (m.faceMaterials[f] ?? 0),
+          );
           if (net.faces > REMESH_MAX_FACES)
             throw new Error(`voxel_size ${h} gives more than ${REMESH_MAX_FACES} faces: use a larger one`);
         }
       }
   const out = net.build(p.use_smooth_shade);
   if (!out.faces.length)
-    throw new Error('nothing is thick enough for this voxel_size, or the mesh is open: close it or use a smaller one');
+    throw new Error(
+      'nothing is thick enough for this voxel_size, or the mesh is open: close it or use a smaller one',
+    );
   return p.smooth_iterations && !p.use_sharp
     ? withPositions(out, smoothPositions(out, 0.5, p.smooth_iterations, [true, true, true]))
     : out;
@@ -134,7 +170,14 @@ function hitsOf(l: Lines, column: number): number[] {
   return out.length > 1 ? out.sort((a, b) => l.place[a] - l.place[b] || a - b) : out;
 }
 
-function linesAlong(m: MeshData, tris: readonly number[], axis: number, o: Vec3, h: number, n: number[]): Lines {
+function linesAlong(
+  m: MeshData,
+  tris: readonly number[],
+  axis: number,
+  o: Vec3,
+  h: number,
+  n: number[],
+): Lines {
   const b = (axis + 1) % 3;
   const c = (axis + 2) % 3;
   const l: Lines = { head: new Int32Array(n[b] * n[c]).fill(-1), next: [], place: [], tri: [], up: [] };
@@ -166,7 +209,8 @@ function linesAlong(m: MeshData, tris: readonly number[], axis: number, o: Vec3,
         // a point on an edge belongs to the triangle on one side of it
         if (area > 0 ? w0 < 0 || w1 < 0 || w2 < 0 : w0 >= 0 || w1 >= 0 || w2 >= 0) continue;
         const z =
-          (w0 * p[v[0] * 3 + axis] + w1 * p[v[1] * 3 + axis] + w2 * p[v[2] * 3 + axis]) / (w0 + w1 + w2 || area);
+          (w0 * p[v[0] * 3 + axis] + w1 * p[v[1] * 3 + axis] + w2 * p[v[2] * 3 + axis]) /
+          (w0 + w1 + w2 || area);
         const k = j * n[b] + i;
         l.next.push(l.head[k]);
         l.head[k] = l.place.length;

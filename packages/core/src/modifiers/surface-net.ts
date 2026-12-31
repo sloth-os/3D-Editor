@@ -9,6 +9,67 @@ import { createMesh, type MeshData } from '../mesh/types';
 
 const CELL = 2097152;
 
+/**
+ * For every way the eight corners of a cell can lie inside (bit) or outside: null, or the outer corners of
+ * which one has to come inside, because the body touches itself there only in an edge or a corner. A skin
+ * around such a place would have edges with four faces.
+ */
+const TOUCHING: (number[] | null)[] = Array.from({ length: 256 }, (_, mask) => {
+  const inside = (c: number): boolean => ((mask >> c) & 1) === 1;
+  for (const [a, b] of [
+    [1, 2],
+    [2, 4],
+    [4, 1],
+  ])
+    for (const c of [0, 7 - a - b]) {
+      const [p, q, r, s] = [c, c + a, c + a + b, c + b];
+      if (inside(p) && inside(r) && !inside(q) && !inside(s)) return [q, s];
+      if (!inside(p) && !inside(r) && inside(q) && inside(s)) return [p, r];
+    }
+  const outer = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => !inside(c));
+  for (let c = 0; c < 4; c++) {
+    const pair = (1 << c) | (1 << (7 - c));
+    if (mask === pair || mask === 255 - pair) return outer;
+  }
+  return null;
+});
+
+/** The points of a grid, for `closeTouching`. */
+export interface GridBody {
+  inside(x: number, y: number, z: number): boolean;
+  /** How near an outer point is to the body: the nearest is taken in. */
+  distance(x: number, y: number, z: number): number;
+  add(x: number, y: number, z: number): void;
+}
+
+/**
+ * Takes points into the body until it touches itself nowhere only in an edge or a corner: then every edge of
+ * its skin has two faces. `cells`: first corners (x, y, z, …) of the cells to look at.
+ */
+export function closeTouching(body: GridBody, cells: number[]): void {
+  while (cells.length) {
+    const z = cells.pop()!;
+    const y = cells.pop()!;
+    const x = cells.pop()!;
+    for (;;) {
+      let mask = 0;
+      for (let c = 0; c < 8; c++)
+        if (body.inside(x + (c & 1), y + ((c >> 1) & 1), z + (c >> 2))) mask |= 1 << c;
+      const outer = TOUCHING[mask];
+      if (!outer) break;
+      let best = outer[0];
+      let least = Infinity;
+      for (const c of outer) {
+        const d = body.distance(x + (c & 1), y + ((c >> 1) & 1), z + (c >> 2));
+        if (d < least) [best, least] = [c, d];
+      }
+      const p = [x + (best & 1), y + ((best >> 1) & 1), z + (best >> 2)];
+      body.add(p[0], p[1], p[2]);
+      for (let c = 0; c < 8; c++) cells.push(p[0] - (c & 1), p[1] - ((c >> 1) & 1), p[2] - (c >> 2));
+    }
+  }
+}
+
 export class SurfaceNet {
   private readonly cells = new Map<number, number>();
   /** Per vertex: sum of the crossings (3), their number, and for corners the normals' equations (9). */
@@ -60,7 +121,16 @@ export class SurfaceNet {
    * The surface crosses the edge of the grid from point (x, y, z) along `axis` at `p`; `out`: the far end
    * is the outer one.
    */
-  cross(x: number, y: number, z: number, axis: 0 | 1 | 2, p: Vec3, out: boolean, n: Vec3 | null, mat: number): void {
+  cross(
+    x: number,
+    y: number,
+    z: number,
+    axis: 0 | 1 | 2,
+    p: Vec3,
+    out: boolean,
+    n: Vec3 | null,
+    mat: number,
+  ): void {
     const at = [x, y, z];
     const b = (axis + 1) % 3;
     const c = (axis + 2) % 3;
