@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { EACH_OTHER, type DeedWay, type ScriptDeed } from './deeds';
+import { isSun } from './outlook';
 import type { ScriptLine } from './scenes';
 import { headNoun } from './script-words';
 import type { PerformGoals } from './perform-goals';
@@ -301,6 +302,9 @@ export class PerformGaze {
     const out = this.outOf(p, word, thing);
     if (out) return { type: 'POINT', at: out, what };
     if (thing) return this.thingAt(thing, middle(thing), what);
+    const { sun } = this.s.o;
+    if (sun && isSun(word))
+      return { type: 'POINT', at: this.s.ahead(p, 0, 0).map((v, i) => v + 40 * sun[i]) as Vec3, what };
     if (SKY.test(word)) return { type: 'POINT', at: this.s.ahead(p, 4, 3.2), what };
     if (DOWN.test(word)) return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
     const mark = this.goals.markNamed(p, word, false);

@@ -294,6 +294,7 @@ export class FilmShader {
     stride: number,
     count: number,
     maps: (ShadowMap | null)[] | null,
+    glints: Float64Array | null = null,
   ): void {
     const p = this.at;
     const out = this.out;
@@ -323,6 +324,7 @@ export class FilmShader {
       const ly = lit[o + 1];
       const lz = lit[o + 2];
       const vis = lit[o + 4];
+      const glint = glints === null ? 1 : glints[i];
       const ndl = nx * lx + ny * ly + nz * lz;
       const er = L[i * stride + 7] * e;
       const eg = L[i * stride + 8] * e;
@@ -362,7 +364,7 @@ export class FilmShader {
         const shine = coat > 0.3 ? coat : (1 - rough) * (1 - rough);
         if (shine > 0.08) {
           const width = 0.02 + 0.3 * rough * rough;
-          const k = smooth(1 - width - 0.4 * soft, 1 - width + 0.4 * soft, ndh) * seen * shine * 0.5;
+          const k = smooth(1 - width - 0.4 * soft, 1 - width + 0.4 * soft, ndh) * seen * shine * 0.5 * glint;
           const f = coat > 0.3 ? 0.5 : 0;
           r += er * k * (0.2 + p.f0r + f);
           g += eg * k * (0.2 + p.f0g + f);
@@ -436,7 +438,7 @@ export class FilmShader {
         const lamp = L[i * stride] === SUN ? 0.005 : Math.sqrt(L[i * stride + 12] * e) * 0.7;
         const a = Math.min(1, cw + lamp);
         const f = schlick(0.04, vx * hx + vy * hy + vz * hz);
-        const k = coat * Math.min(MOST_GLOSS, f * glossLobe(ndh, ndl, ndv, a)) * p.rim * ndl * seen;
+        const k = coat * Math.min(MOST_GLOSS, f * glossLobe(ndh, ndl, ndv, a)) * p.rim * ndl * seen * glint;
         r += er * k;
         g += eg * k;
         b += eb * k;

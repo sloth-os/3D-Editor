@@ -555,7 +555,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
       energy: 900 * (d - 0.4),
       color: top,
       size: 6,
-      shadow: false,
+      fill: true,
     });
   const caustic = (x: number, y: number): number => {
     const n = site.noise;

@@ -11,8 +11,10 @@ import type { ScriptScene } from '../../film/scenes';
 import type { Vec3 } from '../../math/types';
 import { sunDirection } from '../../render/sky';
 import { isDark, type SetLight } from '../kinds/light';
+import { SET_KINDS } from '../plan';
 import { readSet } from '../write';
 import { lightOfSet } from './hours';
+import { settleExposure, type SceneExposure } from './exposure';
 import { markLit } from './lit';
 import { TIMES_OF_DAY } from './times';
 import { ShotLightProbe, type FaceLight, type MeasuredFace, type TrialLight } from './measure';
@@ -68,7 +70,8 @@ const LIGHT =
 
 /** Where the light of a scene comes from. */
 export interface LightSource {
-  kind: 'SUN' | 'MOON' | 'LAMP' | 'WINDOW' | 'SKY';
+  /** PLACE: what lies about a place without a sky of its own (a cave, the sea, a black studio). */
+  kind: 'SUN' | 'MOON' | 'LAMP' | 'WINDOW' | 'SKY' | 'PLACE';
   name: string;
   /** Unit vector from the people to it. */
   towards: Vec3;
@@ -102,6 +105,8 @@ export interface LitScene {
   rigs: string[];
   removed: number;
   kept: string[];
+  /** What was taken off its exposure; null: nothing. */
+  exposure: SceneExposure | null;
 }
 
 export interface AutoOptions {
@@ -111,22 +116,29 @@ export interface AutoOptions {
   contrast: number;
   /** Lights rigs anew that somebody has changed. */
   replace: boolean;
+  /** Takes scenes down that are too bright. */
+  exposure: boolean;
   onProgress?: (done: number, all: number) => void;
 }
 
 const DEG = Math.PI / 180;
+
+/** Light in which skin looks ill: more green or blue than red. */
+const isCold = (c: Readonly<Vec3>): boolean => c[0] < 0.9 * Math.max(c[1], c[2]);
 
 /** The hour a scene is lit for: its own, that of its set, or the one its heading names. */
 export function hourOf(
   doc: SceneDoc,
   scene: ScriptScene | null,
   set: string | null,
-): { light: SetLight; room: boolean } {
+): { light: SetLight; room: boolean; sky: boolean } {
   const info = scene ? doc.getFilm().scenes[scene.number] : undefined;
   const record = set ? readSet(doc, set) : null;
   const room = record ? record.info.kind === 'INTERIOR' : scene?.int_ext === 'INT';
   const own = info?.hour ? TIMES_OF_DAY[info.hour.time]?.light : undefined;
-  return { light: own ?? (record && lightOfSet(record)) ?? (scene && lightOfScene(scene)) ?? 'DAY', room };
+  const sky = !record || !SET_KINDS[record.info.kind]?.own_sky;
+  const light = own ?? (record && lightOfSet(record)) ?? (scene && lightOfScene(scene)) ?? 'DAY';
+  return { light, room, sky };
 }
 
 interface Person {
@@ -218,6 +230,7 @@ function sourceOf(
   probes: ReadonlyMap<string, ShotLightProbe>,
   hour: SetLight,
   room: boolean,
+  sky: boolean,
 ): { main: LightSource; accent: LightSource | null } {
   const found = new Map<string, { source: LightSource; light: number }>();
   const add = (key: string, light: number, source: () => LightSource) => {
@@ -237,8 +250,14 @@ function sourceOf(
         const towards = sunDirection(world);
         if (seen(towards, 400))
           add('sun', world.sun_intensity * luminance(world.sun_color), () => ({
-            kind: hour === 'NIGHT' || hour === 'STORM' ? 'MOON' : 'SUN',
-            name: hour === 'NIGHT' ? 'the moon' : hour === 'STORM' ? 'the storm light' : 'the sun',
+            ...(sky
+              ? {
+                  kind: hour === 'NIGHT' || hour === 'STORM' ? 'MOON' : 'SUN',
+                  name: hour === 'NIGHT' ? 'the moon' : hour === 'STORM' ? 'the storm light' : 'the sun',
+                }
+              : isCold(world.sun_color)
+                ? { kind: 'PLACE', name: 'the light from above' }
+                : { kind: 'SUN', name: 'the sun' }),
             towards,
             color: [...world.sun_color],
           }));
@@ -288,8 +307,14 @@ function sourceOf(
   const a = start ? cameraAngle(start, start.people[0]) - 60 * DEG : -90 * DEG;
   const world = [...probes.values()][0]?.scene.world;
   const main: LightSource = {
-    kind: 'SKY',
-    name: room ? 'the light of the room' : isDark(hour) ? 'the night sky' : 'the sky',
+    kind: sky ? 'SKY' : 'PLACE',
+    name: room
+      ? 'the light of the room'
+      : !sky
+        ? 'the place itself'
+        : isDark(hour)
+          ? 'the night sky'
+          : 'the sky',
     towards: [Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.6],
     color:
       world?.environment === 'SKY' ? [...world.sun_color] : kelvinColor(room && isDark(hour) ? 3000 : 5600),
@@ -356,19 +381,26 @@ function coloursOf(hour: SetLight, room: boolean, source: LightSource): { key: V
   const even = evenLight(source.color);
   const night = evenLight([0.36, 0.55, 1]);
   const pale = evenLight([0.5, 0.7, 1]);
+  // what colours the place colours its people already: their own light brings the colour of skin back
+  if (source.kind === 'PLACE') return { key: kelvinColor(4300), fill: white, rim: pale };
   if (isDark(hour) && source.kind !== 'LAMP')
     return {
       key: hour === 'DUSK' ? mixed(even, night, 0.4) : evenLight([0.68, 0.82, 1]),
       fill: night,
       rim: pale,
     };
-  // the lamp of a set is stronger in its colour than a face can bear
-  const key = mixed(even, white, source.kind === 'LAMP' ? 0.3 : 0.2);
+  // the lamp of a set is stronger in its colour than a face can bear: skin looks well by a fire, ill in green and blue
+  const key = mixed(even, white, source.kind !== 'LAMP' ? 0.2 : isCold(even) ? 0.7 : 0.3);
   if (isDark(hour)) return { key, fill: mixed(night, key, 0.2), rim: pale };
   if (hour === 'GOLDEN') return { key, fill: evenLight([0.7, 0.8, 1]), rim: kelvinColor(3400) };
   if (hour === 'DAWN') return { key, fill: evenLight([0.82, 0.84, 1]), rim: evenLight([1, 0.78, 0.66]) };
   return { key, fill: mixed(evenLight([0.8, 0.9, 1]), key, room ? 0.6 : 0.3), rim: mixed(key, white, 0.6) };
 }
+
+/** Share of a whole key light a face gets that a place without a sky makes blue or green, however bright it is. */
+const OWN_KEY = 0.5;
+/** Warmth of the light on a face (FaceLight) from which on skin looks ill. */
+const ILL = -0.12;
 
 /** What a face needs: strengths as irradiance. */
 interface Need {
@@ -386,6 +418,7 @@ function needOf(
   dirs: { key: Vec3; fill: Vec3 },
   colours: { key: Vec3; fill: Vec3 },
   aim: FaceAim,
+  sky: boolean,
 ): Need {
   if (!probe || !face) {
     // turned away: what the camera sees of it is measured by nothing, it gets the light its face would
@@ -436,6 +469,7 @@ function needOf(
       (k) => probe.face(face, trial(k, 0)).brightness > Math.max(now.brightness, aim.face) * 1.08,
       9,
     );
+  if (!sky && now.warmth < ILL) key = Math.max(key, whole * OWN_KEY);
   const after = probe.face(face, trial(key, fill));
   const says =
     key > whole * 0.5
@@ -477,12 +511,13 @@ export function lightScene(
     own.flatMap((r) => r.info.shots.flatMap((s) => r.info.subjects.map((a) => `${s} ${a}`))),
   );
 
+  const exposure = o.exposure ? settleExposure(entry, number, shots) : null;
   const actors = desk
     .actorIds()
     .filter((id) => isActor(doc, id) && !isAnimalKind(deskProp(doc.getObject(id), DESK_PROPS.kind)));
   const views = shots.flatMap((s) => viewOf(desk, s, actors) ?? []);
   const set = film.scenes[number]?.set ?? null;
-  const { light: hour, room } = hourOf(doc, script, set);
+  const { light: hour, room, sky } = hourOf(doc, script, set);
   const mood = `${film.scenes[number]?.mood ?? ''}`;
   const shift = (TENSE.test(mood) ? 0.35 : 0) - (LIGHT.test(mood) ? 0.35 : 0) + o.contrast * 0.6;
   const usual = AIMS[room ? (isDark(hour) ? 'EVENING' : 'ROOM') : hour];
@@ -506,7 +541,7 @@ export function lightScene(
       );
     o.onProgress?.(probes.size, views.length);
   }
-  const { main: source, accent } = sourceOf(desk, views, probes, hour, room);
+  const { main: source, accent } = sourceOf(desk, views, probes, hour, room, sky);
   const from = angleOf(source.towards);
   const faces = views.flatMap((v) => v.people.map((p) => ({ v, p, camera: cameraAngle(v, p) })));
   // one side for the whole scene: near the source, and where it shapes most of the faces
@@ -611,7 +646,7 @@ export function lightScene(
         { face: p.face, stature: p.stature, facing: p.facing, camera },
         { side: 1, intensity: 1, warmth: 0, distance: 1, figure_only: null },
       );
-      const need = needOf(probe, face, { key: laid[0].towards, fill: laid[1].towards }, colours, aim);
+      const need = needOf(probe, face, { key: laid[0].towards, fill: laid[1].towards }, colours, aim, sky);
       const give: Record<string, [number, Vec3]> = {
         key: [need.key, colours.key],
         fill: [need.fill, colours.fill],
@@ -675,6 +710,7 @@ export function lightScene(
     rigs: rigs.map((r) => r.record.name),
     removed: old.length,
     kept: own.map((r) => r.name),
+    exposure,
   };
 }
 

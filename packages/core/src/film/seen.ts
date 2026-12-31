@@ -15,6 +15,7 @@ import { sceneFrameOf, type FilmShot } from './timeline';
 export const FILM_SEEN_SEVERITY = {
   picture_dark: 'warning',
   picture_bright: 'warning',
+  picture_pale: 'info',
   picture_burnt: 'warning',
   picture_crushed: 'info',
   picture_flat: 'info',
@@ -26,6 +27,7 @@ export type FilmSeenCode = keyof typeof FILM_SEEN_SEVERITY;
 const CODES: Readonly<Record<ExposureCode, FilmSeenCode>> = {
   TOO_DARK: 'picture_dark',
   TOO_BRIGHT: 'picture_bright',
+  PALE: 'picture_pale',
   CLIPPED: 'picture_burnt',
   CRUSHED: 'picture_crushed',
   FLAT: 'picture_flat',
@@ -40,6 +42,7 @@ const MOVES: Partial<
   // display values go with the light to the power of about 1 / 2.2
   TOO_DARK: (mean) => ['exposure', Math.min(3, Math.max(0.7, 2.2 * Math.log2(0.2 / Math.max(0.02, mean))))],
   TOO_BRIGHT: () => ['exposure', -1],
+  PALE: () => ['exposure', -0.5],
   CLIPPED: () => ['exposure', -0.7],
   CRUSHED: () => ['fade', 0.12],
   FLAT: () => ['contrast', 0.15],

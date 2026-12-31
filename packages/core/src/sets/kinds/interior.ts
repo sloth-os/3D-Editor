@@ -342,7 +342,7 @@ function plan(b: SetBasics, p: Params, own: Params): SetPlan {
         (attic ? 2.5 : 5) * Math.sqrt(b.size * p.depth) * (p.side_windows + p.back_windows > 0 ? 1 : 0.3),
       color: '#ffd3a0',
       size: 1,
-      shadow: false,
+      fill: true,
     });
   cameras(ctx, made);
   outside(ctx, variant);

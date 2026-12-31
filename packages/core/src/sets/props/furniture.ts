@@ -3,6 +3,7 @@ import { addBox, addLathe, addRingSurface, addTube, smoothstep } from '../../gen
 import { Rng } from '../../generate/random';
 import { Shape, addBeam, addBevelBox, addDrum, addPanel, arc, offset } from '../shape';
 import { choice, count, flag, metres, prop, seed, share, type SetPropDef } from './define';
+import { tongue } from './fire';
 import { box, tipX, tipY } from './street';
 
 /*
@@ -1104,25 +1105,10 @@ export function buildFireplace(o: { width: number; fire: boolean; seed: number }
       offset(b, s, [rng.spread(0.25), front + 0.16 + rng.spread(0.09), 0.06]);
     }
     for (let i = 0; i < 9; i++) {
-      // tongues of flame: light at the foot, orange at the tip
       const x = -0.22 + (0.44 * i) / 8 + rng.spread(0.02);
       const h = 0.19 + 0.24 * (1 - (x / 0.28) ** 2) * rng.range(0.7, 1.1);
       const y = front + 0.17 + rng.spread(0.06);
-      const s = b.vertexCount;
-      addLathe(
-        b,
-        [
-          [0, 0],
-          [0.05, 0.04],
-          [0.055, h * 0.3],
-          [0.028, h * 0.68],
-          [0, h],
-        ],
-        6,
-        { mat: 4, smooth: true },
-      );
-      b.paint(s, (p) => [1, 1 - 0.35 * (p[2] / h), 1 - 0.8 * (p[2] / h)]);
-      b.move(s, [1, 0, 0, 0, 0, 0.5, 0, 0, rng.spread(0.25), 0, 1, 0, x, y, 0.13, 1]);
+      tongue(b, [x, y, 0.13], h, 0.055, [0.02 * Math.sin(i * 2.1), rng.spread(0.06)], [7, 8]);
     }
   }
   b.tint(1);
@@ -2170,7 +2156,7 @@ export const FURNITURE_PROPS: readonly SetPropDef[] = [
     category: 'FURNITURE',
     description: 'Stone fireplace with a mantel shelf 1.2 m high, logs and a fire',
     params: { width: metres(1, 2.6, 1.5, 'Width'), fire: flag(true, 'It burns'), seed: seed() },
-    slots: ['stone', 'wood', 'brick', 'black', 'ember', 'bark', 'iron'],
+    slots: ['stone', 'wood', 'brick', 'black', 'ember', 'bark', 'iron', 'fire', 'fire_hot'],
     build: buildFireplace,
   }),
   prop({

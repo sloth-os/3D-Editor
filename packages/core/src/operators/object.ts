@@ -42,6 +42,7 @@ import {
   selectedObjects,
   setSelection,
   vec3,
+  withPartLamps,
 } from './helpers';
 import {
   keepChildrenWorld,
@@ -688,13 +689,15 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'object.delete',
       label: 'Delete',
-      description: 'Delete the selected objects (or the given objects by id/name).',
+      description:
+        'Delete the selected objects (or the given objects by id/name), and with a prop of set.prop its lamp.',
       category: 'Object',
       schema: z.object({ objects: z.array(z.string()).optional() }),
       poll: pollObjectMode,
       execute(ctx, p) {
-        const ids = resolveObjectIds(ctx, p.objects);
-        if (ids.length === 0) throw new OperatorError('Nothing selected', 'POLL_FAILED');
+        const named = resolveObjectIds(ctx, p.objects);
+        if (named.length === 0) throw new OperatorError('Nothing selected', 'POLL_FAILED');
+        const ids = withPartLamps(ctx.doc, named);
         // children keep their world matrices where the scene shows them
         const fs = new FrameState(ctx.doc, ctx.state.frame);
         removeObjectsAt(ctx, fs, ids);
@@ -728,7 +731,10 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       schema: z.object({ linked: z.boolean().default(false), offset: vec3.default([0, 0, 0]) }),
       poll: (ctx) => (pollObjectMode(ctx) === true ? pollHasSelection(ctx) : pollObjectMode(ctx)),
       execute(ctx, p) {
-        const sel = selectedObjects(ctx);
+        const sel = withPartLamps(
+          ctx.doc,
+          selectedObjects(ctx).map((o) => o.id),
+        ).map((id) => ctx.doc.getObject(id)!);
         const map = new Map<string, string>();
         // the datablocks copied (`<type>:<id>` as animation names them) and their copies' ids; data
         // shared by several duplicated objects is copied once, as Blender does

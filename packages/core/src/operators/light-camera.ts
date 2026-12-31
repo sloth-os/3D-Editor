@@ -86,6 +86,15 @@ export const lightFields = {
         'lighthouse or a torch (SPOT) or the glow around a lantern in the night (POINT). Needs use_shadow. The look’s ' +
         '`shafts` do it for all lights at once (default 0)',
     ),
+  specular_factor: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'How strongly the lamp shows as a highlight on smooth surfaces in rendered pictures: 0 for a light that only ' +
+        'fills and must not lie as a pale disc on still water or a polished floor (default 1)',
+    ),
   angle: z
     .number()
     .min(0)

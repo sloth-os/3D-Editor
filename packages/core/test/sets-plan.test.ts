@@ -8,6 +8,8 @@ import { LANTERN_FLAME } from '../src/sets/props/things';
 import { roundSides, softBends } from '../src/sets/shape';
 import { writeSet } from '../src/sets/write';
 import { SceneDoc } from '../src/doc/scene-doc';
+import type { WorldSettings } from '../src/doc/types';
+import { sunDirection } from '../src/render/sky';
 import type { SetPlan } from '../src/sets/types';
 import { ALL_VARIANTS, floating, unsupported, inViews, onMarks, onWays } from './sets-helpers';
 
@@ -152,6 +154,50 @@ describe('kinds of sets', () => {
       expect(plan.params.season).toBe(season);
       expect(plan.pieces.length, season).toBeGreaterThan(5);
     }
+  });
+});
+
+describe('a low sun', () => {
+  it('looks over the mountains into the land of the snow, and is large', () => {
+    for (const seed of [1, 2, 3, 4])
+      for (const variant of ['POLAR_CAMP', 'CABIN']) {
+        const plan = planSet({ kind: 'SNOWFIELD', variant, seed, params: { light: 'DUSK' } });
+        const sun = sunDirection(plan.world as WorldSettings);
+        const high = sun[2] / Math.hypot(sun[0], sun[1]);
+        const { positions } = plan.surfaces.find((q) => q.key === 'mountains')!;
+        const tops: number[] = [];
+        for (let i = 0; i < positions.length; i += 3) {
+          const [x, y, z] = positions.slice(i, i + 3);
+          const far = x * sun[0] + y * sun[1];
+          // as wide as the sun, seen from the middle of the set
+          if (far > 0 && Math.abs(x * sun[1] - y * sun[0]) < 0.04 * far)
+            tops.push((z - 1.6) / Math.hypot(x, y));
+        }
+        expect(tops.length).toBeGreaterThan(10);
+        expect(Math.max(...tops), `${variant} ${seed}`).toBeLessThan(high);
+        const noon = planSet({ kind: 'SNOWFIELD', variant, seed, params: { light: 'DAY' } });
+        expect(plan.world.sun_size! / noon.world.sun_size!).toBeGreaterThan(3);
+        // the hour does not move the mountains
+        expect(noon.surfaces.find((q) => q.key === 'mountains')!.positions).toEqual(positions);
+      }
+  });
+});
+
+describe('a storm', () => {
+  it('fills the sky with clouds, one of them before the sun; none where none are wanted', () => {
+    const plan = (light: string, clouds = 0.4) =>
+      planSet({ kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', params: { light, clouds } });
+    const cloudsOf = (p: SetPlan) => p.pieces.filter((q) => q.model === 'cloud');
+    const storm = plan('STORM');
+    expect(cloudsOf(storm).length).toBeGreaterThan(2 * cloudsOf(plan('DAY')).length);
+    for (const p of [storm, plan('OVERCAST')]) {
+      const sun = sunDirection(p.world as WorldSettings);
+      const { at } = cloudsOf(p).at(-1)!;
+      const off = Math.acos((at[0] * sun[0] + at[1] * sun[1] + at[2] * sun[2]) / Math.hypot(...at));
+      expect(off).toBeLessThan(0.1);
+    }
+    const none = planSet({ kind: 'DESERT', params: { light: 'STORM', clouds: 0 } });
+    expect(cloudsOf(none)).toEqual([]);
   });
 });
 

@@ -8,6 +8,7 @@ import { SNOWFIELD } from './kinds/snow';
 import { CITY_STREET } from './kinds/city';
 import { COAST } from './kinds/coast';
 import { FOREST } from './kinds/forest';
+import { coverSun } from './kinds/land';
 import { INTERIOR } from './kinds/interior';
 import { MEADOW } from './kinds/meadow';
 import { MOUNTAIN_VALLEY } from './kinds/mountain';
@@ -74,5 +75,6 @@ export function planSet(r: SetRequest): SetPlan {
   const own = kind.schema.parse({ ...v.params, ...r.params });
   const plan = kind.plan(basics, own);
   plan.kind = kind.id;
+  coverSun(plan, own.light);
   return plan;
 }

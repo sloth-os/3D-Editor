@@ -111,3 +111,26 @@ describe('highlights of small round things', () => {
     }
   });
 });
+
+describe('a lamp that only fills a place', () => {
+  it('lies in no highlight with specular_factor 0; without the field nothing changes', () => {
+    const shown = (specular_factor?: number) => {
+      const { doc } = scene(
+        createUVSphere({ radius: 0.4 }),
+        0.1,
+        { at: [0, -3, 2], energy: 300, size: 0.5 },
+        [0, 0, 0],
+      );
+      const lamp = doc.listObjects().find((o) => o.type === 'LIGHT')!;
+      if (specular_factor !== undefined) doc.updateLight(lamp.data!, { specular_factor });
+      return picture(doc);
+    };
+    const usual = shown();
+    expect(shown(1)).toEqual(usual);
+    const without = shown(0);
+    expect(Math.max(...usual)).toBeGreaterThan(500);
+    expect(Math.max(...without)).toBeLessThan(Math.max(...usual) / 2);
+    // it still lights the thing
+    expect(Math.max(...without)).toBeGreaterThan(30);
+  });
+});

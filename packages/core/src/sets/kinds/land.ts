@@ -1,10 +1,13 @@
+import type { WorldSettings } from '../../doc/types';
 import type { Vec2 } from '../../math/types';
+import { sunDirection } from '../../render/sky';
 import { clampNum, smoothstep } from '../../generate/builder';
 import { GradientNoise } from '../../generate/noise';
 import type { Planner } from '../planner';
 import { dist, lineAt, lineLength, type Site } from '../site';
-import type { SetPiece } from '../types';
+import type { SetPiece, SetPlan } from '../types';
 import { r2 } from './define';
+import type { SetLight } from './light';
 
 /*
  * What sets in open country share: grass and flowers that are densest where cameras and actors stand,
@@ -432,6 +435,8 @@ export function mountains(
     height: number;
     /** Where the highest peak stands (radians), and how much it towers. */
     peak: number;
+    /** Where the range sinks to a saddle (radians), over which a low sun looks into the land. */
+    saddle?: number;
     snow: number;
     sharp: number;
     wood: 'needle_b' | 'far' | 'ground';
@@ -473,8 +478,10 @@ export function mountains(
         smoothstep(0, 0.2, (a - mid + half) / (2 * half)) *
         smoothstep(0, 0.2, 1 - (a - mid + half) / (2 * half));
       const k = ridged(x / wave, y / wave);
+      const saddle = o.saddle === undefined ? 1 : 1 - 0.8 * Math.exp(-(((a - o.saddle) / 0.3) ** 2));
       const z =
         o.height *
+        saddle *
         rise *
         (0.35 + 0.65 * end) *
         (0.3 +
@@ -544,26 +551,51 @@ export function footShade(site: Site): (x: number, y: number) => number {
   };
 }
 
-/** Clouds in the sky: heaps with a flat foot, in a ring before `arc` (radians about Z from +Y). */
+/** Heaps of fair weather and the heavy bank of a storm: heights over the horizon and sizes by turns, for a distance of 1. */
+const FAIR = { up: [0.17, 0.3, 0.42], size: [0.16, 0.26, 0.36], flat: 13, turn: 0.35 };
+const HEAVY = { up: [0.16, 0.27, 0.4, 0.56, 0.21, 0.33, 0.48], size: [0.42, 0.55, 0.7], flat: 24, turn: 0.2 };
+
+/**
+ * Clouds in the sky: heaps with a flat foot, in a ring before `arc` (radians about Z from +Y). In a storm they are
+ * large and flat and lie over one another.
+ */
 export function clouds(
   pl: Planner,
-  o: { amount: number; distance: number; arc: readonly [number, number]; salt: number },
+  o: { amount: number; distance: number; arc: readonly [number, number]; salt: number; light?: SetLight },
 ): void {
   if (o.amount <= 0) return;
   const rng = pl.rng(o.salt);
-  const n = Math.round(3 + 9 * o.amount);
+  const storm = o.light === 'STORM';
+  const like = storm ? HEAVY : FAIR;
+  const n = Math.round(storm ? 14 + 16 * o.amount : 3 + 9 * o.amount);
   for (let i = 0; i < n; i++) {
     const a = o.arc[0] - o.arc[1] + (2 * o.arc[1] * (i + rng.range(0.15, 0.85))) / n;
     const d = o.distance * rng.range(0.85, 1.25);
     // the lower they stand over the horizon, the smaller they look
-    const up = [0.17, 0.3, 0.42][i % 3] * rng.range(0.85, 1.15);
-    const size = d * [0.16, 0.26, 0.36][i % 3] * rng.range(0.8, 1.25);
+    const up = like.up[i % like.up.length] * rng.range(0.85, 1.15);
+    const size = d * like.size[i % like.size.length] * rng.range(0.8, 1.25);
     pl.put('cloud', 'cloud', { size: 10, seed: 1 + (i % 4) }, Math.sin(a) * d, Math.cos(a) * d, {
       layer: 'backdrop',
       label: 'Cloud',
       z: d * up,
-      yaw: -a + rng.spread(0.35),
-      scale: [size / 10, size / 13, size / 10],
+      yaw: -a + rng.spread(like.turn),
+      scale: [size / 10, size / 13, size / like.flat],
     });
   }
+}
+
+/** Puts a cloud before the sun of a covered sky that has clouds: nobody sees its disc in a storm. */
+export function coverSun(plan: SetPlan, light: unknown): void {
+  const cloud = plan.pieces.find((p) => p.layer === 'backdrop' && p.model === 'cloud');
+  if (!cloud || (light !== 'STORM' && light !== 'OVERCAST') || plan.world.environment !== 'SKY') return;
+  const to = sunDirection(plan.world as WorldSettings);
+  const d = Math.hypot(...cloud.at);
+  const size = 0.5 * d;
+  plan.pieces.push({
+    ...cloud,
+    key: 'cloud_99',
+    at: [to[0] * d, to[1] * d, to[2] * d - 0.14 * size],
+    yaw: Math.atan2(-to[0], to[1]),
+    scale: [size / 10, size / 13, size / 13],
+  });
 }

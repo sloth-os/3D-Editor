@@ -33,6 +33,7 @@ import {
 import type { ScriptScene } from './scenes';
 import { sceneTimes, type SceneTimes } from './scene-times';
 import { heardLines, type HeardLine } from './script-lines';
+import { sunOfScene } from './scene-set';
 import { headNoun, wholeOf } from './script-words';
 import { fitsWords, isCalled, mainMark } from './stage-marks';
 import type { StageThing } from './stage-plan';
@@ -160,6 +161,7 @@ function performOnGround(
     times,
     people,
     ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
+    sun: sunOfScene(doc, scene.number),
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     door: (id, who, from, how) =>
       doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
@@ -381,9 +383,15 @@ function placeOf(
     const first = moves(times.start);
     return { label, ...first, floor: first.min[2], small: false, effect: true, moves };
   };
-  /** What somebody made and named so: an object, or an effect. */
-  const named = (word: string): PerformThing[] => {
-    const id = thingNamed(doc, word, set, scene.number);
+  const fitsHand = (id: string): boolean => {
+    const box = boxAt(id, times.start, times.start);
+    const size = box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : 0;
+    // (a mark has a name and no body)
+    return size > 0 && size < IN_HAND_M;
+  };
+  /** What somebody made and named so: an object, or an effect. `small`: a thing for the hand alone. */
+  const named = (word: string, small = false): PerformThing[] => {
+    const id = thingNamed(doc, word, set, scene.number, small ? fitsHand : undefined);
     if (!id || desk.isActor(id)) return [];
     const o = doc.getObject(id)!;
     const lights = swarmOf(o);
@@ -418,8 +426,13 @@ function placeOf(
         thing(t, objects.find((x) => x.name === t.label && isCalled(x.name, word) === 2)?.id ?? null),
       );
       // what somebody made and named so is there next to what the set has of that kind
-      const known = hit;
-      hit = [...known, ...named(word).filter((t) => !known.some((x) => sameThing(x, t)))];
+      const add = (more: readonly PerformThing[]): void => {
+        const known = hit!;
+        hit = [...known, ...more.filter((t) => !known.some((x) => sameThing(x, t)))];
+      };
+      add(named(word));
+      // the lantern on its post is not the one somebody carries
+      if (hit.length && !hit.some((t) => t.small && t.id)) add(named(word, true));
       found.set(word, hit);
     }
     return hit;

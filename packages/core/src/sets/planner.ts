@@ -708,6 +708,10 @@ export function mistDensity(amount: number): number {
   return amount <= 0 ? 0 : 0.0012 + 0.03 * Math.pow(amount, 1.6);
 }
 
+/** A sun below this height (degrees) is seen as large as it feels: as large as it is, it is a dot in the picture. */
+const LOW_SUN = 16;
+const LOW_DISC = 2.4;
+
 /** Daylight for a set: the sky, where the sun stands and the mist. */
 export function daylight(o: {
   /** Sun: degrees around (0 the audience's side −Y, 90 right +X, 180 the back) and above the horizon. */
@@ -738,6 +742,7 @@ export function daylight(o: {
     sun_rotation: ((turn % TAU) + TAU) % TAU,
     sun_intensity: o.intensity,
     sun_color: hexLinear(o.sun ?? '#fff1dc'),
+    sun_size: ((o.elevation < LOW_SUN ? LOW_DISC : 0.545) * Math.PI) / 180,
     mist_density: o.mist,
   };
   world.mist_color = o.mist_color ? hexLinear(o.mist_color) : skyLow(world);

@@ -428,15 +428,7 @@ export function writeSet(
     const place = placeOfLamp(l, holder?.piece);
     const was = old.get(l.key);
     const wasLight = was?.type === 'LIGHT' && was.data ? doc.getLight(was.data) : null;
-    const init = {
-      name: `${o.name} ${l.label}`,
-      type: l.type,
-      energy: l.energy,
-      color: l.color,
-      ...(l.type === 'AREA' ? { size: l.size } : { shadow_soft_size: l.size }),
-      ...(l.spot_deg ? { spot_size: (l.spot_deg * Math.PI) / 180 } : {}),
-      ...(l.shadow === false ? { use_shadow: false } : {}),
-    };
+    const init = lightOfLamp(l, o.name);
     let data = was?.data ?? null;
     if (!wasLight) data = doc.addLight(init);
     else {
@@ -575,6 +567,20 @@ export const placeOfPiece = (p: SetPiece): Pick<ObjectData, 'location' | 'rotati
   rotation_euler: roundVec([p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw]),
   scale: roundVec(typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale),
 });
+
+/** The light a lamp of the set `set` is. */
+export function lightOfLamp(l: SetLamp, set: string) {
+  return {
+    name: `${set} ${l.label}`,
+    type: l.type,
+    energy: l.energy,
+    color: [...l.color] as Vec3,
+    ...(l.type === 'AREA' ? { size: l.size } : { shadow_soft_size: l.size }),
+    ...(l.spot_deg ? { spot_size: (l.spot_deg * Math.PI) / 180 } : {}),
+    ...(l.shadow === false || l.fill ? { use_shadow: false } : {}),
+    ...(l.fill ? { specular_factor: 0 } : {}),
+  };
+}
 
 /** Where the object of a lamp is put: in the set, or as seen from the piece it burns in. */
 export function placeOfLamp(

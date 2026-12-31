@@ -67,8 +67,9 @@ import { aboardOf, cameraRide, Carriers, carrierOfShot, rideOn } from './aboard'
 import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
 import type { ScriptScene } from './scenes';
+import { sunOfScene } from './scene-set';
 import { headNoun, scriptWords } from './script-words';
-import { isOverhead, isVast, openness, outlook, skyView, vastSpot } from './outlook';
+import { isOverhead, isSun, isVast, openness, outlook, skyView, sunView, vastSpot } from './outlook';
 import { levelled, lyingOff, movedTo, spotCarriers, stageMarks } from './set-marks';
 import { headingMark, isCalled, type StageMark } from './stage-marks';
 
@@ -111,13 +112,15 @@ const WHERE_IT_IS =
  * The object the script means by a thing: 'the PAPER BOAT' is 'Paper Boat', 'Boat.002' or a landmark
  * labelled 'paper boat'. `set`: the set of its scene: an object of it is preferred, and those of other sets
  * do not show there. `scene`: the script scene: what is kept to others is not there. What is only named after
- * its set (the walls of a living room) is not what is called so: that is the place. Null when none fits.
+ * its set (the walls of a living room) is not what is called so: that is the place. `fits`: what alone will do.
+ * Null when none fits.
  */
 export function thingNamed(
   doc: SceneDoc,
   thing: string,
   set: string | null = null,
   scene?: string,
+  fits?: (id: string) => boolean,
 ): string | null {
   const want = wordsOf(thing);
   if (!want.length) return null;
@@ -144,23 +147,23 @@ export function thingNamed(
     if (!same && !is) continue;
     const own = sets.length ? collectionAncestry(doc, o.collection).find((id) => named.has(id)) : undefined;
     if (own && set && own !== set) continue;
-    const fits = want.filter((w) => has.has(w));
+    const told = want.filter((w) => has.has(w));
     const place = own ? named.get(own)! : null;
     if (
       place &&
       same &&
-      fits.every((w) => place.has(w)) &&
-      (has.size > fits.length || has.size === place.size)
+      told.every((w) => place.has(w)) &&
+      (has.size > told.length || has.size === place.size)
     )
       continue;
     // a part of a model is no thing of its own when the whole one fits as well
     const score =
-      (fits.length + (same ? 0 : 0.5)) * 4 -
-      (has.size - fits.length) * 0.5 -
+      (told.length + (same ? 0 : 0.5)) * 4 -
+      (has.size - told.length) * 0.5 -
       (is ? 0 : 3) -
       (o.parent ? 1 : 0) +
       (own && own === set ? 1 : 0);
-    if (!best || score > best.score) best = { id: o.id, score };
+    if ((!best || score > best.score) && (!fits || fits(o.id))) best = { id: o.id, score };
   }
   return best?.id ?? null;
 }
@@ -1022,6 +1025,16 @@ function audienceSide(scene: DeskScene, line: LineOfAction | null, frame: number
   return lineSide(pts.a, pts.b, at) === pts.side ? [x, y] : [-x, -y];
 }
 
+/** The way to what a shot is to show when it stands in the sky, a planet of the set: larger than any picture, over the eyes. */
+function planetAt(doc: SceneDoc, scene: DeskScene, s: ShotData, eyes: Readonly<Vec3>): Vec3 | null {
+  const { scene: number, plan } = doc.getShotFilm(s.id);
+  const id = plan?.what ? thingNamed(doc, plan.what, doc.getFilm().scenes[number]?.set, number) : null;
+  const box = id ? thingBox(scene, id, s) : null;
+  if (!box || !isVast(box) || box.min[2] < eyes[2]) return null;
+  const to = eyes.map((v, i) => (box.min[i] + box.max[i]) / 2 - v);
+  return to.map((v) => v / Math.hypot(...to)) as Vec3;
+}
+
 /**
  * What somebody sees who looks at something far away that no object stands for (the horizon, the sky above): the way they
  * look when they act already, else past the others, to the side of the line where the background of the scene's
@@ -1042,8 +1055,12 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   const acts = !!ctx.doc.getFilm().scenes[ctx.doc.getShotFilm(s.id).scene]?.acting;
   const looks = acts ? scene.looks(s.subjects[0], shotSamples(s)) : null;
   if (looks) likely.unshift(flat(looks));
-  const seen = [scene, eyes.eyes, likely, FRAMING_TABLE.pov.lens_mm, s.frame_start] as const;
-  const up = isOverhead(ctx.doc.getShotFilm(s.id).plan?.what ?? '') ? skyView(...seen) : null;
+  const lens = FRAMING_TABLE.pov.lens_mm;
+  const seen = [scene, eyes.eyes, likely, lens, s.frame_start] as const;
+  const { scene: number, plan } = ctx.doc.getShotFilm(s.id);
+  const what = plan?.what ?? '';
+  const sun = isSun(what) ? sunOfScene(ctx.doc, number) : planetAt(ctx.doc, scene, s, eyes.eyes);
+  const up = sun ? sunView(eyes.eyes, sun, lens, scene.aspect) : isOverhead(what) ? skyView(...seen) : null;
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,

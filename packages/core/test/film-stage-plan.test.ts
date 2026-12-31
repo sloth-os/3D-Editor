@@ -101,6 +101,11 @@ describe('what the script says about where somebody begins', () => {
     // a mark of that name is where the set wants her
     expect(scriptedStart(sceneOf('ANNA stands at the door.'), 'ANNA', MARKS, { there }).mark).toBe(DOOR);
     expect(thing('ANNA stands at the lathe.')).toBeNull();
+    // what only has to do with it is near it, and nothing to stand on
+    const lamp = (w: string, on: boolean) => w === 'stage' && !on;
+    const near = (text: string) => scriptedStart(sceneOf(text), 'ANNA', MARKS, { there: lamp }).thing;
+    expect(near('ANNA stands on the stage.')).toBeNull();
+    expect(near('ANNA stands by the stage.')).toEqual({ way: 'by', word: 'stage' });
   });
 
   it('takes the mark of the heading, else the one with the most room', () => {
