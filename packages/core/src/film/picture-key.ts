@@ -198,7 +198,7 @@ function addScene(h: ContentHash, doc: SceneDoc, scene: EvaluatedScene, camera: 
       }
       objects.set(o, (known = c.digest()));
     }
-    h.text(known).word(item.particle ? 1 : 0);
+    h.text(known).word((item.particle ? 1 : 0) + (item.no_shadow ? 2 : 0));
     h.numbers(item.worldMatrix);
   }
 

@@ -36,6 +36,11 @@ const FIELD_SCHEMAS: Partial<Record<DatablockKind, Record<string, z.ZodType>>> =
   })(),
 };
 
+/** Fields that a datablock has only once they are changed, with what they are until then. */
+const OPTIONAL_FIELDS: Partial<Record<DatablockKind, Record<string, unknown>>> = {
+  objects: { visible_shadow: true },
+};
+
 /** Hints for fields that are set through other operators. */
 const OTHER_OPERATOR: Partial<Record<DatablockKind, Record<string, string>>> = {
   cameras: {
@@ -86,7 +91,8 @@ export function registerDataOperators(reg: OperatorRegistry): void {
         'lights|cameras|images|collections|scene|render|world, values = { field: value }. target (ignored for ' +
         'scene/render/world): the datablock id or name, or for object data the object that uses it: the name or ' +
         'id of a light object (kind lights), camera object (cameras) or mesh object (meshes), or of an object with ' +
-        'one material (materials). Field names follow Blender (e.g. location, rotation_euler, hide_viewport, energy, ' +
+        'one material (materials). Field names follow Blender (e.g. location, rotation_euler, hide_viewport, ' +
+        'visible_shadow (off: the object is seen but throws no shadows), energy, ' +
         'spot_size, shadow_soft_size, size, lens, clip_end, dof_use, base_color, resolution_x, frame_end). Light ' +
         'and camera values are validated like light.properties_set / camera.properties_set (ranges, clip_end > ' +
         'clip_start, a camera cannot focus on itself), which are the friendlier tools for them (several objects, ' +
@@ -114,7 +120,10 @@ export function registerDataOperators(reg: OperatorRegistry): void {
           const resolved = resolveDatablock(ctx.doc, p.kind, p.target);
           if (resolved.warning) ctx.report('WARNING', resolved.warning);
           const id = resolved.id;
-          const current = ctx.doc.getBlock(p.kind, id)!;
+          const current: Record<string, unknown> = {
+            ...OPTIONAL_FIELDS[p.kind],
+            ...ctx.doc.getBlock(p.kind, id)!,
+          };
           const values = { ...p.values };
           for (const [k, v] of Object.entries(values)) {
             if (!(k in current)) {

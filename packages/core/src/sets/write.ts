@@ -1,6 +1,7 @@
 import type { Mat4, Vec3, Vec4 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData, WorldSettings } from '../doc/types';
+import { isOfHour, SET_HOUR } from '../eval/shot-scene';
 import type { MeshData } from '../mesh/types';
 import { createMesh } from '../mesh/types';
 import { compose4, decompose4, invert4, multiply4 } from '../math/mat4';
@@ -13,6 +14,7 @@ import { layMissing } from '../paint/lay';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
+  SKY_KEYS,
   type SetLamp,
   type SetLayer,
   type SetPiece,
@@ -49,7 +51,7 @@ export const SET_PROPS_KEYS = {
   /** The root: the keys of everything that was written (JSON): one that is missing was deleted by hand. */
   keys: 'set_keys',
   /** What a set has at another hour alone (sets/light/hours.ts): what it is and was made from. Such objects have no `key`. */
-  hour: 'set_hour',
+  hour: SET_HOUR,
 } as const;
 
 export interface WrittenSet {
@@ -238,6 +240,8 @@ export function writeSet(
     parent: string = root,
   ): string => {
     const was = old.get(key);
+    // a cloud between the sun and the people would take the light off them, and draws hard edges on the ground
+    if (l === 'backdrop' && SKY_KEYS.test(key)) init = { ...init, visible_shadow: false };
     const props = { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.made]: made, ...init.custom_props };
     let id: string;
     if (was) {
@@ -672,8 +676,7 @@ export function readSet(doc: SceneDoc, id: string): SetRecord | null {
 const isRoot = (o: ObjectData): boolean => typeof o.custom_props[SET_PROPS_KEYS.info] === 'string';
 /** Whether an object was written for a set: one of its parts, or what stands for one at another hour. */
 const isPart = (o: ObjectData): boolean =>
-  typeof o.custom_props[SET_PROPS_KEYS.key] === 'string' ||
-  typeof o.custom_props[SET_PROPS_KEYS.hour] === 'string';
+  typeof o.custom_props[SET_PROPS_KEYS.key] === 'string' || isOfHour(o);
 
 /**
  * The objects of a set: what hangs from its root, and the parts of it that hang from one of these, as the
@@ -772,16 +775,38 @@ export function listSets(doc: SceneDoc): SetRecord[] {
     .filter((r): r is SetRecord => r !== null);
 }
 
-/** Height of a set's ground at a place given in the scene's coordinates; null: there is no ground. */
+const WATER = /\b(water|sea|ocean|lake|pond|river|pool|stream|lagoon|creek|brook|canal)\b/i;
+const GROUND =
+  /\b(ground|floor|terrain|street|road|path|paving|pavement|lawn|sand|beach|field|deck|snow|dirt|yard)\b/i;
+
+/** What a part of a set is to those who go about in it. */
+export type SurfaceKind = 'GROUND' | 'WATER' | 'SOLID';
+
+export function surfaceOf(o: ObjectData): SurfaceKind {
+  const key = o.custom_props[SET_PROPS_KEYS.key];
+  // single things of a set stand on its ground; the surfaces made for it are named for what they are
+  if (typeof key === 'string' && o.custom_props[SET_PROPS_KEYS.placed] !== undefined) return 'SOLID';
+  const name = `${typeof key === 'string' ? key.replace(/_/g, ' ') : ''} ${o.name}`;
+  if (WATER.test(name)) return 'WATER';
+  return GROUND.test(name) ? 'GROUND' : 'SOLID';
+}
+
+/**
+ * Height of a set's ground at a place given in the scene's coordinates, of its pavement where one lies over the road;
+ * null: there is no ground.
+ */
 export function groundHeight(doc: SceneDoc, set: SetRecord, x: number, y: number): number | null {
-  const ground = doc
+  const heights = doc
     .listObjects()
-    .find(
-      (o) =>
-        o.parent === set.root && ['ground', 'floor'].includes(String(o.custom_props[SET_PROPS_KEYS.key])),
-    );
-  const mesh = ground?.data ? doc.getMesh(ground.data) : null;
-  if (!ground || !mesh) return null;
+    .filter((o) => o.parent === set.root && o.type === 'MESH' && surfaceOf(o) === 'GROUND')
+    .flatMap((o) => heightOn(doc, o, x, y) ?? []);
+  return heights.length ? Math.max(...heights) : null;
+}
+
+/** The highest point of an object over or under a place, null when it has nothing there. */
+function heightOn(doc: SceneDoc, ground: ObjectData, x: number, y: number): number | null {
+  const mesh = ground.data ? doc.getMesh(ground.data) : null;
+  if (!mesh) return null;
   const m = doc.worldMatrix(ground.id);
   const inv = invert4(m);
   if (!inv) return null;

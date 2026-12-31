@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Vec2, Vec3 } from '../../math/types';
-import { addBox, addIcoSphere, addLathe, addTube } from '../../generate/builder';
+import { addBox, addIcoSphere, addTube } from '../../generate/builder';
 import { Rng } from '../../generate/random';
-import { Shape, addBevelBox, addDrum, addPanel, arc, offset } from '../shape';
+import { Shape, addBevelBox, addDrum, addPanel, addTurned, arc, offset, roundSides } from '../shape';
 import { choice, flag, metres, prop, seed, type SetPropDef } from './define';
 import { addCushion } from './furniture';
 import { box, tipX, tipY } from './street';
@@ -14,36 +14,37 @@ import { box, tipX, tipY } from './street';
 
 const TAU = Math.PI * 2;
 
+/** A bow from a wall out to +X and back, its ends at the heights `lo` and `hi`. */
+const bow = (x: [number, number], out: number, lo: number, hi: number, n = 12): Vec3[] =>
+  Array.from({ length: n + 1 }, (_, i): Vec3 => {
+    const a = Math.PI * (0.5 - i / n);
+    const t = (1 + Math.sin(a)) / 2;
+    return [x[0] + (x[1] - x[0]) * t + out * Math.cos(a) ** 0.75, 0, lo + (hi - lo) * t];
+  });
+
 const cup = (b: Shape, r: number, h: number, mat: number, handle: boolean, fill = -1): void => {
-  addLathe(
+  addTurned(
     b,
     [
       [0, 0],
-      [r * 0.62, 0],
-      [r * 0.8, h * 0.12],
-      [r, h * 0.55],
-      [r, h],
-      [r * 0.9, h],
-      [r * 0.88, h * 0.3],
-      [0, h * 0.24],
+      [r * 0.6, 0],
+      [r * 0.68, h * 0.02],
+      [r * 0.82, h * 0.14],
+      [r * 0.95, h * 0.38],
+      [r, h * 0.65],
+      [r, h * 0.98],
+      [r * 0.97, h],
+      [r * 0.92, h * 0.98],
+      [r * 0.89, h * 0.4],
+      [r * 0.7, h * 0.12],
+      [0, h * 0.09],
     ],
-    14,
-    { mat, smooth: true },
+    { mat },
   );
+  // (it grows out of the wall and comes back into it over the table)
   if (handle)
-    addTube(
-      b,
-      [
-        [r * 0.94, 0, h * 0.8],
-        [r * 1.5, 0, h * 0.72],
-        [r * 1.45, 0, h * 0.34],
-        [r * 0.9, 0, h * 0.26],
-      ],
-      r * 0.1,
-      6,
-      { mat, smooth: true },
-    );
-  if (fill >= 0) addDrum(b, [0, 0, h * 0.72], r * 0.9, r * 0.9, h * 0.04, 14, { mat: fill });
+    addTube(b, bow([r * 0.86, r * 0.95], r * 0.62, h * 0.27, h * 0.82), r * 0.1, 8, { mat, smooth: true });
+  if (fill >= 0) addDrum(b, [0, 0, h * 0.72], r * 0.9, r * 0.9, h * 0.04, 24, { mat: fill });
 };
 
 const TABLEWARE = [
@@ -68,7 +69,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
   const rng = new Rng(o.seed, 0x7477);
   switch (o.item) {
     case 'CUP':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -77,8 +78,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.073, 0.016],
           [0, 0.008],
         ],
-        18,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       {
         const s = b.vertexCount;
@@ -90,7 +90,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       cup(b, 0.042, 0.095, 1, true, 5);
       break;
     case 'PLATE':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -100,12 +100,11 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.07, 0.008],
           [0, 0.008],
         ],
-        24,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       break;
     case 'TEAPOT':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -119,8 +118,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.018, 0.178],
           [0, 0.186],
         ],
-        16,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       addTube(
         b,
@@ -147,7 +145,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       );
       break;
     case 'PLACE_SETTING': {
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -157,11 +155,10 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.07, 0.008],
           [0, 0.008],
         ],
-        24,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       const s = b.vertexCount;
-      addLathe(
+      addTurned(
         b,
         [
           [0.03, 0],
@@ -170,8 +167,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.05, 0.012],
           [0, 0.01],
         ],
-        18,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       offset(b, s, [0, 0, 0.008]);
       box(b, [-0.185, -0.09, 0], [-0.17, 0.02, 0.005], 7);
@@ -181,7 +177,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       box(b, [0.17, -0.005, 0], [0.184, 0.09, 0.003], 7);
       const g = b.vertexCount;
       b.tint(0.95);
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -191,14 +187,13 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.028, 0.01],
           [0, 0.01],
         ],
-        12,
-        { mat: 10, smooth: true },
+        { mat: 10 },
       );
       offset(b, g, [0.17, 0.15, 0]);
       break;
     }
     case 'FRUIT_BOWL':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -209,8 +204,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.06, 0.03],
           [0, 0.025],
         ],
-        20,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       for (let i = 0; i < 9; i++) {
         const ring = i < 6;
@@ -238,7 +232,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       addBevelBox(b, [-0.2, -0.11, 0], [0.16, 0.11, 0.02], 0.005, { mat: 6 });
       box(b, [0.16, -0.025, 0], [0.25, 0.025, 0.02], 6);
       const s = b.vertexCount;
-      addLathe(
+      addTurned(
         b,
         [
           [0, -0.12],
@@ -247,8 +241,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.045, 0.105],
           [0, 0.12],
         ],
-        12,
-        { mat: 5, smooth: true },
+        { mat: 5 },
       );
       tipY(b, s, Math.PI / 2, [0, 0, 0]);
       b.place(s, [-0.06, 0.02, 0.07], 0.25, [1, 1, 0.85]);
@@ -264,7 +257,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       break;
     }
     case 'VASE':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -277,8 +270,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.03, 0.18],
           [0, 0.16],
         ],
-        16,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       for (let i = 0; i < 11; i++) {
         const a = (TAU * i) / 11 + rng.spread(0.2);
@@ -335,7 +327,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       }
       break;
     case 'BOTTLE':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -348,10 +340,9 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.016, 0.295],
           [0, 0.295],
         ],
-        12,
-        { mat: 10, smooth: true },
+        { mat: 10 },
       );
-      addLathe(
+      addTurned(
         b,
         [
           [0.0385, 0.05],
@@ -359,12 +350,11 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.0392, 0.13],
           [0.0385, 0.132],
         ],
-        12,
         { mat: 12 },
       );
       break;
     case 'JAR':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -374,13 +364,12 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.044, 0.135],
           [0, 0.135],
         ],
-        14,
-        { mat: 1 + (o.seed % 4), smooth: true },
+        { mat: 1 + (o.seed % 4) },
       );
-      addDrum(b, [0, 0, 0.133], 0.047, 0.047, 0.025, 14, { mat: 6, chamfer: 0.004 });
+      addDrum(b, [0, 0, 0.133], 0.047, 0.047, 0.025, roundSides(0.047), { mat: 6, chamfer: 0.004 });
       break;
     case 'POT':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -394,8 +383,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.022, 0.18],
           [0, 0.188],
         ],
-        20,
-        { mat: 7, smooth: true },
+        { mat: 7 },
       );
       for (const s of [-1, 1])
         addTube(
@@ -413,7 +401,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       break;
     case 'PAN':
       b.tint(0.5);
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -423,8 +411,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.098, 0.006],
           [0, 0.006],
         ],
-        20,
-        { mat: 7, smooth: true },
+        { mat: 7 },
       );
       b.tint(1);
       addTube(
@@ -440,7 +427,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
       );
       break;
     default:
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -451,11 +438,10 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.018, 0.045],
           [0, 0.045],
         ],
-        14,
-        { mat: 7, smooth: true },
+        { mat: 7 },
       );
-      addDrum(b, [0, 0, 0.04], 0.012, 0.011, 0.13, 10, { mat: 12 });
-      addLathe(
+      addDrum(b, [0, 0, 0.04], 0.012, 0.011, 0.13, roundSides(0.012), { mat: 12 });
+      addTurned(
         b,
         [
           [0, 0.175],
@@ -463,8 +449,7 @@ export function buildTableware(o: { item: (typeof TABLEWARE)[number]; seed: numb
           [0.006, 0.2],
           [0, 0.225],
         ],
-        7,
-        { mat: 11, smooth: true },
+        { mat: 11 },
       );
   }
   b.tint(1);
@@ -490,7 +475,119 @@ const OBJECTS = [
   'GRAMOPHONE',
 ] as const;
 
-/** Slots: book, book_b, book_c, paper, wood, brass, black, steel, plastic, cork, ceramic_b, lamp, screen, fabric_b. */
+/** Middle of the flame of a lantern over its foot (metres): where its light is. */
+export const LANTERN_FLAME = 0.098;
+
+/**
+ * A storm lantern 0.27 m high: a flame on its burner in a glass, a tank below it and a hood above, two
+ * tubes from one to the other, and a handle that turns on them.
+ */
+function stormLantern(
+  b: Shape,
+  m: { iron: number; brass: number; wood: number; flame: number; glass: number },
+): void {
+  const lathe = (mat: number, profile: Vec2[]) => addTurned(b, profile, { mat });
+  // the tank
+  lathe(m.iron, [
+    [0, 0],
+    [0.06, 0],
+    [0.066, 0.005],
+    [0.067, 0.028],
+    [0.06, 0.04],
+    [0.038, 0.047],
+    [0.032, 0.052],
+    [0, 0.052],
+  ]);
+  // the burner with its gallery that holds the glass, and the wheel for the wick
+  lathe(m.brass, [
+    [0.03, 0.05],
+    [0.036, 0.056],
+    [0.036, 0.064],
+    [0.031, 0.067],
+    [0.018, 0.067],
+    [0.013, 0.075],
+    [0.006, 0.078],
+    [0, 0.078],
+  ]);
+  const w = b.vertexCount;
+  addDrum(b, [0, 0, 0], 0.003, 0.003, 0.026, 8, { mat: m.brass });
+  addDrum(b, [0, 0, 0.024], 0.009, 0.009, 0.005, roundSides(0.009), { mat: m.brass, chamfer: 0.0015 });
+  tipX(b, w, Math.PI / 2, [0, -0.028, 0.058]);
+  // the flame
+  lathe(m.flame, [
+    [0, 0.074],
+    [0.007, 0.077],
+    [0.0115, 0.085],
+    [0.0115, 0.094],
+    [0.008, 0.106],
+    [0.0035, 0.118],
+    [0, 0.126],
+  ]);
+  lathe(m.glass, [
+    [0.032, 0.064],
+    [0.042, 0.076],
+    [0.0495, 0.092],
+    [0.051, 0.106],
+    [0.047, 0.124],
+    [0.038, 0.142],
+    [0.033, 0.156],
+  ]);
+  // the hood
+  lathe(m.iron, [
+    [0.03, 0.15],
+    [0.043, 0.154],
+    [0.047, 0.159],
+    [0.044, 0.165],
+    [0.028, 0.176],
+    [0.021, 0.184],
+    [0.021, 0.194],
+    [0.033, 0.198],
+    [0.034, 0.202],
+    [0.024, 0.211],
+    [0.01, 0.216],
+    [0, 0.217],
+  ]);
+  lathe(m.brass, [
+    [0.0205, 0.186],
+    [0.0235, 0.1875],
+    [0.0235, 0.1915],
+    [0.0205, 0.193],
+  ]);
+  for (const x of [-1, 1]) {
+    addTube(
+      b,
+      Array.from({ length: 17 }, (_, i): Vec3 => {
+        const t = i / 16;
+        const out = Math.sin(Math.PI * t) ** 0.45;
+        return [x * (0.05 + (0.026 - 0.05) * t + (0.032 + 0.004 * t) * out), 0, 0.034 + 0.13 * t];
+      }),
+      0.0045,
+      8,
+      { mat: m.iron, smooth: true, up: [0, 1, 0] },
+    );
+    const e = b.vertexCount;
+    addDrum(b, [0, 0, -0.005], 0.0065, 0.0065, 0.01, roundSides(0.0065), { mat: m.brass, chamfer: 0.0015 });
+    tipY(b, e, Math.PI / 2, [x * 0.0765, 0, 0.122]);
+  }
+  // the handle, with a grip of wood
+  const handle = (a: number, z = 0.122): Vec3 => [0.0775 * Math.cos(a), 0, z + 0.145 * Math.sin(a)];
+  addTube(
+    b,
+    Array.from({ length: 25 }, (_, i) => handle((Math.PI * i) / 24)),
+    0.0028,
+    8,
+    { mat: m.iron, smooth: true, up: [0, 1, 0] },
+  );
+  addTube(
+    b,
+    Array.from({ length: 9 }, (_, i) => handle(Math.PI * (0.36 + 0.035 * i))),
+    (i) => 0.0068 - 0.0016 * Math.abs(i / 4 - 1) ** 3,
+    10,
+    { mat: m.wood, smooth: true, up: [0, 1, 0] },
+  );
+}
+
+/** Slots: book, book_b, book_c, paper, wood, brass, black, steel, plastic, cork, ceramic_b, lamp, screen, fabric_b, lamp_glass. */
 export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }): Shape {
   const b = new Shape();
   const rng = new Rng(o.seed, 0x7468);
@@ -595,7 +692,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
       );
       break;
     case 'PENCILS':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -605,8 +702,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
           [0.031, 0.01],
           [0, 0.01],
         ],
-        12,
-        { mat: 10, smooth: true },
+        { mat: 10 },
       );
       for (let i = 0; i < 6; i++) {
         const a = (TAU * i) / 6;
@@ -638,7 +734,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
       box(b, [0.045, -0.079, 0.1], [0.145, -0.07, 0.15], 11, 0.6);
       for (const x of [0.065, 0.125]) {
         const s = b.vertexCount;
-        addLathe(
+        addTurned(
           b,
           [
             [0, 0],
@@ -646,14 +742,13 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
             [0.014, 0.016],
             [0, 0.018],
           ],
-          10,
-          { mat: 5, smooth: true },
+          { mat: 5 },
         );
         tipX(b, s, Math.PI / 2, [x, -0.075, 0.055]);
       }
       break;
     case 'GLOBE': {
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -664,8 +759,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
           [0.012, 0.1],
           [0, 0.1],
         ],
-        14,
-        { mat: 4, smooth: true },
+        { mat: 4 },
       );
       const r = 0.13;
       addTube(
@@ -697,7 +791,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
     }
     case 'ALARM_CLOCK': {
       const s = b.vertexCount;
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -707,10 +801,9 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
           [0.05, 0.046],
           [0.047, 0.042],
         ],
-        18,
-        { mat: 8, smooth: true },
+        { mat: 8 },
       );
-      addDrum(b, [0, 0, 0.038], 0.047, 0.047, 0.004, 18, { mat: 3 });
+      addDrum(b, [0, 0, 0.038], 0.047, 0.047, 0.004, roundSides(0.047), { mat: 3 });
       tipX(b, s, Math.PI / 2, [0, 0.022, 0.072]);
       for (const [a, l] of [
         [0.9, 0.024],
@@ -728,7 +821,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
         );
       for (const x of [-1, 1]) {
         const c = b.vertexCount;
-        addLathe(
+        addTurned(
           b,
           [
             [0.026, 0],
@@ -736,8 +829,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
             [0.012, 0.022],
             [0, 0.024],
           ],
-          10,
-          { mat: 5, smooth: true },
+          { mat: 5 },
         );
         tipY(b, c, x * 0.55, [x * 0.032, 0, 0.122]);
         addTube(
@@ -801,7 +893,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
         addTube(b, p, 0.014, 5, { mat: 9, smooth: true, caps: false });
       }
       b.tint(0.4);
-      addDrum(b, [0, 0, 0], 0.14, 0.14, 0.01, 14, { mat: 9 });
+      addDrum(b, [0, 0, 0], 0.14, 0.14, 0.01, roundSides(0.14), { mat: 9 });
       b.tint(1);
       addTube(
         b,
@@ -849,7 +941,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
       ]) {
         const s = b.vertexCount;
         b.tint(1);
-        addLathe(
+        addTurned(
           b,
           [
             [0, 0],
@@ -861,10 +953,9 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
             [0.064, 0.143],
             [0, 0.143],
           ],
-          16,
-          { mat: 7, smooth: true },
+          { mat: 7 },
         );
-        addLathe(
+        addTurned(
           b,
           [
             [0.0705, 0.025],
@@ -872,7 +963,6 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
             [0.0712, 0.11],
             [0.0705, 0.112],
           ],
-          16,
           { mat: m },
         );
         offset(b, s, [x, y, z]);
@@ -890,59 +980,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
       box(b, [0.23, -0.155, 0.002], [0.3, -0.115, 0.018], 6);
       break;
     case 'LANTERN':
-      addLathe(
-        b,
-        [
-          [0, 0],
-          [0.07, 0],
-          [0.075, 0.015],
-          [0.06, 0.04],
-          [0, 0.04],
-        ],
-        12,
-        { mat: 6, smooth: true },
-      );
-      addLathe(
-        b,
-        [
-          [0.045, 0.04],
-          [0.06, 0.09],
-          [0.045, 0.16],
-        ],
-        12,
-        { mat: 11, smooth: true },
-      );
-      addLathe(
-        b,
-        [
-          [0.05, 0.158],
-          [0.05, 0.17],
-          [0.03, 0.2],
-          [0.02, 0.215],
-          [0, 0.215],
-        ],
-        12,
-        { mat: 6, smooth: true },
-      );
-      for (const x of [-1, 1])
-        addTube(
-          b,
-          [
-            [x * 0.068, 0, 0.02],
-            [x * 0.075, 0, 0.1],
-            [x * 0.045, 0, 0.18],
-          ],
-          0.005,
-          5,
-          { mat: 6, smooth: true },
-        );
-      addTube(
-        b,
-        arc(0, 0.17, 0.085, 0.1, Math.PI - 0.1, 9).map(([x, z]): Vec3 => [x, 0.02, z]),
-        0.0035,
-        5,
-        { mat: 6, smooth: true },
-      );
+      stormLantern(b, { iron: 6, brass: 5, wood: 4, flame: 11, glass: 14 });
       break;
     case 'TELEVISION':
       b.tint(0.95);
@@ -982,7 +1020,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
       );
       for (const z of [0.4, 0.31]) {
         const s = b.vertexCount;
-        addLathe(
+        addTurned(
           b,
           [
             [0, 0],
@@ -990,8 +1028,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
             [0.025, 0.02],
             [0, 0.022],
           ],
-          12,
-          { mat: 5, smooth: true },
+          { mat: 5 },
         );
         tipX(b, s, Math.PI / 2, [0.25, -0.17, z]);
       }
@@ -1035,9 +1072,9 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
     default: {
       b.tint(0.95);
       addBevelBox(b, [-0.18, -0.18, 0], [0.18, 0.18, 0.13], 0.012, { mat: 4 });
-      addDrum(b, [0, 0, 0.13], 0.15, 0.15, 0.012, 24, { mat: 6 });
+      addDrum(b, [0, 0, 0.13], 0.15, 0.15, 0.012, roundSides(0.15), { mat: 6 });
       b.tint(1);
-      addDrum(b, [0, 0, 0.14], 0.045, 0.045, 0.005, 16, { mat: 0 });
+      addDrum(b, [0, 0, 0.14], 0.045, 0.045, 0.005, roundSides(0.045), { mat: 0 });
       addTube(
         b,
         [
@@ -1051,7 +1088,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
         { mat: 5, smooth: true },
       );
       const s = b.vertexCount;
-      addLathe(
+      addTurned(
         b,
         [
           [0.012, 0],
@@ -1060,10 +1097,9 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
           [0.12, 0.28],
           [0.19, 0.32],
         ],
-        14,
-        { mat: 5, smooth: true },
+        { mat: 5 },
       );
-      addLathe(
+      addTurned(
         b,
         [
           [0.188, 0.318],
@@ -1071,8 +1107,7 @@ export function buildThing(o: { item: (typeof OBJECTS)[number]; seed: number }):
           [0.046, 0.196],
           [0, 0.1],
         ],
-        14,
-        { mat: 5, smooth: true },
+        { mat: 5 },
       );
       tipX(b, s, 0.95, [0.13, 0.15, 0.24]);
       addTube(
@@ -1336,7 +1371,7 @@ export function buildWallClock(o: { radius: number; pendulum: boolean }): Shape 
   const y = o.pendulum ? -0.1 : 0;
   b.tint(1);
   const s = b.vertexCount;
-  addLathe(
+  addTurned(
     b,
     [
       [0, 0],
@@ -1345,8 +1380,7 @@ export function buildWallClock(o: { radius: number; pendulum: boolean }): Shape 
       [r * 0.9, 0.045],
       [r * 0.86, 0.03],
     ],
-    24,
-    { mat: 0, smooth: true },
+    { mat: 0 },
   );
   addDrum(b, [0, 0, 0.022], r * 0.87, r * 0.87, 0.008, 24, { mat: 1 });
   tipX(b, s, Math.PI / 2, [0, y, 0]);
@@ -1388,30 +1422,28 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
   const h = o.height;
   const shade = (z0: number, z1: number, r0: number, r1: number) => {
     b.tint(1, 0.97, 0.9);
-    addLathe(
+    addTurned(
       b,
       [
         [r0, z0],
         [r1, z1],
       ],
-      20,
-      { mat: 1, smooth: true },
+      { mat: 1 },
     );
     b.tint(0.9);
-    addLathe(
+    addTurned(
       b,
       [
         [r1 - 0.004, z1],
         [r0 - 0.004, z0],
       ],
-      20,
-      { mat: 1, smooth: true },
+      { mat: 1 },
     );
     b.tint(1);
   };
   switch (o.form) {
     case 'FLOOR':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -1425,13 +1457,12 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
           [0.011, h - 0.12],
           [0, h - 0.12],
         ],
-        16,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       shade(h - 0.3, h, 0.22, 0.13);
       break;
     case 'TABLE':
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -1444,8 +1475,7 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
           [0.01, h * 0.7],
           [0, h * 0.7],
         ],
-        16,
-        { mat: 3, smooth: true },
+        { mat: 3 },
       );
       shade(h * 0.55, h, 0.15, 0.09);
       break;
@@ -1460,8 +1490,8 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
         5,
         { mat: 2 },
       );
-      addDrum(b, [0, 0, -0.03], 0.05, 0.05, 0.03, 12, { mat: 0 });
-      addLathe(
+      addDrum(b, [0, 0, -0.03], 0.05, 0.05, 0.03, roundSides(0.05), { mat: 0 });
+      addTurned(
         b,
         [
           [0.21, -h],
@@ -1470,24 +1500,22 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
           [0.03, -h + 0.18],
           [0, -h + 0.18],
         ],
-        22,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       b.tint(1);
-      addLathe(
+      addTurned(
         b,
         [
           [0, -h + 0.12],
           [0.08, -h + 0.12],
           [0.2, -h + 0.006],
         ],
-        22,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       addIcoSphere(b, [0, 0, -h + 0.045], [0.035, 0.035, 0.04], 2, { mat: 1, smooth: true });
       break;
     case 'DESK': {
-      addLathe(
+      addTurned(
         b,
         [
           [0, 0],
@@ -1496,8 +1524,7 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
           [0.02, 0.025],
           [0, 0.025],
         ],
-        16,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
       addTube(
         b,
@@ -1511,25 +1538,23 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
         { mat: 0, smooth: true },
       );
       const s = b.vertexCount;
-      addLathe(
+      addTurned(
         b,
         [
           [0.02, 0.05],
           [0.035, 0.02],
           [0.075, -0.05],
         ],
-        16,
-        { mat: 0, smooth: true },
+        { mat: 0 },
       );
-      addLathe(
+      addTurned(
         b,
         [
           [0.071, -0.05],
           [0.032, 0.018],
           [0, 0.03],
         ],
-        16,
-        { mat: 1, smooth: true },
+        { mat: 1 },
       );
       tipY(b, s, 0.5, [-0.09, 0, h * 0.95]);
       break;
@@ -1545,7 +1570,7 @@ export function buildLamp(o: { form: (typeof LAMPS)[number]; height: number; lit
         5,
         { mat: 2 },
       );
-      addDrum(b, [0, 0, -h + 0.07], 0.018, 0.016, 0.05, 9, { mat: 2 });
+      addDrum(b, [0, 0, -h + 0.07], 0.018, 0.016, 0.05, roundSides(0.018), { mat: 2 });
       addIcoSphere(b, [0, 0, -h + 0.035], [0.034, 0.034, 0.04], 2, { mat: 1, smooth: true });
   }
   return b;
@@ -1701,7 +1726,7 @@ export function buildRoomDoor(o: { width: number; height: number; style: 'PANEL'
   box(b, [-w, -0.028, h], [w, 0.05, h + 0.09], 1);
   const s = b.vertexCount;
   b.tint(1);
-  addLathe(
+  addTurned(
     b,
     [
       [0, 0],
@@ -1713,8 +1738,7 @@ export function buildRoomDoor(o: { width: number; height: number; style: 'PANEL'
       [0.022, 0.066],
       [0, 0.07],
     ],
-    12,
-    { mat: 2, smooth: true },
+    { mat: 2 },
   );
   tipX(b, s, Math.PI / 2, [w - 0.065, y - 0.014, 1.0]);
   return b;
@@ -1750,7 +1774,7 @@ export function buildWallShelf(o: {
       b.tint(1);
       if (k === 0) cup(b, 0.04, 0.085, 5, true);
       else if (k === 1)
-        addLathe(
+        addTurned(
           b,
           [
             [0, 0],
@@ -1760,12 +1784,11 @@ export function buildWallShelf(o: {
             [0.038, 0.13],
             [0, 0.13],
           ],
-          12,
-          { mat: rng.pick([4, 5, 6]), smooth: true },
+          { mat: rng.pick([4, 5, 6]) },
         );
       else if (k === 2)
         for (let i = 0; i < 4; i++)
-          addLathe(
+          addTurned(
             b,
             [
               [0, i * 0.016],
@@ -1774,11 +1797,10 @@ export function buildWallShelf(o: {
               [0.073, 0.028 + i * 0.016],
               [0, 0.012 + i * 0.016],
             ],
-            14,
-            { mat: 4, smooth: true },
+            { mat: 4 },
           );
       else {
-        addLathe(
+        addTurned(
           b,
           [
             [0, 0],
@@ -1786,8 +1808,7 @@ export function buildWallShelf(o: {
             [0.055, 0.08],
             [0, 0.08],
           ],
-          12,
-          { mat: 5, smooth: true },
+          { mat: 5 },
         );
         for (let i = 0; i < 16; i++) {
           const a = i * 2.4;
@@ -1847,7 +1868,7 @@ export function buildPottedPlant(o: {
   const r = Math.min(0.2, h * 0.17 + 0.02);
   const p = r * 1.6;
   b.tint(1);
-  addLathe(
+  addTurned(
     b,
     [
       [0, 0],
@@ -1858,8 +1879,7 @@ export function buildPottedPlant(o: {
       [r * 0.94, p],
       [r * 0.9, p * 0.85],
     ],
-    16,
-    { mat: 0, smooth: true },
+    { mat: 0 },
   );
   addDrum(b, [0, 0, p * 0.78], r * 0.9, r * 0.9, p * 0.1, 14, { mat: 2 });
   const blades = o.form === 'LONG' ? 14 : o.form === 'BUSHY' ? 34 : 18;
@@ -1974,6 +1994,7 @@ export const THING_PROPS: readonly SetPropDef[] = [
       'lamp',
       'screen',
       'fabric_b',
+      'lamp_glass',
     ],
     crease: 0.8,
     build: buildThing,

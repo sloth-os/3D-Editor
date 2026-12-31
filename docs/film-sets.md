@@ -191,6 +191,10 @@ and windows burn when it is dark, and the scenes that play in the set get its su
 | `world`           | true, false                                                   | true                                  | Gives the scenes that play in the set (else the project) its sky    |
 | `remove`          | true, false                                                   | false                                 | Back to the sky the set was planned with                            |
 
+Clouds, stars, moon and northern lights throw no shadows (`visible_shadow` off, see
+[Shadows](film-look.md#shadows)): no cloud takes the sun off the people or draws its edge on the
+ground.
+
 Kinds with a parameter `light` can be made with it at once. Caves, the sea floor, space and the
 stage bring their own light: `set.sky` refuses them and names the parameters that change it.
 

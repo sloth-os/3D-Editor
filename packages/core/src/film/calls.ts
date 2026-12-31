@@ -1,3 +1,4 @@
+import type { HumanoidKind } from '../desk/characters/mannequin';
 import { HUMANOID_KINDS } from '../desk/characters/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { listSets } from '../sets/write';
@@ -21,13 +22,38 @@ export const filmCall = (operator: string, params: Record<string, unknown> = {})
   params,
 });
 
-/** The call that brings somebody of the script into the scene: an animal of the desk, or a character. */
-export function castCall(role: Pick<RoleBreakdown, 'name' | 'kind'>): FilmCall {
+/** The call that brings somebody of the script into the scene: an animal of the desk, or a character as it is described. */
+export function castCall(role: Pick<RoleBreakdown, 'name' | 'kind' | 'description' | 'called'>): FilmCall {
   const name = role.name.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
   if (role.kind && !HUMANOID_KINDS.includes(role.kind))
     return filmCall('desk.actor_add', { kind: role.kind, name });
-  return filmCall('character.create', { name, ...(role.kind ? { kind: role.kind } : {}) });
+  const kind = (role.kind ?? 'adult') as HumanoidKind;
+  const she = role.called === 'she';
+  const known =
+    !role.called || /\b(?:man|woman|boy|girl)\b/i.test(role.description) ? '' : SEXED[kind][she ? 1 : 0];
+  const about = [role.description, known].filter(Boolean).join(', ') || PERSON[kind];
+  return filmCall('character.create', { name, kind, about });
 }
+
+/** What a 'he' and a 'she' of the script are, by their age. */
+const SEXED: Readonly<Record<HumanoidKind, readonly [string, string]>> = {
+  adult: ['a man', 'a woman'],
+  man: ['a man', 'a woman'],
+  woman: ['a man', 'a woman'],
+  child: ['a boy', 'a girl'],
+  toddler: ['a boy', 'a girl'],
+  elder: ['an old man', 'an old woman'],
+};
+
+/** Somebody of whom the script says nothing. */
+const PERSON: Readonly<Record<HumanoidKind, string>> = {
+  adult: 'a grown-up',
+  man: 'a man',
+  woman: 'a woman',
+  child: 'a child',
+  toddler: 'a toddler',
+  elder: 'an old person',
+};
 
 /** Kinds of places that are indoors, with those of their variants that are. */
 const INDOORS = /^(?:INTERIOR|CAVE|STAGE)\/|^CASTLE\/GREAT_HALL$|^SPACE\/(?:BRIDGE|LABORATORY)$/;

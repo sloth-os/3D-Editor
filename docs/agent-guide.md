@@ -664,14 +664,16 @@ its answer lists the calls it made. Take it to learn how a film is put together,
 version of a script that you then direct shot by shot.
 
 Work in this order. Each step builds on the one before; `film_overview` gives the calls of the next
-one, ready to be sent, and what only you can know stands in them in angle brackets.
+one, ready to be sent (all together: `batch {operations: next.calls}`), and what only you can know
+stands in them in angle brackets.
 
 | Step            | Calls                                                                                                     | Then look                                                            |
 | --------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Title, script   | `film.settings {title, author, logline}`, `film.script_set {text}` or `media_import`                      | The scenes and seconds it answers with                               |
 | What it needs   | `film.script_breakdown {apply: true}`                                                                     | Roles, places, things: is anything taken for a role that is none     |
-| People          | `character.create` for each, with their own hair, clothes and colours; `film.role {name, voice}`          | `render_image` of each from the front                                |
+| People          | `character.create {name, about}`: what the script says of them, or fields; `film.role {name, voice}`      | `render_image` of each from the front                                |
 | Places          | `set.create {kind, variant, light, scene}`; scenes at one place share one: `film.scene {number, set}`     | `render_image` through its `camera_spots`                            |
+| Things          | `film_overview {step: "things"}`: what stands there, what they hold; `set.prop`; `film.scene {only}`      | `render_image`: on the ground, clear of the marks                    |
 | Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side    |
 | Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                            |
 | Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
@@ -684,6 +686,13 @@ one, ready to be sent, and what only you can know stands in them in angle bracke
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
 | The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                     |
 | Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds              |
+
+Smoke, fog and water that fill the picture are what makes a frame slow. Crowds are cheap, and cloth
+and things that break are worked out once for a shot: see [what it
+costs](film-effects.md#what-it-costs-and-what-to-use-when). Put them into the scenes that show them
+(`scene`) and look at one picture first. `fx.bolt {scene}` alone makes lightning in the sky of a
+scene, `fx.dissolve` lets somebody vanish, and `texture.dress` gives a whole set its boards and
+bricks in one call.
 
 You can go back at any step. When the script of a scene changes,
 `film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes

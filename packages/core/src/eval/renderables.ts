@@ -20,7 +20,11 @@ export interface RenderItem {
   instance: boolean;
   /** A particle of an effect in flight (EvaluatedInstance.particle). */
   particle?: true;
+  /** It is seen but throws no shadows (`visible_shadow` off; an instance: its own or its instancer's). */
+  no_shadow?: true;
 }
+
+const throwsNone = (o: EvaluatedObject): boolean => o.data.visible_shadow === false;
 
 /**
  * Every visible piece of geometry of an evaluated scene: objects with an evaluated mesh (meshes,
@@ -42,6 +46,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       worldMatrix: o.worldMatrix,
       materials: o.materials,
       instance: false,
+      ...(throwsNone(o) && { no_shadow: true }),
     });
   }
   for (const inst of ev.instances) {
@@ -59,6 +64,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       materials: src.materials,
       instance: true,
       ...(inst.particle && { particle: true }),
+      ...((throwsNone(src) || throwsNone(owner)) && { no_shadow: true }),
     });
   }
   return out;

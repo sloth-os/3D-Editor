@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Small Lights: an animated short film of two minutes and twenty seconds, made from nothing through the 3D editor's
+ * Small Lights: an animated short film of two minutes and 25 seconds, made from nothing through the 3D editor's
  * MCP server (the same tools any external AI agent gets): script, people, places, cameras, acting, effects, light,
  * voices, sound, music, titles and the finished file.
  *
@@ -740,10 +740,12 @@ stage('lamp room lights', async () => {
   });
   // near the shelf the flame would burn her face out of the picture
   await op('light_rig.shot_light', { shot: '2-070', light: 'Hand Lamp Light', gain: 0.4 });
-  // the wind blows the flame out before her face; the room is dark after the cut
+  // the wind blows the flame out before her face, and the glass around it goes dark with it; the room is
+  // dark after the cut
   const out = at(s['2-080'], 0.72);
   await keys('Hand Lamp Light', 'data.energy', dying(out, 34), 'LINEAR');
   await keys('Hand Lamp', 'material.emission_strength', dying(out, 4), 'LINEAR', 11);
+  await keys('Hand Lamp', 'material.emission_strength', dying(out, 0.9), 'LINEAR', 14);
   // seen from outside, drops as long as a hand would cross her face
   await op('film.shot', { shot: '2-080', hide: ['Rain at the Panes'] });
   // the lens fills with small lights

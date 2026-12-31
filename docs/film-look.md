@@ -121,6 +121,13 @@ around a lamp (its bulb, shade or flame) do not block its own light.
 `use_shadow: false` on a light leaves out its shadow and the light it would give back. Use it for a
 pure fill light. `use_shadows: false` in the render settings does so for all lights.
 
+An object with `visible_shadow: false` is seen and lit but throws no shadows itself, like Blender's
+ray visibility "Shadow":
+`data.set_property {kind: "objects", target: "Branch", values: {visible_shadow: false}}`, or **Casts
+Shadows** in the Object tab of the browser. Use it for what stands in the light of a face but
+belongs in the picture. The clouds, stars and moons of the sets are made so. It counts for every
+renderer, and for copies when their source or what copies them has it.
+
 ### Light that comes back
 
 What a lamp or the sun shines on gives some light back in its own colour: a red carpet warms the
@@ -130,9 +137,16 @@ ceiling, a sunlit road fills the shade of the houses. There is nothing to set.
 
 Water, wet stone, polished floors, glass and metal mirror what stands around them, in the right
 place: a lamp shows below itself in the wet street, a wall rises out of its own reflection, and the
-sea far out mirrors the sky and not the red door the camera looks at. The rougher a material
-(`roughness`), the softer the mirrored picture; from about 0.7 on a surface shows only the colour of
-the light around it. There is nothing to set.
+sea far out mirrors the sky and not the red door the camera looks at, nor the lamp in the room from
+whose window one sees it. The rougher a material (`roughness`), the softer the mirrored picture;
+from about 0.7 on a surface shows only the colour of the light around it. There is nothing to set.
+
+### Highlights
+
+Small round things shine steadily: where a surface turns much within one pixel, its highlight gets
+as much wider and dimmer. A window bar, a rivet or a strand of hair in a wide shot has a calm edge
+of light, without a row of bright dots along it and without glitter from frame to frame. There is
+nothing to set.
 
 ### Skin, eyes, hair, cloth and leaves
 

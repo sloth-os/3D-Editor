@@ -186,7 +186,7 @@ describe.skipIf(!run)('a film made by an agent', { timeout: 120_000 }, () => {
 
   it('is checked with eyes and ears, and findings bring the call that mends them', async () => {
     const found = await tool('film_check', { pictures: true, sound: true });
-    expect(found.looked_at).toBe('the pictures of 1 shots');
+    expect(found.looked_at).toBe('the pictures of 1 shot');
     expect(found.listened).toBe('to the whole mix');
     expect(found.findings.length).toBeGreaterThan(0);
     const order = found.findings.map((f: { severity: string }) =>

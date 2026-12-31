@@ -258,6 +258,15 @@ describe('set.prop', () => {
     expect(run('set.prop', { model: 'crate', set: 'Meadow', location: [9000, 0] }).warnings).toHaveLength(1);
   });
 
+  it('stands on the pavement where one lies over the road', () => {
+    const { run } = setup();
+    const set = run('set.create', { kind: 'CITY_STREET', variant: 'OLD_QUARTER' });
+    const [x, y, z] = set.marks.find((q: { name: string }) => q.name === 'pavement').at;
+    expect(z).toBeGreaterThan(0.1);
+    const p = run('set.prop', { model: 'bench', set: set.collection, location: [x, y] });
+    expect(p.location[2]).toBeCloseTo(z, 2);
+  });
+
   it('refuses unknown models, parameters and parts', () => {
     const { doc, fail } = setup();
     expect(fail('set.prop', { model: 'spaceship' }).code).toBe('INVALID_PARAMS');
