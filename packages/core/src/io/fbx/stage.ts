@@ -3,7 +3,7 @@ import type { BoneData } from '../../doc/types';
 import { compose4, decompose4, determinant4, identity4, invert4, multiply4 } from '../../math/mat4';
 import { drawBones } from '../bones';
 import { FbxError, childOf, childrenOf, numbersOf, textOf } from './container';
-import { matrixOf, type FbxObject, type FbxScene } from './scene';
+import { matrixOf, type FbxObject, type FbxScene, idOf } from './scene';
 import { allFrames, framesOf, stillPlaces, type NodeFrame, type Placed } from './transform';
 
 /*
@@ -412,10 +412,7 @@ export function stageOf(s: FbxScene, name: string, warn: (m: string) => void): S
     for (const o of s.objects.values())
       if (o.kind === 'Pose' && /BindPose/.test(`${o.sub} ${textOf(childOf(o.node, 'Type'))}`))
         for (const p of childrenOf(o.node, 'PoseNode')) {
-          const id = childOf(p, 'Node')?.values[0];
-          const n = by.get(
-            typeof id === 'string' ? id.replace(/^(.*)\0\x01(.*)$/, '$2::$1') : String(id as number),
-          );
+          const n = by.get(idOf(childOf(p, 'Node')?.values[0]));
           const m = matrixOf(childOf(p, 'Matrix'));
           if (n && m && !pose.has(n) && Math.abs(determinant4(m)) > 1e-30) pose.set(n, m);
         }

@@ -46,7 +46,7 @@ function runImport(
   ctx: OperatorContext,
   format: ImportFormat,
   bytes: Uint8Array,
-  p: z.infer<typeof importSchema> & { rigs?: boolean },
+  p: z.infer<typeof importSchema> & { rigs?: boolean; files?: Record<string, string> },
 ) {
   let res: ReturnType<typeof importFile>;
   try {
@@ -54,6 +54,9 @@ function runImport(
       name: p.name,
       location: p.location as Vec3 | undefined,
       ...(p.rigs ? { rigs: true } : {}),
+      ...(p.files
+        ? { files: Object.fromEntries(Object.entries(p.files).map(([k, v]) => [k, decodeFile(v)])) }
+        : {}),
     });
   } catch (err) {
     throw new OperatorError(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'FAILED');
@@ -128,6 +131,20 @@ export function registerIOOperators(reg: OperatorRegistry): void {
     'Import a glTF 2.0 file (.glb binary or .gltf with embedded data): objects with hierarchy, meshes, materials, textures, cameras, lights and transform animation. Y-up is converted to Z-up.',
     (bytes) => (isGLB(bytes) ? 'glb' : 'gltf'),
     importSchema.extend({ rigs: z.boolean().default(false).describe(RIGS_PARAMETER) }),
+  );
+  importOp(
+    'import_scene.fbx',
+    'Import FBX',
+    'Import an FBX file (binary or text, 6.1 to 7.7): objects with hierarchy, meshes, materials, textures, cameras and lights in metres and Z up; skeletons become armatures with weighted meshes, blend shapes shape keys, and every take clips, the first playing (mocap.retarget brings other motion onto it). mocap.import takes the motion alone.',
+    () => 'fbx',
+    importSchema.extend({
+      files: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe(
+          'Pictures that lie beside the file, by file name: base64 (those inside it are found by themselves)',
+        ),
+    }),
   );
   importOp(
     'import_scene.obj',

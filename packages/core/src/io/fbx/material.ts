@@ -266,6 +266,19 @@ export function pictureBytes(
       .pop() ||
     texture.name ||
     'Image';
+  // (some writers connect the bytes to nothing: they are known by their file name)
+  const last = (path: string) => path.split(/[\\/]/).pop()!.toLowerCase();
+  const wanted = new Set(names.filter(Boolean).map(last));
+  for (const o of s.objects.values())
+    if (
+      o.kind === 'Video' &&
+      !videos.includes(o) &&
+      ['RelativeFilename', 'FileName', 'Filename'].some((k) => {
+        const n = textOf(childOf(o.node, k));
+        return n && wanted.has(last(n));
+      })
+    )
+      videos.push(o);
   for (const v of videos) {
     const [content] = childOf(v.node, 'Content')?.values ?? [];
     if (content instanceof Uint8Array && content.length > 16) return { name, bytes: content };

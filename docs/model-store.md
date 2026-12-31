@@ -103,9 +103,10 @@ file. Format, version 1:
 - Optional: `category` (one of the ten; guessed when missing), `tags`, `description`, `thumbnail`
   (PNG, JPEG, GIF or WebP), `license`, `author`, `source_url`, `dimensions_m` (width X, depth Y,
   height Z), `triangles`, `downloadable` (false: listed, never downloaded).
-- `files`: `{"glb": …}`, or `{"gltf": …, "parts": […]}` / `{"obj": …, "parts": […]}` where `parts`
-  lists the buffers, textures and materials (or maps paths to URLs). Without `parts` the main file
-  is read after downloading and the files it names, next to it on its server, are fetched.
+- `files`: `{"glb": …}`, or `{"gltf": …, "parts": […]}` / `{"fbx": …, "parts": […]}` /
+  `{"obj": …, "parts": […]}` where `parts` lists the buffers, textures and materials (or maps
+  paths to URLs). Without `parts` the main file is read after downloading and the files it names,
+  next to it on its server, are fetched (not for FBX: its pictures are inside it, or in `parts`).
 - A catalog that fails to load does not stop the others; invalid models are skipped and reported
   in the provider's status. Without an `attribution`, one is written from the name, author, source
   and licence.
@@ -226,8 +227,8 @@ screen 5–9 ms (median).
 Built-in models are built by `store.add`; external ones are downloaded and inserted with
 `store.insert_files`, which:
 
-1. imports the files (GLB, glTF with its buffers and textures, or OBJ with its MTL and textures),
-   leaving out the cameras and lights a file brings (with a warning);
+1. imports the files (GLB, glTF with its buffers and textures, FBX with its textures, or OBJ with
+   its MTL and textures), leaving out the cameras and lights a file brings (with a warning);
 2. wraps the result in an EMPTY root named after the model, with the origin at the base centre;
 3. scales it: to the sizes asked for (`height_m`, `width_m`, `depth_m`), else to the provider's
    `dimensions_m`, else keeps the file's size when it is believable for the model's category; a

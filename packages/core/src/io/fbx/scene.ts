@@ -74,7 +74,7 @@ export function nameOf(v: FbxValue | undefined): string {
 }
 
 /** One way to write 'Cube\0\1Model' and 'Model::Cube', which name the same object in different places. */
-function idOf(v: FbxValue | undefined): string {
+export function idOf(v: FbxValue | undefined): string {
   if (typeof v !== 'string') return v === undefined ? '' : String(v as number);
   const zero = v.indexOf('\0\x01');
   return zero >= 0 ? `${v.slice(zero + 2)}::${v.slice(0, zero)}` : v;

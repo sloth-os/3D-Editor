@@ -10,30 +10,13 @@ import { findObject, frameNumber, freeName, objectRef, round3, Warnings } from '
 import { placeStrip } from '../place';
 import { libraryClip } from '../library';
 import { BvhError, looksLikeBvh, parseBvh, type Bvh } from './bvh';
-import { FbxError, looksLikeFbx } from '../../io/fbx/container';
-import { base64Decode } from '../../util/json';
-import { utf8Encode } from '../../io/bytes';
+import { FbxError } from '../../io/fbx/container';
 import { armatureSource, clipSource, librarySource, retargetMotion, type MotionSource } from './retarget';
 import { SLOTS } from './slots';
-import { recordingOfFbx } from './fbx-take';
+import { fbxBytes, recordingOfFbx } from './fbx-take';
 import { takeOfBvh } from './take';
 
 /* Operators of motion capture (docs/film-animation.md, "Motion capture"). */
-
-/** The bytes of an FBX file given as base64, or as its own text; null for anything else. */
-function fbxBytes(data: string): Uint8Array | null {
-  const head = data.slice(0, 400);
-  if (/^\s*[A-Za-z\d+/=\s]+$/.test(head)) {
-    let bytes: Uint8Array;
-    try {
-      bytes = base64Decode(data);
-    } catch {
-      return null;
-    }
-    return looksLikeFbx(bytes) ? bytes : null;
-  }
-  return looksLikeFbx(utf8Encode(head)) ? utf8Encode(data) : null;
-}
 
 /** Letters of a file one call takes. */
 export const MAX_BVH_TEXT = 64 * 1024 * 1024;

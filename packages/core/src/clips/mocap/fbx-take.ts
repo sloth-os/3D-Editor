@@ -1,11 +1,13 @@
 import type { Mat4 } from '../../math/types';
 import { eulerFromRotation, invert4, multiply4 } from '../../math/mat4';
 import { boneRestMatrix, rotationPart } from '../../armature/bone-math';
-import { FbxError, parseFbx } from '../../io/fbx/container';
+import { utf8Encode } from '../../io/bytes';
+import { FbxError, looksLikeFbx, parseFbx } from '../../io/fbx/container';
 import { takesOf } from '../../io/fbx/curves';
 import { framesOfTake, Player } from '../../io/fbx/motion';
 import { sceneOf } from '../../io/fbx/scene';
 import { stageOf, type Item } from '../../io/fbx/stage';
+import { base64Decode } from '../../util/json';
 import { MAX_BVH_JOINTS, MAX_BVH_VALUES, type Bvh, type BvhJoint } from './bvh';
 import { slotsOf } from './slots';
 
@@ -26,6 +28,21 @@ const DEG = 180 / Math.PI;
 /** Position, then turns about Z, Y and X, as euler angles are applied. */
 const WHOLE = [0, 1, 2, 5, 4, 3];
 const TURN = [5, 4, 3];
+
+/** The bytes of an FBX file given as base64, or as its own text; null for anything else. */
+export function fbxBytes(data: string): Uint8Array | null {
+  const head = data.slice(0, 400);
+  if (/^\s*[A-Za-z\d+/=\s]+$/.test(head)) {
+    let bytes: Uint8Array;
+    try {
+      bytes = base64Decode(data);
+    } catch {
+      return null;
+    }
+    return looksLikeFbx(bytes) ? bytes : null;
+  }
+  return looksLikeFbx(utf8Encode(head)) ? utf8Encode(data) : null;
+}
 
 /** `take`: a name or a number from 1; the first that moves by default. */
 export function recordingOfFbx(data: Uint8Array, fps: number, take?: string): FbxRecording {

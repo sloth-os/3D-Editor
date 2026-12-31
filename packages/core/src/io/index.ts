@@ -3,6 +3,8 @@ import { baseName, latin1 } from './bytes';
 import { exportGLTF } from './gltf-export';
 import { importGLTF } from './gltf-import';
 import { isGLB } from './glb';
+import { looksLikeFbx } from './fbx/container';
+import { importFBX } from './fbx/import';
 import { exportOBJ, importOBJ } from './obj';
 import { exportPLY, importPLY } from './ply';
 import { exportSTL, importSTL, isBinarySTL } from './stl';
@@ -18,7 +20,8 @@ import type {
 /*
  * Import / export of interchange formats. All functions are isomorphic (no DOM, no Node APIs),
  * operate on raw bytes, and convert between the editor's Z-up space and Y-up formats (glTF, OBJ)
- * the same way Blender does. STL and PLY stay Z-up.
+ * the same way Blender does. STL and PLY stay Z-up; an FBX file says which way is up and how long its
+ * unit is.
  */
 
 export type {
@@ -51,6 +54,8 @@ export {
 } from './openexr-read';
 export { RADIANCE_MIME, decodeRadiance, encodeRadiance, isRadiance, type RadianceImage } from './radiance';
 export { evaluatedBounds } from './common';
+export { looksLikeFbx } from './fbx/container';
+export { fbxIsMotion, fbxPictures } from './fbx/about';
 
 const MIME: Record<ExportFormat, string> = {
   gltf: 'model/gltf+json',
@@ -103,12 +108,14 @@ export function importFile(
   opts: ImportOptions = {},
 ): ImportResult {
   // a file name passed as base name ("models/chair.glb") names objects "chair"
-  if (opts.name && /\.(gltf|glb|obj|stl|ply)$/i.test(opts.name.trim()))
+  if (opts.name && /\.(gltf|glb|fbx|obj|stl|ply)$/i.test(opts.name.trim()))
     opts = { ...opts, name: baseName(opts.name.trim()) || undefined };
   switch (format) {
     case 'gltf':
     case 'glb':
       return importGLTF(doc, data, opts);
+    case 'fbx':
+      return importFBX(doc, data, opts);
     case 'obj':
       return importOBJ(doc, data, opts);
     case 'stl':
@@ -123,12 +130,15 @@ export function importFile(
 /** Detects a supported format from a file name (by extension). */
 export function detectFormat(filename: string): ImportFormat | null {
   const ext = filename.toLowerCase().split('.').pop();
-  return ext === 'gltf' || ext === 'glb' || ext === 'obj' || ext === 'stl' || ext === 'ply' ? ext : null;
+  return ext === 'gltf' || ext === 'glb' || ext === 'fbx' || ext === 'obj' || ext === 'stl' || ext === 'ply'
+    ? ext
+    : null;
 }
 
 /** Detects a supported format from file contents (magic bytes / text markers). */
 export function sniffFormat(data: Uint8Array): ImportFormat | null {
   if (isGLB(data)) return 'glb';
+  if (looksLikeFbx(data)) return 'fbx';
   const head = latin1(data, 0, Math.min(data.length, 1024));
   const trimmed = head.replace(/^\u00EF\u00BB\u00BF/, '').trimStart(); // UTF-8 BOM (bytes decoded as Latin-1)
   if (trimmed.startsWith('{')) return 'gltf';

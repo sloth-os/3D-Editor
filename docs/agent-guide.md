@@ -1202,8 +1202,8 @@ Compared with Blender, these are missing; plan around them rather than searching
   or smoke, dynamic paint or hair.
 - **Animation and rigging**: Euler XYZ rotations only, no B-bones; bone constraints are limited to
   IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit Rotation; object constraints to
-  the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; of motion capture
-  files BVH is read (`media_import`, `mocap.retarget`), FBX is not
+  the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; motion capture comes
+  from BVH and FBX files (`media_import`, `mocap.retarget`)
   ([film-animation.md](film-animation.md)).
 - **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, glass (refractive)
   caustics or render passes. Motion blur, depth of field, light in skin, beams of light, light

@@ -19,6 +19,7 @@ import { placeStrip } from '../../clips/place';
 import { freeName } from '../../clips/lookup';
 import { MAX_GROUP_BYTES } from '../gltf-skins';
 import { readImageInfo, sniffImageMime } from '../image-info';
+import { isTga, pngFromTga } from '../tga';
 import type { ImportOptions, ImportResult } from '../types';
 import { FbxError, parseFbx } from './container';
 import { moves, takesOf, trackReader, type FbxTake } from './curves';
@@ -143,11 +144,13 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
   >();
   const pictureOf = (t: FbxObject) => {
     if (!pictures.has(t)) {
-      const { name, bytes } = pictureBytes(s, t, opts.files);
+      const { name, bytes: found } = pictureBytes(s, t, opts.files);
+      const bytes = found && isTga(found) ? (pngFromTga(found) ?? found) : found;
       const info = bytes && readImageInfo(bytes);
       const mime = bytes && (info?.mime ?? sniffImageMime(bytes));
       if (!bytes) warn(`Picture '${name}' was not provided`);
-      else if (!mime) warn(`Picture '${name}' is of a kind that cannot be shown (PNG, JPEG or WebP can)`);
+      else if (!mime)
+        warn(`Picture '${name}' is of a kind that cannot be shown (PNG, JPEG, WebP and TGA can)`);
       pictures.set(
         t,
         bytes && mime
@@ -290,6 +293,7 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
             image,
             scale: ref!.scale,
             offset: ref!.offset,
+            projection: 'UV',
             ...(ref!.rotation ? { rotation: ref!.rotation } : {}),
           };
         }
@@ -308,10 +312,9 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
       const modifiers: ModifierData[] = [];
       let data: string | null = null;
       let slots: (string | null)[] = [];
-      let read: ReadMesh | null = null;
       if (it.kind === 'mesh') {
         const key = meshOfItem.get(it)!;
-        read = meshes.get(key)!;
+        const read = meshes.get(key)!;
         slots = materialsOf(it.frame!).map(materialId);
         data = meshIds.get(key) ?? null;
         if (!data) {

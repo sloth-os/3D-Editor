@@ -637,6 +637,23 @@ describe('catalog', () => {
     expect(await codeOf(p.details('studio-props.nothing', env))).toBe('NOT_FOUND');
   });
 
+  it('plans FBX files with the pictures listed for them', async () => {
+    const models = [
+      { id: 'dancer', name: 'Dancer', files: { fbx: 'dancer.fbx', parts: ['skin.png'] } },
+      { id: 'post', name: 'Post', files: { fbx: 'post.fbx' } },
+    ];
+    const { env } = envOf({ [A]: json({ version: 1, name: 'Studio Props', models }) });
+    const p = new CatalogProvider([A]);
+    expect(await p.plan('studio-props.dancer', env)).toMatchObject({
+      format: 'fbx',
+      main: 'dancer.fbx',
+      files: [{ path: 'dancer.fbx' }, { path: 'skin.png' }],
+      discover: false,
+    });
+    expect((await p.plan('studio-props.post', env)).discover).toBe(false);
+    expect((await p.search(query('dancer'), env)).hits[0].model.formats).toEqual(['fbx']);
+  });
+
   it('writes the credit a licence asks for when the catalog gives none', async () => {
     const { env } = envOf({
       [A]: json({

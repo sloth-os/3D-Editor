@@ -126,10 +126,11 @@ export function looksLikeFbx(data: Uint8Array): boolean {
   );
 }
 
-export function parseFbx(data: Uint8Array): FbxFile {
-  if (latin1(data, 0, MAGIC.length) === MAGIC) return parseBinary(data);
+/** `most`: more records than this are refused. */
+export function parseFbx(data: Uint8Array, most = MAX_FBX_NODES): FbxFile {
+  if (latin1(data, 0, MAGIC.length) === MAGIC) return parseBinary(data, most);
   if (!looksLikeFbx(data)) throw new FbxError('This is no FBX file');
-  return new TextParser(data).file();
+  return new TextParser(data, most).file();
 }
 
 function supported(version: number): void {
@@ -145,7 +146,7 @@ function supported(version: number): void {
 
 const CUT = 'The file is cut off or damaged';
 
-function parseBinary(data: Uint8Array): FbxFile {
+function parseBinary(data: Uint8Array, most: number): FbxFile {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (data.length < 27) throw new FbxError(CUT);
   const le = data[22] !== 1;
@@ -232,7 +233,7 @@ function parseBinary(data: Uint8Array): FbxFile {
     const n = data[at + name];
     let p = at + header + n;
     if (stop > end || stop < p || p + listed > stop || values > listed) throw new FbxError(CUT);
-    if (++count > MAX_FBX_NODES) throw new FbxError('The file has too many parts to be read');
+    if (++count > most) throw new FbxError('The file has too many parts to be read');
     if (depth > MAX_DEPTH) throw new FbxError(`${CUT}: its parts are nested too deeply`);
     const node: FbxNode = { name: latin1(data, at + header, p), values: [], children: [] };
     const after = p + listed;
@@ -325,7 +326,10 @@ class FbxTextArray extends FbxArray {
 class TextParser {
   private at = 0;
   private count = 0;
-  constructor(private readonly data: Uint8Array) {
+  constructor(
+    private readonly data: Uint8Array,
+    private readonly most: number,
+  ) {
     if (data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) this.at = 3;
   }
 
@@ -377,7 +381,7 @@ class TextParser {
       }
       const end = this.nameEnd();
       if (end < 0) throw new FbxError(`${CUT}: near byte ${this.at} no name of a part is found`);
-      if (++this.count > MAX_FBX_NODES) throw new FbxError('The file has too many parts to be read');
+      if (++this.count > this.most) throw new FbxError('The file has too many parts to be read');
       const node: FbxNode = { name: latin1(this.data, this.at, end), values: [], children: [] };
       this.at = end + 1;
       this.values(node);

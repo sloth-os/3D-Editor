@@ -2,7 +2,7 @@ import type { Quat, Vec3 } from '../../math/types';
 import { eulerFromQuat, multiplyQuat, slerpQuat } from '../../math/quat';
 import { quatFromRotationMatrix } from '../../armature/bone-math';
 import { FbxArray, childOf, childrenOf, numberOf, numbersOf, textOf, type FbxNode } from './container';
-import { nameOf, numberProp, type FbxObject, type FbxScene } from './scene';
+import { nameOf, numberProp, type FbxObject, type FbxScene, idOf } from './scene';
 import { turnOf } from './transform';
 
 /*
@@ -460,16 +460,15 @@ function oldTakes(s: FbxScene): FbxTake[] {
     for (const o of s.objects.values())
       if (o.sub === 'BlendShapeChannel') shapes.set(`${o.id.split('#')[0]}:${o.name}`, o.id);
     for (const m of take.children) {
-      const id = typeof m.values[0] === 'string' ? m.values[0] : '';
-      const key = id.includes('\0\x01')
-        ? `${id.slice(id.indexOf('\0\x01') + 2)}::${id.slice(0, id.indexOf('\0\x01'))}`
-        : id;
+      const key = idOf(m.values[0]);
       if (!s.objects.has(key)) continue;
       const put = (object: string, prop: string, parts: FbxNode[]) => {
-        const track: Track = {
-          curves: parts.map(readTakeCurve),
-          still: parts.map((p) => numberOf(childOf(p, 'Default'))),
-        };
+        const track: Track = { curves: [], still: [] };
+        parts.forEach((p, i) => {
+          const at = PARTS[textOf(p)] ?? i;
+          track.curves[at] = readTakeCurve(p);
+          track.still[at] = numberOf(childOf(p, 'Default'));
+        });
         if (!tracks.has(object)) tracks.set(object, new Map());
         tracks.get(object)!.set(prop, track);
       };

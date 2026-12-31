@@ -67,6 +67,7 @@ import { LOOK_COSTS } from '../look/costs';
 import { SET_COSTS } from '../sets/costs';
 import { PAINT_COSTS } from '../paint/costs';
 import { isGLB } from '../io/glb';
+import { fbxImportSize } from '../io/fbx/size';
 import { sanitizeRigidBodyWorld } from '../physics/settings';
 import {
   bytesReader,
@@ -1169,9 +1170,9 @@ function countedImport(s: ImportSize): OperatorEstimate {
 }
 
 /**
- * Importing `file` in `format` (stl, obj, ply, gltf or glb): a glTF file (GLB or .gltf) by what its
+ * Importing `file` in `format` (stl, obj, ply, gltf, glb or fbx): a glTF file (GLB or .gltf) by what its
  * JSON says the importer decodes (every glTF mesh a node uses, its objects, morph targets and
- * keyframes: io/import-size.ts), a PLY file by the counts its header declares, a binary STL by the
+ * keyframes: io/import-size.ts), an FBX file by the lengths of its lists (io/fbx/size.ts), a PLY file by the counts its header declares, a binary STL by the
  * triangles its header declares, an OBJ file and an ASCII STL by their size and (OBJ) their `o` and
  * `g` lines; each with the objects and datablocks it adds.
  */
@@ -1234,14 +1235,22 @@ export function importEstimate(format: string, file: ImportReader, rigs = false)
       : e;
   }
   let size: ImportSize | null = null;
-  if (format === 'ply') size = plyImportSize(file);
+  let readBytes = 0;
+  if (format === 'fbx') {
+    const s = fbxImportSize(file);
+    size = s;
+    readBytes = s?.readBytes ?? 0;
+    // (its skins always become rigs)
+    rigs = true;
+  } else if (format === 'ply') size = plyImportSize(file);
   else if (format === 'gltf' || format === 'glb') {
     const json = readGltfJson(file);
     if (json) size = gltfImportSize(json.json, json.chars);
   }
   // a file that is not what it claims: the import fails by itself, after reading at most its size
   if (!size) return bySize(1);
-  const e = countedImport(size);
+  const counted = countedImport(size);
+  const e = readBytes ? { ...counted, bytes: counted.bytes + readBytes } : counted;
   if (!rigs || !size.skinWeights) return e;
   // a list of numbers for every bone, stored as 32-bit floats and copied by a save
   const stored = 4 * size.skinWeights;
@@ -1291,12 +1300,32 @@ export function base64Reader(b64: string): ImportReader {
 }
 
 /** import_*: the file given in base64 ({@link importEstimate}). */
+/** Bytes of files given in base64. */
+const encodedBytes = (files: readonly unknown[]): number =>
+  files.reduce<number>((n, v) => n + (typeof v === 'string' ? base64Reader(v).byteLength : 0), 0);
+
+/** An import with the files its main one names, so many bytes of them, counted as embedded images are. */
+function withCompanions(e: OperatorEstimate, companions: number): OperatorEstimate {
+  if (!companions) return e;
+  const images = IMPORT_BYTES_PER_IMAGE_BYTE * companions;
+  return {
+    ...e,
+    bytes: e.bytes + images,
+    addedStoredBytes: e.addedStoredBytes + companions,
+    addedSaveBytes: (e.addedSaveBytes ?? 0) + SAVE_BYTES_PER_IMAGE_BYTE * companions,
+    lower: images > e.bytes - OPERATOR_FIXED_BYTES ? IMPORT_LOWER.images : e.lower,
+  };
+}
+
 const importOperator =
   (format: string): Estimator =>
   (_ctx, p) => {
     const file = base64Reader(String(p.data_base64 ?? ''));
     if (format === 'gltf' && isGLB(file.read(0, 4))) return importEstimate('glb', file, p.rigs === true);
-    return importEstimate(format, file, p.rigs === true);
+    const e = importEstimate(format, file, p.rigs === true);
+    return p.files && typeof p.files === 'object'
+      ? withCompanions(e, encodedBytes(Object.values(p.files)))
+      : e;
   };
 
 /**
@@ -1316,18 +1345,8 @@ const storeInsertFiles: Estimator = (_ctx, p) => {
   const file = base64Reader(typeof data === 'string' ? data : '');
   const format = String(p.format ?? 'glb');
   const e = importEstimate(format === 'gltf' && isGLB(file.read(0, 4)) ? 'glb' : format, file);
-  let companions = 0;
-  for (const [path, v] of Object.entries(files))
-    if (path !== main && typeof v === 'string') companions += base64Reader(v).byteLength;
-  const images = IMPORT_BYTES_PER_IMAGE_BYTE * companions;
   return withObjects(
-    {
-      ...e,
-      bytes: e.bytes + images,
-      addedStoredBytes: e.addedStoredBytes + companions,
-      addedSaveBytes: (e.addedSaveBytes ?? 0) + SAVE_BYTES_PER_IMAGE_BYTE * companions,
-      lower: images > e.bytes - OPERATOR_FIXED_BYTES ? IMPORT_LOWER.images : e.lower,
-    },
+    withCompanions(e, encodedBytes(Object.entries(files).flatMap(([path, v]) => (path === main ? [] : [v])))),
     { objects: 1 },
   );
 };
@@ -2078,6 +2097,7 @@ export const OPERATOR_ESTIMATES: Readonly<Record<string, Estimator>> = {
   'export_mesh.stl': exportFile(() => 'stl'),
   'export_mesh.ply': exportFile(() => 'ply'),
   'import_scene.gltf': importOperator('gltf'),
+  'import_scene.fbx': importOperator('fbx'),
   'import_scene.obj': importOperator('obj'),
   'import_mesh.stl': importOperator('stl'),
   'import_mesh.ply': importOperator('ply'),
@@ -2457,6 +2477,7 @@ const IMPORT_OPERATORS: Readonly<Record<string, string>> = {
   obj: 'import_scene.obj',
   gltf: 'import_scene.gltf',
   glb: 'import_scene.gltf',
+  fbx: 'import_scene.fbx',
 };
 
 /**
@@ -2469,10 +2490,14 @@ export function importMemoryRefusal(
   format: string,
   data: Uint8Array,
   rigs = false,
+  files?: Readonly<Record<string, Uint8Array>>,
 ): string | null {
   const check = installed;
   if (!check) return null;
-  const estimate = importEstimate(format, bytesReader(data), rigs);
+  const estimate = withCompanions(
+    importEstimate(format, bytesReader(data), rigs),
+    Object.values(files ?? {}).reduce((n, f) => n + f.byteLength, 0),
+  );
   const project = projectObjects(doc);
   return check({
     operator: IMPORT_OPERATORS[format] ?? 'import',
