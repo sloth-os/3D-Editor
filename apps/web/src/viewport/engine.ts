@@ -18,6 +18,7 @@ import {
   type FilmView,
   type FramePreview,
   type MeshData,
+  type MeshSelection,
   type RenderEngine,
   type Vec3,
 } from '@3d-editor/core';
@@ -1099,7 +1100,8 @@ export class ViewportEngine {
         const token = this.meshOverrides.has(editId)
           ? `live${this.overrideToken}`
           : `doc${s.doc.meshVersion(o.data.data ?? '')}`;
-        this.edit.update(base, st.meshSelection, st.selectMode, o.worldMatrix, v.xray.value, token);
+        const chosen = (this.meshOverrides.has(editId) && this.overrideSelection) || st.meshSelection;
+        this.edit.update(base, chosen, st.selectMode, o.worldMatrix, v.xray.value, token);
         this.edit.group.visible = overlays;
       } else this.edit.hide();
     } else this.edit.hide();
@@ -1134,7 +1136,10 @@ export class ViewportEngine {
   }
 
   private overrideToken = 0;
-  setMeshOverride(id: string, mesh: MeshData | null): void {
+  private overrideSelection: MeshSelection | null = null;
+  /** Shows a mesh in place of the stored one; `selection` when it has other elements than that one. */
+  setMeshOverride(id: string, mesh: MeshData | null, selection: MeshSelection | null = null): void {
+    this.overrideSelection = selection;
     if (mesh) this.meshOverrides.set(id, mesh);
     else this.meshOverrides.delete(id);
     this.overrideToken++;

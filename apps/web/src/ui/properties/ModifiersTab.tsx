@@ -17,6 +17,7 @@ import { Icon } from '../icons';
 import { run } from '../../editor/editor';
 import { captureField, dragEdit, isRecord, withField } from './ObjectTab';
 import type { MenuItem } from '../../editor/menus';
+import { ModifierNotes, vertexGroupChoices } from './modifier-notes';
 
 /** The stored modifier of an object (null when it is gone). */
 function storedModifier(s: ProjectSession, objectId: string, modifierId: string): ModifierData | null {
@@ -237,6 +238,7 @@ export function ModifiersTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
             }
           >
             {err && <div class="error-text">{err.message}</div>}
+            <ModifierNotes s={s} o={o} m={m} />
             {def ? (
               <SchemaForm
                 schema={safeJsonSchema(def.schema)}
@@ -249,6 +251,7 @@ export function ModifiersTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
                   const types = modifierObjectTypes(m.type, key);
                   return !types || (types as readonly string[]).includes(obj.type);
                 }}
+                choices={vertexGroupChoices(s, o)}
                 testIdPrefix={`mod-${m.type.toLowerCase()}`}
                 onChange={(k, v, final) => setParam(s, o, m, k, v, final)}
               />

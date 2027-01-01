@@ -10,6 +10,7 @@
 export const BROWSER_UI_OPERATORS: readonly string[] = [
   'ed.redo',
   'ed.undo',
+  'mesh.knife_tool',
   'mesh.loopcut_pick',
   'object.duplicate_move',
   'render.render',
@@ -20,6 +21,7 @@ export const BROWSER_UI_OPERATORS: readonly string[] = [
   'screen.workspace_set',
   'sculpt.commit_stroke',
   'view3d.camera_to_view',
+  'view3d.edit_modal',
   'view3d.object_as_camera',
   'view3d.toggle_camera_guides',
   'view3d.toggle_follow_shots',

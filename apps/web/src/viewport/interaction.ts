@@ -22,7 +22,16 @@ import { prefs } from '../app/prefs';
 import { telemetry } from '../telemetry/telemetry';
 import { continueRepeat, type RepeatAction } from '../editor/runner';
 import { BrushStroke } from './brush';
-import type { ChoiceTools, ModeTools, PenPoint, StageTools } from '../stage/hooks';
+import {
+  modelModule,
+  type ChoiceTools,
+  type GuidedTool,
+  type GuidedToolId,
+  type GuideKeys,
+  type ModeTools,
+  type PenPoint,
+  type StageTools,
+} from '../stage/hooks';
 
 export interface InteractionHost {
   run(id: string, params?: unknown, source?: 'hotkey' | 'ui' | 'toolbar'): boolean;
@@ -49,6 +58,10 @@ export class ViewportInteraction {
   stage: StageTools | null = null;
   /** The tools of the mode for work by hand that is on (stage/hooks.ts, `modeModules`), once loaded. */
   tools: ModeTools | null = null;
+  /** The tool of Edit Mode that is being guided by hand, until it is finished. */
+  readonly guided = signal<GuidedTool | null>(null);
+  /** The pointer a guided tool has taken. */
+  private guiding: number | null = null;
   /** A brush of these tools is down. */
   private drawing: { pointer: number } | null = null;
   /** A pen has been used: fingers move the view, however many. */
@@ -90,6 +103,7 @@ export class ViewportInteraction {
       this.stage?.hover(null);
       this.tools?.pen?.hover(null);
       this.tools?.choice?.hover(null);
+      this.guided.peek()?.hover(null, { shift: false, ctrl: false, touch: false });
     });
     el.addEventListener('pointerenter', () => (this.mouse.inside = true));
 
@@ -127,7 +141,7 @@ export class ViewportInteraction {
     const byMode = st.mode !== 'OBJECT' && st.mode !== 'EDIT';
     const hasSel =
       st.mode === 'EDIT' ? st.meshSelection.verts.size > 0 : byMode ? !!posed : st.selectedIds.length > 0;
-    if (!gmode || !hasSel || this.modal) {
+    if (!gmode || !hasSel || this.modal || this.guided.peek()) {
       if (this.gizmo.object) {
         this.gizmo.detach();
         this.engine.requestRender();
@@ -257,6 +271,7 @@ export class ViewportInteraction {
    */
   startModal(kind: ModalKind, continues: RepeatAction | null = null): void {
     if (this.modal) return;
+    this.endGuided();
     const st = this.session.state;
     if (st.mode !== 'OBJECT' && st.mode !== 'EDIT' && !this.choice) return;
     const m = this.newModal(kind);
@@ -277,6 +292,40 @@ export class ViewportInteraction {
     this.modal = tool;
     this.modalContinues = null;
     this.el.focus();
+  }
+
+  /** Counts what was asked for: a tool that is loaded after another was begun is not started. */
+  private asked = 0;
+
+  /** Begins a tool of Edit Mode that is guided by hand; `layer`: where it may draw. */
+  async startGuided(id: GuidedToolId, params: Record<string, unknown> = {}): Promise<void> {
+    const layer = this.el.querySelector<HTMLElement>('.stage-host');
+    if (!modelModule.load || !layer || this.modal) return;
+    this.endGuided();
+    const mine = ++this.asked;
+    const { createGuided } = await modelModule.load();
+    if (mine !== this.asked || this.modal || this.session.state.mode !== 'EDIT') return;
+    const { engine, session } = this;
+    this.guided.value = createGuided(
+      { engine, session, layer, done: () => (this.guided.value = null) },
+      id,
+      params,
+    );
+    if (!this.guided.peek()) return;
+    this.el.focus({ preventScroll: true });
+    telemetry.count('editor.guided.started', 1, { tool: id });
+  }
+
+  endGuided(): void {
+    this.asked++;
+    this.guiding = null;
+    this.guided.peek()?.cancel();
+    this.guided.value = null;
+  }
+
+  private guideKeys(e: PointerEvent): GuideKeys {
+    const ctrl = e.ctrlKey || e.metaKey || this.session.view.snapping.value;
+    return { shift: e.shiftKey, ctrl, touch: e.pointerType === 'touch' };
   }
 
   /** A transform of what the mode is about; null in Pose Mode without a chosen bone. */
@@ -325,7 +374,13 @@ export class ViewportInteraction {
     }
     if (up === 'G' || up === 'R' || up === 'S') {
       const kind: ModalKind = up === 'G' ? 'translate' : up === 'R' ? 'rotate' : 'resize';
-      if (kind !== m.kind && !m.alone) {
+      const st = this.session.state;
+      // G again slides what is chosen over the surface; not while it completes an extrusion or a copy
+      const slides = up === 'G' && m.kind === 'translate' && !this.modalContinues;
+      if (slides && st.mode === 'EDIT' && modelModule.load) {
+        this.finishModal(false);
+        void this.startGuided(st.meshSelection.edges.size ? 'EDGE_SLIDE' : 'VERT_SLIDE');
+      } else if (kind !== m.kind && !m.alone) {
         m.finish(false);
         this.modal = this.newModal(kind);
       }
@@ -374,11 +429,31 @@ export class ViewportInteraction {
         const [a, b] = [...this.pointers.values()];
         this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
         this.drag = null;
+        if (this.guiding !== null) {
+          this.guiding = null;
+          this.guided.peek()?.release(true);
+        }
         return;
       }
     }
     if (this.gizmoActive()) return;
     const emulate = prefs.value.ui.emulate3Button && e.altKey && e.button === 0;
+    const guided = this.guided.peek();
+    if (guided && e.button === 2) {
+      guided.cancel();
+      e.preventDefault();
+      return;
+    }
+    if (guided && e.button === 0 && !emulate) {
+      if (guided.press(p, this.guideKeys(e))) {
+        // (a press can finish the tool)
+        this.guiding = this.guided.peek() ? e.pointerId : null;
+        this.el.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+      if (e.pointerType !== 'touch') return;
+    }
     const st = this.session.state;
     const painting = st.mode === 'SCULPT' || st.mode === 'VERTEX_PAINT';
     const brushPointer = e.pointerType === 'touch' ? this.pointers.size === 1 : e.button === 0 && !emulate;
@@ -453,6 +528,12 @@ export class ViewportInteraction {
       this.stroke.move(p.x, p.y);
       return;
     }
+    if (this.guiding !== null) {
+      if (e.pointerId !== this.guiding) return;
+      if (e.pointerType === 'touch') this.pointers.set(e.pointerId, p);
+      this.guided.peek()?.move(p, this.guideKeys(e));
+      return;
+    }
     if (this.drawing) {
       if (e.pointerId !== this.drawing.pointer) return;
       if (e.pointerType === 'touch') this.pointers.set(e.pointerId, p);
@@ -476,6 +557,13 @@ export class ViewportInteraction {
     const d = this.drag;
     if (!d) {
       if (e.pointerType === 'touch') return;
+      const guided = this.guided.peek();
+      if (guided) {
+        // (its bar lies over the view: a hand on the way to a button guides nothing)
+        const over = (e.target as Element | null)?.closest?.('.hand-tools, .hand-settings');
+        guided.hover(over ? null : p, this.guideKeys(e));
+        return;
+      }
       this.choice?.hover(p);
       this.tools?.pen?.hover(p);
       return;
@@ -522,6 +610,13 @@ export class ViewportInteraction {
       this.finishModal(e.type !== 'pointercancel');
       return;
     }
+    if (this.guiding !== null) {
+      if (e.pointerId !== this.guiding) return;
+      this.guiding = null;
+      this.pointers.delete(e.pointerId);
+      this.guided.peek()?.release(e.type === 'pointercancel');
+      return;
+    }
     if (this.drawing) {
       if (e.pointerId !== this.drawing.pointer) return;
       this.drawing = null;
@@ -559,7 +654,10 @@ export class ViewportInteraction {
       return;
     }
     if (d.mode === 'orbit' || d.mode === 'pan' || d.mode === 'zoom') {
-      if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch')
+      const guided = this.guided.peek();
+      if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch' && guided)
+        guided.tap(p, this.guideKeys(e));
+      else if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch')
         this.clickSelect(p.x, p.y, false, false, false, true);
       this.engine.persistPose();
       return;
@@ -587,6 +685,7 @@ export class ViewportInteraction {
       }
       return;
     }
+    if (!e.ctrlKey && this.guided.peek()?.wheel(e.deltaY < 0)) return;
     if (e.ctrlKey && Math.abs(e.deltaY) < 50) {
       // trackpad pinch
       this.zoomBy(Math.pow(1.01, e.deltaY));
@@ -794,6 +893,7 @@ export class ViewportInteraction {
   }
 
   dispose(): void {
+    this.endGuided();
     for (const d of this.disposers) d();
     this.gizmo.detach();
     this.gizmo.dispose();
