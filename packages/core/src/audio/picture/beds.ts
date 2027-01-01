@@ -1,6 +1,7 @@
 import { findSoundGenerator, readSoundParams } from '../generators';
 import type { SoundRoom } from '../../doc/film-types';
 import type { SoundSource } from './cue';
+import { BEGINS, STOPS, type Falls } from './weather';
 
 /*
  * What a place sounds like while nobody does anything there: layers that lie under a whole scene, single
@@ -33,6 +34,8 @@ export interface Place {
   beam: boolean;
   season: string;
   weather: Weather;
+  /** What of it stops in the course of the scene: the next one begins without it. */
+  gone?: readonly Falls[];
   /** What is outside a room: the place of the neighbouring scene (null: nothing is known). */
   outside: Place | null;
 }
@@ -43,7 +46,8 @@ export interface BedLayer {
   source: SoundSource;
   gain: number;
   lowpass?: number;
-  /** The sentence of the script with which it is over. */
+  /** The sentence of the script with which it begins, and the one with which it is over. */
+  starts?: RegExp;
   ends?: RegExp;
 }
 
@@ -57,6 +61,8 @@ export interface Spots {
   gain: number;
   lowpass?: number;
   room?: SoundRoom;
+  starts?: RegExp;
+  ends?: RegExp;
 }
 
 export interface Bed {
@@ -81,7 +87,7 @@ const PLACES: readonly (readonly [string, string, RegExp])[] = [
   ['MOUNTAIN_VALLEY', '', /\b(?:mountains?|valley|peak|summit|ridge|lake)\b/i],
   ['CASTLE', '', /\b(?:castle|fortress|ruins?|palace|throne|dungeon)\b/i],
   ['STAGE', '', /\b(?:stage|theat(?:re|er)|concert|circus)\b/i],
-  ['VILLAGE_STREET', '', /\b(?:village|cottages?|market ?place|small town)\b/i],
+  ['VILLAGE_STREET', '', /\b(?:village|cottages?|market ?(?:place|square)|small town)\b/i],
   ['CITY_STREET', '', /\b(?:city|street|alley|road|town|roof ?tops?|square|station|bus stop|bridge)\b/i],
   ['MEADOW', '', /\b(?:meadow|field|farm|garden|park|hill|hollow|playground|yard|grass)\b/i],
 ];
@@ -158,11 +164,15 @@ function weatherLayers(p: Place, open: boolean): BedLayer[] {
         : 'OPEN'
     : 'WINDOW';
   return [
-    layer(
-      thunder ? 'driving rain' : 'rain',
-      src('ambience.rain', { on, amount: clamp(0.3 + 0.6 * rain) }),
-      open ? 0 : -8,
-    ),
+    {
+      ...layer(
+        thunder ? 'driving rain' : 'rain',
+        src('ambience.rain', { on, amount: clamp(0.3 + 0.6 * rain) }),
+        open ? 0 : -8,
+      ),
+      starts: BEGINS.rain,
+      ends: STOPS.rain,
+    },
   ];
 }
 
@@ -171,6 +181,9 @@ const THUNDER: Spots = {
   sources: [0.75, 0.55, 0.9].map((distance) => src('sfx.thunder', { distance })),
   every: 14,
   gain: -8,
+  // a script that names the thunder means the first one
+  starts: /\bthunder(?!cloud)|\blightning (?:strikes|cracks|flashes)\b/i,
+  ends: STOPS.thunder,
 };
 
 function outdoors(p: Place): Bed {
@@ -181,8 +194,8 @@ function outdoors(p: Place): Bed {
   const spots: Spots[] = [];
   let room: SoundRoom | null = null;
   const windy = (kind: string, usual: number, gain = -3) =>
-    layers.push(
-      layer(
+    layers.push({
+      ...layer(
         storm ? 'storm' : 'wind',
         src('ambience.wind', {
           kind,
@@ -191,7 +204,8 @@ function outdoors(p: Place): Bed {
         }),
         storm ? Math.max(gain, -1) : gain,
       ),
-    );
+      ...(storm ? { starts: BEGINS.wind, ends: STOPS.wind } : {}),
+    });
   const sheltered = /\b(?:hollow|shelter\w*|behind the|out of the wind)\b/i.test(words);
   const birds = (place: string, busy: number, gain = -4) => {
     if (!night && !storm && weather.snow < 0.3)
@@ -364,6 +378,13 @@ function outdoors(p: Place): Bed {
   // wind and falling snow are heard everywhere, also where the calm place has no wind of its own
   if ((wind > 0.3 || weather.snow > 0.2) && !layers.some((l) => /wind|storm/.test(l.what)))
     windy(weather.snow > 0.2 ? 'SNOW' : 'OPEN', 0.2, -5);
+  if (
+    !night &&
+    !storm &&
+    /\bmarket\b/i.test(p.words) &&
+    !/\b(?:empty|deserted|closed|abandoned)\b/i.test(p.words)
+  )
+    layers.push(layer('market', src('ambience.crowd', { place: 'MARKET', many: 0.5, lively: 0.5 }), -6));
   layers.splice(1, 0, ...weatherLayers(p, true));
   if (weather.thunder) spots.push(THUNDER);
   return { layers, spots: spots.filter((s) => !(storm && /gull|owl|dog/.test(s.what))), room };

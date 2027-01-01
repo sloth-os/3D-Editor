@@ -29,7 +29,7 @@ import { skirtHang } from './chains';
 import type { BodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
 import { readModelRecord } from './model-record';
-import { refitHips, travels } from './refit';
+import { feetSlide, refitHips, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
 import {
   CLOTHES_SLOT,
@@ -423,11 +423,7 @@ function putOn(
   const added = before ? arm.bones.filter((b) => !names.has(b.name)) : [];
   doc.updateArmature(meta.armature, { bones: [...own, ...added] });
   refitHips(doc, meta, k);
-  if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id))
-    warnings.push(
-      `${meta.name}'s legs are ${Math.round(Math.abs(k - 1) * 100)}% ${k > 1 ? 'longer' : 'shorter'} than when its ` +
-        'walks were made, so its feet slide a little: make them again with desk.actor_move',
-    );
+  if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id)) warnings.push(feetSlide(meta.name, k));
   const o = doc.getObject(meta.id)!;
   const bones = { ...o.pose.bones };
   for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))

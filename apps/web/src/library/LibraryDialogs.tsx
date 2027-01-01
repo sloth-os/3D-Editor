@@ -302,14 +302,15 @@ function AppendDialog({ s, file }: { s: ProjectSession; file?: File }) {
   const add = () =>
     work('Adding…', async () => {
       await painted();
-      const bytes = await source!.take([...picked], motion);
-      const res = await append(s, bytes, {
+      const taken = await source!.take([...picked], motion);
+      const res = await append(s, taken.file, {
         from: source!.name,
         ...(motion ? { motion } : {}),
         ...(set === AUTO ? {} : { set: set === NONE ? null : set }),
         ...(scene === AUTO ? {} : { scene }),
       });
       if (!res?.ok) throw new Error(res?.error ?? 'nothing was added');
+      for (const w of taken.warnings) toast(w, 'warning');
       closeDialog();
     });
 

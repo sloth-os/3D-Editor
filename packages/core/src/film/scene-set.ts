@@ -22,12 +22,15 @@ const skyOf = (doc: SceneDoc, set: string | null): Partial<WorldSettings> | null
 /** Farther apart than this two values of a sky differ. */
 const ALIKE = 1e-6;
 
-const same = (a: unknown, b: unknown): boolean =>
-  typeof a === 'number' && typeof b === 'number'
-    ? Math.abs(a - b) < ALIKE
-    : Array.isArray(a) && Array.isArray(b)
-      ? a.length === b.length && a.every((v, i) => same(v, b[i]))
-      : a === b;
+const same = (a: unknown, b: unknown): boolean => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < ALIKE;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => same(v, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  }
+  return (a ?? null) === (b ?? null);
+};
 
 /** Whether a scene's world is that of its set, value by value: nobody has given it another. */
 function isSetSky(world: Partial<WorldSettings>, sky: Partial<WorldSettings> | null): boolean {

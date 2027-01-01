@@ -1,3 +1,4 @@
+import type { CloudKind, SkyClouds } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import { mixHex, type SetToken } from '../palette';
 import { daylight, type Planner } from '../planner';
@@ -162,6 +163,34 @@ export function cloudColor(light: SetLight): string {
     OVERCAST: '#c3cacd',
     STORM: '#161e27',
   }[light];
+}
+
+/** What kinds of clouds stand in the sky of a light: one of them, by the seed of the place. */
+const CLOUDS_IN: Readonly<Record<SetLight, readonly CloudKind[]>> = {
+  DAY: ['FAIR', 'TOWERS', 'FAIR'],
+  GOLDEN: ['TOWERS', 'BANKS', 'FAIR'],
+  DAWN: ['BANKS', 'FAIR', 'HIGH'],
+  DUSK: ['BANKS', 'HIGH', 'BANKS'],
+  NIGHT: ['BANKS', 'FAIR', 'HIGH'],
+  OVERCAST: ['OVERCAST'],
+  STORM: ['STORM'],
+};
+
+/** Clouds drift this fast (m/s): hardly, and before a storm. */
+const DRIFT = { calm: 6, storm: 28 };
+
+/** The clouds of a sky in a light; null where `amount` (0..1) is nothing. A grey or stormy sky is closed. */
+export function cloudsIn(light: SetLight, amount: number, seed: number, kind?: CloudKind): SkyClouds | null {
+  if (!(amount > 0)) return null;
+  const turn = CLOUDS_IN[light];
+  const closed = light === 'OVERCAST' || light === 'STORM';
+  return {
+    kind: kind ?? turn[Math.abs(seed) % turn.length],
+    amount: closed && !kind ? 0.65 + 0.35 * amount : amount,
+    seed,
+    speed: light === 'STORM' ? DRIFT.storm : DRIFT.calm,
+    heading: seed * 2.4,
+  };
 }
 
 // ---------------------------------------------------------------- the night sky

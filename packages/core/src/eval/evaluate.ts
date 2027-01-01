@@ -631,7 +631,7 @@ export class SceneEvaluator {
     }
     const scene = doc.getScene();
     const sceneWorld = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
-    const world = view ? view.world(sceneWorld) : sceneWorld;
+    const world = driftingSky(view ? view.world(sceneWorld) : sceneWorld, scene, frame);
     const activeCamera = scene.camera ? (byId.get(scene.camera) ?? null) : null;
     return {
       frame,
@@ -646,6 +646,13 @@ export class SceneEvaluator {
       errors: fs.errors,
     };
   }
+}
+
+/** The world with its clouds as far as the wind has carried them at a frame. */
+function driftingSky(world: WorldSettings, scene: SceneSettings, frame: number): WorldSettings {
+  const c = world.clouds;
+  if (!c?.speed || world.environment !== 'SKY') return world;
+  return { ...world, clouds: { ...c, time: (frame - scene.frame_start) / (scene.fps || 24) } };
 }
 
 /**

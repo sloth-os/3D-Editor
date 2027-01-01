@@ -74,9 +74,9 @@ own. Without scenes, put them apart with `location`.
 
 With `scene`, the script lights the place: `EXT. LIGHTHOUSE ISLAND - STORM NIGHT` is a storm,
 `INT. KITCHEN - EVENING` has its lamps lit and dusk in the window. `light` says it otherwise. A
-place that is seen at several hours is made once for each, with the same seed: the rocks and trees
-are the same, the sky, the lamps and the windows are those of the hour. A scene that plays in a set
-of another one takes over that set's sky with it: `film.scene {number: "4", set: "Harbour"}`.
+place that is seen at several hours is made once: its other scenes play in the same set
+(`film.scene {number: "4", set: "Harbour"}`) and get [hours of their
+own](#one-set-at-several-hours).
 
 ## Changing a set
 
@@ -189,16 +189,19 @@ and windows burn when it is dark, and the scenes that play in the set get its su
 | `sun_elevation`   | 1 … 89                                                        | by `light`                            | How high it stands (degrees)                                        |
 | `mist`            | 0 … 1                                                         | 0.1                                   | Clear air to thick fog                                              |
 | `clouds`          | 0 … 1                                                         | 0.4                                   | How many clouds                                                     |
+| `cloud_kind`      | `FAIR`, `TOWERS`, `BANKS`, `HIGH`, `OVERCAST`, `STORM`        | by `light` and the seed               | Which kind of clouds                                                |
 | `stars`, `aurora` | 0 … 1                                                         | some at night, 0                      | Stars and northern lights                                           |
 | `moon`            | true, false                                                   | at night                              | A moon in the sky                                                   |
 | `wind`            | 0 … 1                                                         | as it is; 0.9 in a storm              | How strongly plants sway                                            |
 | `world`           | true, false                                                   | true                                  | Gives the scenes that play in the set (else the project) its sky    |
 | `remove`          | true, false                                                   | false                                 | Back to the sky the set was planned with                            |
 
-Clouds, stars, moon and northern lights throw no shadows (`visible_shadow` off, see
-[Shadows](film-look.md#shadows)): no cloud takes the sun off the people or draws its edge on the
-ground. A storm fills the sky with large flat ones (`clouds: 0` leaves it bare), and in a storm or
-under a grey sky one stands before the sun.
+The clouds belong to the sky itself ([Clouds](film-look.md#clouds)): the light of the hour falls on
+them, they drift with the wind, and the sea mirrors them. `cloud_kind` chooses which: small white
+heaps, high towers, long banks, thin streaks, a grey lid or a storm; left out, the hour and the seed
+of the set do. `OVERCAST` and `STORM` close the sky before the sun, and `clouds: 0` leaves it bare.
+Clouds throw no shadows, and neither do stars, moon and northern lights (`visible_shadow` off, see
+[Shadows](film-look.md#shadows)), which stand behind them.
 
 A sun below 16° is drawn 2.4° large, as it feels near the horizon. "She looks at the sun" shows it
 over the land from where she stands; in a wood or a street something may stand before it. The
@@ -267,7 +270,7 @@ built by `set.create` or by hand.
   ([who stands where](film-editing.md#who-stands-where)). A room has a mark `door` for who comes in.
 - **Only in its own shots.** A set is there at the frames of the shots that show it. Sets that lie
   on top of each other at the origin do not disturb each other, and at frames no shot covers, all of
-  them are there.
+  them are there. To work on one alone, go to a frame of a shot that shows it.
 
 ## One set at several hours
 
@@ -342,6 +345,10 @@ people blue or green, each face gets a warm key besides, so that skin looks like
 
 A face in good light gets nothing, and one seen from behind only its edge. The lamps light their
 figure alone, go along with it and burn in the shots they are made for.
+
+Skin keeps its own tone. Dark skin gets up to a good stop more light than light skin, so that the
+face can be read, and still stands darker in the picture: lifted to the brightness of light skin it
+would lose its colour, and hair and clothes with it. Edge and eye light are the same for everybody.
 
 | Parameter    | Values      | Default | Meaning                                                                                                                                                          |
 | ------------ | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -480,6 +487,7 @@ layers that fade into the mist. 18 to 90 m wide, 40 m unless told otherwise.
 | `deadwood`    | 0 … 1              | 0.4      | Fallen logs, stumps, twigs          |
 | `lights_on`   | true, false        | true     | Light in the windows of the cabin   |
 | `crossing`    | `BRIDGE`, `STONES` | `BRIDGE` | How the path crosses the stream     |
+| `clouds`      | 0 … 1              | 0.35     | How many clouds stand in the sky    |
 
 ### Village Street (`VILLAGE_STREET`)
 
@@ -509,6 +517,7 @@ otherwise.
 | `bunting`  | true, false                        | false      | Little flags across the street                                                  |
 | `vehicles` | true, false                        | false      | Parked cars                                                                     |
 | `evening`  | true, false                        | false      | Dusk: windows and lamps are lit                                                 |
+| `clouds`   | 0 … 1                              | 0.35       | How many clouds stand in the sky                                                |
 
 ### Interior (`INTERIOR`)
 

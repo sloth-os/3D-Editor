@@ -1350,6 +1350,7 @@ function settingsSummary(scene: SceneDoc, world: WorldSettings, rigidBodies: num
               sun_rotation: round(world.sun_rotation),
               sun_intensity: round(world.sun_intensity),
               show_background: world.show_environment_background,
+              ...(world.clouds ? { clouds: { ...world.clouds, time: undefined } } : {}),
             },
           }
         : {}),

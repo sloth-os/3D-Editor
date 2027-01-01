@@ -19,6 +19,7 @@ import {
 } from '../site';
 import type { SetPlan, SetWay, TokenSwap } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
+import { clouds } from './land';
 
 /*
  * VILLAGE_STREET: a street that winds from the front to a square with a fountain and the church behind
@@ -43,6 +44,7 @@ const params = {
   bunting: flag(false, 'Little flags across the street'),
   vehicles: flag(false, 'Parked cars'),
   evening: flag(false, 'Dusk: windows and lamps are lit'),
+  clouds: share(0.35, 'How many clouds stand in the sky'),
 };
 
 /** Houses of their own shape in one street; further ones repeat them. */
@@ -87,6 +89,7 @@ interface Params {
   bunting: boolean;
   vehicles: boolean;
   evening: boolean;
+  clouds: number;
 }
 
 type Style = 'OLD_TOWN' | 'COTTAGES' | 'PAINTED';
@@ -1219,6 +1222,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     return c;
   });
   palette.ground = linearHex(base);
+  clouds(pl, { amount: p.clouds, light: p.evening ? 'DUSK' : 'DAY' });
   return finish(pl, b, { ...p }, palette, [2 * hx, 2 * hy], lightOf(b, p, s));
 }
 

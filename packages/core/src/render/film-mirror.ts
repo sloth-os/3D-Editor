@@ -5,6 +5,7 @@ import {
   lookupLevels,
   probeLighting,
   probeNearness,
+  veiledBackground,
   type EnvironmentLighting,
   type EnvLevel,
   type ProbeFace,
@@ -65,6 +66,8 @@ const JUMP = 0.2;
 /** Share by which the sheet may miss the true distance: less counts as met, more as a mere span. */
 const TRUE = 0.08;
 const SPAN = 0.3;
+/** So near the probe, as a share of the way to the sheet, a ray sees what the probe sees in its direction. */
+const RIM = 0.04;
 /** The blurred surroundings of the probe hold up to the first share of the way to them, and no more at the second. */
 const HOLDS = 0.5;
 const GONE = 1.2;
@@ -380,11 +383,12 @@ export function mirrorField(
 
   const mean = ground[3] > 0 ? ground.slice(0, 3).map((c) => c / ground[3]) : [0, 0, 0];
   const share = below > 0 ? covered / below : 0;
+  const sky = veiledBackground(faces, background);
   return {
     at,
     seen: probeLighting(faces, background),
     far: backgroundLighting((x, y, z, out) => {
-      background(x, y, z, out);
+      sky(x, y, z, out);
       if (z < 0) for (let c = 0; c < 3; c++) out[c] += (mean[c] - out[c]) * share;
     }),
     sheets: REACH.map((reach) => sheetOf(raw, n, reach)),
@@ -613,11 +617,18 @@ function follow(
       t = w > 1 + BEHIND ? meet(sheet, vx, vy, vz, dx, dy, dz, a, wa, b, w, 1 + BEHIND, true) : b;
     }
     seenAt(f, sheet, open, vx, vy, vz, dx, dy, dz, t, roughness, found);
+    // where the sheet begins it starts out as the sky beside it ends
+    const begun = smooth(0, RIM, slope * off);
+    if (begun < 1) {
+      around(f, off, open, dx, dy, dz, roughness, rim);
+      for (let c = 0; c < 3; c++) found[c] = rim[c] + (found[c] - rim[c]) * begun;
+    }
   } else outOfSight(f, open, dx, dy, dz, roughness, found);
   take(out, left, 1);
 }
 
 const found = new Float64Array(3);
+const rim = new Float64Array(3);
 
 /** Adds what was `found` for a share of what is `left` of a ray to out; returns what is left then. */
 function take(out: Float64Array, left: number, share: number): number {

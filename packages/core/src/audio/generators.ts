@@ -103,6 +103,10 @@ export function recipeInfo(recipe: Pick<SoundRecipe, 'generator' | 'params'>): R
   };
 }
 
+/** Names the sound a recipe makes: with the defaults of its generator written out. */
+export const recipeKey = (recipe: SoundRecipe): string =>
+  stableStringify([recipe.generator, recipeInfo(recipe)?.params ?? recipe.params, recipe.seed]);
+
 /** The last recipes rendered, the most recently used last. */
 const rendered = new Map<string, RecipeSound>();
 let renderedBytes = 0;
@@ -119,7 +123,7 @@ const bytesOf = (s: PcmSound): number => s.channels.reduce((sum, c) => sum + c.b
 export function renderRecipe(recipe: SoundRecipe): RecipeSound {
   const info = recipeInfo(recipe);
   if (!info) throw new Error(`There is no sound generator "${recipe.generator}"`);
-  const key = stableStringify([recipe.generator, info.params, recipe.seed]);
+  const key = recipeKey(recipe);
   const known = rendered.get(key);
   if (known) {
     rendered.delete(key);

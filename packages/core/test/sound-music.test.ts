@@ -209,6 +209,45 @@ describe('music.score and music.sting', () => {
     expect(top).toBeLessThan(0.003);
   });
 
+  it('differs from film to film in more than its motif', () => {
+    const pieces = [1, 2, 3, 4, 5, 6, 7, 8].map((theme) =>
+      compose(options({ key: 'AUTO', seconds: 40, theme }), 1),
+    );
+    const many = (f: (s: Score) => unknown) => new Set(pieces.map(f)).size;
+    expect(many((s) => s.key)).toBeGreaterThan(3);
+    expect(many((s) => s.tempo)).toBeGreaterThan(3);
+    expect(many((s) => s.notes.find((n) => n.role === 'MELODY')!.part)).toBe(3);
+    // the same theme in another mood is known again by its key
+    const other = compose(options({ key: 'AUTO', mood: 'SAD', seconds: 40 }), 1);
+    expect(other.key).toBe(pieces[0].key);
+  });
+
+  it('leaves the melody alone at the end of a wave', () => {
+    const s = compose(options({ seconds: 60, mood: 'TENSE', energy: 0.5 }), 1);
+    const ends = s.bars.filter((b) => b.phrase % 4 === 3 && b.count > 2 && b.place === b.count - 1);
+    expect(ends.length).toBeGreaterThan(0);
+    const [b] = ends;
+    const over = s.notes.filter(
+      (n) =>
+        n.role !== 'MELODY' && n.at < b.at + b.seconds * 0.9 && n.at + n.seconds > b.at + b.seconds * 0.65,
+    );
+    expect(over).toEqual([]);
+  });
+
+  it('begins with few, grows to a height and comes to rest', () => {
+    for (const mood of ['TENDER', 'TENSE', 'PLAYFUL', 'ADVENTUROUS']) {
+      const s = renderRecipe({ generator: 'music.score', params: { mood, seconds: 60, theme: 5 }, seed: 1 });
+      const level = (a: number, b: number) =>
+        measureLoudness({
+          rate: 48000,
+          channels: s.channels.map((c) => c.subarray(a * 48000, b * 48000)),
+        }).integrated;
+      const parts = [0, 1, 2, 3, 4].map((k) => level(k * 12, k * 12 + 12));
+      expect(Math.max(...parts.slice(1)) - parts[0], mood).toBeGreaterThan(1.5);
+      expect(parts.indexOf(Math.max(...parts)), mood).toBeGreaterThan(0);
+    }
+  });
+
   it('has its instruments in tune and heard', () => {
     // a fifth apart they beat against no partial: the level alone shows a note that is missing
     for (const kind of STINGS) {

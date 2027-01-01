@@ -29,7 +29,9 @@ them, come from the [model store](model-store.md).
 A thing is named by its name, by `KIND:name` where two kinds share a name (`SET:Lamp Room`), or by
 its id. An object that lies in a set or hangs from another one is no entry of the list, nor is a
 collection with nothing but light rigs or the makings of crowds and effects in it, but each can be
-taken by its name all the same.
+taken by its name all the same. Where an object shares its name with its surface or its sound, the
+name means the object. What an effect is made of is one thing: a flag and its pole, something that
+breaks with its pieces and their dust.
 
 ## How it comes
 
@@ -39,12 +41,15 @@ What belongs to a thing comes along; the thing itself does not drag the rest of 
   modifiers, emitters and instances use, and the empties its constraints aim at.
 - **What it only had to do with there stays behind:** the parent it hung from (it keeps the size and
   the turn it had), who held it and whom it looked at, the water it floated on, the people a lamp
-  was made for. `warnings` names what was left behind when it changes what is seen.
+  was made for, the posts a rope is tied to (its ends are held where they hang). `warnings` names
+  what was left behind when it changes what is seen.
 - **It comes without its acting.** A character stands at rest, upright and with its arms down,
   without the walks, looks, words and gestures of its old film. A prop comes without the ways it
-  went, but its own parts go on moving: the wheel of a mill turns, a flame flickers. A set keeps all
-  of its movement. With `motion: true` everything comes with the keys it had, at the frames they
-  were at.
+  went, the path it followed among them, but its own parts go on moving: the wheel of a mill turns,
+  a flame flickers, and what breaks is whole until then. A set keeps all of its movement. With
+  `motion: true` everything comes with the keys it had, at the frames they were at; who looks at
+  somebody, or is carried by somebody, needs them to come too, in the same call, and `warnings` says
+  so when they do not.
 - **Its names stay** unless they are taken: `Mira` becomes `Mira.001`, a second set `Lamp Room`
   becomes `Lamp Room 2`, with its parts.
 
@@ -54,17 +59,21 @@ fonts that the project has already, byte for byte, are not stored again.
 ## Where it goes
 
 `at` says where it comes to stand: a character with its feet, an object with its lowest point, a
-lamp or an effect with its origin. Without it that is the 3D cursor; several things keep their
-places among each other. A set stays where it stood, since sets lie on top of each other and each
-shot shows its own. A lamp or an effect keeps the height it had when `at` is left out, or with
-`keep_height`. `keep_place` leaves everything where it was in its project.
+lamp or an effect with its origin; with `motion` that is the place it has at the current frame. What
+a thing is made with (the block that cuts a hole into it, the empty it is mirrored at) keeps its
+place beside it. Without `at` that is the 3D cursor; several things keep their places among each
+other. A set stays where it stood, since sets lie on top of each other and each shot shows its own.
+A lamp or an effect keeps the height it had when `at` is left out, or with `keep_height`.
+`keep_place` leaves everything where it was in its project.
 
-In a film, a thing belongs to the set it stands in, as effects do
-([film-effects.md](film-effects.md)): `set` names another one, `scene` has it seen in some script
-scenes alone. A new set is entered in the film's sets; with `scene`, the shots of that script scene
-play in it, under its sky. A character that has the name of a role of the cast without an actor is
-cast in it, so that a script can come first and its people afterwards; `role` names another one. A
-role the film does not know yet is added with its voice.
+In a film, a thing belongs to the set it stands in and is seen with it alone, as effects are
+([film-effects.md](film-effects.md)): `set` names another one (`null`: none, seen everywhere),
+`scene` has it seen in some script scenes alone. People belong to no set, since they go from place
+to place, nor does an object that the script names in scenes of several places: the lantern that
+somebody carries home. A new set is entered in the film's sets; with `scene`, the shots of that
+script scene play in it, under its sky. A character that has the name of a role of the cast without
+an actor is cast in it, so that a script can come first and its people afterwards; `role` names
+another one, for one character at a time. A role the film does not know yet is added with its voice.
 
 What was brought in remembers where it is from: `library` in the custom properties of the object, or
 of the set's root, with the project, the item and which saving of the item it was.
@@ -74,8 +83,12 @@ of the set's root, with the project, the item and which saving of the item it wa
 A character that was changed in the library, or in the film it is from, is brought up to date where
 it plays with `library.update`: its shape, rig, clothes, hair and surfaces become those of the new
 version, while its place, its acting, its looks and what it holds stay as they are in this film. The
-same goes for props and other objects. What somebody changed here on the thing itself is replaced:
-the answer lists the parts. Sets are not updated, since every film dresses them for itself.
+same goes for a figure from another program ([film-characters.md](film-characters.md)), which takes
+the place of such a figure but not of one of the film's own characters, and for props and other
+objects. What somebody changed here on the thing itself is replaced: the answer lists the parts,
+those of a figure included: `changed`, `added`, `removed`. A duplicate made here is brought up to
+date by itself, without touching the first one. Sets are not updated, since every film dresses them
+for itself.
 
 Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
 a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than
@@ -114,7 +127,7 @@ So it is on the server's disk or on the WebDAV server where the projects are, on
 everybody who works there, agents included. A browser without the editor server uses the WebDAV
 server it saves to, else its own storage (IndexedDB); it then draws the pictures itself, in a
 worker. The embedded desk ([embedding.md](embedding.md)) has nothing of this: its host keeps a
-library of its own.
+library of its own. A place that has no room or refuses to write says so, and keeps no half item.
 
 With an editor server that keeps the library, the server reads the project it takes a thing from:
 saving waits for the project to be synced with it, and is refused with a word on why where sync is
@@ -154,16 +167,16 @@ tools and the model store share. It reads a project where its room holds it, lis
 opens in a render process, and writes items one after the other, the card last: two who save the
 same name at once get one item, and what has no card yet is none.
 
-| Route                                                           | What it does                                                                                                         |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/projects/:id/things?kinds=&query=&limit=`             | What a project offers: `{counts, things, more}`                                                                      |
-| `GET /api/projects/:id/file`                                    | The project as a file                                                                                                |
-| `GET /api/projects/:id/file?things=&motion=1`                   | Some of its things as a file, with a picture of the first; `x-warnings` (URL-encoded JSON) says what was left behind |
-| `POST /api/projects/file?name=`                                 | A new project from the file in the body: 201 `{id, name}`                                                            |
-| `GET /api/library?query=&kind=&limit=`                          | `{items, total, more}`                                                                                               |
-| `POST /api/library {project, thing, name?, tags?, replace?}`    | Keeps a thing: 201 `{item, warnings}`, 200 when it replaced one; 400 when the name is taken                          |
-| `GET /api/library/:item`, `PATCH {name?, tags?}`, `DELETE`      | One item, by id, name or `KIND:name`                                                                                 |
-| `GET /api/library/:item/file`, `GET /api/library/:item/picture` | Its project file; its picture, with an ETag                                                                          |
+| Route                                                           | What it does                                                                                                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects/:id/things?kinds=&query=&limit=`             | What a project offers: `{counts, things, more}`                                                                                                                      |
+| `GET /api/projects/:id/file`                                    | The project as a file                                                                                                                                                |
+| `GET /api/projects/:id/file?things=&motion=1&picture=0`         | Some of its things as a file, with a picture of the first (not with `picture=0`: it may take ten seconds); `x-warnings` (URL-encoded JSON) says what was left behind |
+| `POST /api/projects/file?name=`                                 | A new project from the file in the body: 201 `{id, name}`                                                                                                            |
+| `GET /api/library?query=&kind=&limit=`                          | `{items, total, more}`                                                                                                                                               |
+| `POST /api/library {project, thing, name?, tags?, replace?}`    | Keeps a thing: 201 `{item, warnings}`, 200 when it replaced one; 400 when the name is taken                                                                          |
+| `GET /api/library/:item`, `PATCH {name?, tags?}`, `DELETE`      | One item, by id, name or `KIND:name`                                                                                                                                 |
+| `GET /api/library/:item/file`, `GET /api/library/:item/picture` | Its project file; its picture, with an ETag                                                                                                                          |
 
 They take the same token as the project routes. The operators that bring things in, `library.append`
 and `library.update`, read a project file from `data` (base64), or the program that runs them hands
@@ -174,5 +187,6 @@ routes, so Ctrl+Z takes back what they did and only that.
 ## What is left out
 
 Things are copied, not linked: a change in the library reaches a film when somebody brings it up to
-date there. Whole scenes with their shots and their acting are not taken over; a project can be
-duplicated instead, and its film re-cut. `.blend` files are not read.
+date there. Whole scenes with their shots and their acting are not taken over. Instead, duplicate
+the project (**File → Save a Copy…**, then **File → Open File…** as a project of its own) and cut
+its film anew. `.blend` files are not read.

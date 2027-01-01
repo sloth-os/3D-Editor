@@ -18,6 +18,7 @@ import {
   type SoundBus,
 } from '@3d-editor/core';
 import { WavFile } from '../render/wav-file';
+import { soundStore, type SoundStoreOptions } from '../render/sound-store';
 import { decodeSound } from '../video/sound-decode';
 
 /*
@@ -46,6 +47,10 @@ export interface FilmListenRequest {
   width: number;
   /** What an earlier listening to this state of the project measured. */
   measured?: MixMeasurement;
+  /** Where the sounds of the film are kept (render/sound-store.ts). */
+  sounds?: SoundStoreOptions;
+  /** When to answer with what there is (Date.now()): the next listening goes on from it. */
+  until: number;
   /** The WAV file to write. */
   wav?: string;
   ffmpegPath: string;
@@ -58,7 +63,15 @@ export interface FilmAnswers {
   overview: FilmOverviewData;
   check: FilmFinding[];
   look: FilmFinding[];
-  listen: FilmListening & { samples: number };
+  listen: (FilmListening & { samples: number }) | FilmUnheard;
+}
+
+/** A listening for which the time was too short. */
+export interface FilmUnheard {
+  /** The share of the film whose sounds are made and measured. */
+  ready: number;
+  /** When all of it is: for the next listening. */
+  measurement: MixMeasurement | null;
 }
 
 export type FilmTopic = keyof FilmQuestions;
@@ -109,6 +122,10 @@ function look(entry: ExportRenderDocument, shot: string): FilmFinding[] {
 
 async function listen(doc: SceneDoc, o: FilmListenRequest): Promise<FilmAnswers['listen']> {
   const wav = o.wav ? await WavFile.create(o.wav, 'S16') : null;
+  const sounds = o.sounds && soundStore(o.sounds);
+  const late = new Error('no time left');
+  let measurement: MixMeasurement | null = null;
+  let ready = 0;
   let samples = 0;
   try {
     const heard = await listenFilm(doc, {
@@ -117,10 +134,15 @@ async function listen(doc: SceneDoc, o: FilmListenRequest): Promise<FilmAnswers[
       buses: o.buses,
       width: o.width,
       measured: o.measured,
+      keep: sounds?.keep,
+      onProgress: (share) => (ready = share),
+      onMeasured: (m) => (measurement = m),
       decode: (bytes, mime) => decodeSound(o.ffmpegPath, bytes, mime, o.dir),
       pause: async () => {
         await new Promise<void>((r) => setImmediate(r));
         if (existsSync(o.stopFile)) throw new Error('the listening was stopped');
+        // only where the next call has less to do: it never goes round in circles
+        if (Date.now() > o.until && (sounds?.stored || (measurement && !o.measured))) throw late;
       },
       onBlock: async (block) => {
         samples += block[0].length;
@@ -128,6 +150,9 @@ async function listen(doc: SceneDoc, o: FilmListenRequest): Promise<FilmAnswers[
       },
     });
     return { ...heard, samples };
+  } catch (err) {
+    if (err === late) return { ready, measurement };
+    throw err;
   } finally {
     await wav?.close();
   }

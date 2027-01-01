@@ -611,7 +611,7 @@ export class ViewportEngine {
     // every render of the scene in it (transmission pictures, selection outlines)
     this.renderer.shadowMap.autoUpdate = false;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.sky = new ViewportSky(this.pmrem);
+    this.sky = new ViewportSky(this.pmrem, () => this.invalidate());
     this.worldEnv = new WorldEnvironment(this.pmrem);
     this.objects = new SceneObjects(this.scene, this.overlay, () => this.requestRender());
     this.sprites = new ViewportSprites(this.scene);
@@ -1251,7 +1251,7 @@ export class ViewportEngine {
     }
     // procedural sky (Rendered) and mist (Material Preview / Rendered) override the above
     const pictured = env?.sun ? { sun: env.sun, scale: env.scale } : null;
-    this.sky.apply(this.scene, ev, shading, r.shadowMap.enabled, pictured);
+    this.sky.apply(this.scene, ev, shading, r.shadowMap.enabled, pictured, this.finalShading);
     const content = env && this.worldEnv.content;
     // (a clay render has no effects in it, like the core renderer's)
     const clay = this.finalShading && shading === 'SOLID';

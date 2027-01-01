@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SceneDoc, createEditorState, createOperatorRegistry, exportScene } from '@3d-editor/core';
-import { PLAIN, newProject } from './helpers';
+import { PLAIN, changedFraction, newProject, viewportShot } from './helpers';
 
 /*
  * What a film looks like, made by hand (docs/film-interface.md) in a real browser, on a wide screen and on
@@ -72,6 +72,40 @@ for (const [title, viewport] of [
 ] as const)
   test.describe(title, () => {
     test.use({ viewport, hasTouch: viewport.width < 760 });
+
+    test('clouds come into the sky of the viewport', async ({ page }) => {
+      test.setTimeout(240_000);
+      const errors: string[] = [];
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await start(page);
+      // the scene's camera looks over the cube into the sky, away from the sun
+      await run(page, 'world.sky_set', { sun_elevation: 0.7, sun_rotation: 3.1 });
+      await run(page, 'data.set_property', {
+        kind: 'objects',
+        target: 'Camera',
+        values: { location: [0, -6, 1.5], rotation_euler: [1.9, 0, 0] },
+      });
+      await run(page, 'view3d.view_camera');
+      await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
+      if (narrow(page)) await page.getByTestId('bottom-tab-properties').click();
+      await page.getByTestId('prop-tab-world').click();
+      await expect(page.getByTestId('world-clouds-kind')).toHaveValue('');
+      const bare = await viewportShot(page);
+      await page.getByTestId('world-clouds-kind').selectOption('TOWERS');
+      await expect(page.getByTestId('world-clouds-amount')).toHaveText('0.5');
+      await run(page, 'world.clouds_set', { amount: 1, seed: 3, speed: 0 });
+      // a coarse picture of them first, from a worker, then the sharp one
+      await expect
+        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .toBeGreaterThan(0.08);
+      await fits(page, 'prop-content-world');
+      // and gone again
+      await page.getByTestId('world-clouds-kind').selectOption('');
+      await expect
+        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .toBeLessThan(0.02);
+      expect(errors.filter((e) => /shader|webgl|glsl|worker/i.test(e))).toEqual([]);
+    });
 
     test('a set, a character on its mark, a face, light and a look', async ({ page }) => {
       test.setTimeout(420_000);

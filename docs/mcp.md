@@ -544,7 +544,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 515 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 516 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -1906,7 +1906,9 @@ or the timecode `"00:01:04:12"`.
   each bus, the loudness against its target, a spectrogram and the lines where they are said. Of
   each line it says how many decibels it stands `above` everything else: less than 6 is hard to
   understand. `strip` listens to one strip while it lasts and only to its bus. At most 10 minutes at
-  once; the first call takes the time of the whole mix, later ones are quick while nothing changes.
+  once. The first call makes the sounds of the film, which are then kept on the server. When that
+  takes longer than 40 seconds the answer is `{ready, more}`: how much is made so far; the same call
+  goes on from there. Later calls are quick while nothing changes.
 - **`film_check`** gives what `film.check` finds, the worst first, and for many findings the `call`
   that mends it. `continuity` looks through the cameras at every cut. `pictures` draws every shot
   small and judges it: `picture_dark`, `picture_burnt`, `face_dark` and others; `sound` listens to

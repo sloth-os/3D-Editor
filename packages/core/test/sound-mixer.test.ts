@@ -227,6 +227,27 @@ describe('film mixer', () => {
     expect(db((await plain(doc)).mixBlock(0, 8 * RATE)[0], 3.6)).toBeCloseTo(0, 1);
   });
 
+  it('lowers them further under a whisper, by what it is quieter', async () => {
+    const under = async (delivery: string, gain_db = 0): Promise<number> => {
+      const doc = film(8);
+      const bed = addFile(doc, [tone(8, 200, 0.1)]);
+      const recipe = { generator: 'voice.speech', params: { text: 'Hold on to me now.', delivery }, seed: 1 };
+      const line = doc.addSound({ name: 'Line', source: 'RECIPE', recipe, duration: 1.5 });
+      place(doc, line, { bus: 'DIALOGUE', frame_start: 72, gain_db });
+      place(doc, bed, { bus: 'MUSIC', pan: -1 });
+      const only = createFilmMixer(doc, { buses: ['MUSIC'] });
+      await only.prepare({ measure: false });
+      const [l] = only.mixBlock(0, 8 * RATE);
+      return gainToDb((rms(l, 3.5 * RATE, 3.5 * RATE + 2400) * Math.SQRT2) / 0.1);
+    };
+    expect(await under('NORMAL')).toBeCloseTo(-8, 0);
+    expect(await under('WHISPER')).toBeCloseTo(-14, 0);
+    // somebody made the line louder: the music need not give way any more
+    expect(await under('WHISPER', 6)).toBeCloseTo(-8, 0);
+    // a line that cannot be heard at all has no bottomless hole in the music
+    expect(await under('WHISPER', -20)).toBeCloseTo(-17, 0);
+  });
+
   it('brings the film to the loudness asked for and holds its true peak; stems add up to the mix', async () => {
     const doc = film(20);
     const bed = addFile(doc, [tone(20, 500, 0.1)]);

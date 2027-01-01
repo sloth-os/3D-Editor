@@ -14,7 +14,7 @@ import { nameTaken, openRoomOr404, safeFileName } from './projects';
 /*
  * REST routes of the library and of project files (docs/library.md), the same service as the library_* tools:
  *   GET    /api/projects/:id/things?kinds=&query=&limit=        what the project offers
- *   GET    /api/projects/:id/file[?things=a,b][&motion=1]       the project, or some of its things, as a .3dproject
+ *   GET    /api/projects/:id/file[?things=a,b][&motion=1][&picture=0]   the project, or some of its things, as a .3dproject
  *   POST   /api/projects/file[?name=]                           a new project from such a file (the body as it is)
  *   GET    /api/library?query=&kind=&limit=                     the items of the library
  *   POST   /api/library {project, thing, name?, tags?, replace?}   keeps a thing of a project
@@ -41,6 +41,8 @@ const thingsQuery = strictArgObject({
 const fileQuery = strictArgObject({
   things: names.pipe(z.array(z.string().max(400)).min(1).max(100)).optional(),
   motion: flag.optional(),
+  /** '0': without the picture of the first thing, which may take ten seconds to draw. */
+  picture: flag.default(true),
   token: z.string().optional(),
 });
 const openQuery = strictArgObject({
@@ -75,6 +77,14 @@ function gone(reply: FastifyReply): AbortSignal {
     if (!reply.raw.writableFinished) abort.abort();
   });
   return abort.signal;
+}
+
+/** Warnings as a header, which is bytes: names in other scripts travel encoded. Those that do not fit are left out. */
+export function warningsHeader(warnings: readonly string[], most = 4000): string {
+  const fit = [...warnings];
+  const text = () => encodeURIComponent(JSON.stringify(fit));
+  while (fit.length && text().length > most) fit.pop();
+  return text();
 }
 
 function sendProjectFile(reply: FastifyReply, name: string, file: Uint8Array): FastifyReply {
@@ -132,13 +142,11 @@ export async function registerLibraryRoutes(
   app.get('/api/projects/:id/file', async (request, reply) => {
     const q = fileQuery.safeParse(request.query ?? {});
     if (!q.success) return badRequest(reply, q.error);
-    const { things, motion } = q.data;
+    const { things, motion, picture } = q.data;
     return onProject(request, reply, 'saving the project file', async (room, signal) => {
       if (!things) return sendProjectFile(reply, room.scene.name, await library.pack(room, signal));
-      const t = await library.take(room, { things, motion, picture: true }, signal);
-      // (header values are bytes: names in other scripts travel encoded)
-      if (t.warnings.length)
-        reply.header('x-warnings', encodeURIComponent(JSON.stringify(t.warnings)).slice(0, 4000));
+      const t = await library.take(room, { things, motion, picture }, signal);
+      if (t.warnings.length) reply.header('x-warnings', warningsHeader(t.warnings));
       return sendProjectFile(reply, t.things.length === 1 ? t.things[0].name : room.scene.name, t.file);
     });
   });

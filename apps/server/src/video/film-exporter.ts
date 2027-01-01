@@ -34,6 +34,7 @@ import { ToolError } from '../mcp/agent';
 import type { FilmFrameResult, FilmLayersResult, FilmPictures, FilmSoundResult } from '../render/film';
 import { freeDisk } from '../render/picture-store';
 import type { RenderThread } from '../render/pool';
+import type { SoundStoreOptions } from '../render/sound-store';
 import type { DocRef, PhysicsFrame, RawFrame } from '../render/protocol';
 import {
   MAX_BYTES_AHEAD,
@@ -445,6 +446,11 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       const stopFile = file('.stop');
       const stop = () => void writeFile(stopFile, '').catch(() => undefined);
       signal.addEventListener('abort', stop, { once: true });
+      const sounds: SoundStoreOptions | null = env.pictures && {
+        ...env.pictures,
+        read: params.reuse,
+        write: (await freeDisk(env.pictures.dir)) > MIN_FREE_BYTES,
+      };
       try {
         sound = await onOne((t) =>
           t.call<FilmSoundResult>({
@@ -458,6 +464,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
                   stems: Object.fromEntries(SOUND_BUSES.map((b) => [b, file(`stem-${b.toLowerCase()}.wav`)])),
                 }
               : {}),
+            ...(sounds ? { sounds } : {}),
             ffmpegPath: env.ffmpegPath,
             stopFile,
           }),

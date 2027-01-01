@@ -38,7 +38,7 @@ const FIELD_SCHEMAS: Partial<Record<DatablockKind, Record<string, z.ZodType>>> =
 
 /** Fields that a datablock has only once they are changed, with what they are until then. */
 const OPTIONAL_FIELDS: Partial<Record<DatablockKind, Record<string, unknown>>> = {
-  objects: { visible_shadow: true },
+  objects: { visible_shadow: true, behind_clouds: false },
 };
 
 /** Hints for fields that are set through other operators. */
@@ -92,7 +92,8 @@ export function registerDataOperators(reg: OperatorRegistry): void {
         'scene/render/world): the datablock id or name, or for object data the object that uses it: the name or ' +
         'id of a light object (kind lights), camera object (cameras) or mesh object (meshes), or of an object with ' +
         'one material (materials). Field names follow Blender (e.g. location, rotation_euler, hide_viewport, ' +
-        'visible_shadow (off: the object is seen but throws no shadows), energy, ' +
+        'visible_shadow (off: the object is seen but throws no shadows), behind_clouds (on: it stands in the sky, ' +
+        'the clouds of the sky pass before it), energy, ' +
         'spot_size, shadow_soft_size, size, lens, clip_end, dof_use, base_color, resolution_x, frame_end). Light ' +
         'and camera values are validated like light.properties_set / camera.properties_set (ranges, clip_end > ' +
         'clip_start, a camera cannot focus on itself), which are the friendlier tools for them (several objects, ' +

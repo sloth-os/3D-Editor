@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import {
   meshBounds,
-  skyEquirect,
   skySun,
   type EnvironmentSun,
   type EvaluatedScene,
   type MeshData,
   type WorldSettings,
 } from '@3d-editor/core';
+import { CloudSkies, hasClouds, skyTexture, type CloudySky } from './cloud-sky';
 import { setProceduralScene } from './materials';
+import { skyPicture } from './sky-work';
 import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
 
 /*
@@ -20,18 +21,17 @@ import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
  *   DirectionalLight with the irradiance of `skySun` (W/m², like SUN lamps), whose shadow map is
  *   fitted to each render's camera like a SUN lamp's (sun-shadow.ts, {@link ViewportSky.fitShadow}).
  *   Sky radiance is scaled by world strength × environment_strength like in every other renderer;
- *   the sky ignores environment_rotation (sun_rotation orients it).
+ *   the sky ignores environment_rotation (sun_rotation orients it). Clouds take seconds to draw and come
+ *   from a worker (cloud-sky.ts); until they are there the sky is shown without them.
  * - environment IMAGE: the sun of an .hdr picture (world-env.ts) is the same light.
  * - mist (Material Preview and Rendered): three.js FogExp2 with the world mist density and colour,
  *   i.e. 1 − exp(−(density·depth)²) over the view depth, exactly what the CPU renderer applies.
  */
 
-/** Largest finite half float. */
-const HALF_MAX = 65504;
-
 type Box = { min: number[]; max: number[] };
 const boxes = new WeakMap<MeshData, Box | null>();
 
+/** Names a sky without its clouds. */
 function skyKey(w: WorldSettings): string {
   return JSON.stringify([
     w.sky_zenith_color,
@@ -45,37 +45,13 @@ function skyKey(w: WorldSettings): string {
   ]);
 }
 
-/** Equirect texture (three.js layout: row 0 = nadir) from the core image (row 0 = zenith). */
-function equirectTexture(
+/** Equirect texture (three.js layout: row 0 = nadir) of a sky. */
+const equirectTexture = (
   world: WorldSettings,
   width: number,
   height: number,
   sun: boolean,
-): THREE.DataTexture {
-  const src = skyEquirect(world, width, height, { sun });
-  const data = new Uint16Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    const from = (height - 1 - y) * width;
-    for (let x = 0; x < width; x++) {
-      const i = (from + x) * 3;
-      const o = (y * width + x) * 4;
-      for (let k = 0; k < 3; k++) {
-        const v = src[i + k];
-        data[o + k] = THREE.DataUtils.toHalfFloat(v > 0 ? (v < HALF_MAX ? v : HALF_MAX) : 0);
-      }
-      data[o + 3] = THREE.DataUtils.toHalfFloat(1);
-    }
-  }
-  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.LinearSRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
+): THREE.DataTexture => skyTexture(skyPicture(world, { width, height, sun }));
 
 /** World-space bounding sphere of the visible meshes (null when there are none). */
 function sceneBounds(ev: EvaluatedScene): THREE.Sphere | null {
@@ -106,8 +82,14 @@ export class ViewportSky {
   private envKey = '';
   private backgroundKey = '';
   private readonly fog = new THREE.FogExp2(0xffffff, 0);
+  private readonly clouds: CloudSkies;
 
-  constructor(private readonly pmrem: THREE.PMREMGenerator) {
+  /** `ready` is called when clouds that were still to be drawn can be shown. */
+  constructor(
+    private readonly pmrem: THREE.PMREMGenerator,
+    ready: () => void = () => undefined,
+  ) {
+    this.clouds = new CloudSkies(pmrem, ready);
     this.sun.name = 'Sky Sun';
     this.sun.shadow.mapSize.set(SUN_SHADOW_MAP_SIZE, SUN_SHADOW_MAP_SIZE);
     this.sun.shadow.radius = 2;
@@ -117,7 +99,8 @@ export class ViewportSky {
    * Updates environment, background, sun light and fog for a shading mode. Call after the engine
    * set its own environment/background (on every sync): the sky overrides them in Rendered shading.
    * Also publishes the evaluated scene for the procedural materials (`setProceduralScene`).
-   * `pictured`: the sun of the picture that is the world, with the strength it shines with.
+   * `pictured`: the sun of the picture that is the world, with the strength it shines with. `final`: the
+   * picture is drawn once, so it waits for its clouds.
    */
   apply(
     scene: THREE.Scene,
@@ -125,6 +108,7 @@ export class ViewportSky {
     shading: string,
     castShadows: boolean,
     pictured: { sun: EnvironmentSun; scale: number } | null = null,
+    final = false,
   ): void {
     setProceduralScene(scene, ev);
     const world = ev.world;
@@ -138,9 +122,15 @@ export class ViewportSky {
     // lighting: a small sun-less equirect is plenty for PMREM; the sharp background (with the sun
     // disc) is only built while it is shown, so animated skies stay cheap
     const key = skyKey(world);
-    if (key !== this.envKey || !this.envTarget) {
+    const cloudy: CloudySky | null = !hasClouds(world)
+      ? null
+      : final
+        ? this.clouds.now(world, key)
+        : this.clouds.look(world, key);
+    const bare = cloudy || !world.clouds ? world : { ...world, clouds: null };
+    if (!cloudy && (key !== this.envKey || !this.envTarget)) {
       this.envKey = key;
-      const env = equirectTexture(world, 256, 128, false);
+      const env = equirectTexture(bare, 256, 128, false);
       this.envTarget?.dispose();
       this.envTarget = this.pmrem.fromEquirectangular(env);
       env.dispose();
@@ -150,16 +140,16 @@ export class ViewportSky {
       ? Math.max(0, world.environment_strength)
       : 1;
     const scale = strength * envStrength;
-    scene.environment = this.envTarget.texture;
+    scene.environment = cloudy?.environment ?? this.envTarget!.texture;
     scene.environmentIntensity = scale;
     scene.environmentRotation.set(Math.PI / 2, 0, 0);
     if (world.show_environment_background) {
-      if (key !== this.backgroundKey || !this.background) {
+      if (!cloudy && (key !== this.backgroundKey || !this.background)) {
         this.backgroundKey = key;
         this.background?.dispose();
-        this.background = equirectTexture(world, 1024, 512, true);
+        this.background = equirectTexture(bare, 1024, 512, true);
       }
-      scene.background = this.background;
+      scene.background = cloudy?.background ?? this.background;
       scene.backgroundIntensity = scale;
       scene.backgroundBlurriness = 0;
       scene.backgroundRotation.set(Math.PI / 2, 0, 0);
@@ -231,6 +221,7 @@ export class ViewportSky {
   }
 
   dispose(): void {
+    this.clouds.dispose();
     this.envTarget?.dispose();
     this.background?.dispose();
     this.envTarget = null;

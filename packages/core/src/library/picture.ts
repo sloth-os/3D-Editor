@@ -14,6 +14,7 @@ import { encodePNG } from '../render/png';
 import { listSets, skyOfSet } from '../sets/write';
 import { threeQuarterView } from '../store/thumbnail';
 import type { Thing, ThingKind } from './kinds';
+import { Holdings } from './things';
 
 /*
  * The picture of a thing for the cards of the library: a place from the first of its cameras under its own sky, a
@@ -130,6 +131,11 @@ export function thingPicture(
       ball.faceSmooth = ball.faces.map(() => true);
       const data = doc.addMesh('Ball', ball);
       doc.addObject({ type: 'MESH', name: 'Ball', data, material_slots: [thing.id] });
+    }
+    // (the block that cut a hole into it is no part of it)
+    if (thing.kind === 'OBJECT') {
+      const own = new Set(new Holdings(doc).family(thing.id).map((o) => o.id));
+      for (const o of doc.listObjects()) if (!own.has(o.id)) doc.updateObject(o.id, { hide_render: true });
     }
     studio(doc);
   }

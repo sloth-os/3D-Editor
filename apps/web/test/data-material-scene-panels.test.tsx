@@ -733,6 +733,21 @@ describe('Scene, World and Render tabs', () => {
     expect(w().sun_intensity).toBe(5);
     fireEvent.change(byTestId(container, 'world-sky-preset')!, { target: { value: 'SUNSET' } });
     expect(w().sun_elevation).toBeCloseTo((2 * Math.PI) / 180);
+    // clouds: a kind puts them there, and the fields change them, each in one undo step
+    expect(w()).not.toHaveProperty('clouds');
+    expect(byTestId(container, 'world-clouds-amount')).toBeNull();
+    fireEvent.change(byTestId(container, 'world-clouds-kind')!, { target: { value: 'TOWERS' } });
+    expect(w().clouds).toEqual({ kind: 'TOWERS', amount: 0.5, seed: 1, speed: 6 });
+    typeNumber(byTestId(container, 'world-clouds-amount')!, '0.8');
+    typeNumber(byTestId(container, 'world-clouds-seed')!, '7');
+    typeNumber(byTestId(container, 'world-clouds-heading')!, '90');
+    expect(w().clouds).toMatchObject({ kind: 'TOWERS', amount: 0.8, seed: 7, speed: 6 });
+    expect(w().clouds!.heading).toBeCloseTo(Math.PI / 2);
+    act(() => void s.undo.undo());
+    expect(w().clouds).not.toHaveProperty('heading');
+    fireEvent.change(byTestId(container, 'world-clouds-kind')!, { target: { value: '' } });
+    expect(w().clouds).toBe(null);
+    expect(byTestId(container, 'world-clouds-amount')).toBeNull();
     // the Mist panel starts closed while there is no mist
     expect(byTestId(container, 'world-mist-distance')).toBeNull();
     fireEvent.click([...container.querySelectorAll('.panel-header')].find((h) => h.textContent === '▸Mist')!);

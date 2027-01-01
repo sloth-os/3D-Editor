@@ -348,8 +348,9 @@ the cloth: hair, grass or a boat of one's own can follow it.
 
 `fx.ocean_add` makes a sea, a lake, a pond or a river that moves. The waves are a sum of many
 running waves, so any frame is worked out at once. They lie down towards a shore, and where they
-break they leave foam. The water is dark where it is deep, light over shallow ground and through
-thin crests; it mirrors the sky and what stands in it.
+break they leave foam, torn into flakes and full of holes. The water is dark where it is deep, light
+over shallow ground and through thin crests; it mirrors the sky, what stands in it and light in the
+air such as the beam of a lighthouse.
 
 | Water    | What it is                                                                 |
 | -------- | -------------------------------------------------------------------------- |

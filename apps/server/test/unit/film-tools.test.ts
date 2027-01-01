@@ -225,6 +225,21 @@ describe('film_listen', () => {
   });
 });
 
+describe('film_listen, when its time was too short', () => {
+  it('says how far it is and that the same call goes on', async () => {
+    answers.listen = () => ({
+      heard: null,
+      ready: 0.416,
+      image: null,
+      file: null,
+      seconds: 40,
+      warnings: [],
+    });
+    const r = await call('film_listen', { project: 'p1' });
+    expect(r.body).toMatchObject({ ready: 0.42, more: expect.stringContaining('The same call') });
+  });
+});
+
 describe('film_check', () => {
   const finding = (n: number) => ({
     severity: 'warning',

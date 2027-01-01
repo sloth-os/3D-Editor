@@ -5,7 +5,7 @@ import { meshBounds } from '../mesh/types';
 import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
-import { evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
+import { cloudsBefore, evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
 import type { WaterShade } from './water';
 import {
   envBRDF,
@@ -86,6 +86,8 @@ export interface PixelBuffers {
  * the packed ambient share (-1 when not tracked).
  */
 const SHADE_VALUES = 13;
+/** Width (radians) the clouds before stars and a moon are seen with. */
+const CLOUD_LOOK = 0.002;
 
 /**
  * Packs a sample's ambient share (ambient radiance / its colour, per channel, 0..1) into 3 × 10 bits.
@@ -148,6 +150,8 @@ export interface SurfaceMaterial {
   film?: FilmSurface | null;
   /** The painting of the mesh (`MeshData.paint`) lies over the base colour. */
   painted?: boolean;
+  /** It stands in the sky itself: the sky's clouds pass before it. */
+  behindClouds?: boolean;
   /** Number of the material among those of the picture (1…255), for `Rasterizer.parts`. */
   number?: number;
 }
@@ -442,6 +446,7 @@ export class Rasterizer {
   private readonly pn: Vec3 = [0, 0, 0];
   private readonly skyTmp = new Float64Array(3);
   private readonly skyTmp2 = new Float64Array(3);
+  private readonly cloudTmp = new Float64Array(4);
   private readonly brdfTmp = new Float64Array(2);
   /** Reads the image maps of `SurfaceMaterial.maps`. */
   private readonly mapSampler = new MapSampler({ world: 7, uv: 14, object: 16, normal: 19 });
@@ -1563,6 +1568,20 @@ export class Rasterizer {
               ag *= 1 - m;
               ab *= 1 - m;
             }
+          }
+          if (mat.behindClouds === true && this.sky !== null) {
+            // it stands in the sky itself
+            const e = this.view.eye;
+            const x = wx - e[0];
+            const y = wy - e[1];
+            const z = wz - e[2];
+            const l = Math.hypot(x, y, z) || 1;
+            const c = this.cloudTmp;
+            cloudsBefore(this.sky.model, x / l, y / l, z / l, CLOUD_LOOK, c);
+            const k = this.sky.scale;
+            r = r * c[3] + c[0] * k;
+            g = g * c[3] + c[1] * k;
+            b = b * c[3] + c[2] * k;
           }
           if (msaa) {
             const o = slot * SHADE_VALUES;

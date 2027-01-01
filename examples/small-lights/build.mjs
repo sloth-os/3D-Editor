@@ -966,6 +966,8 @@ stage('light', async () => {
     tell(`  scene ${scene.scene ?? scene.number}: ${scene.from ?? ''} ${scene.why ?? ''}`);
     for (const x of scene.people ?? scene.shots ?? []) tell(`    ${JSON.stringify(x).slice(0, 220)}`);
   }
+  // long quiet banks over the sea after the storm, in place of the heaps the set has by itself
+  await op('world.clouds_set', { scene: '8', kind: 'BANKS', amount: 0.5, seed: 2, speed: 3 });
 });
 
 // Night is teal and blue-grey, people are yellow and red, and gold belongs to the small lights until the dawn takes it up.

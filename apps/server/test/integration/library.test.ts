@@ -1,3 +1,4 @@
+import { warningsHeader } from '../../src/api/library';
 import path from 'node:path';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -224,5 +225,16 @@ describe('the library', () => {
     expect(readProjectCard(new Uint8Array(await some.arrayBuffer())).card.things).toMatchObject([
       { name: 'Lantern' },
     ]);
+    const bare = await http(`/api/projects/${first}/file?things=Lantern&picture=0`);
+    expect(readProjectCard(new Uint8Array(await bare.arrayBuffer())).picture).toBeNull();
+  });
+
+  it('says in a header what was left behind, whole sentences only', () => {
+    const many = Array.from({ length: 100 }, (_, i) => `Die Bewegung von „Jürgen ${i}“`);
+    const said = warningsHeader(many);
+    expect(said.length).toBeLessThanOrEqual(4000);
+    const back = JSON.parse(decodeURIComponent(said)) as string[];
+    expect(back.length).toBeGreaterThan(10);
+    expect(back).toEqual(many.slice(0, back.length));
   });
 });

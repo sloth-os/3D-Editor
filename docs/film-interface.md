@@ -663,6 +663,11 @@ The panel **Light** of the Lighting workspace, for the film, the scene or the sh
 
 What these panels do needs no form of the last operation: it is changed in the panel itself.
 
+The sky of the project itself is in the World tab of the Properties, with the environment **Sky**:
+its colours and its sun, and under **Clouds** their kind, amount, size and seed, and the wind that
+carries them ([Clouds](film-look.md#clouds)). Every change is seen in Rendered shading; clouds take
+a second or two to draw and come coarse at first.
+
 ## Flying through the scene
 
 Shift and the key under Escape over the viewport, or **View › Fly**. The view is carried like a
@@ -697,13 +702,14 @@ look-up table, computed with the same numbers. Lamps that light one figure alone
 there, a scene and a shot show their own hour and lamps, and sea, wind and effects move as in the
 film. What stays different:
 
-| In the film                                 | In the viewport                                         |
-| ------------------------------------------- | ------------------------------------------------------- |
-| Soft shadows and light that is thrown back  | Shadow maps, and an even light from the sky             |
-| Mirrors and water show what is round them   | They show the sky, and what lies behind glass and water |
-| Depth of field, motion blur                 | Sharp                                                   |
-| Lens fringes and bending, sharpening, grain | Left out                                                |
-| Ink lines and the grain of a painted look   | Left out                                                |
+| In the film                                      | In the viewport                                         |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| Soft shadows and light that is thrown back       | Shadow maps, and an even light from the sky             |
+| Mirrors and water show what is round them        | They show the sky, and what lies behind glass and water |
+| Stars and moons of a set stand behind the clouds | They stand before them                                  |
+| Depth of field, motion blur                      | Sharp                                                   |
+| Lens fringes and bending, sharpening, grain      | Left out                                                |
+| Ink lines and the grain of a painted look        | Left out                                                |
 
 The preview of the film (**The film** in the viewport's bar, and the picture of the Look panel) is
 drawn by the film's renderer and has all of it.

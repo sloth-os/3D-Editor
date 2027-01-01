@@ -170,7 +170,7 @@ export function finish(
     parts: pl.parts,
     ways: pl.site?.ways ?? [],
     waters: pl.waters,
-    world,
+    world: world.environment === 'SKY' ? { ...world, clouds: pl.clouds } : world,
     warnings: pl.warnings,
   };
 }

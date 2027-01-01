@@ -16,10 +16,16 @@ interface StoredFile {
 
 let opened: Promise<IDBPDatabase> | null = null;
 
+// (async: a browser that forbids it throws before there is a promise)
+const openFiles = async (): Promise<IDBPDatabase> =>
+  openDB(DB_NAME, 1, { upgrade: (d) => void d.createObjectStore(STORE) });
+
 const db = (): Promise<IDBPDatabase> =>
-  (opened ??= openDB(DB_NAME, 1, { upgrade: (d) => void d.createObjectStore(STORE) }).catch((err) => {
+  (opened ??= openFiles().catch((err: unknown) => {
     opened = null;
-    throw err;
+    throw new Error(
+      `This browser keeps no files for this page (a private window, or storage is switched off): ${err instanceof Error ? err.message : String(err)}`,
+    );
   }));
 
 const clean = (path: string): string => path.split('/').filter(Boolean).join('/');

@@ -117,9 +117,9 @@ see who selected what). MCP agents have the same per-user state on the server.
 
 All user actions are operators (`registry.run(ctx, id, params)`) with Blender-style ids such as
 `mesh.primitive_cube_add`, `object.modifier_add`, `mesh.extrude_region_move` or
-`transform.rotate`. The core registers about 260 of them (`createOperatorRegistry()` in
-`packages/core/src/operators/index.ts`); the web app adds about 40 UI-only operators (view
-navigation, dialogs, modal tools) with `uiOnly: true`. An operator:
+`transform.rotate`. The core registers about 510 of them (`createOperatorRegistry()` in
+`packages/core/src/operators/index.ts`); the web app adds UI-only operators (view navigation,
+dialogs, modal tools) with `uiOnly: true`. An operator:
 
 - **validates its parameters strictly** with a zod schema: defaults are filled in, values are
   checked, and parameter names the schema does not declare are rejected at every nesting level
@@ -297,7 +297,8 @@ There are two render engines (`render.engine`):
 - **RASTER**: in the browser, WebGL with the Rendered look; on the server (and in tools without a
   browser), the CPU rasterizer in `packages/core/src/render` (Z-buffered triangles, Blender light
   units, studio/image/sky lighting with prefiltered reflections, procedural textures, sorted
-  transparency, the view transform and exposure, Film > Transparent, no shadows). Glossy surfaces
+  transparency, the view transform and exposure, Film > Transparent; no shadows, except in the
+  pictures of a film, see [film-look.md](film-look.md#camera-and-light)). Glossy surfaces
   also reflect the lit scene through one 32 px cube-map probe placed in front of what the image
   centre shows and looked up by direction only (no parallax); meshes over 20,000 triangles are
   drawn into it from coarse stand-ins. Neither rasterizer lights surfaces with emissive meshes.

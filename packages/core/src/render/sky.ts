@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math/types';
 import type { WorldSettings } from '../doc/types';
+import { cloudSky, drift, DRIFT_HEIGHT, type CloudLight, type CloudSky } from './clouds';
 
 /*
  * Analytic procedural sky (world environment 'SKY'), shared by every renderer: the CPU rasterizer,
@@ -15,7 +16,9 @@ import type { WorldSettings } from '../doc/types';
  *   λ-dependence), which colours the sun disc, its forward-scattering halo and the low-sun glow;
  * - the sun disc (angular diameter `sun_size`) with limb darkening has a radiance normalised so
  *   that it delivers `sun_intensity` W/m² (× sun colour × extinction) at normal incidence — the
- *   same unit as a SUN lamp's `energy`, which is how renderers without area sampling light with it.
+ *   same unit as a SUN lamp's `energy`, which is how renderers without area sampling light with it;
+ * - clouds (`clouds`, render/clouds) stand before all of it, the disc of the sun included. They take nothing from
+ *   the light the sun lights the scene with.
  */
 
 /**
@@ -64,6 +67,69 @@ export interface SkyModel {
   sunIrradiance: Vec3;
   /** Fraction of the disc above the horizon (0..1). */
   sunVisible: number;
+  /** Clouds, and how far they have drifted (km). */
+  clouds: { sky: CloudSky; shift: readonly [number, number] | null } | null;
+}
+
+/** Width (radians) the clouds are seen with by mirrors that do not say how fine they look, and by what the sky lights. */
+const COARSE_LOOK = 0.006;
+const ROUGH_LOOK = 0.02;
+const cloudTmp = new Float64Array(5);
+const bareTmp = new Float64Array(3);
+const veilTmp = new Float64Array(5);
+
+/** Where the cloud that stands in a direction stood before the wind moved it. */
+const unmoved = new Float64Array(3);
+
+function backBefore(shift: readonly [number, number] | null, x: number, y: number, z: number): void {
+  if (shift) {
+    const far = DRIFT_HEIGHT / (z + 0.03);
+    x = x * far - shift[0];
+    y = y * far - shift[1];
+    z *= far;
+    const l = Math.hypot(x, y, z) || 1;
+    x /= l;
+    y /= l;
+    z /= l;
+  }
+  unmoved[0] = x;
+  unmoved[1] = y;
+  unmoved[2] = z;
+}
+
+/**
+ * Clouds before something that stands in the sky itself (stars, a moon), in a unit direction: what is seen of them
+ * with the air before them (red, green, blue), and how much of what is behind them comes through. `pixel` is the
+ * width of what looks (radians).
+ */
+export function cloudsBefore(
+  m: SkyModel,
+  x: number,
+  y: number,
+  z: number,
+  pixel: number,
+  out: Float64Array,
+): void {
+  const c = m.clouds;
+  if (!c || z <= 0) {
+    out[0] = out[1] = out[2] = 0;
+    out[3] = 1;
+    return;
+  }
+  const v = veilTmp;
+  backBefore(c.shift, x, y, z);
+  c.sky.seen(unmoved[0], unmoved[1], unmoved[2], pixel, v);
+  const air = v[3] - v[4];
+  bareSky(m, x, y, z, bareTmp);
+  for (let k = 0; k < 3; k++) out[k] = v[k] + bareTmp[k] * air;
+  out[3] = v[4];
+}
+
+/** How much of the sun's disc comes through the clouds in a direction. */
+function throughClouds(c: NonNullable<SkyModel['clouds']>, x: number, y: number, z: number): number {
+  backBefore(c.shift, x, y, z);
+  c.sky.ray(unmoved[0], unmoved[1], unmoved[2], 0.002, cloudTmp);
+  return cloudTmp[4];
 }
 
 function num(v: unknown, fallback: number): number {
@@ -150,7 +216,7 @@ export function prepareSky(world: Partial<WorldSettings>): SkyModel {
   const sunIrradiance: Vec3 = [intensity * lit[0], intensity * lit[1], intensity * lit[2]];
   // forward scattering is only lit while (part of) the sun is up
   const haloK = smoothstep(-0.08, 0.02, s);
-  return {
+  const model: SkyModel = {
     sun,
     sunH,
     zenith,
@@ -163,21 +229,40 @@ export function prepareSky(world: Partial<WorldSettings>): SkyModel {
     cosSunRadius: cosR,
     sunIrradiance,
     sunVisible: visible,
+    clouds: null,
+  };
+  const c = world.clouds;
+  if (c && c.amount > 0) model.clouds = { sky: cloudSky(c, lightOfClouds(model)), shift: drift(c) };
+  return model;
+}
+
+/** What falls on the clouds of a sky: its sun (the last of it after it has set), and the sky above and below them. */
+function lightOfClouds(m: SkyModel): CloudLight {
+  const c = [0, 0, 0];
+  const mean = (z: number): Vec3 => {
+    const sum: Vec3 = [0, 0, 0];
+    const f = Math.sqrt(1 - z * z);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 6) * Math.PI;
+      sampleSkyModel(m, Math.cos(a) * f, Math.sin(a) * f, z, false, c);
+      for (let k = 0; k < 3; k++) sum[k] += c[k] / 12;
+    }
+    return sum;
+  };
+  const [high, low, ground] = [mean(0.7), mean(0.1), mean(-0.3)];
+  // (the sky is drawn times the environment's strength, and the sun as well)
+  const up = smoothstep(-0.16, 0, m.sun[2]) / Math.PI;
+  const fixed = (v: Vec3): Vec3 => [+v[0].toPrecision(5), +v[1].toPrecision(5), +v[2].toPrecision(5)];
+  return {
+    sun: m.sun[2] < 0.01 ? [m.sunH[0], m.sunH[1], 0.01] : fixed(m.sun),
+    direct: fixed([m.sunIrradiance[0] * up, m.sunIrradiance[1] * up, m.sunIrradiance[2] * up]),
+    above: fixed([0, 1, 2].map((k) => 0.6 * high[k] + 0.4 * low[k]) as Vec3),
+    below: fixed([0, 1, 2].map((k) => 0.5 * low[k] + 0.5 * ground[k]) as Vec3),
   };
 }
 
-/**
- * Radiance of a prepared sky along a unit direction (x, y, z) into `out` (before `strength`).
- * `sun` adds the sun disc (point-sampled; renderers that light with the sun separately pass false).
- */
-export function sampleSkyModel(
-  m: SkyModel,
-  x: number,
-  y: number,
-  z: number,
-  sun: boolean,
-  out: Float64Array | number[],
-): void {
+/** The sky along a unit direction (x, y, z) into `out`, without clouds and without the sun's disc. */
+function bareSky(m: SkyModel, x: number, y: number, z: number, out: Float64Array | number[]): void {
   const h = z;
   // extras: horizon glow towards the sun and the forward-scattering halo
   const hl = Math.hypot(x, y);
@@ -194,33 +279,51 @@ export function sampleSkyModel(
     const c64 = c16 * c16 * c16 * c16;
     haloK = 0.02 * c8 + 0.12 * c64;
   }
-  let r: number;
-  let g: number;
-  let b: number;
   if (h >= 0) {
     const t = Math.sqrt(h);
-    r = m.horizon[0] + t * (m.zenith[0] - m.horizon[0]) + glowK * m.glow[0] + haloK * m.halo[0];
-    g = m.horizon[1] + t * (m.zenith[1] - m.horizon[1]) + glowK * m.glow[1] + haloK * m.halo[1];
-    b = m.horizon[2] + t * (m.zenith[2] - m.horizon[2]) + glowK * m.glow[2] + haloK * m.halo[2];
-    if (sun && cosG >= m.cosSunRadius) {
-      const gamma = Math.acos(Math.min(1, cosG));
-      const q = gamma / m.sunRadius;
-      const limb = 1 - LIMB * (1 - Math.sqrt(Math.max(0, 1 - q * q)));
-      r += m.sunRadiance[0] * limb;
-      g += m.sunRadiance[1] * limb;
-      b += m.sunRadiance[2] * limb;
-    }
+    out[0] = m.horizon[0] + t * (m.zenith[0] - m.horizon[0]) + glowK * m.glow[0] + haloK * m.halo[0];
+    out[1] = m.horizon[1] + t * (m.zenith[1] - m.horizon[1]) + glowK * m.glow[1] + haloK * m.halo[1];
+    out[2] = m.horizon[2] + t * (m.zenith[2] - m.horizon[2]) + glowK * m.glow[2] + haloK * m.halo[2];
   } else {
     // looking down: hazy horizon fading into the ground; the extras fade out with it
     const t = 1 - Math.exp(h * 10);
     const k = 1 - t;
-    r = m.horizon[0] + t * (m.ground[0] - m.horizon[0]) + k * (glowK * m.glow[0] + haloK * m.halo[0]);
-    g = m.horizon[1] + t * (m.ground[1] - m.horizon[1]) + k * (glowK * m.glow[1] + haloK * m.halo[1]);
-    b = m.horizon[2] + t * (m.ground[2] - m.horizon[2]) + k * (glowK * m.glow[2] + haloK * m.halo[2]);
+    out[0] = m.horizon[0] + t * (m.ground[0] - m.horizon[0]) + k * (glowK * m.glow[0] + haloK * m.halo[0]);
+    out[1] = m.horizon[1] + t * (m.ground[1] - m.horizon[1]) + k * (glowK * m.glow[1] + haloK * m.halo[1]);
+    out[2] = m.horizon[2] + t * (m.ground[2] - m.horizon[2]) + k * (glowK * m.glow[2] + haloK * m.halo[2]);
   }
-  out[0] = r;
-  out[1] = g;
-  out[2] = b;
+}
+
+/**
+ * Radiance of a prepared sky along a unit direction (x, y, z) into `out` (before `strength`).
+ * `sun` adds the sun disc (point-sampled; renderers that light with the sun separately pass false).
+ * `pixel` is how wide the look is (radians): what of the clouds is finer is left out.
+ */
+export function sampleSkyModel(
+  m: SkyModel,
+  x: number,
+  y: number,
+  z: number,
+  sun: boolean,
+  out: Float64Array | number[],
+  pixel = COARSE_LOOK,
+): void {
+  bareSky(m, x, y, z, out);
+  if (z < 0) return;
+  if (m.clouds !== null) {
+    const c = cloudTmp;
+    backBefore(m.clouds.shift, x, y, z);
+    m.clouds.sky.seen(unmoved[0], unmoved[1], unmoved[2], pixel, c);
+    for (let k = 0; k < 3; k++) out[k] = out[k] * c[3] + c[k];
+  }
+  if (!sun) return;
+  const cosG = x * m.sun[0] + y * m.sun[1] + z * m.sun[2];
+  if (cosG < m.cosSunRadius) return;
+  const gamma = Math.acos(Math.min(1, cosG));
+  const q = gamma / m.sunRadius;
+  let limb = 1 - LIMB * (1 - Math.sqrt(Math.max(0, 1 - q * q)));
+  if (m.clouds !== null) limb *= throughClouds(m.clouds, x, y, z);
+  for (let k = 0; k < 3; k++) out[k] += m.sunRadiance[k] * limb;
 }
 
 /**
@@ -237,7 +340,7 @@ export function sampleSkyPixel(
   pixelRadius: number,
   out: Float64Array | number[],
 ): void {
-  sampleSkyModel(m, x, y, z, false, out);
+  sampleSkyModel(m, x, y, z, false, out, pixelRadius > 0 ? 2 * pixelRadius : 0.0005);
   if (z < 0) return;
   const R = m.sunRadius;
   const rho = pixelRadius > 0 ? pixelRadius : 0;
@@ -257,6 +360,7 @@ export function sampleSkyPixel(
     // unresolved disc: its (mean) radiance spread over the pixel footprint
     k = (1 - LIMB / 3) * ((R * R) / (rho * rho)) * Math.max(0, Math.min(1, (R + rho - gamma) / (2 * R)));
   }
+  if (m.clouds !== null && k > 0) k *= throughClouds(m.clouds, x, y, z);
   out[0] += m.sunRadiance[0] * k;
   out[1] += m.sunRadiance[1] * k;
   out[2] += m.sunRadiance[2] * k;
@@ -264,9 +368,9 @@ export function sampleSkyPixel(
 
 /**
  * Single-entry cache of the last prepared world, validated by content on every call without
- * allocating (renderers call `sampleSky` per ray): the 16 numbers `prepareSky` reads.
+ * allocating (renderers call `sampleSky` per ray): the 16 numbers `prepareSky` reads, and the clouds.
  */
-const cacheKey: unknown[] = new Array<unknown>(16).fill(NaN);
+const cacheKey: unknown[] = new Array<unknown>(17).fill(NaN);
 let cacheModel: SkyModel | null = null;
 
 function sameColour(c: unknown, o: number): boolean {
@@ -294,7 +398,8 @@ function cachedModel(w: WorldSettings): SkyModel {
     sameColour(w.sun_color, 4) &&
     sameColour(w.sky_zenith_color, 7) &&
     sameColour(w.sky_horizon_color, 10) &&
-    sameColour(w.sky_ground_color, 13)
+    sameColour(w.sky_ground_color, 13) &&
+    k[16] === w.clouds
   )
     return cacheModel;
   cacheModel = prepareSky(w);
@@ -306,6 +411,7 @@ function cachedModel(w: WorldSettings): SkyModel {
   storeColour(w.sky_zenith_color, 7);
   storeColour(w.sky_horizon_color, 10);
   storeColour(w.sky_ground_color, 13);
+  k[16] = w.clouds;
   return cacheModel;
 }
 
@@ -367,7 +473,8 @@ export function skySun(world: WorldSettings): SkySun {
  * u = ¼ along +Y — Blender's and three.js's equirect layout once the environment is rotated Z-up.
  *
  * With `sun` (default true) the sun disc is included; a disc smaller than ~1.5 texels is widened
- * and its radiance renormalised so the image still delivers exactly the sun's irradiance.
+ * and its radiance renormalised so the image still delivers exactly the sun's irradiance (less what
+ * clouds before it take).
  */
 export function skyEquirect(
   world: WorldSettings,
@@ -375,13 +482,29 @@ export function skyEquirect(
   height: number,
   opts: { sun?: boolean } = {},
 ): Float32Array {
+  const steps = skyEquirectSteps(world, width, height, opts);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** `skyEquirect` in steps of a few rows, for callers that have other things to do in between. */
+export function* skyEquirectSteps(
+  world: WorldSettings,
+  width: number,
+  height: number,
+  opts: { sun?: boolean } = {},
+): Generator<number, Float32Array> {
   const w = Math.max(1, Math.floor(num(width, 1)));
   const h = Math.max(1, Math.floor(num(height, 1)));
   const m = prepareSky(world);
   const out = new Float32Array(w * h * 3);
   const px = new Float64Array(3);
   const dirs = new Float64Array(w * h * 3);
+  const texel = Math.PI / h;
   for (let y = 0; y < h; y++) {
+    if (y > 0 && y % 8 === 0) yield y / h;
     const el = Math.PI / 2 - ((y + 0.5) / h) * Math.PI;
     const ce = Math.cos(el);
     const se = Math.sin(el);
@@ -393,7 +516,7 @@ export function skyEquirect(
       dirs[i * 3] = dx;
       dirs[i * 3 + 1] = dy;
       dirs[i * 3 + 2] = se;
-      sampleSkyModel(m, dx, dy, se, false, px);
+      sampleSkyModel(m, dx, dy, se, false, px, texel);
       out[i * 3] = px[0];
       out[i * 3 + 1] = px[1];
       out[i * 3 + 2] = px[2];
@@ -428,7 +551,8 @@ export function skyEquirect(
   if (!(sum > 0)) return out;
   for (let k = 0; k < texels.length; k++) {
     const i = texels[k];
-    const f = weights[k] / sum;
+    let f = weights[k] / sum;
+    if (m.clouds !== null) f *= throughClouds(m.clouds, dirs[i * 3], dirs[i * 3 + 1], dirs[i * 3 + 2]);
     out[i * 3] += m.sunIrradiance[0] * f;
     out[i * 3 + 1] += m.sunIrradiance[1] * f;
     out[i * 3 + 2] += m.sunIrradiance[2] * f;
@@ -442,7 +566,9 @@ export function skyEquirect(
  * radiance a white Lambertian surface with normal n reflects (sun disc excluded, before `strength`).
  */
 export function skyIrradianceSH(world: WorldSettings, resolution = 48): Float64Array {
-  const m = prepareSky(world);
+  let m = prepareSky(world);
+  // the light in the shade does not waver while clouds drift
+  if (m.clouds?.shift) m = { ...m, clouds: { sky: m.clouds.sky, shift: null } };
   const w = Math.max(8, Math.floor(resolution) * 2);
   const h = Math.max(4, Math.floor(resolution));
   const L = new Float64Array(27);
@@ -459,7 +585,7 @@ export function skyIrradianceSH(world: WorldSettings, resolution = 48): Float64A
       const phi = -Math.PI + (xi + 0.5) * dPhi;
       const x = ce * Math.cos(phi);
       const yy = ce * Math.sin(phi);
-      sampleSkyModel(m, x, yy, z, false, px);
+      sampleSkyModel(m, x, yy, z, false, px, ROUGH_LOOK);
       const basis = shBasis(x, yy, z);
       for (let k = 0; k < 9; k++) {
         const b = basis[k] * omega;
