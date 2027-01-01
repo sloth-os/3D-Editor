@@ -16,6 +16,7 @@ import { errorMessage } from '../observability/tracing';
 import { ffmpegEncoders, requireFfmpeg } from './ffmpeg';
 import { exportCodec, exportNeedsOf, mainThreadError, removeOutputs, runExport } from './exporter';
 import { filmNeeds, planFilm, runFilmExport, type FilmJobInfo } from './film-exporter';
+import type { Room } from '../sync/room';
 import { filmCodec } from './film-ffmpeg';
 import { contentTypeOf, etagOf } from './files';
 import { cleanPictures, rendererVersion } from '../render/picture-store';
@@ -234,6 +235,12 @@ export class VideoExports {
   private secondsPerMegapixel = DEFAULT_SECONDS_PER_MEGAPIXEL;
   /** The same for the pictures of films. */
   private filmSecondsPerMegapixel = DEFAULT_SECONDS_PER_MEGAPIXEL;
+
+  /** Called in the tick the snapshot of a film export is read from a project, with its job. */
+  onFilmStarted: ((room: Room, job: string) => void) | null = null;
+  /** Called when an export was published, or published again. */
+  onPublished:
+    ((project: string, job: string, as: { name: string; version: number }) => Promise<void>) | null = null;
 
   constructor(
     protected readonly ctx: ServiceContext,
@@ -470,7 +477,10 @@ export class VideoExports {
     }
     this.pendingStarts++;
     try {
+      const id = newId();
+      if (film) this.onFilmStarted?.(room, id);
       return await this.enqueue(
+        id,
         store,
         room.id,
         params,
@@ -490,6 +500,7 @@ export class VideoExports {
    * is expected to render on (its first estimate).
    */
   private async enqueue(
+    id: string,
     store: JobStore,
     projectId: string,
     params: VideoExportParams,
@@ -499,7 +510,7 @@ export class VideoExports {
     film?: FilmJobInfo,
   ): Promise<ExportJob> {
     const job: ExportJob = {
-      id: newId(),
+      id,
       project: projectId,
       label: params.label ?? null,
       status: 'queued',
@@ -520,9 +531,6 @@ export class VideoExports {
       files: [],
       ...(film ? { film } : {}),
     };
-    // still in the tick the snapshot is of
-    const room = film && this.ctx.rooms.get(projectId);
-    if (room) this.ctx.services.history.exported(room, job.id);
     const dir = store.dirOf(job);
     try {
       await mkdir(dir, { recursive: true });
@@ -631,6 +639,7 @@ export class VideoExports {
       job.published = { name, version, note: opts.note ?? before?.note ?? '', at: before?.at ?? nowIso() };
     }
     await store.save(job);
+    if (job.published) await this.onPublished?.(job.project, job.id, job.published);
     this.ctx.log.info(
       { job: job.id, project: job.project, published: job.published ?? null },
       job.published ? 'export published' : 'export taken back',

@@ -91,6 +91,9 @@ class Services implements ServerServices {
     this.film = new FilmService(ctx);
     this.library = new LibraryService(ctx);
     this.history = new HistoryService(ctx);
+    this.exports.onFilmStarted = (room, job) => this.history.exported(room, job);
+    this.exports.onPublished = (project, job, as) =>
+      this.history.published(project, job, as.name, as.version);
   }
 
   get renderer(): Renderer {

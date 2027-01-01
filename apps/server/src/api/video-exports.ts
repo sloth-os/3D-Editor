@@ -128,10 +128,7 @@ export function registerVideoExportRoutes(app: FastifyInstance, services: Server
     const body = publishParamsSchema.safeParse(request.body ?? {});
     if (!body.success) return badRequest(reply, body.error);
     try {
-      const job = await services.exports.publish(p.export, { project: p.id, ...body.data });
-      if (job.published)
-        await services.history.published(job.project, job.id, job.published.name, job.published.version);
-      return job;
+      return await services.exports.publish(p.export, { project: p.id, ...body.data });
     } catch (err) {
       return sendRestError(reply, err, 'publishing the export');
     }

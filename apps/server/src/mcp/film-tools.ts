@@ -389,8 +389,6 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     },
     async ({ export: id, ...a }, extra) => {
       const job = await ctx.exports.publish(id, a);
-      if (job.published)
-        await ctx.history.published(job.project, job.id, job.published.name, job.published.version);
       const base = baseUrl(extra, ctx.config);
       return {
         export: job.id,
