@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HABIT_STYLES } from './habit-spec';
 import {
   HUMANOID_DEFAULT_HEIGHTS,
   type HumanoidKind,
@@ -195,6 +196,8 @@ export const characterEyesSchema = z.object({
 export type CharacterEyes = z.infer<typeof characterEyesSchema>;
 
 /** The fields a character is described with, every one optional (docs/film-characters.md). */
+const habitStyles = z.union([z.enum(HABIT_STYLES), z.array(z.enum(HABIT_STYLES)).max(3)]);
+
 export const characterSpecSchema = z.object({
   species: z
     .enum(SPECIES)
@@ -262,6 +265,22 @@ export const characterSpecSchema = z.object({
     .optional()
     .describe(
       'What the character wears, one item for each part of the body (an empty list: nothing, barefoot)',
+    ),
+  habit: z
+    .object({
+      walk: habitStyles.optional().describe('How the character walks wherever nothing else is said'),
+      stance: habitStyles.optional().describe('How it stands and sits (default: as it walks)'),
+      amount: z
+        .number()
+        .min(0)
+        .max(1.5)
+        .optional()
+        .describe('How much of it: 0.5 a hint, 1 (default), 1.5 overdone; 0: like anybody'),
+    })
+    .optional()
+    .describe(
+      'How the character walks and stands in every scene (default: what the kind and the build say: an elder walks ' +
+        `like an old man, a child like a child, somebody very heavy like that): ${HABIT_STYLES.join(', ')}, or up to three of them`,
     ),
   detail: z
     .number()
@@ -594,7 +613,7 @@ function definedOf<T extends object>(o: T): Partial<T> {
 /** `changes` over `base`: single fields replace, the build, hair, face and eyes field by field, clothes as a whole. */
 export function mergeCharacterSpec(base: CharacterSpec, changes: CharacterSpec): CharacterSpec {
   const merged: CharacterSpec = { ...base, ...definedOf(changes) };
-  for (const key of ['build', 'coat', 'hair', 'face', 'eyes'] as const)
+  for (const key of ['build', 'coat', 'hair', 'face', 'eyes', 'habit'] as const)
     if (base[key] && changes[key])
       Object.assign(merged, { [key]: { ...base[key], ...definedOf(changes[key]) } });
   return merged;

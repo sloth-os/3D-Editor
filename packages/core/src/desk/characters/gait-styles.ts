@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../math/types';
+import { HABIT_STYLES, type HabitStyle } from '../../character/habit-spec';
 import { DEG, SIDES, sideSign } from './rig';
 import { HUMAN_GAITS, type GaitBody, type GaitDef, type LegTiming } from './gait';
 
@@ -10,30 +11,15 @@ import { HUMAN_GAITS, type GaitBody, type GaitDef, type LegTiming } from './gait
  * posture somebody stands and sits in (clips/act/posture.ts).
  */
 
-export const WALK_STYLES = [
-  'old',
-  'child',
-  'tired',
-  'sad',
-  'proud',
-  'angry',
-  'happy',
-  'sneaky',
-  'limp',
-  'drunk',
-  'heavy',
-  'march',
-  'skip',
-  'light',
-  'cold',
-  'afraid',
-] as const;
-export type WalkStyle = (typeof WALK_STYLES)[number];
+export { HABIT_STYLES as WALK_STYLES };
+export type WalkStyle = HabitStyle;
 
 /** Styles that go together, each with its amount (0 to 1.5). */
 export type StyleMix = Readonly<Partial<Record<WalkStyle, number>>>;
 
 export const MOST_STYLE = 1.5;
+/** The amounts of all styles of somebody together. */
+const MOST_TOGETHER = 1.8;
 
 /** The numbers of a walk a style can change, those of the legs and those of the body. */
 type Numbers = Omit<LegTiming, 'arc' | 'toeOut' | 'duty' | 'mid' | 'heelEnd' | 'toeStart'> & {
@@ -57,6 +43,10 @@ export interface WalkStyleDef {
   times: Partial<Numbers>;
   /** Added to it (degrees; lengths as fractions of the leg). */
   plus: Partial<Numbers>;
+  /** Added to that on a seat, where the legs carry nothing. */
+  seated?: Partial<Pick<GaitBody, 'tuck' | 'lean' | 'curl' | 'chin'>>;
+  /** Standing about: how quickly the weight goes from leg to leg, and how far (1: as the clip has it). */
+  idle: readonly [pace: number, size: number];
 }
 
 /** The body of a film figure in a plain walk: weight over each leg, shoulders against the hips, wrists that trail. */
@@ -139,6 +129,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       jitter: 0.004,
       list: 2,
     },
+    seated: { tuck: 7, lean: 4 },
+    idle: [0.6, 0.8],
   },
   child: {
     about: 'Quick and springy, arms flying out, the head bobbing along.',
@@ -156,6 +148,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       jitter: 0.012,
       wrist: -12,
     },
+    seated: { curl: 5 },
+    idle: [1.7, 1.5],
   },
   tired: {
     about: 'Drags along: the weight falls onto each leg, arms dangle, the head hangs forward.',
@@ -189,6 +183,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       drag: 14,
       width: 0.1,
     },
+    seated: { tuck: 17, lean: 2, curl: 6 },
+    idle: [0.65, 1.25],
   },
   sad: {
     about: 'Slow, folded in on itself: face to the ground, shoulders let go, arms that hardly swing.',
@@ -218,6 +214,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       drag: -3,
       stay: 0.3,
     },
+    seated: { tuck: 6, lean: 12, curl: 4 },
+    idle: [0.55, 0.7],
   },
   proud: {
     about: 'Chest out, chin up, long unhurried steps, arms that take their room.',
@@ -240,6 +238,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       wrist: -6,
       inward: 6,
     },
+    seated: { tuck: -3 },
+    idle: [0.8, 0.8],
   },
   angry: {
     about: 'Hard long steps, the head down between raised shoulders, bent arms that punch.',
@@ -262,6 +262,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       drop: 0.012,
       roll: 2.5,
     },
+    seated: { lean: 9 },
+    idle: [1.5, 1.1],
   },
   happy: {
     about: 'A spring in every step, up on the toes, chin up, loose swinging arms.',
@@ -282,6 +284,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       wrist: -6,
       heelUp: 5,
     },
+    seated: { lean: 3 },
+    idle: [1.35, 1.4],
   },
   sneaky: {
     about:
@@ -309,12 +313,15 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       width: 0.1,
       kick: -0.3,
     },
+    seated: { lean: 4 },
+    idle: [1.1, 0.9],
   },
   limp: {
     about:
       'One leg hurts: quickly off it, the body dipping over it; the other one strides and takes the weight.',
     times: { speed: 0.64, stride: 0.78, swing: 0.75 },
     plus: { sore: 1.15, lean: 4, chin: 5, out: 4, elbow: 6, shrug: 1 },
+    idle: [0.9, 1.3],
   },
   drunk: {
     about: 'Goes in waves: feet wide and anywhere, the body swaying after them, arms out for balance.',
@@ -339,6 +346,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       round: 5,
       wrist: -8,
     },
+    seated: { tuck: 12, lean: 4 },
+    idle: [0.85, 2.4],
   },
   heavy: {
     about: 'Rolls from one wide-set foot to the other, leaning back against the weight in front.',
@@ -362,6 +371,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       ahead: 2,
       drop: 0.012,
     },
+    seated: { tuck: 8, lean: 4 },
+    idle: [0.75, 1.2],
   },
   march: {
     about: 'In step: knees up, straight arms swung high, back and head like a post.',
@@ -394,6 +405,7 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       tuck: -2,
       kick: -0.34,
     },
+    idle: [0.5, 0.3],
   },
   skip: {
     about: 'A hop on every step: one knee up, the body off the ground, arms swinging wide.',
@@ -410,6 +422,7 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       drag: 6,
       list: -2,
     },
+    idle: [1.5, 1.3],
   },
   light: {
     about: 'Set down one foot before the other, on the balls of the feet, narrow and upright like a dancer.',
@@ -432,6 +445,7 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       toeOut: 5,
       bounce: 0.006,
     },
+    idle: [0.9, 1.1],
   },
   cold: {
     about: 'Small quick steps, arms wrapped round the body, chin in the collar, shoulders up.',
@@ -462,6 +476,8 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       wrist: 14,
       toeOut: -5,
     },
+    seated: { lean: 9 },
+    idle: [1.9, 0.8],
   },
   afraid: {
     about: 'Small steps ready to run back, drawn back and down, hands up before the chest.',
@@ -494,13 +510,15 @@ export const WALK_STYLE_DEFS: Readonly<Record<WalkStyle, WalkStyleDef>> = {
       sway: 2,
       stay: 0.4,
     },
+    seated: { lean: 14, tuck: -6 },
+    idle: [1.5, 0.6],
   },
 };
 
 /** What is known of a mix: styles there are, amounts within their limits, none of nothing. */
 export function cleanMix(mix: StyleMix | null | undefined): StyleMix {
   const out: Partial<Record<WalkStyle, number>> = {};
-  for (const s of WALK_STYLES) {
+  for (const s of HABIT_STYLES) {
     const a = mix?.[s];
     if (typeof a === 'number' && Number.isFinite(a) && a > 0.005) out[s] = Math.min(MOST_STYLE, a);
   }
@@ -514,14 +532,14 @@ export function joinMixes(...mixes: readonly (StyleMix | null | undefined)[]): S
     for (const [s, a] of Object.entries(cleanMix(m)))
       out[s as WalkStyle] = Math.max(out[s as WalkStyle] ?? 0, a);
   const all = Object.values(out).reduce((n, a) => n + a, 0);
-  const k = all > 2 ? 2 / all : 1;
+  const k = all > MOST_TOGETHER ? MOST_TOGETHER / all : 1;
   return Object.fromEntries(Object.entries(out).map(([s, a]) => [s, a * k]));
 }
 
 /** Between two mixes. */
 export function betweenMixes(a: StyleMix, b: StyleMix, u: number): StyleMix {
   return cleanMix(
-    Object.fromEntries(WALK_STYLES.map((s) => [s, (a[s] ?? 0) + ((b[s] ?? 0) - (a[s] ?? 0)) * u])),
+    Object.fromEntries(HABIT_STYLES.map((s) => [s, (a[s] ?? 0) + ((b[s] ?? 0) - (a[s] ?? 0)) * u])),
   );
 }
 
@@ -537,17 +555,55 @@ function styledNumber(name: keyof Numbers, plain: number, mix: StyleMix): number
   return plain * times + plus;
 }
 
-/** What posture a mix has: the numbers of the body without steps (degrees, fractions of the leg). */
-export function postureNumbers(mix: StyleMix): GaitBody & { drop: number; width: number; toeOut: number } {
-  const out = { ...WALK_BODY } as GaitBody;
-  for (const k of Object.keys(WALK_BODY) as (keyof Omit<GaitBody, 'heights'>)[])
-    out[k] = styledNumber(k, 0, mix);
+/** As far as a body bends, however many styles ask for it (degrees). */
+function withinReach(b: GaitBody): GaitBody {
   return {
-    ...out,
-    drop: styledNumber('drop', 0, mix),
-    width: styledNumber('width', 0, mix),
-    toeOut: styledNumber('toeOut', 0, mix),
+    ...b,
+    lean: clamp(b.lean, -14, 26),
+    curl: clamp(b.curl, -16, 34),
+    poke: clamp(b.poke, -10, 30),
+    chin: clamp(b.chin, -18, 40),
+    shrug: clamp(b.shrug, -8, 20),
+    round: clamp(b.round, -18, 30),
+    tuck: clamp(b.tuck, -14, 30),
+    swing: clamp(b.swing, 0, 62),
+    inward: clamp(b.inward, -20, 75),
   };
+}
+
+const BODY_KEYS = Object.keys(WALK_BODY) as (keyof Omit<GaitBody, 'heights'>)[];
+
+/** How somebody carries themself without steps: the body's numbers over a plain figure, and the legs they stand on. */
+export interface PostureNumbers extends Omit<GaitBody, 'heights'> {
+  drop: number;
+  width: number;
+  toeOut: number;
+}
+
+/** What posture a mix has standing (`seat` 0), on a seat (1), or between the two; null for somebody like anybody. */
+export function postureNumbers(mix: StyleMix, seat = 0): PostureNumbers | null {
+  const styles = Object.entries(cleanMix(mix)) as [WalkStyle, number][];
+  if (!styles.length) return null;
+  const over = (k: keyof Numbers): number =>
+    styles.reduce((n, [s, a]) => n + a * (WALK_STYLE_DEFS[s].plus[k] ?? 0), 0);
+  const on = (k: 'tuck' | 'lean' | 'curl' | 'chin'): number =>
+    seat * styles.reduce((n, [s, a]) => n + a * (WALK_STYLE_DEFS[s].seated?.[k] ?? 0), 0);
+  const body = Object.fromEntries(BODY_KEYS.map((k) => [k, over(k)])) as unknown as GaitBody;
+  for (const k of ['tuck', 'lean', 'curl', 'chin'] as const) body[k] += on(k);
+  // somebody who stands does not lean into where they go
+  body.lean -= (1 - seat) * 0.35 * Math.max(0, body.lean);
+  const fits = withinReach(body);
+  return { ...fits, drop: clamp(0.6 * over('drop'), 0, 0.12), width: over('width'), toeOut: over('toeOut') };
+}
+
+/** How quickly and how far the weight of somebody who stands about goes from leg to leg. */
+export function idleOf(mix: StyleMix): { pace: number; size: number } {
+  let [pace, size] = [1, 1];
+  for (const [s, a] of Object.entries(mix)) {
+    pace *= Math.pow(WALK_STYLE_DEFS[s as WalkStyle].idle[0], a);
+    size *= Math.pow(WALK_STYLE_DEFS[s as WalkStyle].idle[1], a);
+  }
+  return { pace: clamp(pace, 0.4, 2.2), size: clamp(size, 0.3, 2.6) };
 }
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -590,11 +646,10 @@ export function styledGait(plain: GaitDef, mix: StyleMix, seed = 0): GaitDef {
   const n = (k: keyof Numbers, v: number) => styledNumber(k, v, mix);
   const skips = name === 'walk' ? Math.min(1, mix.skip ?? 0) : 0;
   const base: GaitDef = skips > 0 ? { ...plain, ...SKIP } : plain;
-  const body = { ...body0 };
-  for (const k of Object.keys(body0) as (keyof Omit<GaitBody, 'heights'>)[]) body[k] = n(k, body0[k]);
+  const raw = { ...body0 };
+  for (const k of BODY_KEYS) raw[k] = n(k, body0[k]);
+  const body = withinReach(raw);
   body.elbow = clamp(body.elbow, 3, 125);
-  body.swing = clamp(body.swing, 0, 62);
-  body.inward = clamp(body.inward, -20, 75);
   if (skips > 0) body.heights = SKIP_HEIGHTS.map(([p, h]) => [p, h * (0.5 + 0.5 * skips)]);
   const g: GaitDef = {
     ...base,

@@ -27,7 +27,8 @@ import {
   type GaitName,
   type LegRig,
 } from './gait';
-import { dice, legGait, styledBody, styledGait, type StyleMix } from './gait-styles';
+import { mannered, type Manner, type Mannered } from '../../clips/act/walks';
+import { dice, legGait, styledBody, styledGait } from './gait-styles';
 import { DEG, deskBones, requireActor, restMatrices } from './rig';
 import type { ActorKind } from './types';
 
@@ -309,18 +310,17 @@ function rolled(fp: Footprint, gm: FootGeom, pitch: number): FootPose {
   };
 }
 
-export interface MoveOptions {
+export interface MoveOptions extends Manner {
   frame_start: number;
   speed_mps?: number;
   frame_end?: number;
   gait?: string;
   face_path?: boolean;
   end_pose?: string;
-  /** How somebody goes (people only; a film character's plain walk has more of a body than a mannequin's). */
-  style?: StyleMix;
-  /** The bones of the pose to end in, in place of `end_pose`: somebody's own way to stand. */
-  end_bones?: Readonly<Record<string, PoseBone>>;
 }
+
+/** A move with what the manner of whoever makes it comes to (clips/act/walks.ts). */
+interface MannedMove extends MoveOptions, Mannered {}
 
 export interface MoveResult {
   /** Frame the actor reaches the last point. */
@@ -486,7 +486,7 @@ function moveSegment(
   doc: SceneDoc,
   actorId: string,
   points: readonly Vec3[],
-  o: MoveOptions,
+  o: MannedMove,
   turnTo: number | null = null,
   atStart: FrameState | null = null,
 ): MoveResult | null {
@@ -547,7 +547,7 @@ function moveSegment(
   const faceP = o.face_path !== false;
   const w = 0.25 * size;
   // a film character has a walk of its own, and anybody one who is told how to go
-  const mix = o.style ?? {};
+  const mix = o.mix ?? {};
   const styles = family === 'humanoid' && (!!meta.film || Object.keys(mix).length > 0);
   const seed = nameSeed(meta.name);
   const styled = (d: GaitDef): GaitDef => (styles ? styledGait(d, mix, seed) : d);
@@ -1404,9 +1404,10 @@ export function moveActor(
   doc: SceneDoc,
   actorId: string,
   points: readonly Vec3[],
-  o: MoveOptions,
+  asks: MoveOptions,
 ): MoveResult {
   const meta = requireActor(doc, actorId);
+  const o: MannedMove = { ...asks, ...mannered(doc, meta, asks, asks.frame_end ?? asks.frame_start) };
   // the frame state of frame_start, shared with the first move (nothing is keyed before it)
   let fs: FrameState | null = null;
   const whole = () => moveSegment(doc, actorId, points, o, null, fs)!;
@@ -1426,8 +1427,8 @@ export function moveActor(
   if (o.frame_end !== undefined) {
     const fps = Math.max(1, doc.getScene().fps || 24);
     const yaw0 = yawOf([-world[4], -world[5], 0]);
-    const styles = family === 'humanoid' && (!!meta.film || Object.keys(o.style ?? {}).length > 0);
-    const styled = styles ? (d: GaitDef) => styledGait(d, o.style ?? {}) : undefined;
+    const styles = family === 'humanoid' && (!!meta.film || Object.keys(o.mix ?? {}).length > 0);
+    const styled = styles ? (d: GaitDef) => styledGait(d, o.mix ?? {}) : undefined;
     const total = (o.frame_end - o.frame_start) / fps;
     const v = partsSpeed(family, meta.height, parts, yaw0, faceP, asked, total, styled);
     if (v === null) return whole();

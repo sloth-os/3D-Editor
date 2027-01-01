@@ -11,10 +11,14 @@ import {
   legRigs,
   moveTiming,
   turnRounds,
+  type GaitDef,
   type GaitName,
 } from './gait';
+import { WALK_STYLES, styledGait, type WalkStyle } from './gait-styles';
+import { walkMix } from './habit';
 import { BUILT_KINDS, isHumanoidKind } from './kinds';
 import { TURN_STEP_KEYS, bodyFrameStride, splitAtSharpCorners } from './locomotion';
+import { requireActor } from './rig';
 import type { ActorKind } from './types';
 
 /*
@@ -32,6 +36,8 @@ import type { ActorKind } from './types';
  * for a galloping quadruped).
  */
 export const MOVE_GAIT_CHANNELS = 40;
+/** With a manner (gait-styles.ts) the whole back, the shoulders and the hands go along on every axis. */
+const STYLED_CHANNELS = 68;
 
 /** Keys per channel of a move (of each part of it) besides its gait cycles and its turn on the spot: the start, the speed ramps and the end. */
 export const MOVE_EXTRA_KEYS = 20;
@@ -91,6 +97,24 @@ export function faceKeyBound(doc: SceneDoc, actorId: string | null): number {
   }
 }
 
+/** What the styles asked for and the habit of who walks make of a gait, as moveActor has it. */
+function stylesOf(
+  doc: SceneDoc,
+  actorId: string,
+  family: 'humanoid' | 'quadruped',
+  p: { style?: unknown; style_amount?: unknown },
+): ((g: GaitDef) => GaitDef) | undefined {
+  if (family !== 'humanoid') return undefined;
+  const meta = requireActor(doc, actorId);
+  const known = (x: unknown): x is WalkStyle => WALK_STYLES.includes(x as WalkStyle);
+  const mix = walkMix(
+    meta,
+    [p.style].flat().filter(known),
+    typeof p.style_amount === 'number' ? p.style_amount : undefined,
+  );
+  return meta.film || Object.keys(mix).length ? (g) => styledGait(g, mix) : undefined;
+}
+
 /** The keys a move writes at most: on its busiest channel, and on all channels of the gait. */
 export interface MoveKeyBound {
   perChannel: number;
@@ -117,12 +141,15 @@ export function moveKeyBound(
     speed_mps?: unknown;
     gait?: unknown;
     face_path?: unknown;
+    style?: unknown;
+    style_amount?: unknown;
   },
 ): MoveKeyBound | null {
   try {
     const a = builtActor(doc, actorId);
     if (!a) return null;
     const { family, size } = a;
+    const styled = stylesOf(doc, actorId, family, p);
     const f0 = typeof p.frame_start === 'number' && Number.isFinite(p.frame_start) ? p.frame_start : 1;
     // the path from where the actor stands at frame_start
     const w = new FrameState(doc, f0).world(actorId);
@@ -146,6 +173,8 @@ export function moveKeyBound(
       L += Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]);
       path.push(q);
     }
+    // (somebody who strays goes a little further)
+    if (styled) L *= 1.06;
     if (L < 1e-3) return { perChannel: 2, keys: 2 * MOVE_GAIT_CHANNELS, seconds: 0 };
     // each part of a path cut at its sharp corners starts and stops, and turns on the spot first
     const parts = splitAtSharpCorners(path).length;
@@ -164,7 +193,7 @@ export function moveKeyBound(
     let perChannel = 0;
     let seconds = 0;
     for (const dTurn of [0, Math.PI]) {
-      const t = moveTiming(family, size, L, dTurn, { asked, speed, total });
+      const t = moveTiming(family, size, L, dTurn, { asked, speed, total, styled });
       const S = t.S * strideK(t.S);
       // a key on each step of the grid and a half key between each two
       const perCycle = 2 * t.g.grid;
@@ -178,13 +207,13 @@ export function moveKeyBound(
         ? [asked]
         : (Object.keys(family === 'humanoid' ? HUMAN_GAITS : ANIMAL_GAITS) as GaitName[]);
       for (const name of gaits) {
-        const g = gaitDef(family, name)!;
+        const g = (styled ?? ((x) => x))(gaitDef(family, name)!);
         const S0 = gaitStride(g, family, size, L / total);
         const S = S0 * strideK(S0);
         perChannel = Math.max(perChannel, Math.ceil((L / S + 2 * parts) * 2 * g.grid) + extra);
       }
     }
-    return { perChannel, keys: perChannel * MOVE_GAIT_CHANNELS, seconds };
+    return { perChannel, keys: perChannel * (styled ? STYLED_CHANNELS : MOVE_GAIT_CHANNELS), seconds };
   } catch {
     return null;
   }

@@ -1,3 +1,4 @@
+import { styleAmountParam, styleParam } from '../desk/characters/habit';
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
 import {
@@ -293,6 +294,11 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           .describe('Gait: walk, run, trot, gallop, or auto (chosen from the speed and the kind)'),
         face_path: z.boolean().default(true).describe('Turn to face along the path'),
         end_pose: poseEnum.optional().describe('Pose to blend into at the end (default stand)'),
+        style: styleParam(
+          "How somebody walks or runs, over the habit they have (people only; a film character's habit: " +
+            'character.dress {habit})',
+        ).optional(),
+        style_amount: styleAmountParam.optional(),
         in_water: z
           .boolean()
           .optional()
@@ -313,6 +319,8 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           gait: p.gait,
           face_path: p.face_path,
           end_pose: p.end_pose,
+          style: p.style,
+          style_amount: p.style_amount,
         });
         if (p.in_water !== undefined) markInWater(ctx.doc, id, p.frame_start, r.frame_end, p.in_water);
         // a move made in the water from end to end (a swim) is no walk on it

@@ -8,6 +8,7 @@ import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases
 import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
+import type { Manner } from '../../clips/act/walks';
 import { actorPosition, moveActor, turnActor, yawOf, type MoveResult } from './locomotion';
 import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from './types';
 
@@ -131,7 +132,7 @@ export function moveAlongPath(
     gait?: string;
     face_path?: boolean;
     end_pose?: string;
-  },
+  } & Manner,
 ): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> {
   const r = moveActor(doc, actorId, points, o);
   refreshAttached(doc, actorId);
