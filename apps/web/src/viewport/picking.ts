@@ -5,8 +5,12 @@ import { DepthCapture, linearDepth } from './depth';
 
 const depth = new DepthCapture();
 
-/** Object id under the mouse (null for empty space). */
-export function pickObject(engine: ViewportEngine, x: number, y: number): string | null {
+/** What is under the mouse: the object and the point of it that is seen; null for empty space. */
+export function pickSurface(
+  engine: ViewportEngine,
+  x: number,
+  y: number,
+): { id: string; point: THREE.Vector3; solid: boolean } | null {
   const rc = engine.rayAt(x, y);
   const hits = rc.intersectObjects(engine.objects.pickables(), false);
   for (const h of hits) {
@@ -16,10 +20,14 @@ export function pickObject(engine: ViewportEngine, x: number, y: number): string
     if (!id) continue;
     const data = engine.ev?.byId.get(id)?.data;
     if (data?.hide_select) continue;
-    return id;
+    return { id, point: h.point, solid: !h.object.userData.pickProxy && data?.type === 'MESH' };
   }
   return null;
 }
+
+/** Object id under the mouse (null for empty space). */
+export const pickObject = (engine: ViewportEngine, x: number, y: number): string | null =>
+  pickSurface(engine, x, y)?.id ?? null;
 
 /** Objects whose geometry (or origin) projects inside a screen rectangle. */
 export function objectsInRect(

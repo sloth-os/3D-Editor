@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
-import { SceneDoc, filmTimeline, getShots, setShots } from '@3d-editor/core';
+import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
@@ -166,6 +166,24 @@ describe('the boards', () => {
 });
 
 describe('the mixer', () => {
+  it('finds sounds for a strip and lays one at the playhead', async () => {
+    run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 96 }, 'ui');
+    const ui = render(<Mixer s={s} />);
+    expect(ui.queryByTestId('mixer-music-sounds')).toBeNull();
+    act(() => ui.getByTestId('mixer-ambience-sounds').click());
+    const shown = () =>
+      [...ui.getByTestId('sound-picker').querySelectorAll('[data-testid^="sound-"]')].map((e) =>
+        e.getAttribute('data-testid')!,
+      );
+    expect(shown()).toContain('sound-ambience.rain');
+    expect(shown()).not.toContain('sound-sfx.bell');
+    await act(() => void fireEvent.input(ui.getByTestId('sound-search'), { target: { value: 'bell' } }));
+    expect(shown()).toContain('sound-sfx.bell');
+    act(() => ui.getByTestId('sound-sfx.bell').click());
+    expect(filmStrips(s.doc, filmTimeline(s.doc)).map((x) => x.strip.type)).toEqual(['SOUND']);
+    expect(ui.queryByTestId('sound-picker')).toBeNull();
+  });
+
   it('sets levels in the film, and keeps solo to the one who listens', () => {
     const ui = render(<Mixer s={s} />);
     const fader = ui.getByTestId('mixer-fader-music') as HTMLInputElement;

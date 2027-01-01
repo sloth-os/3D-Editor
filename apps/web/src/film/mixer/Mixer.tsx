@@ -6,6 +6,7 @@ import { filmRevisionOf } from '../../project/revisions';
 import { NumberField, SelectField } from '../../ui/fields/fields';
 import { openOperator } from '../../ui/operators/state';
 import type { PanelProps } from '../../ui/panels';
+import { SoundPicker } from '../edit/SoundPicker';
 import { PlayBar } from '../edit/TransportBar';
 import { dbOf, Needle, placeOfDb } from './meter';
 import '../edit/edit.css';
@@ -56,6 +57,7 @@ export function Mixer({ s }: PanelProps) {
   const t = transportOf(s);
   void filmRevisionOf(s).value;
   const { mix } = s.doc.getFilm();
+  const [picking, setPicking] = useState<SoundBus | null>(null);
   const { strips } = t.cut.value;
   const solo = t.solo.value;
   const used = new Set(strips.filter((x) => x.strip.type === 'SOUND').map((x) => x.strip.bus));
@@ -115,12 +117,23 @@ export function Mixer({ s }: PanelProps) {
                     {words}…
                   </button>
                 ))}
+                {(bus === 'EFFECTS' || bus === 'AMBIENCE') && (
+                  <button
+                    type="button"
+                    title="Search the sounds, hear them, lay one at the playhead"
+                    data-testid={`mixer-${param}-sounds`}
+                    onClick={() => setPicking(bus)}
+                  >
+                    Sounds…
+                  </button>
+                )}
               </div>
             </section>
           );
         })}
         <Whole s={s} t={t} mix={mix} />
       </div>
+      {picking && <SoundPicker s={s} bus={picking} onClose={() => setPicking(null)} />}
     </div>
   );
 }

@@ -30,7 +30,9 @@ const SLOW: ReadonlySet<string> = new Set([
   'sound.design',
   'sound.foley',
   'texture.bake',
+  'texture.decal',
   'texture.dress',
+  'texture.generate',
 ]);
 
 export const isSlow = (id: string): boolean => SLOW.has(id);

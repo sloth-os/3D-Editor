@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import {
   characterSkeleton,
   faceEvents,
@@ -39,6 +39,7 @@ import { LookPanel } from '../src/stage/look/LookPanel';
 import { chroma, waveform } from '../src/stage/look/scopes';
 import { onlyLooks, smaller } from '../src/stage/look/shown-shot';
 import { fromWheel, toWheel } from '../src/stage/look/wheel';
+import { SurfacePanel } from '../src/stage/surface/SurfacePanel';
 import { SetsPanel, standAt } from '../src/stage/sets/SetsPanel';
 import { placesFor } from '../src/stage/sets/places';
 import { dragMade, dropMade } from '../src/stage/studio/drag';
@@ -334,6 +335,36 @@ describe('the panels', () => {
     expect(s.doc.getObject(who)!.location[0]).toBeCloseTo(mark.at[0], 2);
     expect(s.doc.getObject(who)!.rotation_euler[2]).toBeCloseTo(mark.yaw, 3);
   });
+
+  it('make an object of a material, and a place of what suits it', async () => {
+    op('mesh.primitive_cube_add', { size: 1, name: 'Crate' });
+    const crate = s.state.activeId!;
+    op('set.create', { kind: 'STAGE', variant: 'STUDIO', name: 'Hut', cameras: false });
+    s.state.activeId = crate;
+    render(<SurfacePanel s={s} />);
+    const pictures = (id: string) =>
+      s.doc
+        .getObject(id)!
+        .material_slots.flatMap((m) => Object.values(s.doc.getMaterial(m ?? '')?.textures ?? {}));
+    fireEvent.click(get('surface-PLANKS'));
+    expect(get('surface-lay').textContent).toContain('Crate');
+    const before = steps();
+    fireEvent.click(get('surface-lay'));
+    await waitFor(() => expect(steps()).toBe(before + 1), { timeout: 20_000 });
+    expect(pictures(crate).length).toBeGreaterThan(0);
+    const images = s.doc.listImages().length;
+    fireEvent.click(get('surface-dress'));
+    await waitFor(() => expect(steps()).toBe(before + 2), { timeout: 60_000 });
+    expect(s.doc.listImages().length).toBeGreaterThan(images);
+    // letters go where the picture is clicked: nothing happens before that
+    fireEvent.click(screen.getByText('Marks and wear'));
+    expect((get('surface-put') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(get('surface-mark'), { target: { value: 'MOSS' } });
+    s.state.activeId = crate;
+    await waitFor(() => expect(get('surface-put').textContent).toContain('Crate'));
+    fireEvent.click(get('surface-put'));
+    await waitFor(() => expect(steps()).toBe(before + 3), { timeout: 20_000 });
+  }, 120_000);
 
   it('put an expression on a face at the current frame', () => {
     op('character.create', { kind: 'woman' });
