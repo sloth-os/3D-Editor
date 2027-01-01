@@ -776,6 +776,7 @@ What to know:
 | `closed`      | The path leads back to its beginning                                                                                                                                           |
 | `width`       | Width of the street people walk on (m, default 3)                                                                                                                              |
 | `speed`       | Metres a second (default people 1.25, up to 2.2; animals as is their kind)                                                                                                     |
+| `styles`      | People: how they walk and stand, dealt out by the seed: `["plain", "old", "proud"]` ([styles](film-animation.md#walks-and-stances), not `drunk`); left out: by age and build   |
 | `against`     | Share of the walkers that come the other way (default 0.4)                                                                                                                     |
 | `frame`       | Animals on an open path: the frame the first are at its beginning (default the current one)                                                                                    |
 | `spread`      | Animals: how loose the flock is (1: as is their kind)                                                                                                                          |

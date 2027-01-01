@@ -420,6 +420,38 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `smiles`, `in tears`, `(angry)`                                                                          | An expression, from there until the shot is over or another feeling comes                                                                                                                                                                                                                                                    |
 | `waves`, `laughs`, `points at the tower` …                                                               | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                                                                                                                                                         |
 
+**In what manner.** How they go comes from the verb, from what is said beside it and in brackets
+before a line, from how they feel, and from who they are. The
+[styles](film-animation.md#walks-and-stances) of all of these come together in the walk, and the
+last three in how they stand, sit, talk and wait.
+
+| The script says                                                                     | They go                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------- |
+| `trudges`, `slogs`, `shambles`, `dragging his feet`                                 | tired                                 |
+| `plods`, `lumbers`, `waddles`, `heavily`, `with a heavy bag`                        | heavy                                 |
+| `limps`, `hobbles`, `with a bad leg`, `(limping)`                                   | limping; who hobbles is old too       |
+| `shuffles`, `totters`, `stiffly`, `stooped`, `with a stick`                         | old                                   |
+| `marches`, `like a soldier`                                                         | marching                              |
+| `storms out`, `stomps to the door`                                                  | angry                                 |
+| `strides`, `struts`, `swaggers`, `saunters`, `chin up`, `head held high`            | proud, the last but one only a little |
+| `sneaks`, `creeps`, `prowls`, `slinks`, `tiptoes`, `stealthily`; `quietly` (a hint) | sneaky                                |
+| `skips`, `prances`, `bounces`, `with a spring in her step`                          | skipping; happy                       |
+| `staggers`, `lurches`, `stumbles`, `drunk`, `unsteadily`                            | drunk                                 |
+| `lightly`, `gracefully`, `nimbly`                                                   | light                                 |
+| `shivering`, `freezing`                                                             | cold, standing too after `shivers`    |
+| `flees`, `scurries`; `cowers`, `trembles`                                           | afraid                                |
+| `head down`, `with slumped shoulders`                                               | sad                                   |
+
+- **Feelings** go into the body as they go into the face: sad, angry, proud, tired, afraid, happy.
+  From the word on, over about a second, until another one or the end of the scene.
+- **The scene's mood** (`film.scene {"mood": "sad and quiet"}`) gives everybody in it a little of
+  it.
+- **Habit:** Grandpa walks like Grandpa. By habit and feeling they also go slower or faster than the
+  verb has it, and the scene is given the time.
+- **By hand wins:** a `character.stance` that holds in the scene is kept in place of what the script
+  says of feelings; a walk with a `style` of your own is a change by hand like any other, left alone
+  unless `replace` is true.
+
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
 them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
