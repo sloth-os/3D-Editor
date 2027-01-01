@@ -57,6 +57,8 @@ export interface PerformOptions {
   upper?: boolean;
   /** How the figure carries itself at a second of the clip (styles of desk/characters/gait-styles.ts). */
   posture?: (t: number) => StyleMix;
+  /** How they carry themselves in the pose underneath, which says it again after its last key. */
+  underneath?: (t: number) => StyleMix;
   /** A shift of the small life, so that two bodies do not breathe together. */
   phase?: number;
 }
@@ -351,8 +353,23 @@ export class Performance {
     };
   }
 
-  /** What the figure's own way to carry itself adds at a second: nothing to what goes over a pose there is. */
-  private postureAt(t: number, z?: number): PostureNumbers | null {
+  /** What a change of their stance adds to back and head of the pose underneath. */
+  private changeAt(t: number): PostureNumbers | null {
+    const { posture, underneath } = this.opts;
+    if (!posture || !underneath) return null;
+    const was = underneath(t);
+    if (posture(t) === was) return null;
+    const [now, before] = [this.postureAt(t), this.postureAt(t, undefined, was)];
+    const some = now ?? before;
+    if (!some) return null;
+    const out = { ...some };
+    for (const n of Object.keys(out) as (keyof PostureNumbers)[])
+      out[n] = (now?.[n] ?? 0) - (before?.[n] ?? 0);
+    return out;
+  }
+
+  /** What the figure's own way to carry itself adds at a second. */
+  private postureAt(t: number, z?: number, mix?: StyleMix): PostureNumbers | null {
     if (!this.opts.posture) return null;
     const c = this.clip;
     const lies = [c.from, c.to ?? c.from].map((s) => (s === 'lie' ? 0 : 1));
@@ -361,7 +378,7 @@ export class Performance {
     // on a seat, on the knees or on the ground the legs have nothing of it
     const height = z ?? this.num(this.hips.z, t, 1);
     const low = c.hips ? 1 - smooth((height - 0.8) / 0.14) : 0;
-    const p = postureNumbers(this.opts.posture(t), low);
+    const p = postureNumbers(mix ?? this.opts.posture(t), low);
     if (!p) return null;
     for (const n of ['drop', 'width', 'toeOut'] as const) p[n] *= 1 - low;
     if (k < 1) for (const n of Object.keys(p) as (keyof PostureNumbers)[]) p[n] *= k;
@@ -570,7 +587,7 @@ export class Performance {
       side: -g * this.num(this.chest.side, t) + 0.5 * l.k * l.slow,
       chestTwist: g * this.num(this.chest.turn, t) - 0.7 * l.k * l.sway,
     }).rot;
-    const own = base ? null : this.postureAt(t);
+    const own = base ? this.changeAt(t) : this.postureAt(t);
     if (own) {
       r.spine[0] += rad(0.6 * own.lean + 0.15 * own.curl + 0.5 * own.tuck);
       r.chest[0] += rad(0.4 * own.lean + 0.85 * own.curl);
@@ -591,7 +608,7 @@ export class Performance {
     const b = this.body;
     const l = this.life(t);
     const g = this.strength;
-    const carried = base ? null : this.postureAt(t);
+    const carried = base ? this.changeAt(t) : this.postureAt(t);
     const own = multiply4(
       rotEuler([0, 0, rad(g * this.num(this.head.turn, t) + 0.5 * l.k * l.sway)]),
       multiply4(

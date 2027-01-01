@@ -13,6 +13,8 @@ import { requireCharacter } from '../../character/character';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES } from '../../character/presets';
 import { randomCharacterSpec } from '../../character/random';
 import type { CharacterSpec } from '../../character/spec';
+import { HABIT_STYLES } from '../../character/habit-spec';
+import { dice } from '../../desk/characters/gait-styles';
 import { HUMAN_CLIPS, libraryClip } from '../../clips/library';
 import { hash01, streamKey } from '../../instancing/random';
 import { stableStringify } from '../../util/json';
@@ -58,6 +60,9 @@ const COLLECTION = 'Crowd Bodies';
 /** Custom properties: what a body was made from, and which stand belongs to a crowd. */
 const MADE_FROM = 'crowd_body';
 const STAND_OF = 'crowd_stand';
+
+/** (A drunk goes no two steps alike, and the bodies of a crowd go round one.) */
+const CROWD_STYLES = HABIT_STYLES.filter((s) => s !== 'drunk');
 
 const actField = z.object({
   frame: z.number().min(-1e6).max(1e6).describe('Frame from which on they do it'),
@@ -170,6 +175,15 @@ const fields = {
     .max(60)
     .optional()
     .describe('Metres a second (default people 1.25, up to 2.2; animals as is their kind)'),
+  styles: z
+    .array(z.enum(['plain', ...CROWD_STYLES]))
+    .min(1)
+    .max(24)
+    .optional()
+    .describe(
+      `People: the ways they walk and stand, dealt out among the different ones by the seed: plain, ${CROWD_STYLES.join(', ')}; ` +
+        'the same one twice comes twice as often (left out: by age and build)',
+    ),
   against: z
     .number()
     .min(0)
@@ -306,7 +320,11 @@ function specsOf(doc: SceneDoc, p: Asked, seed: number): { name: string; spec: C
   const kinds = p.kind === 'CHILDREN' ? CHILDREN : PEOPLE;
   return Array.from({ length: Math.min(p.variants ?? 6, p.count ?? 40) }, (_, i) => {
     const who = kinds[i % kinds.length];
-    return { name: who, spec: randomCharacterSpec(streamKey(seed, 0xb0d7 + i), who) };
+    const spec = randomCharacterSpec(streamKey(seed, 0xb0d7 + i), who);
+    if (!p.styles) return { name: who, spec };
+    const style = p.styles[(i + Math.floor(dice(seed, 77) * p.styles.length)) % p.styles.length];
+    const amount = style === 'plain' ? 0 : Math.round(100 * (0.65 + 0.4 * dice(seed, 78 + i))) / 100;
+    return { name: who, spec: { ...spec, habit: { ...(style !== 'plain' && { walk: style }), amount } } };
   });
 }
 
@@ -318,7 +336,7 @@ function wantedBodies(doc: SceneDoc, p: Asked, loops: LoopWish[], seed: number):
   }
   const detail = p.detail ?? 1;
   return specsOf(doc, p, seed).map(({ name, spec }) => ({
-    key: digest(stableStringify([spec, loops, detail, 1])),
+    key: digest(stableStringify([spec, loops, detail, 2])),
     name,
     make: () => crowdBody(spec, loops, detail),
   }));
@@ -788,6 +806,8 @@ export function registerCrowdOperator(reg: OperatorRegistry): void {
           throw wrong('Say where: `at` (with `size`), `path` or `places`');
         if (walks && asked.acts)
           throw wrong('People on a `path` walk: `acts` are for those who stand or sit');
+        if (asked.styles && (animal || asked.characters))
+          throw wrong('`styles` are for people left to chance: a character has its own `habit`');
         if (animal && (asked.acts || asked.seated || asked.places))
           throw wrong('`acts`, `seated` and `places` are for people');
         if (asked.seated && walks) throw wrong('Who walks along a `path` cannot be `seated`');

@@ -584,6 +584,8 @@ export function applyClip(
   const start = clip.loop
     ? (opts.start ?? (waits ? clip.seconds * ((phase * 7.3 + 0.113 * from) % 1) : 0))
     : 0;
+  // (what is underneath stays as its last key has it)
+  const lastUnder = stances ? lastBodyKey(doc, meta.id) : 0;
   const make = (c: HumanClip, based: boolean) =>
     new Performance(body, c, {
       seat: opts.seat,
@@ -592,6 +594,9 @@ export function applyClip(
       upper: layer === 'upper',
       phase,
       ...(based ? { base: (t: number) => under.at(from + frameOf(t - start)) } : {}),
+      ...(based && stances
+        ? { underneath: (t: number) => stances(Math.min(lastUnder, from + frameOf(t - start))) }
+        : {}),
     });
   const strip = opts.as === 'strip';
   const based = !strip && (gesture || layer === 'upper' || !legs || clip.group !== 'idle');
@@ -858,6 +863,17 @@ function onTheHead(
     }
   }
   return spans;
+}
+
+/** The last frame at which a key or a strip moves the body of a figure. */
+export function lastBodyKey(doc: SceneDoc, id: string): number {
+  let last = -Infinity;
+  for (const c of doc.listFCurves(id))
+    if (c.target_type === 'object' && /^pose\.bones\["(?:hips|spine|chest|thigh|upper_arm)/.test(c.path))
+      last = Math.max(last, c.keyframes.at(-1)?.frame ?? -Infinity);
+  for (const t of doc.getObject(id)?.nla_tracks ?? [])
+    for (const s of t.strips) last = Math.max(last, s.frame_end);
+  return last;
 }
 
 /** Frames of a clip at a frame rate. */

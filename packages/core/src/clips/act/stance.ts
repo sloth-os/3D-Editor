@@ -10,7 +10,7 @@ import { isHumanoidKind } from '../../desk/characters/kinds';
 import { requireActor, SIDES, sideSign } from '../../desk/characters/rig';
 import { FrameState } from '../../eval/frame-state';
 import type { ObjectData } from '../../doc/types';
-import { MAX_CLIP_FRAMES } from './apply';
+import { lastBodyKey, MAX_CLIP_FRAMES } from './apply';
 import { DEG, headOf, placeBone, smooth, type ActBody } from './body';
 import { posedBody, type BodyPose } from './perform';
 import { setStanceEvents, STANCE_LIMIT, stanceAt, stanceEvents, type StanceEvent } from './posture';
@@ -173,17 +173,6 @@ export interface StanceSet {
   chin: number;
 }
 
-/** The last frame at which a key moves the body of a figure. */
-function lastKey(doc: SceneDoc, id: string): number {
-  let last = -Infinity;
-  for (const c of doc.listFCurves(id))
-    if (c.target_type === 'object' && /^pose\.bones\["(?:hips|spine|chest|thigh|upper_arm)/.test(c.path))
-      for (const k of c.keyframes) last = Math.max(last, k.frame);
-  for (const t of doc.getObject(id)?.nla_tracks ?? [])
-    for (const s of t.strips) last = Math.max(last, s.frame_end);
-  return last;
-}
-
 /** Has somebody stand and sit in another way from a frame on, under whatever they do there. */
 export function setStance(doc: SceneDoc, actor: string, o: StanceOptions): StanceSet {
   const meta = requireActor(doc, actor);
@@ -212,7 +201,7 @@ export function setStance(doc: SceneDoc, actor: string, o: StanceOptions): Stanc
   const figure = new Figure(doc, meta);
   const { body, under } = figure;
   const next = before.find((e) => e.frame > ends)?.frame ?? Infinity;
-  const held = Math.max(ends + o.blend, lastKey(doc, meta.id));
+  const held = Math.max(ends + o.blend, lastBodyKey(doc, meta.id));
   const to = Math.round(Math.min(next - 1, held, o.frame + MAX_CLIP_FRAMES));
   const from = Math.round(o.frame);
   const free = onTheSpot(doc, figure, from, to, doc.getScene().fps);
