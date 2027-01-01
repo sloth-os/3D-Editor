@@ -66,7 +66,7 @@ export function strokeTimes(s: Stroke, b: Pick<StrokeAt, 't' | 'tempo' | 'stays'
   const stays = b.stays ?? s.stays * k;
   return {
     from: b.t - comes,
-    ready: b.t - Math.max(0.13, comes * (s.hard ? 0.36 : 0.42)),
+    ready: b.t - Math.max(s.hard ? 0.2 : 0.13, comes * 0.5),
     at: b.t,
     leaves: b.t + stays,
     to: b.t + stays + s.goes * k,
@@ -105,7 +105,10 @@ function asDone(s: Stroke, b: StrokeAt, table: boolean): { lead?: StrokeHand; ot
     ];
     const long = Math.hypot(...way);
     // the hand is held lower than the line to it: one sees whom one shows
-    lead = { ...lead, at: { ...lead.at, to: [way[0], way[1], way[2] - 0.1].map((v) => (v / long) * far) as Vec3 } };
+    lead = {
+      ...lead,
+      at: { ...lead.at, to: [way[0], way[1], way[2] - 0.1].map((v) => (v / long) * far) as Vec3 },
+    };
   }
   if (b.count) lead = { ...lead, shape: FINGERS[Math.min(5, b.count)] };
   if (table && (s.id === 'flat_down' || s.id === 'fist_beat')) {
@@ -136,7 +139,13 @@ function armKeys(moves: readonly Move[], o: SpeechClipOptions): { arm: ArmKey[];
     const before = moves[i - 1];
     const goesOn = !!before && times.from - before.times.leaves < GOES_ON_S;
     const key = (t: number, p: StrokePlace, more: Partial<ArmKey> = {}): void => {
-      const k = { bend: 0, thumb: 0, ...sized(p, m.size, reach, o.table ? OVER_TABLE : 0), ...more, t: Math.max(last + 0.04, t) };
+      const k = {
+        bend: 0,
+        thumb: 0,
+        ...sized(p, m.size, reach, o.table ? OVER_TABLE : 0),
+        ...more,
+        t: Math.max(last + 0.04, t),
+      };
       arm.push(k);
       last = k.t;
     };
@@ -146,7 +155,10 @@ function armKeys(moves: readonly Move[], o: SpeechClipOptions): { arm: ArmKey[];
     if (m.hand.ready && ready < times.at - 0.1) key(ready, m.hand.ready);
     // (a hand that strikes swings on a moment: it is stopped when the word is there)
     key(times.at - (stroke.hard ? 0.04 : 0), m.hand.at, stroke.hard ? { ease: 'hit' } : {});
-    const shape = { shape: m.hand.shape ?? rest, ...(m.hand.amount === undefined ? {} : { amount: m.hand.amount }) };
+    const shape = {
+      shape: m.hand.shape ?? rest,
+      ...(m.hand.amount === undefined ? {} : { amount: m.hand.amount }),
+    };
     hand.push({ t: Math.max((hand.at(-1)?.t ?? 0) + 0.04, times.at - 0.16), ...shape });
     const next = moves[i + 1];
     const until = next ? Math.min(times.leaves, next.times.from) : times.leaves;
@@ -207,7 +219,12 @@ export function speechClip(list: readonly StrokeAt[], o: SpeechClipOptions): Hum
     // (the second hand comes a moment later: two that do all the same at once are a machine's)
     if (done.other) {
       const late = s.kept || s.hard ? 0 : 0.04;
-      arms[other].push({ times: { ...times, ready: times.ready + late, from: times.from + late }, stroke: s, hand: done.other, size });
+      arms[other].push({
+        times: { ...times, ready: times.ready + late, from: times.from + late },
+        stroke: s,
+        hand: done.other,
+        size,
+      });
     }
     if (s.body) bodies.push({ s, times, body: s.body, sign: b.hand === 'R' ? 1 : -1, size });
   }
@@ -217,7 +234,16 @@ export function speechClip(list: readonly StrokeAt[], o: SpeechClipOptions): Hum
   const n = Math.max(2, Math.ceil(end / STEP_S));
   for (let i = 0; i <= n && bodies.length; i++) {
     const t = (i * end) / n;
-    const sum: Required<StrokeBody> = { nod: 0, turn: 0, tilt: 0, poke: 0, lean: 0, side: 0, twist: 0, shrug: 0 };
+    const sum: Required<StrokeBody> = {
+      nod: 0,
+      turn: 0,
+      tilt: 0,
+      poke: 0,
+      lean: 0,
+      side: 0,
+      twist: 0,
+      shrug: 0,
+    };
     for (const b of bodies) {
       const k = share(b.s, b.times, t) * Math.sqrt(b.size) * (b.s.hands === 'NONE' ? Math.sqrt(b.size) : 1);
       if (!k) continue;
@@ -234,7 +260,12 @@ export function speechClip(list: readonly StrokeAt[], o: SpeechClipOptions): Hum
         sum[x] += k * (b.body[x] ?? 0) * (aside ? b.sign : 1);
       }
     }
-    chest.push({ t, lean: clamp(sum.lean, -12, 14), side: clamp(sum.side, -8, 8), turn: clamp(sum.twist, -12, 12) });
+    chest.push({
+      t,
+      lean: clamp(sum.lean, -12, 14),
+      side: clamp(sum.side, -8, 8),
+      turn: clamp(sum.twist, -12, 12),
+    });
     head.push({
       t,
       nod: clamp(sum.nod, -14, 18),

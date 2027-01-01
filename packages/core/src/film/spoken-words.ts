@@ -51,7 +51,10 @@ const PEAK_S = 0.06;
 const SILENCE_S = 0.16;
 
 /** The second at which a word is stressed. */
-function peakOf(w: Pick<SpeechWord, 'start' | 'end'>, cues: readonly SpeechCue[]): { at: number; clear: number } {
+function peakOf(
+  w: Pick<SpeechWord, 'start' | 'end'>,
+  cues: readonly SpeechCue[],
+): { at: number; clear: number } {
   let best: { at: number; clear: number } | null = null;
   cues.forEach((c, i) => {
     if (!VOWEL.has(c.viseme) || c.time < w.start - 0.02 || c.time >= w.end - 0.005) return;
@@ -90,7 +93,9 @@ export function weighWords(
     const plain = plainWord(w.text);
     const { at, clear } = peakOf(w, said.cues);
     const light = LIGHT.has(plain);
-    const loud = /^["'(]*[*_].*[*_]\W*$/.test(w.text) || (plain.length > 2 && /^[\p{Lu}'’]+$/u.test(w.text.replace(/[^\p{L}'’]/gu, '')));
+    const loud =
+      /^["'(]*[*_].*[*_]\W*$/.test(w.text) ||
+      (plain.length > 2 && /^[\p{Lu}'’]+$/u.test(w.text.replace(/[^\p{L}'’]/gu, '')));
     const weight =
       (light ? 0.25 : 1) +
       (loud ? 1.5 : 0) +
@@ -99,7 +104,17 @@ export function weighWords(
       (light ? 0 : 0.25 * clear + Math.min(0.2, 0.03 * plain.length));
     const mine = phrase;
     if (ends) phrase++;
-    return { text: w.text, plain, start: w.start, end: w.end, peak: at, weight, phrase: mine, ends, tone: '.' as LineWord['tone'] };
+    return {
+      text: w.text,
+      plain,
+      start: w.start,
+      end: w.end,
+      peak: at,
+      weight,
+      phrase: mine,
+      ends,
+      tone: '.' as LineWord['tone'],
+    };
   });
   // the last word with an accent is what a phrase comes to
   for (let p = 0; p < phrase; p++) {

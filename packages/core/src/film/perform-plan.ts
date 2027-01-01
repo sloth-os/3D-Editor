@@ -480,7 +480,9 @@ class Performance extends PerformHands {
     this.gaze.speaks(p, listener, l, t.from, t.to);
     if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
     // (a low voice does not make anybody creep)
-    const manner = mannerInWords(l.parenthetical.replace(/\b(?:quietly|silently|carefully|cautiously)\b/gi, ''));
+    const manner = mannerInWords(
+      l.parenthetical.replace(/\b(?:quietly|silently|carefully|cautiously)\b/gi, ''),
+    );
     if (Object.keys(manner).length) this.carry(p, manner, t.from - 2, l.text, l.parenthetical);
     if (p.b.face)
       this.s.acts.push({ type: 'SPEAK', who: p.b.who, from: t.from, to: t.to, text: l.text, line: l.index });

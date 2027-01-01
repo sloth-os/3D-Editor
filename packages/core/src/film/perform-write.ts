@@ -223,19 +223,34 @@ export class PerformWriter {
     const { doc, room } = this;
     if (!room) return null;
     const state = new FrameState(doc, frame);
-    const [m, hips, arm] = [state.world(meta.id), state.boneMatrix(meta.id, 'hips')?.matrix, doc.getArmature(meta.armature)];
+    const [m, hips, arm] = [
+      state.world(meta.id),
+      state.boneMatrix(meta.id, 'hips')?.matrix,
+      doc.getArmature(meta.armature),
+    ];
     if (!m || !hips || !arm) return null;
     const body = actBody(meta, arm);
     const low = tableHeights([0, 0, sits ? hips[14] - 0.05 * body.height : m[14]], body.height, sits);
+    // (who sat down has the hips behind the place they stood at)
+    const own = transformPoint3(invert4(m), [hips[12], hips[13], hips[14]]);
     const t = tableBefore(room(frame), {
-      at: [m[12], m[13], m[14]],
+      at: [hips[12], hips[13], m[14]],
       yaw: Math.atan2(m[1], m[0]),
       ...low,
       height: body.height,
       shoulder: body.joint('upper_arm.L')[0],
       arm: body.armLen,
     });
-    return t && { ...t, top: t.top - m[14] };
+    if (!t) return null;
+    const here = ([x, ahead]: readonly [number, number]): [number, number] => [x + own[0], ahead - own[1]];
+    return {
+      ...t,
+      top: t.top - m[14],
+      edge: t.edge - own[1],
+      right: t.right + own[0],
+      left: t.left + own[0],
+      lies: { L: here(t.lies.L), R: here(t.lies.R) },
+    };
   }
 
   /** Whoever sits at a table has the hands on it, where they lie whenever they do nothing else. */
@@ -254,7 +269,10 @@ export class PerformWriter {
       if (a.type === 'WALK' || a.type === 'CUT' || a.type === 'STANCE') {
         if (since) ends(Math.round(a.from));
         if (a.type !== 'WALK' && a.stance === 'sit')
-          since = a.type === 'CUT' ? { from: Math.round(a.from), cut: true } : { from: Math.round(a.to) + 4, cut: false };
+          since =
+            a.type === 'CUT'
+              ? { from: Math.round(a.from), cut: true }
+              : { from: Math.round(a.to) + 4, cut: false };
       }
     }
     ends(span.to);
@@ -347,7 +365,8 @@ export class PerformWriter {
     const { target } = b;
     if (!target) return {};
     const state = new FrameState(this.doc, Math.round(b.at));
-    const id = target.type === 'WHO' ? roleActor(this.doc, target.who) : target.type === 'OBJECT' ? target.id : null;
+    const id =
+      target.type === 'WHO' ? roleActor(this.doc, target.who) : target.type === 'OBJECT' ? target.id : null;
     const bone = target.type === 'WHO' && id ? state.boneMatrix(id, 'chest')?.matrix : null;
     const to: Vec3 | null = bone ? [bone[12], bone[13], bone[14]] : target.type === 'WHO' ? null : target.at;
     const [m, chest] = [state.world(p.actor), state.boneMatrix(p.actor, 'chest')?.matrix];

@@ -522,6 +522,32 @@ what they look at and the eyes the rest, and whoever turns to somebody to say so
 with the first word. They start at a bang. In between they breathe, blink, shift their weight. Where
 a figure has no face, the face is left out.
 
+**Hands that speak.** A line gets few strokes, on the words that carry it: short movements that get
+ready, strike, stay a moment and go back ([strokes](film-animation.md#strokes-on-words)). The hand
+is there when the stressed vowel of its word sounds, to the frame, also when the sound is another.
+
+- **On which word:** the last accent of a phrase, a denial, a number, a word with `*stars*` or in
+  CAPITALS. A line of a few words has none, a calm one of four seconds one, a long angry one three
+  or four.
+- **Which one:** by what the word says: a number is counted on the fingers; `you` gets an open hand,
+  in anger a finger; `never`, `nobody`, `stop` push something away; `I`, `me` go to the chest; "I
+  don't know" shrugs; a question opens the palms; `here`, `there`, `all`, `only` have their own. Who
+  looks at the door as they name it shows it. Otherwise by the feeling the line is said in.
+- **How large:** by the feeling, by what stands in brackets (`quietly` half, `whispers` hardly,
+  `shouts` more), by the marks (`!`) and by who it is: one talks with the hands, another does not.
+- **Nobody is a twin:** the same person does a thing again after three other lines of theirs at the
+  earliest, and who answers never does it with the stroke they were given.
+- **What the hands do besides comes first.** Who holds a lamp speaks with the other hand; who waves,
+  opens a door or hugs does that. Who sits at a table has the hands on it, beside the plate, and the
+  flat hand comes down on the wood, which is heard. No hand goes through the table, the body, or
+  into whoever stands close.
+- **Who listens** is still for long stretches. A nod comes only where a phrase ends, half of them
+  slow, and seldom from who is being scolded. Now and then the head tilts, the face turns away, the
+  weight goes over, arms close for the length of a line, and often a breath comes before the answer.
+
+It is the same each time a scene is acted again. The answer of `film.perform` tells each stroke with
+its word and its frame: `flat hand down on 'cold.' (right hand, frame 250)`.
+
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
 begins when they are done with the one before. Nobody runs because a shot is short. Where the
 picture is cut as they set off, only the end of a long way is walked. When something still comes a
@@ -1096,8 +1122,8 @@ over: using a cut puts the present one aside first, under its own name.
   aside sees through stays when its shot leaves the film.
 - **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
   aside as well: their shots show the same acting as before. An approved shot that gets another
-  length by it is not approved any more. Other changes of scene time
-  (`desk.brief_update`) move the cut in the film alone.
+  length by it is not approved any more. Other changes of scene time (`desk.brief_update`) move the
+  cut in the film alone.
 - At most 20 cuts are put aside. Each takes about 100 KB in the project for a film of 34 shots, and
   they go along when it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps
   those put aside since.

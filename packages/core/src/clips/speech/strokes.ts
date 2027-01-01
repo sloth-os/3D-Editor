@@ -388,7 +388,8 @@ export const STROKES: readonly Stroke[] = [
     stays: 0.5,
     goes: 0.6,
     tempers: ['calm', 'warm', 'firm'],
-    words: /\b(?:palms? up|both (?:palms|hands) (?:up|open)|(?:opens?|spreads?|throws? up) (?:his|her|both|the) (?:hands|arms))\b/i,
+    words:
+      /\b(?:palms? up|both (?:palms|hands) (?:up|open)|(?:opens?|spreads?|throws? up) (?:his|her|both|the) (?:hands|arms))\b/i,
   },
   {
     id: 'shrug',
@@ -489,8 +490,8 @@ export const STROKES: readonly Stroke[] = [
     label: 'Arms crossed',
     about: 'Folds the arms and keeps them so.',
     hands: 'BOTH',
-    lead: { at: { to: 'folded' }, shape: 'flat' },
-    other: { at: { to: 'folded' }, shape: 'flat' },
+    lead: { at: { to: 'folded', bend: 32 }, shape: 'soft', amount: 0.8 },
+    other: { at: { to: 'folded', bend: 20 }, shape: 'soft', amount: 0.7 },
     body: { nod: -2, lean: -3, tilt: 2 },
     comes: 0.7,
     stays: 1.5,
@@ -753,7 +754,10 @@ export const STROKE_NAMES = STROKES.map((s) => s.id) as [string, ...string[]];
 
 /** What a parenthesis, a line of action or a director calls a stroke; the first that fits. */
 export function strokeInWords(text: string): Stroke | undefined {
-  const name = text.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const name = text
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   const own = byId.get(name) ?? STROKES.find((s) => s.label.toLowerCase().replace(/[\s-]+/g, '_') === name);
   if (own) return own;
   // the slower nod before the nod, the fist into the palm before the fist

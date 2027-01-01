@@ -107,7 +107,8 @@ function energyOf(l: ScriptLine, mood: ExpressionName | null): number {
   if (mood && (ANGRY.has(mood) || LIVELY.has(mood))) e = 1.45;
   if (mood && DOWN.has(mood)) e = 0.6;
   if (/\bwhisper/i.test(how)) e = 0.3;
-  else if (/\b(?:quiet|soft|low|calm|under (?:his|her) breath|murmur|mutter|flat|dry|dead)/i.test(how)) e *= 0.55;
+  else if (/\b(?:quiet|soft|low|calm|under (?:his|her) breath|murmur|mutter|flat|dry|dead)/i.test(how))
+    e *= 0.55;
   else if (/\b(?:shout|yell|scream|loud|furious|roar|excited)/i.test(how)) e = 1.7;
   const loud = (l.text.match(/!/g)?.length ?? 0) / Math.max(1, l.text.match(/[.!?…]+/g)?.length ?? 1);
   return e + 0.35 * loud;
@@ -131,33 +132,161 @@ interface Meaning {
   does: readonly [stroke: string, much: number][];
 }
 const NUMBERS: Readonly<Record<string, number>> = {
-  one: 1, once: 1, first: 1, '1': 1, two: 2, twice: 2, second: 2, '2': 2, three: 3, third: 3, '3': 3, four: 4, '4': 4, five: 5, '5': 5,
+  one: 1,
+  once: 1,
+  first: 1,
+  '1': 1,
+  two: 2,
+  twice: 2,
+  second: 2,
+  '2': 2,
+  three: 3,
+  third: 3,
+  '3': 3,
+  four: 4,
+  '4': 4,
+  five: 5,
+  '5': 5,
 };
 const MEANS: readonly Meaning[] = [
   { word: /^(?:one|two|three|four|five|once|twice|first|second|third|[1-5])$/, does: [['count', 1.5]] },
-  { word: /^(?:know|idea|matter|care|maybe|perhaps|whatever|forgot|forget)$/, near: /\b(?:don't|dont|not|no|i|who|what|does)\b/, does: [['shrug', 1.5], ['palms_up', 0.7], ['forehead', 0.5]] },
-  { word: /^(?:never|stop|enough|nothing|nobody|nowhere|won't|cannot|can't)$/, does: [['push_away', 1], ['wave_off', 0.8], ['chop', 0.7], ['push_both', 0.6], ['flat_down', 0.5]] },
-  { word: /^(?:no|not|don't|isn't|wasn't|didn't|wouldn't)$/, does: [['push_away', 0.6], ['wave_off', 0.7]] },
-  { word: /^(?:there|away|out|outside|far|over|gone|leave|left|sea|world|sky|road|home|tomorrow|yesterday)$/, does: [['there', 0.9], ['wave_off', 0.3]] },
-  { word: /^(?:here|now|today|this|tonight)$/, does: [['here', 0.9], ['flat_down', 0.4]] },
-  { word: /^(?:all|every|everything|everybody|everyone|whole|big|huge|great|always|whole|so|much|many|million|thousand|hundred)$/, does: [['spread_wide', 1], ['palms_up', 0.4]] },
-  { word: /^(?:only|just|exactly|little|small|tiny|bit|word|single|simple|point|careful|carefully|precise)$/, does: [['pinch', 1]] },
-  { word: /^(?:must|will|promise|swear|sure|true|truth|believe|mean|honest|honestly)$/, near: /\b(?:i|i'll|i'm|me)\b/, does: [['self', 1.2], ['flat_down', 0.4]] },
-  { word: /^(?:must|listen|keep|wait|important|law|rule|rules|done|over|end)$/, does: [['chop', 0.6], ['flat_down', 0.7], ['fist_palm', 0.5]] },
-  { word: /^(?:think|thought|remember|mad|crazy|idea|stupid|fool|head|understand)$/, does: [['forehead', 0.8], ['pinch', 0.3]] },
-  { word: /^(?:tired|sorry|late|hot|wrong|fault|ashamed|worry|worried|afraid|hard)$/, does: [['to_neck', 0.9], ['rub_arm', 0.5], ['forehead', 0.5], ['through_hair', 0.5]] },
+  {
+    word: /^(?:know|idea|matter|care|maybe|perhaps|whatever|forgot|forget)$/,
+    near: /\b(?:don't|dont|not|no|i|who|what|does)\b/,
+    does: [
+      ['shrug', 1.5],
+      ['palms_up', 0.7],
+      ['forehead', 0.5],
+    ],
+  },
+  {
+    word: /^(?:never|stop|enough|nothing|nobody|nowhere|won't|cannot|can't)$/,
+    does: [
+      ['push_away', 1],
+      ['wave_off', 0.8],
+      ['chop', 0.7],
+      ['push_both', 0.6],
+      ['flat_down', 0.5],
+    ],
+  },
+  {
+    word: /^(?:no|not|don't|isn't|wasn't|didn't|wouldn't)$/,
+    does: [
+      ['push_away', 0.6],
+      ['wave_off', 0.7],
+    ],
+  },
+  {
+    word: /^(?:there|away|out|outside|far|over|gone|leave|left|sea|world|sky|road|home|tomorrow|yesterday)$/,
+    does: [
+      ['there', 0.9],
+      ['wave_off', 0.3],
+    ],
+  },
+  {
+    word: /^(?:here|now|today|this|tonight)$/,
+    does: [
+      ['here', 0.9],
+      ['flat_down', 0.4],
+    ],
+  },
+  {
+    word: /^(?:all|every|everything|everybody|everyone|whole|big|huge|great|always|whole|so|much|many|million|thousand|hundred)$/,
+    does: [
+      ['spread_wide', 1],
+      ['palms_up', 0.4],
+    ],
+  },
+  {
+    word: /^(?:only|just|exactly|little|small|tiny|bit|word|single|simple|point|careful|carefully|precise)$/,
+    does: [['pinch', 1]],
+  },
+  {
+    word: /^(?:must|will|promise|swear|sure|true|truth|believe|mean|honest|honestly)$/,
+    near: /\b(?:i|i'll|i'm|me)\b/,
+    does: [
+      ['self', 1.2],
+      ['flat_down', 0.4],
+    ],
+  },
+  {
+    word: /^(?:must|listen|keep|wait|important|law|rule|rules|done|over|end)$/,
+    does: [
+      ['chop', 0.6],
+      ['flat_down', 0.7],
+      ['fist_palm', 0.5],
+    ],
+  },
+  {
+    word: /^(?:think|thought|remember|mad|crazy|idea|stupid|fool|head|understand)$/,
+    does: [
+      ['forehead', 0.8],
+      ['pinch', 0.3],
+    ],
+  },
+  {
+    word: /^(?:tired|sorry|late|hot|wrong|fault|ashamed|worry|worried|afraid|hard)$/,
+    does: [
+      ['to_neck', 0.9],
+      ['rub_arm', 0.5],
+      ['forehead', 0.5],
+      ['through_hair', 0.5],
+    ],
+  },
   { word: /^(?:or|other|else|either|both|between|same|fair|better|worse)$/, does: [['weigh', 1]] },
   { word: /^(?:i|me|my|mine|myself|heart|love)$/, does: [['self', 0.9]] },
-  { word: /^(?:you|your|yours|yourself)$/, does: [['palm_at', 0.9], ['point_at', 0.9]] },
+  {
+    word: /^(?:you|your|yours|yourself)$/,
+    does: [
+      ['palm_at', 0.9],
+      ['point_at', 0.9],
+    ],
+  },
   { word: /./, near: /\b(?:i|i'm|me|my|mine|i've)\b/, does: [['self', 0.45]] },
-  { word: /./, near: /\b(?:you|your|you're|yours)\b/, does: [['palm_at', 0.55], ['point_at', 0.5]] },
+  {
+    word: /./,
+    near: /\b(?:you|your|you're|yours)\b/,
+    does: [
+      ['palm_at', 0.55],
+      ['point_at', 0.5],
+    ],
+  },
 ];
 /** What the hands do with a word that says nothing to them. */
 const PLAIN: Readonly<Record<StrokeTemper, readonly [string, number][]>> = {
-  calm: [['open_palm', 0.5], ['weigh', 0.4], ['finger_beat', 0.45], ['palm_at', 0.2], ['pinch', 0.25], ['palms_up', 0.15]],
-  firm: [['chop', 0.5], ['flat_down', 0.45], ['point_at', 0.3], ['fist_palm', 0.2], ['palms_up', 0.25], ['push_away', 0.15], ['open_palm', 0.2]],
-  warm: [['open_palm', 0.5], ['palms_up', 0.45], ['spread_wide', 0.3], ['self', 0.3], ['weigh', 0.2], ['there', 0.15]],
-  low: [['finger_beat', 0.5], ['rub_arm', 0.3], ['to_neck', 0.25], ['open_palm', 0.2], ['through_hair', 0.2], ['adjust', 0.25]],
+  calm: [
+    ['open_palm', 0.5],
+    ['weigh', 0.4],
+    ['finger_beat', 0.45],
+    ['palm_at', 0.2],
+    ['pinch', 0.25],
+    ['palms_up', 0.15],
+  ],
+  firm: [
+    ['chop', 0.5],
+    ['flat_down', 0.45],
+    ['point_at', 0.3],
+    ['fist_palm', 0.2],
+    ['palms_up', 0.25],
+    ['push_away', 0.15],
+    ['open_palm', 0.2],
+  ],
+  warm: [
+    ['open_palm', 0.5],
+    ['palms_up', 0.45],
+    ['spread_wide', 0.3],
+    ['self', 0.3],
+    ['weigh', 0.2],
+    ['there', 0.15],
+  ],
+  low: [
+    ['finger_beat', 0.5],
+    ['rub_arm', 0.3],
+    ['to_neck', 0.25],
+    ['open_palm', 0.2],
+    ['through_hair', 0.2],
+    ['adjust', 0.25],
+  ],
 };
 const POINTS: ReadonlySet<string> = new Set(['palm_at', 'point_at']);
 /** In how many lines of theirs nobody does a thing again. */
@@ -185,10 +314,12 @@ class Hands {
       const span = { from: a.from - 2, to: a.to + 1 };
       if (a.type === 'TOGETHER')
         this.list.push({ who: a.who, ...span, both: true }, { who: a.with, ...span, both: true });
-      else if (a.type === 'CLIP' || a.type === 'DOOR' || a.type === 'STANCE') this.list.push({ who: a.who, ...span, both: true });
+      else if (a.type === 'CLIP' || a.type === 'DOOR' || a.type === 'STANCE')
+        this.list.push({ who: a.who, ...span, both: true });
       else if (a.type === 'CUT') this.list.push({ who: a.who, from: a.from - 1, to: a.from + 1, both: true });
       // what they carry is in the right hand
-      else if (a.type === 'HOLD') this.list.push({ who: a.who, from: a.from - 6, to: (a.let_go ?? Infinity) + 6, both: false });
+      else if (a.type === 'HOLD')
+        this.list.push({ who: a.who, from: a.from - 6, to: (a.let_go ?? Infinity) + 6, both: false });
       else if (a.type === 'WALK') this.walks.push({ who: a.who, from: a.from, to: a.to });
     }
   }
@@ -199,7 +330,10 @@ class Hands {
 
   /** The first frame after `from` at which something of theirs begins, or `to`. */
   until(who: string, from: number, to: number): number {
-    return Math.min(to, ...this.list.filter((b) => b.who === who && b.both && b.from > from).map((b) => b.from));
+    return Math.min(
+      to,
+      ...this.list.filter((b) => b.who === who && b.both && b.from > from).map((b) => b.from),
+    );
   }
 
   walks_(who: string, frame: number): boolean {
@@ -219,8 +353,9 @@ class SpeechPlan {
   /** The strokes of the line before, whoever said it. */
   private before: string[] = [];
   private readonly lastHand = new Map<string, 'L' | 'R'>();
-  /** Until when somebody keeps what they do while they listen. */
+  /** Until when somebody keeps what they do while they listen, and after which line they did a thing last. */
   private readonly keeps = new Map<string, number>();
+  private readonly heardSo = new Map<string, number>();
 
   constructor(private readonly o: SpeechInput) {
     this.hands = new Hands(o.acts);
@@ -245,7 +380,11 @@ class SpeechPlan {
     const { fps } = this.o;
     const beats = list.map((b) => b.beat).sort((a, b) => a.at - b.at);
     const spans = list.map(({ beat, s }) => {
-      const t = strokeTimes(s, { t: 0, tempo: beat.tempo, ...(beat.stays === null ? {} : { stays: beat.stays / fps }) });
+      const t = strokeTimes(s, {
+        t: 0,
+        tempo: beat.tempo,
+        ...(beat.stays === null ? {} : { stays: beat.stays / fps }),
+      });
       return [beat.at + t.from * fps, beat.at + t.to * fps];
     });
     this.out.acts.push({
@@ -337,7 +476,17 @@ class SpeechPlan {
     if (direct.hands === undefined && seconds > HANDS_S) {
       const chance = this.chance(who, index, 0);
       const calm = energy < 1.15;
-      const most = calm ? (seconds < 4.2 ? 1 : 2) : seconds < 2.2 ? 1 : seconds < 4.5 ? 2 : seconds < 8 ? 3 : 4;
+      const most = calm
+        ? seconds < 4.2
+          ? 1
+          : 2
+        : seconds < 2.2
+          ? 1
+          : seconds < 4.5
+            ? 2
+            : seconds < 8
+              ? 3
+              : 4;
       const n = energy < 0.2 ? 0 : clamp(Math.floor((seconds * energy) / 2.5 + 0.85 * chance), 0, most);
       list.push(...this.choose(l, n, { energy, tempo, size }));
     }
@@ -362,7 +511,13 @@ class SpeechPlan {
   }
 
   /** The hand a stroke can be done with, null when there is none. */
-  private handFor(who: string, s: Stroke, at: number, tempo: number, target: ActTarget | null): 'L' | 'R' | null {
+  private handFor(
+    who: string,
+    s: Stroke,
+    at: number,
+    tempo: number,
+    target: ActTarget | null,
+  ): 'L' | 'R' | null {
     const { fps } = this.o;
     const t = strokeTimes(s, { t: 0, tempo });
     const span = [at + t.from * fps, at + t.to * fps] as const;
@@ -379,7 +534,8 @@ class SpeechPlan {
     const last = this.lastHand.get(who);
     const likes = this.habit(who, 1) < 0.22 ? 'L' : 'R';
     // more often the one they write with, seldom three times in a row
-    const first = last === likes && faceChance(hashOf(who), Math.round(at)) < 0.4 ? (likes === 'R' ? 'L' : 'R') : likes;
+    const first =
+      last === likes && faceChance(hashOf(who), Math.round(at)) < 0.4 ? (likes === 'R' ? 'L' : 'R') : likes;
     return (first === 'L' ? L : R) ? first : L ? 'L' : R ? 'R' : null;
   }
 
@@ -393,7 +549,8 @@ class SpeechPlan {
     const target =
       o.target ?? (POINTS.has(s.id) && l.listener ? ({ type: 'WHO', who: l.listener } as const) : null);
     const count = s.id === 'count' ? NUMBERS[word.plain] : undefined;
-    const sizes = typeof s.lead?.at.to === 'string' ? 1 : this.hands.walks_(l.who, word.at) ? 0.7 * o.size : o.size;
+    const sizes =
+      typeof s.lead?.at.to === 'string' ? 1 : this.hands.walks_(l.who, word.at) ? 0.7 * o.size : o.size;
     return {
       stroke: s.id,
       word: word.text,
@@ -417,7 +574,11 @@ class SpeechPlan {
     const recent = (this.did.get(who) ?? []).flat();
     const looks = this.o.acts.filter(
       (a): a is Extract<Act, { type: 'LOOK' }> =>
-        a.type === 'LOOK' && a.who === who && a.target.type !== 'WHO' && a.from > l.time.from && a.from < l.time.to,
+        a.type === 'LOOK' &&
+        a.who === who &&
+        a.target.type !== 'WHO' &&
+        a.from > l.time.from &&
+        a.from < l.time.to,
     );
     const all: { word: LineWord; s: Stroke; score: number; target: ActTarget | null }[] = [];
     const accents = words.filter((w) => w.weight >= 1);
@@ -427,7 +588,8 @@ class SpeechPlan {
       const phrase = words.filter((w) => w.phrase === word.phrase);
       const near = phrase.map((w) => w.plain).join(' ');
       const options = new Map<string, number>();
-      const add = (id: string, much: number): void => void options.set(id, Math.max(options.get(id) ?? 0, much));
+      const add = (id: string, much: number): void =>
+        void options.set(id, Math.max(options.get(id) ?? 0, much));
       for (const m of MEANS) {
         if (!m.word.test(word.plain) || (m.near && !m.near.test(near))) continue;
         // a light word has a stroke of its own only where the phrase leans on it
@@ -456,17 +618,29 @@ class SpeechPlan {
         const chance = this.chance(who, index, 2 + ((i * 31 + STROKES.indexOf(s)) % 60));
         // small lines have small strokes: nobody throws both arms up over a murmur
         const big = s.hands === 'BOTH' && o.energy < 0.8 ? 0.7 : 0;
-        all.push({ word, s, score: word.weight + much + 0.75 * chance - big, target: POINTS.has(id) ? shown : null });
+        all.push({
+          word,
+          s,
+          score: word.weight + much + 0.75 * chance - big,
+          target: POINTS.has(id) ? shown : null,
+        });
       }
     });
     all.sort((a, b) => b.score - a.score || a.word.at - b.word.at);
     const out: Chosen[] = [];
     for (const c of all) {
       if (out.length >= n) break;
-      if (out.some((x) => x.s.id === c.s.id || Math.abs(x.beat.at - c.word.at) < (APART_S * fps) / o.tempo)) continue;
+      if (out.some((x) => x.s.id === c.s.id || Math.abs(x.beat.at - c.word.at) < (APART_S * fps) / o.tempo))
+        continue;
       const t = strokeTimes(c.s, { t: 0, tempo: o.tempo });
       if (c.word.at + t.from * fps < Math.max(this.o.start, l.time.from - AHEAD_S * fps)) continue;
-      const hand = this.handFor(who, c.s, c.word.at, o.tempo, c.target ?? (POINTS.has(c.s.id) ? this.toListener(l) : null));
+      const hand = this.handFor(
+        who,
+        c.s,
+        c.word.at,
+        o.tempo,
+        c.target ?? (POINTS.has(c.s.id) ? this.toListener(l) : null),
+      );
       if (!hand) continue;
       const stays = c.s.kept ? Math.min(AFTER_S * fps, c.s.stays * fps) : undefined;
       out.push({ s: c.s, beat: this.beatOf(l, c.s, c.word, hand, { ...o, target: c.target, stays }) });
@@ -480,7 +654,11 @@ class SpeechPlan {
   }
 
   /** What the head does on the words the hands leave alone. */
-  private heads(l: SaidLine, hands: readonly Chosen[], o: { energy: number; tempo: number; size: number }): Chosen[] {
+  private heads(
+    l: SaidLine,
+    hands: readonly Chosen[],
+    o: { energy: number; tempo: number; size: number },
+  ): Chosen[] {
     const { fps } = this.o;
     const { who, words } = l;
     if (o.energy < 0.12 || !this.hands.free(who, 'L', l.time.from, l.time.from + 1)) return [];
@@ -499,8 +677,10 @@ class SpeechPlan {
       if (out.length >= most) break;
       if (taken(w, 0.75)) continue;
       const chance = this.chance(who, index, 20 + out.length);
-      if (/^(?:no|never|not|nobody|nothing)$/.test(w.plain) && chance < 0.75) add('shake', w, { size: 0.7 * o.size });
-      else if (w.tone === '?' && w.ends && chance < 0.6) add('tilt', w, { stays: 0.5 * fps, size: 0.7 * o.size });
+      if (/^(?:no|never|not|nobody|nothing)$/.test(w.plain) && chance < 0.75)
+        add('shake', w, { size: 0.7 * o.size });
+      else if (w.tone === '?' && w.ends && chance < 0.6)
+        add('tilt', w, { stays: 0.5 * fps, size: 0.7 * o.size });
       else add('head_beat', w, { size: o.size * (0.6 + 0.7 * chance) });
     }
     // who is angry comes nearer with what they say
@@ -532,13 +712,29 @@ class SpeechPlan {
     const size = clamp(0.55 + 0.4 * energy, 0.3, 1.2);
     const answers = next?.who === who;
     const mine = who === l.listener;
-    const add = (id: string, word: Pick<LineWord, 'at' | 'text'>, more: { size?: number; stays?: number } = {}): void => {
+    const add = (
+      id: string,
+      word: Pick<LineWord, 'at' | 'text'>,
+      more: { size?: number; stays?: number } = {},
+    ): void => {
       const s = strokeOf(id)!;
-      const t = strokeTimes(s, { t: 0, tempo, ...(more.stays === undefined ? {} : { stays: more.stays / fps }) });
+      const again = `${who} ${id}`;
+      if (s.kept && index - (this.heardSo.get(again) ?? -Infinity) < 2 * AGAIN_LINES) return;
+      const t = strokeTimes(s, {
+        t: 0,
+        tempo,
+        ...(more.stays === undefined ? {} : { stays: more.stays / fps }),
+      });
       const [from, to] = [word.at + t.from * fps, word.at + t.to * fps];
-      if (from < this.o.start || !this.hands.free(who, 'L', from, to) || (s.hands !== 'NONE' && !this.hands.free(who, 'R', from, to))) return;
+      if (
+        from < this.o.start ||
+        !this.hands.free(who, 'L', from, to) ||
+        (s.hands !== 'NONE' && !this.hands.free(who, 'R', from, to))
+      )
+        return;
       const hand = chance(50 + out.length) < 0.5 ? 'L' : 'R';
       const w = { ...l.words[0], ...word };
+      this.heardSo.set(again, index);
       out.push({ s, beat: this.beatOf({ ...l, who }, s, w, hand, { tempo, size, ...more }) });
     };
     if (direct.hands?.length) {
@@ -566,7 +762,8 @@ class SpeechPlan {
           const stays = Math.max(fps, this.hands.until(who, at.at, until) - at.at);
           add(id, at, { stays });
           this.keeps.set(who, at.at + stays + 4 * fps);
-        } else if (own && DOWN.has(own) && c < 0.5) add(chance(2) < 0.5 ? 'rub_arm' : 'wring', middle, { stays: 1.6 * fps });
+        } else if (own && DOWN.has(own) && c < 0.5)
+          add(chance(2) < 0.5 ? 'rub_arm' : 'wring', middle, { stays: 1.6 * fps });
         else if (c > 0.82) add('shift', middle, {});
         else if (c > 0.62) add(scolded ? 'look_off' : 'tilt', middle, {});
         else if (scolded && c > 0.5) add('chin_up', middle, {});
@@ -576,14 +773,27 @@ class SpeechPlan {
         const at = w.to + 0.12 * fps;
         if (k === ends.length - 1 && answers) return;
         if (at - last < 2.2 * fps || chance(10 + k) > nods * (mine ? 1 : 0.4)) return;
-        add(chance(20 + k) < 0.5 ? 'nod_slow' : 'nod', { at: at + 0.2 * fps, text: w.text }, { size: size * (0.5 + 0.5 * chance(30 + k)) });
+        add(
+          chance(20 + k) < 0.5 ? 'nod_slow' : 'nod',
+          { at: at + 0.2 * fps, text: w.text },
+          { size: size * (0.5 + 0.5 * chance(30 + k)) },
+        );
         last = at;
       });
     }
     // a breath before they answer
-    if (answers && direct.hands === undefined && energy > 0.1 && chance(3) < 0.35 + 0.4 * this.habit(who, 3)) {
+    if (
+      answers &&
+      direct.hands === undefined &&
+      energy > 0.1 &&
+      chance(3) < 0.35 + 0.4 * this.habit(who, 3)
+    ) {
       const at = next.words[0]?.from ?? next.time.from;
-      add('breath', { at: at - 0.16 * fps, text: '' }, { size: clamp(0.7 * energyOf(next.line, next.mood), 0.5, 1.2) });
+      add(
+        'breath',
+        { at: at - 0.16 * fps, text: '' },
+        { size: clamp(0.7 * energyOf(next.line, next.mood), 0.5, 1.2) },
+      );
     }
     return out;
   }
@@ -591,7 +801,11 @@ class SpeechPlan {
 
 /** The word of a line somebody means: its last when they give several ('by six'), the weightiest of those alike. */
 export function wordOf(words: readonly LineWord[], said: string): LineWord | null {
-  const asked = said.toLowerCase().replace(/’/g, "'").match(/[\p{L}\p{N}']+/gu) ?? [];
+  const asked =
+    said
+      .toLowerCase()
+      .replace(/’/g, "'")
+      .match(/[\p{L}\p{N}']+/gu) ?? [];
   if (!asked.length) return null;
   const hits = words.flatMap((w, i) =>
     asked.every((a, k) => words[i - asked.length + 1 + k]?.plain === a) ? [w] : [],
