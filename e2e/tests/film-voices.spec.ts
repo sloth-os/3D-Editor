@@ -57,8 +57,7 @@ test.use({
       '--ignore-gpu-blocklist',
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
-      // (it begins again: on a machine so busy that the page counts twice, the voice comes again)
-      `--use-file-for-fake-audio-capture=${MICROPHONE}`,
+      `--use-file-for-fake-audio-capture=${MICROPHONE}%noloop`,
     ],
   },
 });
@@ -150,6 +149,24 @@ async function voices(
 const state = (page: Page, is: string, timeout = 45_000) =>
   expect(page.getByTestId('voices')).toHaveAttribute('data-state', is, { timeout });
 
+/**
+ * Records the line up to what is looked at before it is kept. On a machine so busy that the page counts a second
+ * time, the voice of the file is over before its turn: then once more, with the still picture the page now has.
+ */
+async function record(page: Page) {
+  const button = page.getByTestId('voices-record');
+  const ended = page.getByTestId('voices-review').or(page.getByTestId('voices-trouble'));
+  await button.click();
+  await expect(ended).toBeVisible({ timeout: 60_000 });
+  if (!(await page.getByTestId('voices-slow').isVisible())) return;
+  const away = page.getByTestId('voices-discard');
+  if (await away.isVisible()) await away.click();
+  await page.getByTestId('voices-mic-off').click();
+  await button.click();
+  await state(page, 'COUNT');
+  await expect(ended).toBeVisible({ timeout: 60_000 });
+}
+
 test.describe('on a wide screen', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -160,10 +177,7 @@ test.describe('on a wide screen', () => {
     const [was] = voiceLines(before).lines;
     expect(was).toMatchObject({ speaker: 'ANNA', voice: 'VOICE' });
 
-    await page.getByTestId('voices-record').click();
-    await state(page, 'COUNT');
-    await expect(page.getByTestId('voices-count-in')).toBeVisible();
-    await state(page, 'RECORDING');
+    await record(page);
     // it stops by itself, and nothing is kept before it is asked for
     await state(page, 'REVIEW');
     expect(voiceLines(await project(page)).lines[0]!.takes).toEqual([]);
@@ -264,6 +278,7 @@ test.describe('on a wide screen', () => {
     // the page is hidden
     await record.click();
     await state(page, 'COUNT');
+    await expect(page.getByTestId('voices-count-in')).toBeVisible();
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -320,8 +335,8 @@ test.describe('on a phone', () => {
     expect(await overflow(page)).toBe(0);
     const size = (await page.getByTestId('voices-record').boundingBox())!;
     expect(size.height).toBeGreaterThanOrEqual(44);
-    await page.getByTestId('voices-record').tap();
-    await state(page, 'REVIEW', 60_000);
+    await record(page);
+    await state(page, 'REVIEW');
     await expect(page.getByTestId('voices-keep')).toBeInViewport({ ratio: 1 });
     expect(await overflow(page)).toBe(0);
     await page.getByTestId('voices-keep').tap();

@@ -66,8 +66,11 @@ export const COUNT_S = 3;
 const BEFORE_S = 0.8;
 /** Seconds of silence after the line that stop the recording. */
 const QUIET_S = 1.5;
-/** A page that hangs this long (s) at once, or half of it twice, cannot play the picture and count as well. */
-const HANGS_S = 1;
+/**
+ * A page that hangs this long (s) twice, or four times as long at once, cannot play the picture and count as
+ * well. (Once it may: the first picture is made ready.)
+ */
+const HANGS_S = 0.5;
 /** The longest recording (s). */
 const LONGEST_S = 90;
 
@@ -379,7 +382,7 @@ export class Studio {
       const now = mic.now();
       const gap = now - before;
       before = now;
-      if (gap > HANGS_S / 2) hung += gap > HANGS_S ? 2 : 1;
+      if (gap > HANGS_S) hung += gap > 4 * HANGS_S ? 2 : 1;
       if (runs && rolling && hung >= 2 && this.state.peek() === 'COUNT') {
         // whoever is to speak needs the count more than a picture that comes too late: counted again without it
         runs = false;
