@@ -1051,21 +1051,21 @@ less the deeper the crown is. What a leaf gets of the sky is that of its piece o
 leaves that stir do not flicker.
 
 What leaves of pictures cost, next to strokes, measured at 1280 × 720 in standard quality (the
-processor's time for each further picture of a shot, mean of the spots `wide` and `medium`; it
-differs by a tenth from one measurement to the next):
+processor's time for each further picture of a shot, mean of the spots `wide` and `medium`, each
+measured twice; single measurements differ by a tenth, and `wide` in winter takes a third longer):
 
-| Set                      | Faces             | Strokes | Pictures |       |
-| ------------------------ | ----------------- | ------- | -------- | ----- |
-| `FOREST`, summer         | 54,200 → 58,700   | 6.7 s   | 7.7 s    | × 1.2 |
-| `FOREST`, autumn         | 54,200 → 58,700   | 6.9 s   | 9.2 s    | × 1.3 |
-| `FOREST`, winter         | 52,300 → 65,200   | 6.8 s   | 7.2 s    | × 1.1 |
-| `FOREST` `BIRCH`, spring | 87,900 → 78,200   | 7.5 s   | 7.7 s    | × 1.0 |
-| `MEADOW`                 | 40,700 → 45,300   | 5.9 s   | 6.2 s    | × 1.1 |
-| `CITY_STREET`            | 110,000 → 129,900 | 3.9 s   | 4.5 s    | × 1.2 |
-| `VILLAGE_STREET`         | 191,800 → 208,200 | 5.7 s   | 5.9 s    | × 1.0 |
-| `CASTLE`                 | 82,400 → 83,500   | 4.6 s   | 4.7 s    | × 1.0 |
+| Set                      | Faces             | Strokes | Pictures |        |
+| ------------------------ | ----------------- | ------- | -------- | ------ |
+| `FOREST`, summer         | 54,200 → 58,700   | 6.6 s   | 7.7 s    | × 1.16 |
+| `FOREST`, autumn         | 54,200 → 58,700   | 6.3 s   | 7.5 s    | × 1.18 |
+| `FOREST`, winter         | 52,300 → 65,200   | 4.9 s   | 6.3 s    | × 1.29 |
+| `FOREST` `BIRCH`, spring | 87,900 → 78,200   | 7.3 s   | 7.6 s    | × 1.04 |
+| `MEADOW`                 | 40,700 → 45,300   | 6.3 s   | 6.6 s    | × 1.06 |
+| `CITY_STREET`            | 110,000 → 129,900 | 4.4 s   | 5.0 s    | × 1.13 |
+| `VILLAGE_STREET`         | 191,800 → 208,200 | 6.0 s   | 6.2 s    | × 1.04 |
+| `CASTLE`                 | 82,400 → 83,500   | 5.0 s   | 4.9 s    | × 0.98 |
 
-They take up to 130 MB more memory in a picture, and a project grows by up to 2 MB for the pictures.
+They take up to 170 MB more memory in a picture, and a project grows by up to 2 MB for the pictures.
 The first picture of a shot takes longer than the next ones, up to twice as long as with strokes:
 the shade of all trees is drawn once and then kept.
 
