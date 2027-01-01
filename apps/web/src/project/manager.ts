@@ -100,12 +100,18 @@ export async function createProject(
   name = 'Untitled',
   opts: { empty?: boolean } = {},
 ): Promise<ProjectSession> {
-  const id = newUuid();
   telemetry.count('editor.project.created', 1, { empty: !!opts.empty });
+  return openStoredProject(
+    SceneDoc.create({ name, empty: opts.empty, generator: `3d-editor-web ${__APP_VERSION__}` }),
+  );
+}
+
+/** Opens a new project that starts as `initial`, which is used up. */
+export async function openStoredProject(initial: SceneDoc): Promise<ProjectSession> {
+  const id = newUuid();
   const prev = session.value;
   session.value = null;
   void prev?.close();
-  const initial = SceneDoc.create({ name, empty: opts.empty, generator: `3d-editor-web ${__APP_VERSION__}` });
   const s = await ProjectSession.open(id, { initial });
   initial.destroy();
   session.value = s;

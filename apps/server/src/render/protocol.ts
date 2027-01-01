@@ -4,6 +4,8 @@ import type {
   ExportFormat,
   FrameOptions,
   ImageResult,
+  LibraryWorkAnswer,
+  LibraryWork,
   PathTile,
   SheetLayoutOptions,
   SimulatedFrames,
@@ -202,6 +204,10 @@ export type WorkerRequest =
     }
   /** Reads the film (film/ask.ts); as it may listen to it, requests sent after it wait until it is done. */
   | { type: 'film-ask'; id: number; doc: DocRef; question: FilmQuestion }
+  /** Things of a project for the library and project files (core library/work.ts). */
+  | { type: 'library'; id: number; doc: DocRef; work: LibraryWork }
+  /** Opens a project file (core library/work.ts). */
+  | { type: 'project-open'; id: number; file: Uint8Array }
   /** Exports the document (glTF, OBJ, STL, PLY) off the event loop. */
   | { type: 'export'; id: number; doc: DocRef; format: ExportFormat; options: ExportJobOptions }
   /** Drops the cached documents (an idle thread frees its memory; no response). */
@@ -280,6 +286,7 @@ export type WorkerResult =
   | FilmLayersResult
   | FilmSoundResult
   | FilmAnswers[FilmTopic]
+  | LibraryWorkAnswer
   | RawFrame
   | { ok: true };
 

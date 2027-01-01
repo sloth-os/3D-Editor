@@ -335,13 +335,18 @@ export class AgentProject {
 
   /**
    * Runs an operator with the agent's state (one undo step unless inside {@link step}). Operators
-   * replaced by MCP tools (renders, see `toolOnlyOperator`) fail without running.
+   * replaced by MCP tools (renders, see `toolOnlyOperator`) fail without running. `attached`: a file the
+   * operator reads (OperatorContext.attached).
    */
-  run<T = unknown>(operator: string, params?: unknown): RunResult<T> {
+  run<T = unknown>(operator: string, params?: unknown, attached?: Uint8Array): RunResult<T> {
     const refused = toolOnlyOperator(operator);
     if (refused) return { ok: false, error: refused, reports: [], durationMs: 0, params };
     this.room.touch();
-    const res = this.deps.registry.run<T>(this.context(), operator, params);
+    const res = this.deps.registry.run<T>(
+      { ...this.context(), ...(attached ? { attached } : {}) },
+      operator,
+      params,
+    );
     // inside a step (batch, edit_mesh …): free what the step created and deleted again so far
     this.history.compactStep();
     this.publishPresence();

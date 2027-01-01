@@ -6,7 +6,8 @@ import {
   fbxPictures,
   type ExportFormat,
 } from '@3d-editor/core';
-import { session, toast } from '../app/store';
+import { openDialog, session, toast } from '../app/store';
+import { isProjectFileName, libraryModule } from '../library/hook';
 import { runResult } from '../editor/editor';
 import { pageGuard } from '../editor/page-guard';
 import { telemetry } from '../telemetry/telemetry';
@@ -44,6 +45,10 @@ const IMPORT_OPS: Record<string, string> = {
  * motion and no mesh becomes a clip.
  */
 export async function importFiles(files: File[], target?: MediaTarget): Promise<void> {
+  // a project file is no part of the open project: the library asks what to do with it
+  const project = libraryModule.load && files.find((f) => isProjectFileName(f.name));
+  if (project) openDialog('library', { view: 'open', file: project });
+  files = files.filter((f) => f !== project);
   if (!session.value) return;
   // what the page refuses, said once for all the files it refuses it for
   const told = new Set<string>();

@@ -47,7 +47,7 @@ import {
  */
 
 /** Runs a job of the film service, and tells a client that asked for it how far it is. */
-async function working<T>(
+export async function working<T>(
   extra: ToolExtra,
   what: string,
   job: (call: CallOptions) => Promise<T>,
@@ -77,12 +77,12 @@ async function working<T>(
 
 type Block = CallToolResult['content'][number];
 
-const imageBlock = (i: FilmImage): Block => ({
+export const imageBlock = (i: Pick<FilmImage, 'data' | 'mime'>): Block => ({
   type: 'image',
   data: Buffer.from(i.data.buffer, i.data.byteOffset, i.data.byteLength).toString('base64'),
   mimeType: i.mime,
 });
-const textBlock = (text: string): Block => ({ type: 'text', text });
+export const textBlock = (text: string): Block => ({ type: 'text', text });
 
 /** What can be done with a file once it is here. */
 const USES: Readonly<Record<MediaKind, string>> = {

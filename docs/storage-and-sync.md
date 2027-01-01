@@ -57,7 +57,14 @@ Layout on WebDAV (and in the server's `DATA_DIR` for `SYNC_PERSISTENCE=disk`):
 ```
 <base>/projects/<project-id>/project.json     name, timestamps, stats, thumbnail
 <base>/projects/<project-id>/document.ybin    Yjs document state
+<base>/library/<item-id>/…                    the library: a card, a project file and a picture
 ```
+
+The library ([library.md](library.md)) lies with the projects, so everybody who saves there shares
+it. An item is written card last and read card first; deleting projects leaves it alone. Without an
+editor server and without WebDAV it is in this browser, in the IndexedDB database
+`3d-editor-files`. A project as one file that can be kept elsewhere is a
+[project file](library.md#project-files).
 
 ### Several writers saving at once
 

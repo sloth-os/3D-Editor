@@ -16,6 +16,7 @@ Contents: [providers](#providers) · [built-in models](#built-in-models) ·
 | Id          | Provider                                                                                    | Search                    | Download                             | Licences                                     |
 | ----------- | ------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------ | -------------------------------------------- |
 | `builtin`   | The editor's 173 procedural models (also in the browser without a server)                   | always                    | built on insert, nothing to download | CC0, "3D Editor built-in"                    |
+| `library`   | The [library](library.md): what was kept here                                               | no key                    | nothing to download                  | your own                                     |
 | `khronos`   | Khronos glTF Sample Assets on GitHub (its `model-index.json`, each model's `metadata.json`) | no key                    | GLB from raw.githubusercontent.com   | per model (CC0, CC-BY …), all parts credited |
 | `polyhaven` | Poly Haven (`api.polyhaven.com`)                                                            | no key                    | glTF at 1k with its textures         | CC0                                          |
 | `sketchfab` | Sketchfab                                                                                   | no key                    | needs `SKETCHFAB_TOKEN`              | per model; only downloadable ones insert     |
@@ -29,6 +30,12 @@ Contents: [providers](#providers) · [built-in models](#built-in-models) ·
   `NEEDS_KEY`.
 - Every result names its provider in its id: `builtin:park_bench`, `khronos:SheenChair`,
   `polyhaven:modern_arm_chair_01`, `catalog:studio-props.red-chair`.
+- The library ([library.md](library.md)) is searched beside them: its items come as
+  `library:<item>`, found by name, kind, tags and what they are, with the licence `LicenseRef-own`.
+  Whatever kind an item is, a character or a whole set, `store_add` brings it in with the operator
+  `library.append`; sizes, `color` and `params` do not apply to it. A server whose library is empty
+  does not mention the provider at all, and a host that names its providers (`STORE_PROVIDERS`,
+  `providers`) without `library` never sees it. The embedded desk leaves its items out.
 
 ## Built-in models
 
@@ -86,7 +93,11 @@ file. Format, version 1:
       "tags": ["chair", "red"],
       "description": "A red kitchen chair",
       "thumbnail": "thumbs/red-chair.png",
-      "license": { "spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/", "attribution": "Red chair by Ann" },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": "Red chair by Ann"
+      },
       "author": "Ann",
       "source_url": "https://example.org/red-chair",
       "dimensions_m": [0.5, 0.5, 0.9],
@@ -115,15 +126,15 @@ file. Format, version 1:
 
 ## Configuration
 
-| Variable                 | Default                                                                           | Meaning                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `STORE_PROVIDERS`        | `builtin,khronos,polyhaven,sketchfab,polypizza` (and `catalog` with catalog URLs) | Providers in search order; unknown ids, and `catalog` without `STORE_CATALOG_URLS`, are refused at startup |
-| `SKETCHFAB_TOKEN`        | –                                                                                 | Sketchfab API token, needed for downloads                                                                  |
-| `POLYPIZZA_API_KEY`      | –                                                                                 | Poly Pizza API key, needed for search and downloads                                                        |
-| `STORE_CATALOG_URLS`     | –                                                                                 | Comma-separated catalog URLs                                                                               |
-| `MODEL_CACHE_DIR`        | `<DATA_DIR>/model-cache`                                                          | Downloaded models, thumbnails and provider indexes                                                         |
-| `MODEL_CACHE_MAX_MB`     | `2048`                                                                            | Size of the model and thumbnail cache; the least recently used go first                                    |
-| `STORE_FETCH_TIMEOUT_MS` | `20000`                                                                           | Timeout of each request to a provider (100–600000)                                                         |
+| Variable                 | Default                                                                                   | Meaning                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `STORE_PROVIDERS`        | `builtin,library,khronos,polyhaven,sketchfab,polypizza` (and `catalog` with catalog URLs) | Providers in search order; unknown ids, and `catalog` without `STORE_CATALOG_URLS`, are refused at startup |
+| `SKETCHFAB_TOKEN`        | –                                                                                         | Sketchfab API token, needed for downloads                                                                  |
+| `POLYPIZZA_API_KEY`      | –                                                                                         | Poly Pizza API key, needed for search and downloads                                                        |
+| `STORE_CATALOG_URLS`     | –                                                                                         | Comma-separated catalog URLs                                                                               |
+| `MODEL_CACHE_DIR`        | `<DATA_DIR>/model-cache`                                                                  | Downloaded models, thumbnails and provider indexes                                                         |
+| `MODEL_CACHE_MAX_MB`     | `2048`                                                                                    | Size of the model and thumbnail cache; the least recently used go first                                    |
+| `STORE_FETCH_TIMEOUT_MS` | `20000`                                                                                   | Timeout of each request to a provider (100–600000)                                                         |
 
 `GET /api/store/providers` (and every search) says how each provider stands: `ok`, `needs_key`
 (with the variable to set), `error`, `timeout` or `disabled`, with a message.

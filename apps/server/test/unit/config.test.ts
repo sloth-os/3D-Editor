@@ -203,7 +203,14 @@ describe('loadConfig', () => {
     expect(c.exportMaxQueued).toBe(8);
     expect(c.filmCacheDir).toBe(path.resolve('/srv/app', 'data', 'film-cache'));
     expect(c.filmCacheMaxBytes).toBe(20480 * 1024 * 1024);
-    expect(c.storeProviders).toEqual(['builtin', 'khronos', 'polyhaven', 'sketchfab', 'polypizza']);
+    expect(c.storeProviders).toEqual([
+      'builtin',
+      'library',
+      'khronos',
+      'polyhaven',
+      'sketchfab',
+      'polypizza',
+    ]);
     expect(c.sketchfabToken).toBeNull();
     expect(c.polypizzaApiKey).toBeNull();
     expect(c.storeCatalogUrls).toEqual([]);
@@ -254,6 +261,7 @@ describe('loadConfig', () => {
     // catalog URLs without STORE_PROVIDERS add the catalog provider to the defaults
     expect(loadConfig({ STORE_CATALOG_URLS: 'https://a.example/c.json' }, noFiles).storeProviders).toEqual([
       'builtin',
+      'library',
       'khronos',
       'polyhaven',
       'sketchfab',
@@ -278,7 +286,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ STORE_FETCH_TIMEOUT_MS: '50' }, noFiles)).toThrow(/STORE_FETCH_TIMEOUT_MS/);
     expect(() => loadConfig({ STORE_FETCH_TIMEOUT_MS: '600001' }, noFiles)).toThrow(/STORE_FETCH_TIMEOUT_MS/);
     expect(() => loadConfig({ STORE_PROVIDERS: 'builtin,turbosquid' }, noFiles)).toThrow(
-      /STORE_PROVIDERS: unknown provider 'turbosquid' \(known: builtin, khronos, polyhaven, sketchfab, polypizza, catalog\)/,
+      /STORE_PROVIDERS: unknown provider 'turbosquid' \(known: builtin, library, khronos, polyhaven, sketchfab, polypizza, catalog\)/,
     );
     expect(() => loadConfig({ STORE_PROVIDERS: 'builtin,catalog' }, noFiles)).toThrow(/STORE_CATALOG_URLS/);
     expect(() => loadConfig({ STORE_CATALOG_URLS: 'https://a.example/c.json,file:///etc' }, noFiles)).toThrow(

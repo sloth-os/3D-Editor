@@ -5,6 +5,10 @@ import {
   type AnimationFormat,
   type ExportFormat,
   type GIFDither,
+  type LibraryWorkAnswer,
+  type LibraryWork,
+  type ProjectOpened,
+  type Refused,
   type SceneDoc,
 } from '@3d-editor/core';
 import { renderAnimationParallel, type AnimationOutput, type AnimationProgress } from './animation';
@@ -460,6 +464,39 @@ export class Renderer {
         req.signal,
       );
       return { ...file, mode: this.pool.mode, elapsedMs: Math.round(performance.now() - t0) };
+    } finally {
+      lease.release();
+    }
+  }
+
+  /** Work for the library on a project, in a render process like an export (core library/work.ts). */
+  async library(
+    scene: SceneDoc,
+    projectId: string,
+    work: LibraryWork,
+    signal?: AbortSignal,
+  ): Promise<LibraryWorkAnswer> {
+    const doc = this.docRef(projectId, scene);
+    const lease = await this.pool.lease(1, signal, { interactive: true });
+    try {
+      this.guardMainThread(lease.threads, scene, 'export');
+      return await abortable(
+        lease.threads[0].call<LibraryWorkAnswer>({ type: 'library', doc, work }),
+        signal,
+      );
+    } finally {
+      lease.release();
+    }
+  }
+
+  /** Opens a project file in a render process (core library/work.ts). */
+  async openProjectFile(file: Uint8Array, signal?: AbortSignal): Promise<ProjectOpened | Refused> {
+    const lease = await this.pool.lease(1, signal, { interactive: true });
+    try {
+      return await abortable(
+        lease.threads[0].call<ProjectOpened | Refused>({ type: 'project-open', file }),
+        signal,
+      );
     } finally {
       lease.release();
     }

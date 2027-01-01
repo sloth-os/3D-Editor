@@ -1,6 +1,6 @@
 import v8 from 'node:v8';
 import { Worker } from 'node:worker_threads';
-import { releaseRenderBuffers, releaseTextures } from '@3d-editor/core';
+import { openProjectFile, releaseRenderBuffers, releaseTextures } from '@3d-editor/core';
 import { MissingDocumentError, RenderEngine } from './engine';
 import { lowerProcessPriority, preferOomKill, renderThreadNice } from './priority';
 import type { ProcessMemory, WorkerErrorKind, WorkerRequest, WorkerResponse, WorkerResult } from './protocol';
@@ -136,6 +136,10 @@ function handle(msg: WorkerRequest): WorkerResult | Promise<WorkerResult> {
       return engine.filmSound(msg.doc, msg);
     case 'film-sheet':
       return engine.filmSheet(msg.frames, msg.labels, msg.options);
+    case 'library':
+      return engine.library(msg.doc, msg.work);
+    case 'project-open':
+      return openProjectFile(msg.file);
     case 'film-ask':
       return engine.filmAsk(msg.doc, msg.question);
     case 'desk-shot':

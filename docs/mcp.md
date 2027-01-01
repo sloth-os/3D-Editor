@@ -7,7 +7,7 @@ export files, and render stills and animations on the server. Every change syncs
 editors that have the project open. The agent shows up there as a peer named "AI agent (_client
 name_)", with its own selection.
 
-This page is the reference for the endpoint, its 54 tools, the related REST endpoints and the
+This page is the reference for the endpoint, its 58 tools, the related REST endpoints and the
 `scripts/mcp.mjs` client. For a task-oriented guide (workflow, recipes, render budgets, common
 errors, the example projects) see [agent-guide.md](agent-guide.md).
 
@@ -200,6 +200,7 @@ for long renders. The server's own waits for a browser editor outside path traci
 | Model store      | `store_search`, `store_add`                                                                                                |
 | Briefs           | `desk_stage_brief`, `desk_shot_results`                                                                                    |
 | Desk states      | `desk_state_export`, `desk_state_import`                                                                                   |
+| Library          | `library_list`, `library_add`, `library_save`, `library_remove`                                                            |
 | Film             | `film_overview`, `film_frames`, `film_listen`, `film_check`, `film_library`, `media_import`, `film_export`, `film_publish` |
 
 Every tool that changes the document is **one undo step** (`batch` included; `delete_project`
@@ -543,13 +544,13 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 511 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 514 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
 - a **registry category**: Add, Animation, Armature, Collection, Curve, Data, Desk, Effects, Export,
-  Film, Import, Layout, Light, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene, Sculpt,
-  Select, Sets, Snap, Sound, Store, Text, Transform, UV, World;
+  Film, Import, Layout, Library, Light, Look, Material, Mesh, Object, Paint, Physics, Pose, Scene,
+  Sculpt, Select, Sets, Snap, Sound, Store, Text, Transform, UV, World;
 - a **feature group**, which collects the operators of one feature across categories: Curves,
   Text, Constraints, Rigging, Shape Keys, Vertex Groups, Instancing, Particles, Generators, Drivers,
   Shading, Modifiers, Lights and Cameras (also `Lights`, `Cameras`, `Lighting`), Rendering (also
@@ -1732,6 +1733,24 @@ on the ground, with its licence and author on the root. A model whose licence or
 the download fails with `NOT_DOWNLOADABLE`, a provider without its key with `NEEDS_KEY`. See
 [model-store.md](model-store.md).
 
+#### Library
+
+What was made before, in the [library](library.md) or in another project, and can be used again.
+
+| Tool             | Parameters                                                                                                                                                                                                                        | Result                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `library_list`   | `project` (then its things instead of the library), `query`, `kind` (`CHARACTER`, `SET`, `OBJECT`, `EFFECT`, `LIGHT`, `COLLECTION`, `MATERIAL`, `CLIP`, `SOUND`, `LOOK`), `limit` (1–500, default 50)                             | `items` (`item`, `kind`, `name`, `about`, `tags`, `objects`, `from`, `saved_at`, `revision`), `in_library`; of a project `counts`, `things`; `next` |
+| `library_add`    | `project`; `item`, or `from` (a project) with `things`; `at` (3D cursor; sets stay where they stood), `rotation_deg`, `keep_place`, `set`, `scene`, `role`, `name`, `motion`, `world`; or `update`: an object to bring up to date | `added` (`kind`, `id`, `name`, `was`, `objects`, `role`, `set`), `warnings`; with `update`: `updated`, `changed`, `added`, `removed`                |
+| `library_save`   | `project`, `thing` (name, id or `KIND:name`), `name`, `tags`, `replace`                                                                                                                                                           | `saved` (its card), `bytes`, `warnings`, and its picture                                                                                            |
+| `library_remove` | `item`, `confirm: true`                                                                                                                                                                                                           | `removed`                                                                                                                                           |
+
+`library_add` is one undo step of the agent, whatever it brings. An item is kept with its acting,
+and comes without it unless `motion` is set. Saving under a name of the same kind that is taken is
+refused without `replace`; with it, the item gets its next `revision`, and what films took from it
+can be brought up to date: with `update` the object keeps its place, its keys and what it holds, and
+what it is made of is replaced. Without `item` or `from`, the new version is read from where the
+object was brought in from. Removing an item cannot be undone; films keep what they took.
+
 #### Briefs
 
 | Tool                | Arguments                                                                                                                                                  | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -2067,29 +2086,30 @@ driver) and the `problems` list of `get_scene`.
 The same server offers plain HTTP endpoints under `/api` (protected by `AUTH_TOKEN`, not by
 `MCP_TOKEN`). Those relevant to agents:
 
-| Endpoint                                      | Purpose                                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/projects`                           | `{projects: [...]}`                                                                                                                         |
-| `POST /api/projects`                          | Body `{name, empty}`; 201 `{id, name}`; 409 `{error, id, ids}` for a taken name; without `name` the first free `Untitled`, `Untitled.001` … |
-| `GET` / `PATCH` / `DELETE /api/projects/:id`  | Details (with `persistence`) / rename (`{name}`; 409 for a name another project has) / delete (204)                                         |
-| `GET /api/projects/:id/snapshot`              | The document as JSON                                                                                                                        |
-| `GET /api/projects/:id/export?format=glb`     | An export (`glb`, `gltf`, `obj`, `stl`, `ply`); see below                                                                                   |
-| `GET /api/projects/:id/render.png`            | Renders a PNG on the server                                                                                                                 |
-| `GET /api/projects/:id/renders/:render`       | `{id, files: [{name, mime, bytes}]}` of a stored render                                                                                     |
-| `GET /api/projects/:id/renders/:render/:file` | A stored render file (kept for an hour)                                                                                                     |
-| `POST /api/projects/:id/video-exports`        | Start a video export (body: the arguments of `export_video` without `project`); 202 with the job                                            |
-| `POST /api/projects/:id/film-exports`         | Export the film with its sound (body: [film-export.md](film-export.md#parameters)); 202 with the job, followed like the others              |
-| `GET /api/projects/:id/video-exports`         | `{exports: [...]}`, newest first                                                                                                            |
-| `GET` / `DELETE …/video-exports/:export`      | The job (`?wait=` 0–50 s) / cancel it and delete its files                                                                                  |
-| `GET …/video-exports/:export/files/<name>`    | A file of the export, streamed with `ETag`, `Range` and `HEAD`                                                                              |
-| `POST …/video-exports/:export/publish`        | Keep a finished export for good, or take it back (body: the arguments of `film_publish` without `export`)                                   |
-| `GET /api/projects/:id/film`                  | The film as a table and how far it is (`film_overview`: `scene`, `step`, `detail`)                                                          |
-| `GET /api/projects/:id/film/check`            | What is missing or wrong (`film_check`: `scenes`, `shots`, `continuity`, `pictures`, `sound`, `min_severity`)                               |
-| `GET /api/projects/:id/film/sheet`            | Pictures of the film on one sheet, a JPEG (the arguments of `film_frames`); `x-film-pictures: 1-24/30` says which of how many               |
-| `GET /api/store/providers`                    | The model store providers and their state                                                                                                   |
-| `GET /api/store/search`                       | `query`, `category`, `providers` (comma-separated), `limit` (1–50), `cursor`                                                                |
-| `GET /api/store/models/:model`                | One model (`?download=1` downloads its files and lists them); `…/thumbnail`, `…/files/<path>`                                               |
-| `POST /api/projects/:id/store`                | Insert a store model (the arguments of `store_add` without `project`); `{result, entry, warnings}`                                          |
+| Endpoint                                                                                                 | Purpose                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects`                                                                                      | `{projects: [...]}`                                                                                                                         |
+| `POST /api/projects`                                                                                     | Body `{name, empty}`; 201 `{id, name}`; 409 `{error, id, ids}` for a taken name; without `name` the first free `Untitled`, `Untitled.001` … |
+| `GET` / `PATCH` / `DELETE /api/projects/:id`                                                             | Details (with `persistence`) / rename (`{name}`; 409 for a name another project has) / delete (204)                                         |
+| `GET /api/projects/:id/snapshot`                                                                         | The document as JSON                                                                                                                        |
+| `GET /api/projects/:id/export?format=glb`                                                                | An export (`glb`, `gltf`, `obj`, `stl`, `ply`); see below                                                                                   |
+| `GET /api/projects/:id/render.png`                                                                       | Renders a PNG on the server                                                                                                                 |
+| `GET /api/projects/:id/renders/:render`                                                                  | `{id, files: [{name, mime, bytes}]}` of a stored render                                                                                     |
+| `GET /api/projects/:id/renders/:render/:file`                                                            | A stored render file (kept for an hour)                                                                                                     |
+| `POST /api/projects/:id/video-exports`                                                                   | Start a video export (body: the arguments of `export_video` without `project`); 202 with the job                                            |
+| `POST /api/projects/:id/film-exports`                                                                    | Export the film with its sound (body: [film-export.md](film-export.md#parameters)); 202 with the job, followed like the others              |
+| `GET /api/projects/:id/video-exports`                                                                    | `{exports: [...]}`, newest first                                                                                                            |
+| `GET` / `DELETE …/video-exports/:export`                                                                 | The job (`?wait=` 0–50 s) / cancel it and delete its files                                                                                  |
+| `GET …/video-exports/:export/files/<name>`                                                               | A file of the export, streamed with `ETag`, `Range` and `HEAD`                                                                              |
+| `POST …/video-exports/:export/publish`                                                                   | Keep a finished export for good, or take it back (body: the arguments of `film_publish` without `export`)                                   |
+| `GET /api/projects/:id/film`                                                                             | The film as a table and how far it is (`film_overview`: `scene`, `step`, `detail`)                                                          |
+| `GET /api/projects/:id/film/check`                                                                       | What is missing or wrong (`film_check`: `scenes`, `shots`, `continuity`, `pictures`, `sound`, `min_severity`)                               |
+| `GET /api/projects/:id/film/sheet`                                                                       | Pictures of the film on one sheet, a JPEG (the arguments of `film_frames`); `x-film-pictures: 1-24/30` says which of how many               |
+| `GET /api/store/providers`                                                                               | The model store providers and their state                                                                                                   |
+| `GET /api/store/search`                                                                                  | `query`, `category`, `providers` (comma-separated), `limit` (1–50), `cursor`                                                                |
+| `GET /api/store/models/:model`                                                                           | One model (`?download=1` downloads its files and lists them); `…/thumbnail`, `…/files/<path>`                                               |
+| `GET /api/projects/:id/things`, `GET /api/projects/:id/file`, `POST /api/projects/file`, `/api/library…` | The [library and project files](library.md#for-programs)                                                                                    |
+| `POST /api/projects/:id/store`                                                                           | Insert a store model (the arguments of `store_add` without `project`); `{result, entry, warnings}`                                          |
 
 Project names are unique ignoring letter case, as for the MCP tools: `POST` and `PATCH` answer 409
 with the error, the holder's `id` and all matching `ids` when another project has the name.

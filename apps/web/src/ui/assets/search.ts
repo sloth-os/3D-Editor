@@ -1,11 +1,13 @@
 import { signal } from '@preact/signals';
 import { BUILTIN_PROVIDER, searchCatalogPage, type StoreCategory, type StoreResult } from '@3d-editor/core';
+import { libraryModule } from '../../library/hook';
 import {
   ApiError,
   fetchStoreProviders,
   isAbort,
   searchStore,
   type StoreProviderStatus,
+  type StoreSearchPage,
 } from '../../io/store-client';
 
 /*
@@ -69,21 +71,33 @@ export function localBackend(pageSize = PAGE_SIZE): SearchBackend {
   };
 }
 
+/** The library is shown where the page has it (library/hook.ts): not in the embedded desk. */
+const shownHere = (x: { id: string; provider?: string }): boolean =>
+  !!libraryModule.load || (x.provider ?? x.id) !== 'library';
+
+const withoutLibrary = (page: StoreSearchPage): StoreSearchPage => ({
+  ...page,
+  results: page.results.filter(shownHere),
+  providers: page.providers.filter(shownHere),
+});
+
 /** Searches the editor server's model store. */
 export function serverBackend(pageSize = PAGE_SIZE): SearchBackend {
   return {
     kind: 'server',
-    providers: (signal) => fetchStoreProviders(signal),
+    providers: (signal) => fetchStoreProviders(signal).then((list) => list.filter(shownHere)),
     page: async (q, cursor, signal) => {
-      const page = await searchStore(
-        {
-          query: q.text,
-          category: q.category,
-          providers: q.provider === 'all' ? undefined : [q.provider],
-          limit: pageSize,
-          cursor,
-        },
-        signal,
+      const page = withoutLibrary(
+        await searchStore(
+          {
+            query: q.text,
+            category: q.category,
+            providers: q.provider === 'all' ? undefined : [q.provider],
+            limit: pageSize,
+            cursor,
+          },
+          signal,
+        ),
       );
       return { results: page.results, next: page.next_cursor, providers: page.providers };
     },

@@ -311,3 +311,29 @@
 .asset-browser.short .asset-note {
   padding: 6px 4px;
 }
+
+/* Models | My library */
+.asset-views {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.asset-view {
+  border: 0;
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  height: 20px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.asset-view:hover {
+  color: var(--text);
+}
+.asset-view[aria-selected='true'] {
+  background: var(--accent);
+  color: #fff;
+}

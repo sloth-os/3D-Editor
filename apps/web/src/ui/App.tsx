@@ -16,6 +16,7 @@ import { OperatorHost } from './operators/OperatorHost';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
 import { SequenceStrip } from './director/SequenceStrip';
+import { libraryModule, pickProjectFile } from '../library/hook';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
@@ -667,6 +668,11 @@ function Welcome() {
           >
             New Empty Project
           </button>
+          {libraryModule.load && (
+            <button class="btn" onClick={pickProjectFile} data-testid="open-project-file">
+              Open File…
+            </button>
+          )}
           <button class="btn" onClick={() => openDialog('preferences')} data-testid="open-preferences">
             Preferences (storage & sync)
           </button>

@@ -78,6 +78,8 @@ export interface RepeatStep {
   id: string;
   /** The parameters it ran with (validated, defaults filled in). */
   params: unknown;
+  /** The file it was handed beside them (OperatorContext.attached). */
+  attached?: Uint8Array;
 }
 
 /**
@@ -172,6 +174,7 @@ function recordRepeat(
   source: OperatorSource,
   continues: RepeatAction | null,
   before: RepeatAction | null,
+  attached?: Uint8Array,
 ): void {
   if (AGENT_SOURCES.has(source) || def.undo === false || PROPERTY_EDITS.has(id)) return;
   if (def.uiOnly) {
@@ -181,7 +184,7 @@ function recordRepeat(
     if (lastRepeat.value === before) lastRepeat.value = null;
     return;
   }
-  const step = { id, params };
+  const step = attached ? { id, params, attached } : { id, params };
   lastRepeat.value = continues
     ? { label: continues.label, steps: [...continues.steps, step] }
     : { label: def.label, steps: [step] };
@@ -222,6 +225,7 @@ export function runOperator(
   id: string,
   params?: unknown,
   source: OperatorSource = 'ui',
+  attached?: Uint8Array,
 ): RunResult {
   const def = registry.get(id);
   recordUnchanged(session.undo);
@@ -242,6 +246,7 @@ export function runOperator(
     origin: session.doc.origin,
     source,
     ui: uiServices,
+    ...(attached ? { attached } : {}),
     report: (level, message) => {
       logInfo(level, message, id);
       if (level === 'ERROR') toast(message, 'error');
@@ -279,7 +284,7 @@ export function runOperator(
     lastOperator.value = def.redoable ? done : null;
     lastRun.value = done;
   }
-  if (res.ok && def) recordRepeat(def, id, res.params, source, continues, repeatBefore);
+  if (res.ok && def) recordRepeat(def, id, res.params, source, continues, repeatBefore, attached);
   return res;
 }
 
@@ -300,7 +305,7 @@ export function repeatLast(
   let res: RunResult | null = null;
   try {
     for (const step of action.steps) {
-      res = runOperator(session, registry, step.id, step.params, source);
+      res = runOperator(session, registry, step.id, step.params, source, step.attached);
       if (!res.ok) break;
     }
   } finally {

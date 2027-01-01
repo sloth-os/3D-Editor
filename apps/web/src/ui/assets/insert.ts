@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { BUILTIN_PROVIDER, base64Encode, type RunResult, type StoreResult, type Vec3 } from '@3d-editor/core';
+import { openLibrary } from '../../library/hook';
 import { serverConfig, session, toast } from '../../app/store';
 import { runResult } from '../../editor/editor';
 import {
@@ -186,6 +187,13 @@ export async function insertStoreModel(
     const res = runResult('store.add', { model: result.id, ...(location ? { location } : {}) }, 'ui');
     if (res?.ok) toast(`Added ${result.name}`);
     return res;
+  }
+  if (result.provider === 'library') {
+    // an item of the library is brought in as a whole, not as a model (library/bring.ts)
+    setProgress(result.id, { phase: 'inserting', fraction: 1 });
+    await (await openLibrary())?.bringStored(result.id.slice('library:'.length), location);
+    setProgress(result.id, null);
+    return null;
   }
   const blocker = insertBlocker(result);
   if (blocker) {

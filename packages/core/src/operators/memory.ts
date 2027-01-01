@@ -64,6 +64,7 @@ import { SOUND_COSTS } from '../audio/costs';
 import { CLIP_COSTS } from '../clips/costs';
 import { CHARACTER_COSTS } from '../character/costs';
 import { FX_COSTS } from '../fx/costs';
+import { LIBRARY_COSTS } from '../library/costs';
 import { LOOK_COSTS } from '../look/costs';
 import { SET_COSTS } from '../sets/costs';
 import { PAINT_COSTS } from '../paint/costs';
@@ -1961,6 +1962,7 @@ const DEPARTMENT_COSTS: readonly OperatorCosts[] = [
   CLIP_COSTS,
   CHARACTER_COSTS,
   FX_COSTS,
+  LIBRARY_COSTS,
   LOOK_COSTS,
   SET_COSTS,
   PAINT_COSTS,

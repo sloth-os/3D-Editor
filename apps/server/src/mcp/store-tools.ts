@@ -103,7 +103,7 @@ export function registerStoreTools(tool: ToolRegistrar, ctx: ToolContext): void 
       const call = await ctx.store.prepareInsert(model, opts, { signal: extra.signal, doc: target.scene });
       // again after the download (cached): the session may have let the project go meanwhile
       const p = await ctx.agent.project(project);
-      const res = p.run(call.operator, call.params);
+      const res = p.run(call.operator, call.params, call.attached);
       if (!res.ok) throw new ToolError(`${call.operator} failed: ${res.error ?? 'unknown error'}`, res.code);
       // the operator's result once (without the catalog entry and warnings core's store.add repeats),
       // the model's credit with its thumbnail as a link on this server, like store_search's

@@ -1,0 +1,115 @@
+/* The library (docs/library.md): what the Assets tab's own styles (ui/assets/assets.css) do not have. */
+.library-more {
+  flex: none !important;
+  min-width: 0 !important;
+  width: 26px;
+}
+.library-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.library-origin .hint {
+  color: var(--text-faint);
+}
+.library-form {
+  display: grid;
+  gap: 10px;
+}
+.library-form label.field {
+  display: grid;
+  gap: 4px;
+  color: var(--text-dim);
+}
+.library-form .asset-chips,
+.library-form .asset-toolbar {
+  padding-left: 0;
+  padding-right: 0;
+}
+.library-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220px;
+  background: #3a3a3a;
+  border-radius: 6px;
+  overflow: hidden;
+  color: #7a7a7a;
+}
+.library-picture img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.library-source {
+  display: flex;
+  gap: 6px;
+}
+.library-source .select {
+  flex: 1;
+  min-width: 0;
+}
+.library-things {
+  height: min(38vh, 340px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-panel);
+}
+.library-things .empty-note {
+  padding: 14px;
+}
+.library-thing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.library-thing:hover,
+.library-thing:focus-within {
+  background: var(--bg-hover);
+}
+.library-thing .name {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-thing .about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.library-group {
+  position: sticky;
+  top: 0;
+  padding: 5px 8px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--bg-panel);
+}
+.library-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.library-options .select {
+  width: auto;
+  max-width: 220px;
+}
+@media (pointer: coarse) {
+  .library-thing {
+    min-height: 38px;
+  }
+}

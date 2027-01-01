@@ -4,6 +4,7 @@ import { STORE_CATEGORIES, type StoreCategory, type StoreResult } from '@3d-edit
 import type { ProjectSession } from '../../project/session';
 import { serverConfig } from '../../app/store';
 import type { StoreProviderStatus } from '../../io/store-client';
+import { assetView, libraryModule, useLibrary } from '../../library/hook';
 import { Icon } from '../icons';
 import { CategoryIcon } from './category-icons';
 import { licenceLabel, licenceTone, licenceTooltip, providerBadge } from './badges';
@@ -91,7 +92,50 @@ function useShort(el: { current: HTMLElement | null }): boolean {
   return short;
 }
 
-export function AssetBrowser({ compact }: AssetBrowserProps) {
+/** Chooses between the models of the store and My library; not there in the embedded desk. */
+function AssetViews() {
+  return (
+    <div class="asset-views" role="tablist" aria-label="Assets" data-testid="asset-views">
+      {(['models', 'library'] as const).map((v) => (
+        <button
+          key={v}
+          role="tab"
+          class="asset-view"
+          aria-selected={assetView.value === v}
+          data-testid={`asset-view-${v}`}
+          onClick={() => (assetView.value = v)}
+        >
+          {v === 'models' ? 'Models' : 'My library'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function AssetBrowser(p: AssetBrowserProps) {
+  return libraryModule.load && assetView.value === 'library' ? (
+    <LibraryView {...p} />
+  ) : (
+    <ModelBrowser {...p} />
+  );
+}
+
+function LibraryView({ compact }: AssetBrowserProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const short = useShort(rootRef);
+  const library = useLibrary();
+  return (
+    <div
+      class={`asset-browser${compact ? ' compact' : ''}${short ? ' short' : ''}`}
+      ref={rootRef}
+      data-testid="library-browser"
+    >
+      {library && <library.LibraryShelf views={<AssetViews />} />}
+    </div>
+  );
+}
+
+function ModelBrowser({ compact }: AssetBrowserProps) {
   const remote = storeOnServer();
   const search = useMemo(() => new AssetSearch(remote ? serverBackend() : localBackend()), [remote]);
   const [text, setText] = useState(lastAssetQuery.peek().text);
@@ -154,6 +198,7 @@ export function AssetBrowser({ compact }: AssetBrowserProps) {
       data-testid="asset-browser"
     >
       <div class="asset-toolbar">
+        {libraryModule.load && <AssetViews />}
         <div class="asset-search">
           <Icon name="search" size={13} />
           <input

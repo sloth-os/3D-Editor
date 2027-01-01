@@ -47,6 +47,7 @@ import { THUMBNAIL_SIZE, THUMBNAIL_VERSION, ThumbnailStage, renderBuiltinThumbna
 import { safeArchivePath } from './zip';
 import { BuiltinProvider, type BuiltinCatalog } from './providers/builtin';
 import { CatalogProvider } from './providers/catalog';
+import { LibraryProvider } from './providers/library';
 import { KhronosProvider } from './providers/khronos';
 import { PolyHavenProvider } from './providers/polyhaven';
 import { PolyPizzaProvider } from './providers/polypizza';
@@ -157,8 +158,10 @@ export interface StoreInsertOptions {
  * (store_add: one step of its undo history), the REST route in the project's room.
  */
 export interface StoreInsertCall {
-  operator: 'store.add' | 'store.insert_files';
+  operator: 'store.add' | 'store.insert_files' | 'library.append';
   params: Record<string, unknown>;
+  /** The file the operator reads (OperatorContext.attached). */
+  attached?: Uint8Array;
   entry: StoreModel;
   /** Notes for the caller (what the licence asks, options that do not apply). */
   warnings: string[];
@@ -307,6 +310,7 @@ const MAX_THUMBNAIL_RENDERS = 1;
 
 const PROVIDER_NAMES: Record<StoreProviderId, string> = {
   builtin: 'Built-in models',
+  library: 'My library',
   khronos: 'Khronos glTF sample models',
   polyhaven: 'Poly Haven',
   sketchfab: 'Sketchfab',
@@ -472,6 +476,8 @@ export class ModelStore {
     switch (id) {
       case 'builtin':
         return new BuiltinProvider(this.opts.catalog);
+      case 'library':
+        return new LibraryProvider(() => this.ctx.services.library);
       case 'khronos':
         return new KhronosProvider();
       case 'polyhaven':
@@ -559,10 +565,19 @@ export class ModelStore {
     };
   }
 
+  /** The configured providers that have something to say (ModelProvider.silent). */
+  private async speaking(): Promise<StoreProviderId[]> {
+    const out: StoreProviderId[] = [];
+    for (const [id, p] of this.s.providers)
+      // (one that cannot tell is asked, and then says what is wrong)
+      if (!(await p.silent?.().catch(() => false))) out.push(id);
+    return out;
+  }
+
   /** The providers the server knows: the configured ones first (with how they answered last). */
   async providers(): Promise<StoreProviderStatus[]> {
-    const configured = [...this.s.providers.keys()];
-    const others = STORE_PROVIDER_IDS.filter((id) => !this.s.providers.has(id));
+    const configured = await this.speaking();
+    const others = STORE_PROVIDER_IDS.filter((id) => id !== 'library' && !this.s.providers.has(id));
     return [...configured, ...others].map((id) => this.status(id));
   }
 
@@ -590,7 +605,7 @@ export class ModelStore {
           );
         if (!requested.includes(id as StoreProviderId)) requested.push(id as StoreProviderId);
       }
-    } else requested = [...s.providers.keys()];
+    } else requested = await this.speaking();
     const key = searchKey(text, category, requested);
     const offsets: CursorOffsets = {};
     const fromCursor = query.cursor ? decodeCursor(query.cursor, key) : null;
@@ -725,7 +740,7 @@ export class ModelStore {
     let files: StoreModelDetails['files'] = null;
     let format: StoreModelDetails['format'] = null;
     let main: string | null = null;
-    if (id !== BUILTIN_PROVIDER) {
+    if (id !== BUILTIN_PROVIDER && id !== 'library') {
       const key = bundleKey(details);
       let content = await this.s.cache.peek('models', key);
       if (!content && opts.download) {
@@ -747,7 +762,7 @@ export class ModelStore {
     return {
       ...proxied(details.model),
       description: details.description,
-      license_note: licenseNote(details.model.license.spdx),
+      license_note: id === 'library' ? null : licenseNote(details.model.license.spdx),
       ...(details.params ? { params: details.params } : {}),
       files,
       format,
@@ -823,6 +838,13 @@ export class ModelStore {
   async thumbnail(model: string, opts: StoreCallOptions = {}): Promise<StoreFile> {
     const r = this.resolve(model);
     const s = this.s;
+    if (r.id === 'library') {
+      const { library } = this.ctx.services;
+      const item = await library.item(r.local);
+      const data = item.picture ? await library.picture(item.id) : null;
+      if (!data) throw new NotFoundError(`${r.full} has no thumbnail`);
+      return { data, contentType: 'image/png', etag: `"${item.id}-${item.revision}"` };
+    }
     let handle: CacheHandle;
     if (r.id === BUILTIN_PROVIDER) {
       const entry = await r.provider.details(r.local, this.env(opts.signal));
@@ -908,6 +930,7 @@ export class ModelStore {
         `${full} is built by code and has no files: insert it with store_add or store.add`,
         'INVALID_PARAMS',
       );
+    if (id === 'library') await provider.plan(local, this.env(opts.signal)); // says where its file is
     const handle = await this.bundle(provider, local, details, opts.signal);
     const want = filePath === '' ? String(handle.meta.main ?? '') : safeArchivePath(filePath);
     const f = want ? handle.files.find((x) => x.path === want) : undefined;
@@ -966,9 +989,29 @@ export class ModelStore {
         );
       provider.checkParams(local, params);
     }
-    const note = licenseNote(details.model.license.spdx);
+    const note = id === 'library' ? null : licenseNote(details.model.license.spdx);
     if (note)
       warnings.push(`${details.model.id}: ${note} (recorded on the root object and in video export credits)`);
+    if (id === 'library') {
+      const sized = (['height_m', 'width_m', 'depth_m', 'color'] as const).filter(
+        (k) => opts[k] !== undefined,
+      );
+      if (sized.length)
+        warnings.push(`${sized.join(', ')}: what comes from the library keeps its size and its colours`);
+      const { file, params: source } = await this.ctx.services.library.bringItem(local);
+      return {
+        operator: 'library.append',
+        params: {
+          ...(opts.location ? { at: opts.location } : {}),
+          ...(opts.rotation_deg !== undefined ? { rotation_deg: opts.rotation_deg } : {}),
+          ...(opts.name ? { name: opts.name } : {}),
+          ...source,
+        },
+        attached: file,
+        entry,
+        warnings,
+      };
+    }
     if (id === BUILTIN_PROVIDER)
       return {
         operator: 'store.add',
@@ -1077,6 +1120,7 @@ export class ModelStore {
     const res = this.ctx.services.registry.run(
       {
         doc: live.scene,
+        ...(prepared.attached ? { attached: prepared.attached } : {}),
         state: createEditorState(),
         origin: REST_ORIGIN,
         source: 'api',
