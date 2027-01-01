@@ -163,6 +163,42 @@ describe('two of one thing', () => {
   });
 });
 
+describe('things that came together', () => {
+  it('are brought up to date one by one: a lamp never takes the person it lights with it', () => {
+    const a = filmEditor();
+    a.ok('desk.actor_add', { kind: 'adult', name: 'Ann' });
+    a.ok('light_rig.add', { rig: 'THREE_POINT', subject: 'Ann', name: 'Portrait', figure_only: true });
+    const data = lent(a.doc);
+    const b = filmEditor();
+    const r = b.ok('library.append', { data, things: ['Ann', 'Portrait'], at: [0, 0, 0] });
+    const people = () => b.doc.listObjects().filter((o) => !o.name.startsWith('Portrait')).length;
+    const before = people();
+    expect(b.ok('library.update', { object: r.things[1].id, data, thing: 'Portrait' }).removed).toEqual([]);
+    expect(people()).toBe(before);
+    expect(b.ok('library.update', { object: r.things[0].id, data, thing: 'Ann' }).removed).toEqual([]);
+    expect(b.doc.listObjects()).toHaveLength(a.doc.listObjects().length);
+  });
+
+  it('leaves what one no longer needs to the other that does', () => {
+    const a = cutBlock();
+    const other = box(a, 'Other Hull', [3, 0, 1], [1, 1, 1]);
+    const cut = (cutter: string) => modifier('BOOLEAN', { operation: 'DIFFERENCE', object: cutter });
+    a.doc.updateObject(other, cut(a.cutter));
+    const b = filmEditor();
+    const [hull, second] = b.ok('library.append', {
+      data: lent(a.doc),
+      things: ['Hull', 'Other Hull'],
+      at: [0, 0, 0],
+    }).things;
+    for (const id of [a.hull, other]) a.doc.updateObject(id, { modifiers: [] });
+    const update = (id: string, thing: string) =>
+      b.ok('library.update', { object: id, data: lent(a.doc), thing }).removed;
+    expect(update(hull.id, 'Hull')).toEqual([]);
+    expect(update(second.id, 'Other Hull')).toEqual(['Cutter']);
+    expect(tree(b)).toEqual(['Hull', 'Other Hull']);
+  });
+});
+
 describe('what is asked for and cannot be', () => {
   it('a role is for one character', () => {
     const a = filmEditor();

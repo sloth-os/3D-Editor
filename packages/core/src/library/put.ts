@@ -268,7 +268,7 @@ export function putThings(
       roots.push(...mine);
       const entry: PutThing = { kind: t.kind, id, name: t.name, was: t.name, objects: t.objects };
       if (mine.length) {
-        mark(doc, asset, h, t, here, key, opts);
+        mark(doc, asset, h, t, things, here, key, opts);
         if (t.kind !== 'SET' && t.kind !== 'COLLECTION' && opts.scenes?.length)
           keepToScenes(doc, id, opts.scenes);
         if (t.kind !== 'SET') entry.set = home.names.get(t.id) ?? null;
@@ -398,6 +398,7 @@ function mark(
   asset: SceneDoc,
   h: Holdings,
   t: Thing,
+  things: readonly Thing[],
   here: (id: string) => string,
   key: string,
   opts: PutOptions,
@@ -419,14 +420,22 @@ function mark(
         ...(opts.from?.item ? { item: opts.from.item } : {}),
         ...(opts.from?.item && opts.from.revision ? { revision: opts.from.revision } : {}),
         at: new Date().toISOString(),
-        ...(whole ? { ids: idsOfThing(asset, h, t) } : {}),
+        ...(whole ? { ids: idsOfThing(asset, h, t, things) } : {}),
       }),
     },
   });
 }
 
-/** Every datablock a thing with one root consists of (what is stored once for all is left out). */
-export function idsOfThing(asset: SceneDoc, h: Holdings, t: Thing): string[] {
+/**
+ * Every datablock a thing with one root consists of (what is stored once for all is left out). `beside`: the things
+ * it came with; a lamp names whom it lights, and they are no part of it.
+ */
+export function idsOfThing(asset: SceneDoc, h: Holdings, t: Thing, beside: readonly Thing[] = [t]): string[] {
+  const others = new Set(
+    beside.flatMap((x) =>
+      x.id === t.id ? [] : rootsOf(h, x).flatMap((o) => h.family(o.id).map((m) => m.id)),
+    ),
+  );
   const kinds = new Map<string, DatablockKind>();
   for (const k of BLOCK_KINDS)
     if (!SHARED_KINDS.includes(k) && k !== 'collections')
@@ -434,7 +443,8 @@ export function idsOfThing(asset: SceneDoc, h: Holdings, t: Thing): string[] {
   const out = new Set(h.family(t.id).map((o) => o.id));
   // grows while it is walked
   for (const id of out)
-    for (const other of idsIn(asset.readRecord(kinds.get(id)!, id), kinds)) out.add(other);
+    for (const other of idsIn(asset.readRecord(kinds.get(id)!, id), kinds))
+      if (!others.has(other) || out.has(other)) out.add(other);
   return [...out];
 }
 

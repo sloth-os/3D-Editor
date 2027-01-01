@@ -4,6 +4,7 @@ import { FILM_FACE_PROP } from '../character/face-curves';
 import { readCharacterSpec } from '../character/spec';
 import { isActor } from '../desk/characters';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { collectRecordRefs } from '../desk/units/refs';
 import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, DatablockKind, ObjectData, PoseBone } from '../doc/types';
 import { SCENES_PROP } from '../eval/shot-scene';
@@ -247,19 +248,20 @@ export function updateThing(
       }
 
     // parts it had from the library and has no more; what somebody hung on it here stays
-    const removed: string[] = [];
     const still = new Set(to.values());
-    for (const src of origin?.ids ?? []) {
-      const id = idFor(origin!.key, src);
-      const lost = still.has(id) || id === root ? null : doc.getObject(id);
-      if (lost) removed.push(lost.name);
-    }
-    if (removed.length)
-      doc.removeObjects(
-        (origin?.ids ?? [])
-          .map((s) => idFor(origin!.key, s))
-          .filter((id) => !still.has(id) && doc.getObject(id)),
-      );
+    const gone = new Set(
+      (origin?.ids ?? [])
+        .map((src) => idFor(origin!.key, src))
+        .filter((id) => !still.has(id) && id !== root && h.byId.has(id)),
+    );
+    // (what hangs elsewhere goes only when nothing else in the film has to do with it)
+    const mine = new Set(h.family(root).map((x) => x.id));
+    for (const x of doc.listObjects())
+      if (!mine.has(x.id) && !gone.has(x.id))
+        for (const r of collectRecordRefs('objects', doc.readRecord('objects', x.id)!))
+          if (!mine.has(r.id)) gone.delete(r.id);
+    const removed = [...gone].map((id) => doc.getObject(id)!.name);
+    doc.removeObjects(gone);
 
     const after = doc.getObject(root)!;
     doc.updateObject(root, {
