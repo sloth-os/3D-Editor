@@ -478,6 +478,9 @@ describe('operators', () => {
       return r.result as Record<string, any>;
     };
     const effort = () => run('look.describe', { target: 'shot', id: 'one' }).effort;
+    // what glows lights its surroundings with the shade from the sky, and nothing without it
+    expect(effort().without_effect).toEqual([]);
+    run('look.set', { target: 'shot', id: 'one', sky_shade: 0 });
     expect(effort().without_effect.join()).toContain('glowing');
     const lamp = s.lamp([-3, -3, 2]);
     expect(effort()).toMatchObject({ shadow_lamps: 1, without_effect: [] });

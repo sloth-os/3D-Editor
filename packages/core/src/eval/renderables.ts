@@ -16,6 +16,8 @@ export interface RenderItem {
   mesh: MeshData;
   meshKey: string;
   worldMatrix: Mat4;
+  /** The same without the wind that bends it, for what does not have to follow every leaf. */
+  upright?: Mat4;
   materials: (MaterialData | null)[];
   instance: boolean;
   /** A particle of an effect in flight (EvaluatedInstance.particle). */
@@ -67,6 +69,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       materials: src.materials,
       instance: true,
       ...(inst.particle && { particle: true }),
+      ...(inst.upright && { upright: inst.upright }),
       ...((throwsNone(src) || throwsNone(owner)) && { no_shadow: true }),
       ...((src.data.behind_clouds || owner.data.behind_clouds) && { behind_clouds: true }),
     });

@@ -22,4 +22,6 @@ export interface EvaluatedInstance {
    * size of the scene is measured without it: flying debris must not move the shadows' resolution.
    */
   particle?: true;
+  /** Where it stands without the wind that bends it (sway.ts). */
+  upright?: Mat4;
 }

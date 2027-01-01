@@ -79,9 +79,14 @@ function qualityOptions(
   };
 }
 
-/** What of a look the renderer draws itself, because it needs the scene: steps of light, lines, beams. */
-function drawnOptions(look: LookSettings): Pick<SoftwareRenderOptions, 'toon' | 'ink' | 'beams'> {
+/** What of a look the renderer draws itself, because it needs the scene: shade, steps of light, lines, beams. */
+function drawnOptions(
+  look: LookSettings,
+): Pick<SoftwareRenderOptions, 'skyShade' | 'aoRadius' | 'ao' | 'toon' | 'ink' | 'beams'> {
+  const contact = look.contact_shade ?? 0.3;
   return {
+    skyShade: look.sky_shade ?? 1,
+    ...(contact > 0 ? { aoRadius: contact } : { ao: false }),
     ...(look.toon >= 2 && { toon: { steps: look.toon, softness: look.toon_softness } }),
     ...(look.outline > 0 && {
       ink: { width: look.outline, color: look.outline_color, inner: look.outline_inner },
