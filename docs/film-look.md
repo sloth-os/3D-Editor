@@ -219,8 +219,8 @@ with `look.set` or in the group **Light** of the Look panel:
 - What is smaller than a few centimetres near the camera, and than half a metre some 50 m away,
   throws no shade from the sky. People, and things that move while the shot runs, throw it up to
   some 25 m from the camera. Particles throw none, and nor does `visible_shadow: false`.
-- It costs a sixth to a third more time for a frame, most in daylight with many leaves or glass; the
-  first frame of a shot costs more, since what stands still is kept for the next ones.
+- It costs a third to a half more time for a frame, most in meadows and woods; the first frame of a
+  shot costs more, since what stands still is kept for the next ones.
 
 ### Light that comes back
 
