@@ -10,6 +10,7 @@ import {
   finalLook,
   pictureMoments,
   shotSpan,
+  shutterOf,
   type ShotPictureOptions,
 } from '../look/picture';
 import { evaluatedOrco } from '../material/orco';
@@ -17,6 +18,7 @@ import type { MeshData } from '../mesh/types';
 import { movers } from '../render/movers';
 import { boxProjectionScale } from '../render/textures';
 import { ContentHash } from '../util/content-hash';
+import { placeCorrections } from './correction-place';
 
 /*
  * What a shot's picture is drawn from, as one key: the same key, the same picture. A film is exported
@@ -280,13 +282,18 @@ export function shotPictureKey(
   }
   const drawn = h.digest();
   const table = look.lut ? doc.getImageBytes(look.lut) : null;
-  const key = new ContentHash()
+  const graded = new ContentHash()
     .text(drawn)
     .value(displayOptions(doc))
     .value(look, (s) => (s === look.lut && table ? `image ${arrayHash(table, (x) => x.bytes(table))}` : null))
     // moving grain makes every frame of a held picture another one
-    .value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null)
-    .digest();
+    .value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null);
+  // where the corrections lie in this picture
+  if (look.corrections) {
+    const { frame } = shutterOf(doc, sceneFrame, opts);
+    graded.value(placeCorrections(doc, look, shot, frame, opts.width / opts.height));
+  }
+  const key = graded.digest();
   // light is kept with the names of what it shows
   const light = new ContentHash()
     .text('light')

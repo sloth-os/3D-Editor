@@ -13,6 +13,8 @@ import {
   type SoftwareRenderOptions,
 } from '../render';
 import { pooledFloat32 } from '../render/buffers';
+import { placeCorrections } from '../film/correction-place';
+import { needsPasses, type CorrectionView } from './corrections';
 import { estimateFinishBytes, finishFilm, type FinishOptions } from './finish';
 import { lookLut } from './lut';
 import { completeLook } from './settings';
@@ -229,18 +231,25 @@ export function renderShotLight(
   return keepLight(image, (id) => doc.getObject(id)?.name ?? id);
 }
 
+/** How a look exposes and shows the light of a picture, for what its corrections go by. */
+export function correctionView(doc: SceneDoc, look: Pick<LookSettings, 'exposure'>): CorrectionView {
+  const { exposure = 1, view = 'STANDARD' } = displayOptions(doc);
+  return { exposure: exposure * Math.pow(2, look.exposure), view };
+}
+
 /** Finishes the light of a shot's picture with its look: opaque display pixels. */
 export function finishShotLight(
   entry: ExportRenderDocument,
   shot: ShotRef,
   sceneFrame: number,
   light: KeptLight,
-  opts: Pick<ShotPictureOptions, 'plain' | 'filmFrame'> = {},
+  opts: Pick<ShotPictureOptions, 'plain' | 'filmFrame' | 'quality' | 'range'> = {},
 ): RenderedImage {
   const { doc } = entry;
   const { width, height } = light;
   const look = finalLook(doc, shot.id);
   const film = filmOfLight(light, pooledFloat32('film', width * height * 4));
+  const { frame } = shutterOf(doc, sceneFrame, opts);
   return {
     width,
     height,
@@ -249,6 +258,9 @@ export function finishShotLight(
       lut: lookLut(doc, look),
       plain: opts.plain,
       ...displayOptions(doc),
+      ...(look.corrections && {
+        corrected: { light, list: placeCorrections(doc, look, shot, frame, width / height) },
+      }),
     }),
   };
 }
@@ -260,7 +272,9 @@ export function renderShotPicture(
   sceneFrame: number,
   opts: ShotPictureOptions,
 ): RenderedImage {
-  return finishShotLight(entry, shot, sceneFrame, renderShotLight(entry, shot, sceneFrame, opts), opts);
+  const keep = needsPasses(finalLook(entry.doc, shot.id).corrections);
+  const light = renderShotLight(entry, shot, sceneFrame, { ...opts, keep });
+  return finishShotLight(entry, shot, sceneFrame, light, opts);
 }
 
 /**

@@ -479,6 +479,102 @@ export interface LookSettings {
   // air
   /** Visible beams of the shadowed lights in the scene's mist (0…1). */
   shafts: number;
+
+  /** What changes only a part of the picture (absent: nothing). Those of the film, a scene and a shot add up. */
+  corrections?: LookCorrection[];
+}
+
+/** What a correction is tied to; what it names of them is multiplied. */
+export const CORRECTION_TIES = ['who', 'depth', 'shape', 'colour'] as const;
+export type CorrectionTie = (typeof CORRECTION_TIES)[number];
+export const CORRECTION_SHAPES = ['ELLIPSE', 'RECTANGLE', 'OUTLINE'] as const;
+export type CorrectionShapeKind = (typeof CORRECTION_SHAPES)[number];
+
+/** A change of the light in one part of the picture (look/corrections.ts). */
+export interface LookCorrection {
+  /** Of a scene's or a shot's corrections, one with the name of another above it takes its place. */
+  name: string;
+  /** Nothing said: the whole picture. */
+  where: CorrectionPlace;
+  adjust: CorrectionAdjust;
+  /** How much of it (0…1; 0: off). */
+  amount: number;
+  /** Scene frames it holds for (absent: always), and over how many it comes in and goes (absent: 0). */
+  from?: number;
+  to?: number;
+  fade?: number;
+}
+
+export interface CorrectionPlace {
+  /** Ids of objects, with all that hangs from them, and of collections. */
+  who?: string[];
+  /** Metres before the camera, and over how many the edges are spread. */
+  depth?: { from?: number; to?: number; soft: number };
+  shape?: CorrectionShape;
+  colour?: CorrectionColour;
+  /** Which of these count the other way round: everything but that. */
+  not?: CorrectionTie[];
+}
+
+/** An area of the picture, soft at its edge. */
+export interface CorrectionShape {
+  kind: CorrectionShapeKind;
+  /** Corners of an OUTLINE in its own frame: −1…1 from the middle to the right and down. */
+  points?: [number, number][];
+  /** Part of its size the edge is spread over (0…1). */
+  soft: number;
+  /**
+   * The object it goes with (a figure: with its face). Places and sizes are metres beside it then, as the
+   * camera sees them, else shares of the picture's width and height.
+   */
+  follow?: string;
+  /** Where it is, in the order of the frames; one alone holds for all of them. */
+  keys: CorrectionKey[];
+}
+
+export interface CorrectionKey {
+  /** Scene frame. */
+  frame: number;
+  /** Its middle: from the left and the top, or beside what it follows, to the right and down. */
+  x: number;
+  y: number;
+  /** All of it, from edge to edge, before it is turned. */
+  width: number;
+  height: number;
+  /** Turned clockwise, degrees. */
+  angle: number;
+}
+
+/** A range of colours as the picture shows them before its grade. */
+export interface CorrectionColour {
+  /** Degrees (0 red, 120 green, 240 blue), and how many to both sides. */
+  hue?: number;
+  hue_range?: number;
+  /** 0…1. */
+  saturation?: [number, number];
+  brightness?: [number, number];
+  /** How wide the edges of the range are (0…1). */
+  soft: number;
+}
+
+/** What is changed; what is absent stays. */
+export interface CorrectionAdjust {
+  /** Stops. */
+  exposure?: number;
+  /** −1 cool … 1 warm, and −1 green … 1 magenta. */
+  temperature?: number;
+  tint?: number;
+  /** About middle grey (1). */
+  contrast?: number;
+  saturation?: number;
+  /** Factors of red, green and blue in what is dark, middling and bright (1). */
+  shadows?: Vec3;
+  midtones?: Vec3;
+  highlights?: Vec3;
+  /** Radius in pixels of a picture 1080 lines high. */
+  blur?: number;
+  /** 0…1. */
+  sharpen?: number;
 }
 
 // ---------------------------------------------------------------------------- what a shot changes

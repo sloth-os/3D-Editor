@@ -37,6 +37,7 @@ import { titleFace } from './fonts/face';
 import { imageLayer, imageLevels, imagePlaceAt, type ImageLevels } from './image-layer';
 import { drawNotes, filmNotes, noteMeant, type FilmNote, type OpenNotes } from './notes';
 import { slateLayers } from './slate';
+import { placeCorrections } from './correction-place';
 import { placeInPicture } from './stage-shots';
 import {
   filmFade,
@@ -124,6 +125,16 @@ interface FilmIndex {
   /** The notes of the review, read when a picture asks for them. */
   notes?: FilmNote[];
 }
+
+/** Whether the look of an adjustment strip is another one from frame to frame: its grain, or a correction's place. */
+const movesOver = (look: StripData['look'], plain: boolean): boolean =>
+  (!plain && lookMovesWithFilm(look)) ||
+  !!look?.corrections?.some(
+    (c) => c.from !== undefined || c.to !== undefined || (c.where.shape?.keys.length ?? 0) > 1,
+  );
+
+/** An adjustment strip lies over the cut: nothing of a scene can be followed in it. */
+const NO_SHOT = { id: '', camera: null };
 
 const indexes = new WeakMap<SceneDoc, { token: string; index: FilmIndex }>();
 
@@ -258,7 +269,7 @@ function draftFrame(
   for (const x of [...shown, ...subtitles]) {
     const { strip } = x.s;
     let state = '';
-    if (strip.type === 'ADJUSTMENT' && !o.plain && lookMovesWithFilm(strip.look)) state = `@${short(frame)}`;
+    if (strip.type === 'ADJUSTMENT' && movesOver(strip.look, !!o.plain)) state = `@${short(frame)}`;
     else if (strip.type === 'IMAGE' && strip.motion) state = `+${short(x.at)}`;
     else if ((strip.type === 'TITLE' || strip.type === 'SUBTITLE') && titleMoves(doc, x, film.fps))
       state = `+${short(x.at)}`;
@@ -503,6 +514,8 @@ export function renderFilmFrame(
         return gradePicture(out as RenderedImage, look, x.share / 256, Math.round(frame), {
           lut: cache.luts.get(s.id),
           plain: opts.plain,
+          corrections:
+            look.corrections && placeCorrections(doc, look, NO_SHOT, Math.round(frame), width / height),
         });
       }
       default: {

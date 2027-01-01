@@ -210,9 +210,14 @@ of about 1/40 of a stop in its middle), so a dark wall can be pulled up by three
 the contrast and differs nowhere by more than one step of 8 bits from the same wall drawn so. Every
 picture is finished from light in these steps, also in the first export, in `film_frames` and in the
 browser. With the light goes what a correction may ask for later: how far everything is, and which
-things cover each pixel by how much ([film-look.md](film-look.md#the-finish-step-by-step)). At 1280
+things cover each pixel by how much ([film-look.md](film-look.md#corrections-with-a-place)). At 1280
 × 720 the light of a picture takes 1 to 2 MB, the finished picture about 1 MB more: some 9 GB for
 two and a half minutes that never stand still. Twice the pixels take about twice that.
+
+The preview of the browser keeps light too: up to 512 MB in its own storage
+(`3d-editor-film-light`), for the version of the editor that drew it, so that another look or
+correction does not draw the frames anew, also after the page was loaded again. Making the film in
+the browser keeps none.
 
 | What            | How                                                                                                                                                                                           |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -378,6 +383,7 @@ It works on a copy of the project, so editing goes on. Cancelling deletes what w
 | A frame of the film; its hook for kept pictures `shotPicture`  | `packages/core/src/film/frame.ts`                                              |
 | The keys of a shot's picture and of its light                  | `packages/core/src/film/picture-key.ts`                                        |
 | Light in 16 bits, with distances and things: `KeptLight`       | `packages/core/src/look/shot-light.ts`                                         |
+| The light the browser's preview keeps                          | `apps/web/src/film/frames/light-store.ts`                                      |
 | The kept pictures on disk and their clean-up                   | `apps/server/src/render/picture-store.ts`                                      |
 | What a render process does: frames, the mix, the contact sheet | `apps/server/src/render/film.ts`                                               |
 | Decoding of sound files                                        | `apps/server/src/video/sound-decode.ts`                                        |

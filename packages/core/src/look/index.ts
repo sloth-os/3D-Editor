@@ -1,4 +1,7 @@
 export * from './balance';
+export * from './corrections';
+export { adjustWords, correctionPlaceWords } from './correction-words';
+export * from './stack-corrections';
 export * from './finish';
 export * from './glow';
 export * from './grade';
