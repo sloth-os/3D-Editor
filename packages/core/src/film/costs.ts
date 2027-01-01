@@ -191,6 +191,16 @@ const boardCost: Estimator = (ctx, p) => {
   };
 };
 
+const checkCost: OperatorCosts['estimates'][string] = (ctx) => ({
+  bytes:
+    OPERATOR_FIXED_BYTES +
+    frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT * getShots(ctx.doc).length) +
+    setRayBytes(ctx.doc),
+  faces: 0,
+  addedStoredBytes: 0,
+  lower: 'the shots checked (shots, scene)',
+});
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
@@ -203,15 +213,9 @@ export const FILM_COSTS: OperatorCosts = {
     'film.camera': cameraCost,
     'film.perform': performCost,
     'film.board': boardCost,
-    'film.check': (ctx) => ({
-      bytes:
-        OPERATOR_FIXED_BYTES +
-        frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT * getShots(ctx.doc).length) +
-        setRayBytes(ctx.doc),
-      faces: 0,
-      addedStoredBytes: 0,
-      lower: 'the shots checked (shots, scene)',
-    }),
+    'film.check': checkCost,
+    // (it looks for what it accepts)
+    'film.finding_accept': checkCost,
   },
   unestimated: [
     { match: 'film.settings', reason: FEW_VALUES },

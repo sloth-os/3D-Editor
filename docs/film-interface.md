@@ -931,7 +931,10 @@ on the project sees them, on a phone too.
 **Checks** looks through the film for what is missing or wrong (`film.check`): shots without a
 camera, words that stand too short, lines nobody speaks, people out of place. The worst come first.
 The time goes there; **Do it** opens the operator that helps, filled in. Then its sound is listened
-through as well: silence, clipping, voices the music covers.
+through as well: silence, clipping, voices the music covers. **As meant…** asks why you want
+something as it is; from then on nobody who works on the film is told of it until it changes. What
+is meant so stands folded at the end of the list, with its reason; **Tell it again** there takes
+that back.
 
 ### The overview
 

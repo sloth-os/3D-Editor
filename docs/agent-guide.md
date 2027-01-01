@@ -842,6 +842,9 @@ already. It lists the library, and with `project` what another project offers.
   what is seen, so most of it is right before you draw it.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
+- What the director wants as it is, such as a line crossed on purpose, accept:
+  `film.finding_accept {code, shot, why}`. It is told again only when it says something else. Never
+  accept a finding only to make a list shorter.
 
 ### Typical mistakes
 

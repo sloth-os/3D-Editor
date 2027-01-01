@@ -140,6 +140,10 @@ export const filmCheckShape = {
     .describe('Also judge the light of small pictures (about a second a shot)'),
   sound: z.boolean().default(false).describe('Also listen to the whole mix (10 to 20 seconds)'),
   min_severity: z.enum(['error', 'warning', 'info']).default('info').describe('Leave out what is less bad'),
+  accepted: z
+    .boolean()
+    .default(false)
+    .describe('Also tell what is accepted as meant (film.finding_accept), with why'),
 };
 
 /** The film frame a caller means. */
