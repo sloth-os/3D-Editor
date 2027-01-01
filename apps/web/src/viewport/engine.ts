@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { effect, untracked } from '@preact/signals';
+import { hasSets, poseFromCamera, stageShot } from './stage-shot';
 import {
   SceneEvaluator,
   cameraFovY,
@@ -497,6 +498,8 @@ export class ViewportEngine {
    * {@link shownPose}.
    */
   pose: ViewPose = DEFAULT_POSE();
+  /** Whether {@link pose} is still the one every project begins with. */
+  private unplaced = true;
   width = 1;
   height = 1;
   ev: EvaluatedScene | null = null;
@@ -707,7 +710,7 @@ export class ViewportEngine {
         void v.followShots.value;
         void shotPin(v).value;
         // the film's look draws the scene as that camera's shot shows it
-        if (v.filmLook.value) this.invalidate();
+        if (v.filmLook.value || hasSets(s.doc)) this.invalidate();
         else this.requestRender();
       }),
       effect(() => {
@@ -716,6 +719,7 @@ export class ViewportEngine {
       }),
       effect(() => {
         void v.filmLook.value;
+        void v.everySet.value;
         this.invalidate();
       }),
       effect(() => {
@@ -1045,13 +1049,14 @@ export class ViewportEngine {
     const film = this.filmShown();
     this.drawnFilm = film;
     this.lookShot = this.filmLookShot(film);
-    const shot = film ? film.shot.shot.id : this.lookShot;
+    const shot = film ? film.shot.shot.id : this.lookShot || this.stageShot();
     this.ev = s.evaluator.evaluate(film ? film.sceneFrame : st.frame, {
       ...(shot ? { shot } : {}),
       editObjectId: editId,
       meshOverrides: this.meshOverrides,
       ...(this.preview ? { preview: this.preview } : {}),
     });
+    if (this.unplaced) this.standAtFilm();
     for (const [id, m] of this.matrixOverrides) {
       const o = this.ev.byId.get(id);
       if (o) o.worldMatrix = m;
@@ -1359,6 +1364,24 @@ export class ViewportEngine {
     return shot && this.followsCamera(shot) ? shot.id : '';
   }
 
+  /** The shot whose places the scene is shown with, null for all of them. */
+  private stageShot(): string | null {
+    const { doc, state, view } = this.session;
+    if (!finishModule.load || view.everySet.value) return null;
+    return stageShot(doc, state.frame, shotPin(view).value, state.activeId);
+  }
+
+  /** A film nobody looked round in yet is seen from its camera: the middle of a set can lie in its ground. */
+  private standAtFilm(): void {
+    const { doc, state, view } = this.session;
+    if (!finishModule.load || !doc.getFilm().sets.length) return;
+    const camera = followedShot(doc, state.frame, shotPin(view).value)?.camera;
+    const from = camera ? this.ev?.byId.get(camera) : null;
+    if (!from) return;
+    this.unplaced = false;
+    this.pose = poseFromCamera(from.worldMatrix, this.pose.fovY);
+  }
+
   /** Whether the camera view shows this shot's camera. */
   private followsCamera(shot: { camera: string | null }): boolean {
     return this.session.view.followShots.value || shot.camera === this.session.doc.getScene().camera;
@@ -1566,6 +1589,7 @@ export class ViewportEngine {
 
   /** Called after interactive navigation; publishes the view for "follow" and saves it locally. */
   persistPose(): void {
+    this.unplaced = false;
     this.session.schedulePresence(poseToPresence(this.pose));
     try {
       localStorage.setItem(
@@ -1583,6 +1607,7 @@ export class ViewportEngine {
       if (!raw) return;
       const p = JSON.parse(raw);
       this.pose = { ...DEFAULT_POSE(), ...p, target: new THREE.Vector3().fromArray(p.target) };
+      this.unplaced = false;
     } catch {
       /* ignore */
     }

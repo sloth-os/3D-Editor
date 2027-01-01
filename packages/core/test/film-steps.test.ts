@@ -137,6 +137,16 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'titles').calls).toEqual([{ operator: 'film.credits', params: {} }]);
   });
 
+  it('give a room no cave, however well its light fits one', () => {
+    const e = filmEditor();
+    const kind = (place: string) => {
+      e.ok('film.script_set', { text: `INT. ${place} - NIGHT\n\nDust.\n` });
+      return step(e.doc, 'sets').calls[0].params.kind;
+    };
+    expect(kind('LIGHTHOUSE')).toBe('INTERIOR');
+    expect(kind('CRYSTAL CAVE')).toBe('CAVE');
+  });
+
   it('offer boards, stone and cloth for sets and people in plain colours', { timeout: 60_000 }, () => {
     const e = filmEditor();
     expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'none', calls: [] });

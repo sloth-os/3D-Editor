@@ -179,6 +179,8 @@ export class ViewState {
    * lights, finished with its look (viewport/film-hook.ts). Never on in the embedded desk.
    */
   readonly filmLook = signal(false);
+  /** The scene is shown with the places of all shots, not only of the one at the frame (viewport/stage-shot.ts). */
+  readonly everySet = signal(false);
   /** What the film shows now; null while the film view is off or the film has no shots. */
   readonly filmPicture = signal<ShownPicture | null>(null);
   /** How the film is drawn there; the scene keeps its own shading. */

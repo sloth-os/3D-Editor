@@ -11,7 +11,7 @@ import {
   type SetTimeOfDay,
   type ShotLight,
 } from '@3d-editor/core';
-import { run, runResult } from '../act';
+import { run, runLong } from '../act';
 import { shownFrame } from '../../editor/shown-frame';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
@@ -373,11 +373,7 @@ function Faces({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
               title="Measures every shot of the scene and adds to each face what it lacks; rigs changed by hand stay"
               onClick={() => {
                 setBusy(true);
-                // the button shows that it works: laying the light takes seconds
-                setTimeout(() => {
-                  runResult('light_rig.auto', { scene: place.scene });
-                  setBusy(false);
-                }, 30);
+                void runLong(s, 'light_rig.auto', { scene: place.scene }).then(() => setBusy(false));
               }}
             >
               {busy ? 'Measuring the shots…' : `Light scene ${place.scene} by itself`}

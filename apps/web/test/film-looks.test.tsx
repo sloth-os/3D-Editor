@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/preact';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import {
   characterSkeleton,
   faceEvents,
@@ -35,6 +35,7 @@ import { paintWind } from '../src/stage/effects/wind-arrows';
 import { FacePanel } from '../src/stage/face/FacePanel';
 import { FACE_PARTS, FACE_POINTS, dragFace } from '../src/stage/face/face-map';
 import { LightPanel } from '../src/stage/light/LightPanel';
+import { LookPanel } from '../src/stage/look/LookPanel';
 import { chroma, waveform } from '../src/stage/look/scopes';
 import { onlyLooks, smaller } from '../src/stage/look/shown-shot';
 import { fromWheel, toWheel } from '../src/stage/look/wheel';
@@ -318,12 +319,12 @@ describe('the panels', () => {
     view.unmount();
   });
 
-  it('build a set, move an actor to a mark of it and look at another one', () => {
+  it('build a set, move an actor to a mark of it and look at another one', async () => {
     render(<SetsPanel s={s} />);
     fireEvent.click(get('sets-kind-BEACH') ?? get('sets-kind-COAST') ?? get('sets-kind-MEADOW'));
     const before = steps();
     fireEvent.click(get('sets-build'));
-    expect(steps()).toBe(before + 1);
+    await waitFor(() => expect(steps()).toBe(before + 1));
     const set = listSets(s.doc)[0];
     expect(readSet(s.doc, set.root)!.spots.length).toBeGreaterThan(2);
     const { object } = op<{ object: string }>('desk.actor_add', { kind: 'adult' }) ?? {};
@@ -366,6 +367,20 @@ describe('the panels', () => {
     const n = paintWind(g, s.doc, 1, [0, 0, 0], 12, (p) => ({ x: p[0] * 40, y: p[1] * 40, z: 0.5 }));
     expect(n).toBeGreaterThan(20);
     expect(strokes.n).toBe(n * 2);
+  });
+
+  it('say in words how a shot is exposed', async () => {
+    op('object.camera_add', { location: [0, -6, 1.5] });
+    const camera = s.state.activeId!;
+    setShots(s.doc, [{ name: '1-010', camera, frame_start: 1, frame_end: 40 }]);
+    render(<LookPanel s={s} />);
+    fireEvent.click(get('look-check'));
+    expect(get('look-check').textContent).toBe('Measures…');
+    await waitFor(
+      () => expect(get('look-checked').textContent).toContain('The picture has hardly any contrast'),
+      { timeout: 20_000 },
+    );
+    expect(get('look-check').textContent).toBe('Check the exposure');
   });
 
   it('set the hour of a scene or a shot, and light a face', () => {

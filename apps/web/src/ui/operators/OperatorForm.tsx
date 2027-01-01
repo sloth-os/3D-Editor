@@ -146,7 +146,7 @@ export function OperatorForm(p: OperatorFormProps) {
         if (isSlow(id)) {
           // changed in place, the last run is taken back first: the new one begins from what was before it
           if (again && run) runOperator(s, registry, 'ed.undo');
-          res = await runInBackground(s, registry, id, params);
+          res = await runInBackground(s, id, params);
         } else
           res = again && run ? redoRun(s, registry, run, params) : runOperator(s, registry, id, params, 'ui');
       } catch (err) {

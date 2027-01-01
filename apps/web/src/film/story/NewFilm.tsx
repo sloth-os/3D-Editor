@@ -2,13 +2,14 @@ import { useState } from 'preact/hooks';
 import { COVERAGE_STYLES, FILM_TEMPLATES, LOOK_PRESETS, type QuickstartStage } from '@3d-editor/core';
 import { closeDialog, session, toast } from '../../app/store';
 import { runInBackground } from '../../editor/background/run';
-import { registry, run } from '../../editor/editor';
+import { run } from '../../editor/editor';
 import { createProject } from '../../project/manager';
 import type { ProjectSession } from '../../project/session';
 import { transportOf } from '../../playback/transport';
 import { Modal } from '../../ui/dialogs/Dialogs';
 import { Checkbox, Row, SelectField, TextField } from '../../ui/fields/fields';
 import { showMain } from '../../ui/panels';
+import { cutOf } from '../../playback/film';
 import { minutesOf } from './script-model';
 import type { NewFilmProps } from './new-film';
 import { storyOf } from './state';
@@ -41,18 +42,21 @@ const FAR: { value: QuickstartStage; label: string; about: string }[] = [
   { value: 'SCRIPT', label: 'Only the script', about: 'With the cast and the scenes it calls for.' },
 ];
 
+const count = (n: number, one: string, more = `${one}s`): string => `${n || 'no'} ${n === 1 ? one : more}`;
+
 /** Makes the film in the background and then shows it. */
 async function make(s: ProjectSession, params: Record<string, unknown>, to: QuickstartStage): Promise<void> {
-  const res = await runInBackground(s, registry, 'film.quickstart', { ...params, to }).catch((e: unknown) => {
-    toast(`The film could not be made: ${e instanceof Error ? e.message : String(e)}`, 'error');
-    return null;
-  });
+  const res = await runInBackground(s, 'film.quickstart', { ...params, to });
   if (!res?.ok || session.peek() !== s) return;
   if (to === 'SCRIPT') return;
   const { seconds, title } = res.result as { seconds: number; title: string };
   run('screen.workspace_set', { name: 'Edit' });
-  transportOf(s).seek(0);
-  toast(`“${title}” is there, ${minutesOf(seconds)} min long: Space plays it`);
+  // (the first picture fades in from black: what shows is the film with its title)
+  const first = cutOf(s)
+    .peek()
+    .strips.find((x) => x.strip.type === 'TITLE');
+  transportOf(s).seek(first ? Math.round(first.start + first.length / 2) : 0);
+  toast(`“${title}” is there, ${minutesOf(seconds)} min long: Home and Space play it from the beginning`);
 }
 
 export function NewFilm({ here = false }: NewFilmProps) {
@@ -67,6 +71,7 @@ export function NewFilm({ here = false }: NewFilmProps) {
   const [surfaces, setSurfaces] = useState(false);
   const template = FILM_TEMPLATES.find((t) => t.id === story);
   const makes = here || !!template;
+  const scenes = film?.breakdown.scenes.filter((x) => x.heading).length ?? 0;
 
   const begin = async (): Promise<void> => {
     closeDialog();
@@ -117,9 +122,9 @@ export function NewFilm({ here = false }: NewFilmProps) {
       <div class="new-film">
         {film ? (
           <p>
-            From the script to a film that plays: {film.breakdown.scenes.filter((x) => x.heading).length}{' '}
-            scenes, {film.breakdown.cast.length} people. What the project has already stays as it is; only
-            what is missing is made.
+            From the script to a film that plays: {count(scenes, 'scene')},{' '}
+            {count(film.breakdown.cast.length, 'person', 'people')}. What the project has already stays as it
+            is; only what is missing is made.
           </p>
         ) : (
           <div class="new-film-stories" role="radiogroup" aria-label="The story">

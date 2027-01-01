@@ -1,16 +1,11 @@
 import { signal } from '@preact/signals';
 import * as Y from 'yjs';
-import {
-  createEditorState,
-  type EditorState,
-  type OperatorRegistry,
-  type OperatorSource,
-  type RunResult,
-} from '@3d-editor/core';
+import { createEditorState, type EditorState, type OperatorSource, type RunResult } from '@3d-editor/core';
 import { session as openSession, toast } from '../../app/store';
 import { DocThread, pageWorker, type Answer, type WorkerLike } from '../../playback/doc-thread';
 import type { ProjectSession } from '../../project/session';
-import { runOperator } from '../runner';
+import { registry } from '../editor';
+import { logInfo, runOperator } from '../runner';
 import { serveOperators } from './engine';
 import type { OperatorOutcome, OperatorProgress, OperatorRequest } from './protocol';
 
@@ -74,7 +69,6 @@ function plainState(s: EditorState): EditorState {
  */
 export async function runInBackground(
   s: ProjectSession,
-  registry: OperatorRegistry,
   id: string,
   params?: unknown,
   source: OperatorSource = 'ui',
@@ -111,7 +105,10 @@ export async function runInBackground(
     });
   } catch (e) {
     if (e instanceof Stopped) return null;
-    throw e;
+    const error = `${label} could not be done: ${e instanceof Error ? e.message : String(e)}`;
+    logInfo('ERROR', error, id);
+    toast(error, 'error');
+    return { ok: false, error, reports: [], durationMs: 0, params };
   } finally {
     off();
     thread.stop();

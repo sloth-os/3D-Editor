@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import {
   filmTimecode,
+  roleActor,
   TITLE_ANIMATIONS,
   type FilmShot,
   type FilmStrip,
@@ -23,7 +24,7 @@ import {
 import type { PanelProps } from '../../ui/panels';
 import { FilmSettingsPanel } from '../FilmSettings';
 import { openVoices } from '../voices/studio';
-import { copyLook, remove, split, TRANSITION_NAMES } from './actions';
+import { copyLook, ENDINGS, remove, split, TRANSITION_NAMES } from './actions';
 import { stripColor } from './paint';
 import { editStateOf } from './state';
 import './edit.css';
@@ -589,29 +590,9 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
   const many = shots.length > 1;
   const ids = shots.length ? shots.map((x) => x.shot.id) : [shot.shot.id];
   const set = (params: Record<string, unknown>) => void run('film.shot', { shot: ids, ...params }, 'ui');
-  const { transition: tr } = shot.film;
-  const trans = (params: Record<string, unknown>) =>
-    void run(
-      'film.transition',
-      {
-        shot: shot.shot.id,
-        ...(tr
-          ? {
-              type: tr.type,
-              length: tr.length,
-              color: [...tr.color],
-              angle_deg: (tr.angle * 180) / Math.PI,
-              softness: tr.softness,
-            }
-          : {}),
-        ...params,
-      },
-      'ui',
-    );
   const trim = (params: Record<string, unknown>) =>
     void run('film.trim', { shot: shot.shot.id, mode: 'RIPPLE', ...params }, 'ui');
   const cameras = s.doc.listObjects().filter((o) => o.type === 'CAMERA');
-  const turned = tr && (tr.type === 'WIPE' || tr.type === 'PUSH' || tr.type === 'WHIP');
   return (
     <div class="film-panel" data-testid="shot-panel">
       <Head
@@ -650,6 +631,26 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
             set={(v) => trim({ end_by: Math.round(v) - shot.length })}
             testId="shot-frames"
           />
+          <Row
+            label="Time in it"
+            title="Trimming shows more or less of what happens; this gives it more time"
+          >
+            <div class="shot-time">
+              {[-1, -0.5, 0.5, 1].map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  class="btn"
+                  title={`${by > 0 ? 'Time goes in' : 'Time is taken out'} where nobody moves or speaks; what follows moves along`}
+                  data-testid={`shot-time-${by}`}
+                  onClick={() => void run('film.shot_time', { shot: shot.shot.id, by }, 'ui')}
+                >
+                  {by > 0 ? '+' : '−'}
+                  {Math.abs(by)} s
+                </button>
+              ))}
+            </div>
+          </Row>
         </Panel>
       )}
       <Panel title="Timing" id="shot-timing">
@@ -682,62 +683,8 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
           testId="shot-gap"
         />
       </Panel>
-      {!many && (
-        <Panel title="Transition" id="shot-transition">
-          <Row label="Type">
-            <SelectField
-              value={tr?.type ?? 'CUT'}
-              testId="shot-transition"
-              options={[
-                { value: 'CUT', label: 'Straight cut' },
-                ...(Object.keys(TRANSITION_NAMES) as TransitionType[]).map((value) => ({
-                  value: value as string,
-                  label: TRANSITION_NAMES[value],
-                })),
-              ]}
-              onChange={(type) => trans({ type })}
-            />
-          </Row>
-          {tr && (
-            <>
-              <Num
-                label="Length"
-                value={tr.length}
-                min={2}
-                unit=" frames"
-                title="Half before the cut, half after it"
-                set={(v) => trans({ length: Math.round(v) })}
-                testId="shot-transition-length"
-              />
-              {(tr.type === 'DIP' || shot.gap > 0 || !shot.index) && (
-                <FilmColor label="Colour" value={tr.color} set={(color) => trans({ color })} />
-              )}
-              {turned && (
-                <Num
-                  label="Direction"
-                  value={(tr.angle * 180) / Math.PI}
-                  min={-360}
-                  max={360}
-                  unit="°"
-                  title="0 to the right, 90 up"
-                  set={(angle_deg) => trans({ angle_deg })}
-                />
-              )}
-              {(tr.type === 'WIPE' || tr.type === 'IRIS') && (
-                <Num
-                  label="Soft edge"
-                  value={tr.softness * 100}
-                  min={0}
-                  max={100}
-                  unit=" %"
-                  slider
-                  set={(v) => trans({ softness: v / 100 })}
-                />
-              )}
-            </>
-          )}
-        </Panel>
-      )}
+      {!many && <ShotEdge s={s} shot={shot} />}
+      {!many && <ShotEdge s={s} shot={shot} end />}
       <Panel title="Work" id="shot-work">
         <Row label="Status">
           <SelectField
@@ -756,5 +703,104 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
         </button>
       </div>
     </div>
+  );
+}
+
+const MIDDLE = '';
+/** How a shot begins from the one before it, or how it ends by itself. */
+function ShotEdge({ s, shot, end = false }: { s: ProjectSession; shot: FilmShot; end?: boolean }) {
+  const tr = (end ? shot.film.transition_out : shot.film.transition) ?? null;
+  const id = end ? 'shot-ending' : 'shot-transition';
+  const set = (params: Record<string, unknown>) =>
+    void run(
+      'film.transition',
+      { shot: shot.shot.id, type: tr?.type ?? 'CUT', ...(end ? { end } : {}), ...params },
+      'ui',
+    );
+  const names: Partial<Record<TransitionType, string>> = end ? ENDINGS : TRANSITION_NAMES;
+  const types = Object.keys(names) as TransitionType[];
+  const turned = tr && (tr.type === 'WIPE' || tr.type === 'PUSH' || tr.type === 'WHIP');
+  const { center } = tr ?? {};
+  const name = (object: string) => s.doc.getObject(object)?.name ?? 'Something that is gone';
+  const people = [
+    ...new Set([
+      ...s.doc.getFilm().cast.flatMap((r) => roleActor(s.doc, r.name) ?? []),
+      ...(typeof center === 'string' ? [center] : []),
+    ]),
+  ];
+  return (
+    <Panel title={end ? 'How it ends' : 'Transition'} id={id} defaultOpen={!end || !!tr}>
+      <Row label="Type">
+        <SelectField
+          value={tr?.type ?? 'CUT'}
+          testId={id}
+          options={[
+            { value: 'CUT', label: end ? 'With the cut' : 'Straight cut' },
+            ...types.map((value) => ({
+              value: value as string,
+              label: names[value]!,
+            })),
+            ...(tr && !types.includes(tr.type) ? [{ value: tr.type, label: TRANSITION_NAMES[tr.type] }] : []),
+          ]}
+          onChange={(type) => set({ type })}
+        />
+      </Row>
+      {tr && (
+        <>
+          <Num
+            label="Length"
+            value={tr.length}
+            min={2}
+            unit=" frames"
+            title={end ? 'The last frames of the shot' : 'Half before the cut, half after it'}
+            set={(v) => set({ length: Math.round(v) })}
+            testId={`${id}-length`}
+          />
+          {(end || tr.type === 'DIP' || shot.gap > 0 || !shot.index) && (
+            <FilmColor label="Colour" value={tr.color} set={(color) => set({ color })} />
+          )}
+          {turned && (
+            <Num
+              label="Direction"
+              value={(tr.angle * 180) / Math.PI}
+              min={-360}
+              max={360}
+              unit="°"
+              title="0 to the right, 90 up"
+              set={(angle_deg) => set({ angle_deg })}
+            />
+          )}
+          {tr.type === 'IRIS' && (
+            <Row label="About" title="What the circle closes on or opens from; it is followed as it moves">
+              <SelectField
+                value={typeof center === 'string' ? center : MIDDLE}
+                testId={`${id}-center`}
+                options={[
+                  { value: MIDDLE, label: Array.isArray(center) ? 'A place in the picture' : 'The middle' },
+                  ...people.map((value) => ({ value, label: name(value) })),
+                ]}
+                onChange={(v) => set({ center: v || null })}
+              />
+            </Row>
+          )}
+          {(tr.type === 'WIPE' || tr.type === 'IRIS') && (
+            <Num
+              label="Soft edge"
+              value={tr.softness * 100}
+              min={0}
+              max={100}
+              unit=" %"
+              slider
+              set={(v) => set({ softness: v / 100 })}
+            />
+          )}
+          {end && !shot.ending && (
+            <p class="hint">
+              The next shot follows at once and begins with a transition, which goes before this ending.
+            </p>
+          )}
+        </>
+      )}
+    </Panel>
   );
 }

@@ -4,7 +4,7 @@ import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, EnumButtons, Panel, Row, SelectField } from '../../ui/fields/fields';
 import type { PanelProps } from '../../ui/panels';
-import { run, runResult } from '../act';
+import { run, runLong, runResult } from '../act';
 import { HandSlider, slide } from '../hands/parts';
 import { Colours, Swatches } from './PaintBar';
 import { drawMark, type MarkKind } from './marks';
@@ -20,7 +20,8 @@ interface Mark {
   kind: MarkKind;
   label: string;
   title: string;
-  run: (s: ProjectSession, state: PaintState, object: string) => void;
+  /** A promise: it takes long and runs in the background. */
+  run: (s: ProjectSession, state: PaintState, object: string) => unknown;
 }
 
 const fill = (
@@ -94,7 +95,7 @@ const bake = (label: string, kind: MarkKind, what: string, title: string): Mark 
   kind,
   label,
   title,
-  run: (_s, _state, object) => runResult('texture.bake', { object, what }),
+  run: (s, _state, object) => runLong(s, 'texture.bake', { object, what }),
 });
 
 const BAKES: Mark[] = [
@@ -125,10 +126,10 @@ function Marks({ s, marks, testId }: { s: ProjectSession; marks: Mark[]; testId:
           onClick={() => {
             setBusy(m.label);
             // (what takes seconds says so before it begins)
-            setTimeout(() => {
-              m.run(s, state, t!.object.id);
-              setBusy(null);
-            }, 60);
+            setTimeout(
+              () => void Promise.resolve(m.run(s, state, t!.object.id)).then(() => setBusy(null)),
+              60,
+            );
           }}
         >
           <Thumb kind={m.kind} colour={state.colour.value} second={state.other.value} />
