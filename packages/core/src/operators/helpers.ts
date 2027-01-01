@@ -137,13 +137,35 @@ export function editingMesh<T>(doc: SceneDoc, meshId: string, mesh: MeshData, ru
 
 /** Stores the result of a tool, with the weights and shape keys its vertices take over. */
 export function setEditedMesh(doc: SceneDoc, meshId: string, before: MeshData, mesh: MeshData): void {
-  const trace = vertexTraceOf(mesh);
-  const layers = trace && { groups: doc.getVertexGroups(meshId), keys: doc.getShapeKeys(meshId) };
+  const layers = layersFor(doc, meshId, before, mesh);
   doc.setMesh(meshId, mesh);
-  if (!layers) return;
-  const next = carryVertexLayers(layers, before, mesh, trace);
-  if (next.groups.length) doc.setVertexGroups(meshId, next.groups);
-  if (next.keys.length) doc.setShapeKeys(meshId, next.keys);
+  layers(meshId);
+}
+
+/** Stores a part a tool took off a mesh as a mesh of its own, with its weights and shape keys. */
+export function addPartMesh(
+  doc: SceneDoc,
+  name: string,
+  from: string,
+  before: MeshData,
+  part: MeshData,
+): string {
+  const layers = layersFor(doc, from, before, part);
+  const id = doc.addMesh(name, part);
+  layers(id);
+  return id;
+}
+
+/** Reads what the vertices of a tool's result take over from the mesh `from`; the function writes it. */
+function layersFor(doc: SceneDoc, from: string, before: MeshData, after: MeshData): (to: string) => void {
+  const trace = vertexTraceOf(after);
+  if (!trace) return () => {};
+  const layers = { groups: doc.getVertexGroups(from), keys: doc.getShapeKeys(from) };
+  const next = carryVertexLayers(layers, before, after, trace);
+  return (to) => {
+    if (next.groups.length) doc.setVertexGroups(to, next.groups);
+    if (next.keys.length) doc.setShapeKeys(to, next.keys);
+  };
 }
 
 /** Writes an edited mesh back to the document and updates the (flushed) edit selection. */

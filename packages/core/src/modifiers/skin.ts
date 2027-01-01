@@ -123,7 +123,7 @@ function radiiOf(m: MeshData, next: number[][], p: z.infer<typeof schema>): numb
           from[w] = v;
           line.push(w);
         }
-    order.push(...line);
+    for (const v of line) order.push(v);
   }
   // how far it is from the root to the farthest end beyond each vertex
   const end = far.slice();
@@ -163,8 +163,8 @@ export function skinMesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
   if (!lines.length) throw new Error('the mesh has no edges to put a skin on');
   const radii = radiiOf(m, next, p).map((r) => Math.max(1e-6, r));
   const inUse = lines.flat().map((v) => radii[v]);
-  const least = Math.min(...inUse);
-  const most = Math.max(...inUse);
+  const least = inUse.reduce((a, b) => Math.min(a, b));
+  const most = inUse.reduce((a, b) => Math.max(a, b));
   const h = p.resolution || Math.max(least / 3, most / 12);
   // thinner than the grid a tube would fall to pieces
   const thin = 0.9 * h;

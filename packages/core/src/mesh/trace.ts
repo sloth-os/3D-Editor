@@ -10,7 +10,8 @@ import { traceTable, type VertexTrace } from './trace-table';
  * from, and with which share; `carryVertexLayers` then writes weights and shape keys for the result.
  *
  * The bookkeeping is done where vertices are made and removed (mesh/types.ts cloneMesh and addVertex,
- * mesh/ops/util.ts addVertexFrom and removeVertices), so every tool built on them has it.
+ * mesh/ops/util.ts addVertexFrom and removeVertices, mesh/ops/duplicate.ts extractMesh), so every tool
+ * built on them has it.
  */
 
 /** Runs `run` with `mesh` traced: copies made of it inside know where their vertices come from. */
@@ -64,7 +65,9 @@ export function carryVertexLayers(
   const groups = layers.groups.map((g) => {
     const w = decodeFloat32(g.weights);
     if (w.length !== trace.count) return g;
-    return { ...g, weights: encodeFloat32(carry(w, 1, trace)) };
+    // (a surface between four sides takes some corners off again: shares below 0)
+    const next = carry(w, 1, trace).map((x) => Math.min(1, Math.max(0, x)));
+    return { ...g, weights: encodeFloat32(next) };
   });
   const fits = layers.keys.some((k) => k.data.byteLength >> 2 === before.positions.length);
   const base = fits ? carry(Float32Array.from(before.positions), 3, trace) : null;

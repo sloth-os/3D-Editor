@@ -4,6 +4,7 @@ import { cloneMesh, createMesh, edgeKey, parseEdgeKey, pruneEdgeData, vertexCoun
 import type { MeshSelection } from '../selection';
 import { selectionFromFaces, selectionFromVerts } from '../selection';
 import { buildTopology, vertexIslands } from '../topology';
+import { traceTable } from '../trace-table';
 import type { MeshOpResult } from './types';
 import {
   addVertexFrom,
@@ -134,6 +135,7 @@ export function extractMesh(
     if (ma !== undefined && mb !== undefined) out.edgeAttrs[edgeKey(ma, mb)] = { ...src.edgeAttrs[k] };
   }
   pruneEdgeData(out);
+  traceTable.extracted(src, out, map.keys());
   return out;
 }
 

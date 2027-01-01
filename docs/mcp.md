@@ -575,10 +575,10 @@ Arguments: `type` (identifier or label, e.g. `SCREW` or `Subdivision Surface`), 
 
 The 34 modifier types with label, category, description and, for at most 6 matching types (or with
 `include_parameters`), the JSON schema of their parameters (Blender names, enums, ranges, defaults,
-units in the descriptions): ARMATURE, ARRAY, BEVEL, BOOLEAN, BUILD, CAST, CURVE, DECIMATE, DISPLACE,
-EDGE_SPLIT, HOOK, MIRROR, REMESH, SCREW, SHRINKWRAP, SIMPLE_DEFORM, SKIN, SMOOTH, SMOOTH_BY_ANGLE,
-SMOOTH_CORRECTIVE, SOLIDIFY, SUBSURF, TRIANGULATE, WAVE, WELD, WIREFRAME, and those the effects set
-up: BOLT, CLOTH, DISSOLVE, OCEAN, ROPE, SHATTER, THROWN_WATER, TRAIL (use `fx.bolt`,
+units in the descriptions): ARMATURE, ARRAY, BEVEL, BOOLEAN, BUILD, CAST, CORRECTIVE_SMOOTH, CURVE,
+DECIMATE, DISPLACE, EDGE_SPLIT, HOOK, MIRROR, REMESH, SCREW, SHRINKWRAP, SIMPLE_DEFORM, SKIN,
+SMOOTH, SMOOTH_BY_ANGLE, SOLIDIFY, SUBSURF, TRIANGULATE, WAVE, WELD, WIREFRAME, and those the
+effects set up: BOLT, CLOTH, DISSOLVE, OCEAN, ROPE, SHATTER, THROWN_WATER, TRAIL (use `fx.bolt`,
 `fx.cloth_add`, `fx.dissolve`, `fx.ocean_add`, `fx.rope_add`, `fx.shatter`, `fx.soft_add`,
 `fx.trail`: [film-effects.md](film-effects.md)).
 

@@ -27,7 +27,7 @@ import { selectedVertexSet } from '../mesh/selection';
 import type { EditorState, OperatorContext, PivotPoint } from './context';
 import { OperatorError } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
-import { activeObject, editTarget, selectedObjects, vec3 } from './helpers';
+import { activeObject, editingMesh, editTarget, selectedObjects, setEditedMesh, vec3 } from './helpers';
 import { keyProperty } from './anim';
 
 /*
@@ -1309,6 +1309,26 @@ export function orientAxes(fs: FrameState, activeId: string): Mat4 {
   return orientationAxes(shownWorld(fs, activeId));
 }
 
+/** What a transform tells in Edit Mode. */
+export interface TransformAnswer {
+  moved_vertices: number;
+  /** The longest way a vertex went, in metres. */
+  farthest: number;
+}
+
+function movedVertices(before: MeshData, after: MeshData, world: Mat4): TransformAnswer {
+  const [P, Q] = [before.positions, after.positions];
+  let moved = 0;
+  let farthest = 0;
+  for (let i = 0; i < P.length; i += 3) {
+    const d: Vec3 = [Q[i] - P[i], Q[i + 1] - P[i + 1], Q[i + 2] - P[i + 2]];
+    if (!d[0] && !d[1] && !d[2]) continue;
+    moved++;
+    farthest = Math.max(farthest, Math.hypot(...transformDirection3(world, d)));
+  }
+  return { moved_vertices: moved, farthest: Math.round(farthest * 1e6) / 1e6 };
+}
+
 /**
  * Applies a world-space transform to the current selection as the scene shows it at the current
  * frame: edit-mode vertices (with the edited object's evaluated matrix), or objects as `mode`
@@ -1328,7 +1348,7 @@ export function transformSelection(
   pivotOverride?: Vec3,
   local?: (axes: Mat4) => Mat4,
   around: VertexTransformOptions = proportionalOf(ctx.state),
-): void {
+): TransformAnswer | undefined {
   const { doc, state } = ctx;
   const fs = transformFrameState(doc, state.frame);
   if (state.mode === 'EDIT') {
@@ -1336,9 +1356,12 @@ export function transformSelection(
     const verts = selectedVertexSet(t.mesh, t.selection);
     if (verts.size === 0) throw new OperatorError('No vertices selected', 'POLL_FAILED');
     const pivot = pivotOverride ?? selectionPivot(doc, state, state.pivotPoint, { mode, fs });
-    const mesh = transformVertices(t.mesh, verts, shownWorld(fs, t.object.id), m, pivot, around);
-    doc.setMesh(t.meshId, mesh);
-    return;
+    const world = shownWorld(fs, t.object.id);
+    const mesh = editingMesh(doc, t.meshId, t.mesh, () =>
+      transformVertices(t.mesh, verts, world, m, pivot, around),
+    );
+    setEditedMesh(doc, t.meshId, t.mesh, mesh);
+    return movedVertices(t.mesh, mesh, world);
   }
   const ids = selectedObjects(ctx).map((o) => o.id);
   if (ids.length === 0) throw new OperatorError('No objects selected', 'POLL_FAILED');
@@ -1403,7 +1426,14 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
         if (p.orient_type !== 'LOCAL')
           return transformSelection(ctx, 'TRANSLATE', translation4(value), undefined, undefined, around);
         const along = (axes: Mat4) => translation4(transformDirection3(axes, value));
-        transformSelection(ctx, 'TRANSLATE', along(orientationOf(ctx, 'LOCAL')), undefined, along, around);
+        return transformSelection(
+          ctx,
+          'TRANSLATE',
+          along(orientationOf(ctx, 'LOCAL')),
+          undefined,
+          along,
+          around,
+        );
       },
     }),
   );
@@ -1441,7 +1471,7 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
         const about = (o: Mat4) => axisAngle4([o[k * 4], o[k * 4 + 1], o[k * 4 + 2]], p.value);
         if (p.orient_type !== 'LOCAL')
           return transformSelection(ctx, 'ROTATE', about(identity4()), center, undefined, around);
-        transformSelection(ctx, 'ROTATE', about(orientationOf(ctx, 'LOCAL')), center, about, around);
+        return transformSelection(ctx, 'ROTATE', about(orientationOf(ctx, 'LOCAL')), center, about, around);
       },
     }),
   );
@@ -1472,7 +1502,7 @@ export function registerTransformOperators(reg: OperatorRegistry): void {
         // applyAxisConstraintSize: smat = spacemtx · size · spacemtx⁻¹; applyObjectConstraintSize the
         // same in each object's axes)
         const along = (o: Mat4) => multiply4(o, multiply4(m, invert4(o)));
-        transformSelection(ctx, 'RESIZE', along(orientationOf(ctx, 'LOCAL')), center, along, around);
+        return transformSelection(ctx, 'RESIZE', along(orientationOf(ctx, 'LOCAL')), center, along, around);
       },
     }),
   );

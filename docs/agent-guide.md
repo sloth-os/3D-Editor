@@ -252,7 +252,7 @@ Each agent has its own selection, active object and mode, separate from every hu
 - **Modifiers** stay editable: `BEVEL`, `ARRAY`, `MIRROR`, `SOLIDIFY`, `BOOLEAN`, `SCREW`,
   `SUBSURF`, `WIREFRAME`, `SMOOTH_BY_ANGLE`, `DISPLACE`, `CURVE`, `SIMPLE_DEFORM`, `REMESH` (one
   skin out of parts that overlap), `SKIN` (branches from edges), `HOOK` (`object.hook_add`),
-  `SMOOTH_CORRECTIVE` (round joints after an armature) and others (34 types; `list_modifier_types`).
+  `CORRECTIVE_SMOOTH` (round joints after an armature) and others (34 types; `list_modifier_types`).
   `apply_modifier` bakes one into the mesh (a boolean with a temporary cutter: add, apply, delete
   the cutter, as the orrery's gear windows do).
 - **Joining and shading**: `object.join` merges the selected meshes into the active one;
