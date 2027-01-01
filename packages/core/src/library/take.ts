@@ -269,6 +269,11 @@ export function takeThings(doc: SceneDoc, things: readonly Thing[], opts: TakeTh
   t.follow();
 
   const objects = t.blocks.get('objects')!;
+  // the mark somebody looks at goes along with a boat or a cart; it is nothing without their looking
+  for (const id of [...objects]) {
+    const whose = h.byId.get(id)?.custom_props[LOOK_POINT_PROP];
+    if (typeof whose === 'string' && !(t.motion && objects.has(whose))) objects.delete(id);
+  }
   const rootIds = new Set<string>();
   const came = new Map(
     things.map((thing) => {

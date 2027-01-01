@@ -190,6 +190,37 @@ describe('library.append', () => {
     expect(from.ids).toContain(film.wheel);
   });
 
+  it('leaves the marks behind that others look at on it', () => {
+    const a = lendingFilm();
+    const before = new Set(a.doc.listObjects().map((o) => o.id));
+    a.ok('object.empty_add');
+    const id = a.doc.listObjects().find((o) => !before.has(o.id))!.id;
+    a.doc.updateObject(id, { parent: idOf(a.doc, 'Boat'), custom_props: { look_point: a.mila } });
+    const e = filmEditor();
+    const r = e.ok('library.append', { data: lent(a.doc), things: ['Boat'], at: [0, 0, 0] });
+    expect(r.things[0].objects).toBe(2);
+    expect(dangling(e.doc, a.doc)).toEqual([]);
+  });
+
+  it('keeps the height of a thing above the ground when it is asked to', () => {
+    const a = filmEditor();
+    a.ok('object.light_add', { type: 'POINT' });
+    a.doc.updateObject(a.doc.listObjects().find((o) => o.type === 'LIGHT')!.id, {
+      name: 'Lamp',
+      location: [1, 2, 3],
+    });
+    const lamp = lent(a.doc);
+    const heights = [{}, { keep_height: true }].map((more) => {
+      const e = filmEditor();
+      e.ok('library.append', { data: lamp, things: ['Lamp'], at: [5, 6, 0], ...more });
+      return e.doc.getObject(idOf(e.doc, 'Lamp'))!.location;
+    });
+    expect(heights).toEqual([
+      [5, 6, 0],
+      [5, 6, 3],
+    ]);
+  });
+
   it('keeps ways and places when they are asked for', () => {
     const e = filmEditor();
     const r = e.ok('library.append', { data, things: ['Mila', 'Otto', 'Boat'], motion: true });
