@@ -6,6 +6,7 @@ import { completeLook, isNeutralLook } from '../look/settings';
 import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
+import { filmNotes, noteDrawn, noteWords } from './notes';
 import { roleActor } from './stage-shots';
 import { titlePlain } from './title-layout';
 import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
@@ -27,6 +28,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
   const object = (id: string | null) => (id ? (doc.getObject(id)?.name ?? null) : null);
   const collection = (id: string | null) => (id ? (doc.getCollection(id)?.name ?? null) : null);
   const wanted = (n: string) => !o.scene || n === o.scene;
+  const notes = filmNotes(film);
 
   const shots = film.shots
     .filter((s) => wanted(s.film.scene))
@@ -71,13 +73,13 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
               ...(s.film.world ? { own_world: Object.keys(s.film.world) } : {}),
               ...(s.film.notes.length
                 ? {
-                    notes: s.film.notes.map(({ id, author, text, frame, resolved }) => ({
-                      id,
-                      author,
-                      text,
-                      frame,
-                      resolved,
-                    })),
+                    notes: notes
+                      .filter((n) => n.shot.id === s.shot.id)
+                      .map(({ number, note: { drawing, created_at: _, ...note } }) => ({
+                        ...note,
+                        ...(number === null ? {} : { number }),
+                        ...(drawing?.length ? { drawn: noteDrawn({ drawing }) } : {}),
+                      })),
                   }
                 : {}),
             }),
@@ -193,6 +195,16 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
           .join('; ')}${list.length > STRIPS_TOLD ? `; and ${list.length - STRIPS_TOLD} more` : ''}.`,
       );
   }
+  const open = notes.filter((n) => n.number !== null && shots.some((s) => s.id === n.shot.id));
+  if (open.length) {
+    text.push(
+      '',
+      'Open notes of the review (film.note_set {shot, note: its id, resolved: true} settles one):',
+    );
+    for (const n of open.slice(0, NOTES_TOLD))
+      text.push(`  ${n.frame}  ${time(n.frame)}  ${n.shot.name}  ${noteWords(n)}, id ${n.note.id}`);
+    if (open.length > NOTES_TOLD) text.push(`  and ${open.length - NOTES_TOLD} more`);
+  }
   if (missing.length) {
     text.push('', 'Open:');
     for (const f of missing.slice(0, 20)) text.push(`  ${f.severity} ${f.code}: ${f.message}. ${f.fix}.`);
@@ -276,8 +288,9 @@ interface ShotDetail {
   ending?: { type: string };
 }
 
-/** Strips of a kind, and characters of what a shot shows, that the text tells. */
+/** Strips of a kind, open notes, and characters of what a shot shows, that the text tells. */
 const STRIPS_TOLD = 12;
+const NOTES_TOLD = 40;
 const SHOWS_TOLD = 160;
 
 const titleCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();

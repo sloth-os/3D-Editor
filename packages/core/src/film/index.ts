@@ -56,6 +56,7 @@ export * from './label';
 export * from './library';
 export * from './listen';
 export * from './looks';
+export * from './notes';
 export * from './media';
 export * from './seen';
 export * from './steps';

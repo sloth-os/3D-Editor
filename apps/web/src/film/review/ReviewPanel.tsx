@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { filmTimecode, markAccepted, type FilmFinding } from '@3d-editor/core';
+import { filmNotes, filmTimecode, markAccepted, type FilmFinding, type FilmNote } from '@3d-editor/core';
 import { prefs } from '../../app/prefs';
 import { workspace } from '../../app/store';
 import { registry, run } from '../../editor/editor';
@@ -11,7 +11,6 @@ import { showMain, type PanelProps } from '../../ui/panels';
 import { chooseShots, chooseStrips, editStateOf } from '../edit/state';
 import { Dropped } from '../frames/pool';
 import { picturesOf } from '../pictures';
-import { filmNotes, type FilmNote } from './notes';
 import { PENS, reviewOf } from './state';
 import '../edit/edit.css';
 import './review.css';
@@ -25,7 +24,7 @@ export function ReviewPanel({ s }: PanelProps) {
   const review = reviewOf(s);
   const { film } = transportOf(s).cut.value;
   void filmRevisionOf(s).value;
-  const notes = filmNotes(s.doc, film);
+  const notes = filmNotes(film);
   const open = notes.filter((n) => !n.note.resolved).length;
   const found = foundOf(s)?.wrong.length;
   return (

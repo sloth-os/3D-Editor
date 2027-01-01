@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { filmCut, filmTimecode, markerFilmFrame, type FilmStrip, type StripData } from '@3d-editor/core';
+import {
+  filmCut,
+  filmNotes,
+  filmTimecode,
+  markerFilmFrame,
+  type FilmStrip,
+  type StripData,
+} from '@3d-editor/core';
 import { importFiles } from '../../io/import-export';
 import { run } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
@@ -62,7 +69,6 @@ import {
 } from './model';
 import { paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
-import { filmNotes } from '../review/notes';
 import { NOTHING, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
 import { TransportBar } from './TransportBar';
 import './edit.css';
@@ -115,7 +121,7 @@ export function EditTimeline({ s }: PanelProps) {
           return frame === null ? [] : [{ id: k.id, name: k.name, frame, color: k.color }];
         })
         .sort((a, b) => a.frame - b.frame),
-      notes: filmNotes(s.doc, film)
+      notes: filmNotes(film)
         .filter((n) => !n.note.resolved)
         .map((n) => n.frame),
     }),

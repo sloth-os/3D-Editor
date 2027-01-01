@@ -1,28 +1,6 @@
-import type { FilmTimeline, NoteStroke, ReviewNote, SceneDoc } from '@3d-editor/core';
+import type { NoteStroke } from '@3d-editor/core';
 
-/* The notes of a review in the film's order, and the lines drawn over the picture for one. */
-
-export interface FilmNote {
-  shot: { id: string; name: string };
-  note: ReviewNote;
-  /** The film frame it stands at: that of its shot's beginning when it is about the whole shot. */
-  frame: number;
-}
-
-/** All notes of the shots in the film, in its order; those of the whole shot before those of its frames. */
-export function filmNotes(doc: SceneDoc, film: FilmTimeline): FilmNote[] {
-  const out: FilmNote[] = [];
-  for (const x of film.shots) {
-    const notes = doc.getShotFilm(x.shot.id).notes.map((note) => ({
-      shot: { id: x.shot.id, name: x.shot.name },
-      note,
-      // (a shot cut shorter after the note was written)
-      frame: x.start + Math.min(note.frame ?? 0, Math.max(0, x.length - 1)),
-    }));
-    out.push(...notes.sort((a, b) => (a.note.frame ?? -1) - (b.note.frame ?? -1)));
-  }
-  return out;
-}
+/* The lines drawn over the picture for a note of a review. */
 
 /** Decimals that are kept: a four thousandth of the picture is finer than any pen. */
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
