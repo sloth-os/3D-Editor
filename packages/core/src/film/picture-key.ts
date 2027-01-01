@@ -4,6 +4,7 @@ import type { EvaluatedScene, SceneEvaluator } from '../eval/evaluate';
 import { renderItems, type RenderItem } from '../eval/renderables';
 import type { ExportRenderDocument } from '../export/document';
 import { lookMovesWithFilm } from '../look/finish';
+import { drawShownShots } from '../look/shown-shots';
 import {
   displayOptions,
   drawnByLook,
@@ -269,6 +270,8 @@ export function shotPictureKey(
 ): ShotPictureKey {
   const { doc, evaluator } = entry;
   const look = finalLook(doc, shot.id);
+  // (what stands on the screens of the shot counts as the pictures of files do)
+  drawShownShots(entry, shot, sceneFrame, opts);
   const h = new ContentHash().text(version);
   h.word(opts.width)
     .word(opts.height)

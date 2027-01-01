@@ -19,6 +19,7 @@ import {
   renderFilmFrame,
   renderFilmOverlay,
   setShots,
+  shotPictureKey,
   splitStrip,
   trimStripStart,
   type FilmFrameOptions,
@@ -309,4 +310,105 @@ describe('on a surface', () => {
     expect(e.doc.getImage(`movie:${movie}:5`)).toMatchObject({ width: 32, height: 18, mime: 'image/png' });
     expect(e.doc.getImage(`movie:${movie}:20`)).toBeNull();
   });
+
+  /** A room with a television, a shot A that looks at it, and a shot B that looks at a red wall far away. */
+  function room(): FilmEditor {
+    const e = filmEditor();
+    const { doc } = e;
+    doc.updateScene({ fps: 24 });
+    doc.updateRender({ resolution_x: 1920, resolution_y: 1080 });
+    const wall = (name: string, at: [number, number, number], size: number, color: number[], glow = 0) => {
+      e.ok('mesh.primitive_cube_add', { name, size, location: at });
+      const m = doc.addMaterial({
+        name: `${name} Paint`,
+        base_color: [...color, 1] as never,
+        emission_color: color as never,
+        emission_strength: glow,
+      });
+      doc.updateObject(doc.resolveObject(name)!.id, { material_slots: [m] });
+    };
+    wall('Floor', [0, 0, -2], 4, [0.6, 0.6, 0.6]);
+    wall('Red', [60, 0, 0], 6, [1, 0.02, 0.02], 1);
+    e.ok('mesh.primitive_plane_add', {
+      name: 'TV',
+      size: 2,
+      location: [0, 1, 1.2],
+      rotation: [Math.PI / 2, 0, 0],
+    });
+    for (const [i, at] of [
+      [0, [0, -6, 1.2]],
+      [1, [60, -12, 0]],
+    ] as const) {
+      e.ok('object.camera_add', { name: `Cam ${i}`, location: at, rotation: [Math.PI / 2, 0, 0] });
+      e.ok('desk.shot_add', {
+        name: 'AB'[i],
+        frame_start: 1 + i * 24,
+        frame_end: 24 + i * 24,
+        camera: `Cam ${i}`,
+      });
+    }
+    return e;
+  }
+
+  it('a screen shows another shot of the film, and a lamp shines in its colour', () => {
+    const e = room();
+    const dark = draw(e.doc, 3);
+    const r = e.ok('film.screen', { object: 'TV', shot: 'B', light: 20 });
+    expect(r).toMatchObject({ object: 'TV', shows: 'B', size_m: [2, 2] });
+    const im = draw(e.doc, 3);
+    const c = px(im, W / 2, Math.round(H * 0.45));
+    expect(c[0]).toBeGreaterThan(180);
+    expect(c[1]).toBeLessThan(60);
+    // the floor in front of it is lit red
+    const [now, was] = [px(im, W / 2, H - 14), px(dark, W / 2, H - 14)];
+    expect(now[0] - was[0]).toBeGreaterThan(8);
+    expect(now[0] - was[0]).toBeGreaterThan(3 * (now[1] - was[1]));
+    // in any order, and after the other shot was drawn: the same picture
+    draw(e.doc, 30);
+    expect(draw(e.doc, 3).data).toEqual(im.data);
+    expect(draw(new SceneDoc(copyOf(e.doc)), 3).data).toEqual(im.data);
+    // another thing on the same screen takes its place
+    e.ok('film.screen', { object: 'TV', movie: addMovie(e, 10), light: 0 });
+    expect(px(draw(e.doc, 3), W / 2, Math.round(H * 0.45))[2]).toBeGreaterThan(120);
+    expect(e.doc.listObjects().filter((o) => o.name.startsWith('TV '))).toHaveLength(1);
+    expect(e.ok('film.screen', { object: 'TV', off: true })).toEqual({ object: 'TV', removed: 1 });
+    expect(draw(e.doc, 3).data).toEqual(dark.data);
+  });
+
+  it('refuses a shot that would show itself, and things without a screen', () => {
+    const e = room();
+    expect(e.no('film.screen', { object: 'TV', shot: 'A' })).toContain('show itself');
+    expect(e.no('film.screen', { object: 'Floor', shot: 'B' })).toContain('no screen');
+    expect(e.no('film.screen', { object: 'TV' })).toContain('either movie or shot');
+  });
+
+  it('a shot on a screen counts for the picture of the shot around it', () => {
+    const e = room();
+    e.ok('film.screen', { object: 'TV', shot: 'B' });
+    const key = () => {
+      const entry = createExportRenderDocument(e.doc);
+      const s = getShots(e.doc)[0];
+      return shotPictureKey(entry, s, 3, { width: W, height: H, quality: 'draft' }).key;
+    };
+    const before = key();
+    expect(key()).toBe(before);
+    e.doc.updateMaterial(e.doc.listMaterials().find((m) => m.name === 'Red Paint')!.id, {
+      emission_color: [0, 1, 0],
+    });
+    expect(key()).not.toBe(before);
+  });
+
+  it('texture.assign puts a movie on any surface', () => {
+    const e = room();
+    addMovie(e, 10);
+    const r = e.ok('texture.assign', { object: 'Floor', channel: 'emission', moving: { movie: 'Comp' } });
+    expect(r.channels[0]).toMatchObject({ channel: 'emission', image_name: 'Comp' });
+    expect(e.no('texture.assign', { object: 'Floor' })).toContain('either image or moving');
+  });
 });
+
+const copyOf = (doc: SceneDoc): Y.Doc => {
+  const y = new Y.Doc();
+  Y.applyUpdate(y, Y.encodeStateAsUpdate(doc.ydoc));
+  return y;
+};

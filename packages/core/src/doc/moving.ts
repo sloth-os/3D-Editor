@@ -188,6 +188,10 @@ export function movingMean(doc: SceneDoc, id: string): [number, number, number] 
   return m && movieMean(m, at.picture);
 }
 
+/** What a moving picture is called; undefined when it is gone. */
+export const movingName = (doc: SceneDoc, m: MovingSource): string | undefined =>
+  m.movie ? doc.getMovie(m.movie)?.name : getShots(doc).find((s) => s.id === m.shot)?.name;
+
 // ---------------------------------------------------------------------------- at a frame
 
 /** What a lamp shines with while the colour of its picture is not known. */

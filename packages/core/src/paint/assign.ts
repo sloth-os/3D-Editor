@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot } from '../doc/types';
+import type { MaterialData, MaterialMapChannel, MovingPicture, ObjectData, TextureSlot } from '../doc/types';
+import { movingName } from '../doc/moving';
 import { RADIANCE_MIME } from '../io/radiance';
 import type { Vec3 } from '../math/types';
 import type { MeshData } from '../mesh/types';
@@ -110,6 +111,7 @@ export interface TextureUse {
   offset: [number, number];
   strength: number;
   blend?: number;
+  moving?: MovingPicture;
 }
 
 /** The image slots of a material (procedural ones left out). */
@@ -117,12 +119,15 @@ export function textureUses(doc: SceneDoc, m: Pick<MaterialData, 'textures'>): T
   const out: TextureUse[] = [];
   for (const channel of MATERIAL_MAP_CHANNELS) {
     const s: TextureSlot | null | undefined = m.textures?.[channel];
-    if (!s?.image || s.procedural) continue;
+    if (!(s?.image || s?.moving) || s.procedural) continue;
     const box = s.projection === 'BOX';
     out.push({
       channel,
       image: s.image,
-      image_name: doc.getImage(s.image)?.name ?? '(missing)',
+      image_name: s.moving
+        ? (movingName(doc, s.moving) ?? '(missing)')
+        : (doc.getImage(s.image)?.name ?? '(missing)'),
+      ...(s.moving && { moving: s.moving }),
       projection: box ? 'BOX' : 'UV',
       scale: [s.scale?.[0] ?? 1, s.scale?.[1] ?? 1],
       rotation: s.rotation ?? 0,
@@ -138,7 +143,8 @@ export function textureUses(doc: SceneDoc, m: Pick<MaterialData, 'textures'>): T
 export function textureProblems(doc: SceneDoc, m: MaterialData, users: readonly ObjectData[]): string[] {
   const out: string[] = [];
   const uses = textureUses(doc, m);
-  for (const u of uses) if (!doc.getImage(u.image)) out.push(`${u.channel}: its image is not in the project`);
+  for (const u of uses)
+    if (u.image_name === '(missing)') out.push(`${u.channel}: its image is not in the project`);
   const on = (ch: MaterialMapChannel) => uses.some((u) => u.channel === ch);
   if (on('metallic') && !(m.metallic > 0)) out.push('metallic: the picture multiplies metallic, which is 0');
   if (on('roughness') && !(m.roughness > 0))

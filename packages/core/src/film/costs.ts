@@ -257,6 +257,7 @@ export const FILM_COSTS: OperatorCosts = {
       reason: 'adds one record with at most 58 KB of colours; the pictures lie outside of the project',
     },
     { match: 'film.movie_update', reason: FEW_VALUES },
+    { match: 'film.screen', reason: 'adds a sheet of one face, its material and a lamp' },
     { match: 'film.strip_update', reason: FEW_VALUES },
     { match: 'film.strip_move', reason: FEW_VALUES },
     { match: 'film.strip_split', reason: 'adds one strip' },

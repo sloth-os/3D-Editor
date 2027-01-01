@@ -27,18 +27,28 @@ export const movieFolder = (root: string, files: string): string => {
 
 const roots = (): string[] => (process.env[ROOTS] ?? '').split(path.delimiter).filter(Boolean);
 
+/** The files read last: a render asks for the same one again and again, and knows a picture by its bytes' identity. */
+const recent = new Map<string, Uint8Array>();
+const RECENT = 24;
+
 /** Reads a picture of a movie; null when there is none. */
 function readMovieFile(movie: Pick<MovieData, 'files' | 'type' | 'width'>, n: number, file: MovieFile) {
   if (!FILES.test(movie.files) || !Number.isInteger(n) || n < 0) return null;
-  for (const root of roots())
+  const name = movieFileName(movie, n, file);
+  const id = `${movie.files}/${name}`;
+  let bytes = recent.get(id) ?? null;
+  for (const root of bytes ? [] : roots())
     try {
-      return new Uint8Array(
-        readFileSync(path.join(movieFolder(root, movie.files), movieFileName(movie, n, file))),
-      );
+      bytes = new Uint8Array(readFileSync(path.join(movieFolder(root, movie.files), name)));
+      break;
     } catch {
       // not in this one
     }
-  return null;
+  if (!bytes) return null;
+  recent.delete(id);
+  recent.set(id, bytes);
+  if (recent.size > RECENT) recent.delete(recent.keys().next().value!);
+  return bytes;
 }
 
 /** Gives every project of this process, and of the render processes it starts from now on, its moving pictures. */
