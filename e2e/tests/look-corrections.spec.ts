@@ -37,7 +37,7 @@ for (const [title, viewport] of [
   test.describe(title, () => {
     test.use({ viewport, hasTouch: viewport.width < 760 });
 
-    test('an area of the picture is made brighter where it is dragged to', async ({ page }) => {
+    test('an area of the picture is darkened where it is dragged to', async ({ page }) => {
       test.setTimeout(240_000);
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));

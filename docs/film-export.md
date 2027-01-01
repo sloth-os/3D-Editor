@@ -349,6 +349,20 @@ a process of normal priority a key of this film took 0.05 to 0.07 seconds on the
 Half of it or more is the evaluation of the scene, which the drawing then need not do again. The
 kept pictures took 1.07 GB, about 1 MB each.
 
+Another look, measured with two render processes at 1280 × 720 in `standard` on 4 cores that other
+work kept busy too (load 10). Two shots of each of two scenes were exported, then again after the
+look of both scenes had changed, and two of them once more with nothing changed:
+
+|                             | Scene 2: 2 shots, 136 frames | Scene 8: 2 shots, 153 frames |
+| --------------------------- | ---------------------------- | ---------------------------- |
+| First export, drawn         | 18 min 26 s                  | 20 min 3 s                   |
+| With another look, regraded | 2 min 42 s                   | 3 min 29 s                   |
+| With nothing changed, kept  | 1 min 10 s                   |                              |
+
+So a picture took 15 to 16 seconds of a process to draw and 2 to 3 to be given another look,
+encoding, sound and file included. Ten of the regraded pictures, drawn afresh in another process,
+were the same byte for byte. The light took 1.6 MB a picture and the finished picture 1.3 MB.
+
 A plain film, 12.5 seconds at 640 × 360 in `draft` with four shots that hold still for the most
 part, took 44 seconds, and 13 the second time: of its 300 frames 100 pictures were drawn. That is
 the way to try an edit. Whoever changes the cut, the titles or the sound of a film that is drawn
@@ -398,6 +412,12 @@ drawn from. What a look asks of the renderer goes through `drawnOptions` there, 
 of the light. And what is not in the evaluated scene, the look or the options must go into the key;
 `packages/core/test/film-picture-key.test.ts` changes every field of the scene's datablocks and
 fails when a picture changes and its key does not.
+
+A picture must also be the same whichever pictures its process drew before. The renderer keeps what
+stands still for the next picture (the maps of the sky, what the sky shines on): only what the marks
+of `skyCasters` (`packages/core/src/render/index.ts`) cover may go in, so plants without the wind
+that bends them, in an order that no camera decides. `packages/core/test/look-sky-shade.test.ts`
+draws the same frame alone and after others.
 
 ## Limits
 
