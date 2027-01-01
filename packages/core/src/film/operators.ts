@@ -1,4 +1,5 @@
 import type { OperatorRegistry } from '../operators/registry';
+import { registerApproveOperators } from './approve-operators';
 import { registerCameraOperators } from './camera-operators';
 import { registerCutOperators } from './cut-operators';
 import { registerEditOperators } from './edit-operators';
@@ -17,6 +18,7 @@ import { registerStoryOperators } from './story-operators';
 export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStoryOperators(reg);
   registerFindingOperators(reg);
+  registerApproveOperators(reg);
   registerStageOperators(reg);
   registerCameraOperators(reg);
   registerPerformOperators(reg);

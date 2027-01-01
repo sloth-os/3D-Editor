@@ -74,6 +74,8 @@ import type {
   RenderSettings,
   SceneSettings,
   SceneSnapshot,
+  ShotApproval,
+  ShotData,
   ShotFilmData,
   SoundData,
   StripData,
@@ -81,6 +83,7 @@ import type {
   WorldSettings,
 } from './types';
 import { ROOT_COLLECTION_ID, SCHEMA_VERSION } from './types';
+import { keepApprovedFilm } from './approved';
 
 export const SETTINGS_KINDS = ['meta', 'scene', 'render', 'world', 'film'] as const;
 export type SettingsKind = (typeof SETTINGS_KINDS)[number];
@@ -150,6 +153,7 @@ const SHOT_FILM_MORE = [
   'through_plants',
   'transition_out',
   'accepted',
+  'approved',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
 /** A painting in a snapshot. */
@@ -875,7 +879,8 @@ export class SceneDoc {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private meshBytes(id: string): Uint8Array | null {
+  /** The stored bytes of a mesh, which never change in place. */
+  meshBytes(id: string): Uint8Array | null {
     const y = this.map('meshes').get(id) as Y.Map<any> | undefined;
     const data = y?.get('data');
     return data instanceof Uint8Array ? data : null;
@@ -1437,8 +1442,23 @@ export class SceneDoc {
     return [...out];
   }
 
+  /** The approved shots, by id. */
+  approvedShots(): Map<string, ShotApproval> {
+    const out = new Map<string, ShotApproval>();
+    for (const [k, v] of this.map(SHOT_FILM_MAP))
+      if (v && k.endsWith(':approved')) out.set(k.slice(0, k.indexOf(':')), v as ShotApproval);
+    return out;
+  }
+
+  /** Changes what the film keeps of a shot. Throws when it is approved and `patch` changes what is settled. */
   updateShotFilm(shotId: string, patch: Partial<ShotFilmData>): void {
     const map = this.map(SHOT_FILM_MAP);
+    const approved = map.get(`${shotId}:approved`) as ShotApproval | null | undefined;
+    if (approved && patch.approved === undefined) {
+      const shots = this.map('scene').get('shots') as ShotData[] | undefined;
+      const name = shots?.find((s) => s.id === shotId)?.name ?? shotId;
+      keepApprovedFilm(name, approved, this.getShotFilm(shotId), patch);
+    }
     this.transact(() => {
       for (const [k, v] of Object.entries(patch))
         if (v !== undefined) map.set(`${shotId}:${k}`, cloneJson(v));

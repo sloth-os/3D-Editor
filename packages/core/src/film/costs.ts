@@ -216,6 +216,8 @@ export const FILM_COSTS: OperatorCosts = {
     'film.check': checkCost,
     // (it looks for what it accepts)
     'film.finding_accept': checkCost,
+    // (it looks at every shot it approves, as the check does)
+    'film.approve': checkCost,
   },
   unestimated: [
     { match: 'film.settings', reason: FEW_VALUES },

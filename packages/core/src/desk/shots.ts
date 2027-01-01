@@ -11,6 +11,7 @@ import {
   SHOT_EXTERNAL_SOURCES,
 } from '../doc/types';
 import { defaultDeskSettings } from '../doc/defaults';
+import { keepApprovedShots } from '../doc/approved';
 import { docChangeToken } from '../doc/change-token';
 import { MAX_SIMULATED_FRAMES } from '../physics/settings';
 import { newId } from '../util/id';
@@ -338,12 +339,14 @@ export function findShotIndex(shots: readonly Pick<ShotData, 'id' | 'name'>[], r
 /**
  * Replaces the scene's shot list with `shots` (sanitized against the document) in one transaction
  * (`origin`: the transaction's origin; inside an operator's transaction its origin applies). Throws
- * when more than MAX_SHOTS shots are given. Returns the list as stored.
+ * when more than MAX_SHOTS shots are given, or when an approved one would change (doc/approved.ts).
+ * Returns the list as stored.
  */
 export function setShots(doc: SceneDoc, shots: readonly unknown[], origin?: unknown): ShotData[] {
   const given = shots.filter(isRecord).length;
   if (given > MAX_SHOTS) throw new Error(`A scene holds at most ${MAX_SHOTS} shots (${given} given)`);
   const clean = sanitizeShots(shots, doc);
+  keepApprovedShots(doc.approvedShots(), getShots(doc), clean);
   doc.transact(() => doc.updateScene({ shots: clean }), origin ?? doc.origin);
   return clean;
 }

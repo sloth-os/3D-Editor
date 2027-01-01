@@ -321,7 +321,7 @@ const FRAMES_OF: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** What a film keeps in its objects by scene frames: effects, cloth, swarms. */
-function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
+export function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
   const patch: Partial<ObjectData> = {};
   const swarm = swarmOf(o);
   if (swarm) {
