@@ -301,7 +301,8 @@ export function sceneChanges(
     gone.push(
       ...laid('BEAT', known.beats, beats, (was, now, alike) => {
         const same = alike();
-        return same >= SAME_ACTION && !passes(was, now, said) ? 1.6 * (1 - same) : null;
+        // (never as good as the same words: those stand, and who changed places with them is new there)
+        return same >= SAME_ACTION && !passes(was, now, said) ? 0.05 + 1.55 * (1 - same) : null;
       }),
     );
   else for (const b of beats) b.is = 'KEPT';
