@@ -9,6 +9,7 @@ import { registerFindingOperators } from './finding-operators';
 import { registerFontOperators } from './font-operators';
 import { registerMediaOperators } from './media';
 import { registerPaceOperators } from './pace-operators';
+import { registerDirectionOperators } from './direction-operators';
 import { registerPerformOperators } from './perform-operators';
 import { registerBoardOperators } from './board-operators';
 import { registerInterchange } from './interchange/operators';
@@ -25,6 +26,7 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStageOperators(reg);
   registerCameraOperators(reg);
   registerPerformOperators(reg);
+  registerDirectionOperators(reg);
   registerSwingOperators(reg);
   registerEditOperators(reg);
   registerCutOperators(reg);

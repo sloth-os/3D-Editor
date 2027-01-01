@@ -104,6 +104,16 @@ export class ScriptSurface {
     this.lines.forEach(({ el }, i) => mark(el, marks.get(i)));
   }
 
+  /** Writes over lines, by their number from 0, how they are to be played; it is no part of the text. */
+  tell(words: ReadonlyMap<number, string>): void {
+    this.lines.forEach(({ el }, i) => {
+      const now = words.get(i);
+      if (el.dataset.told === now) return;
+      if (now) el.dataset.told = now;
+      else delete el.dataset.told;
+    });
+  }
+
   private fill(el: HTMLElement, text: string): void {
     el.textContent = '';
     if (!text) {

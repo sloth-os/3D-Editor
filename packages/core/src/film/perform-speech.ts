@@ -1,5 +1,6 @@
 import { faceChance } from '../character/face-track';
 import type { ExpressionName } from '../character/face-controls';
+import type { StyleMix } from '../desk/characters/gait-styles';
 import { STROKES, strokeOf, strokeTimes, type Stroke, type StrokeTemper } from '../clips/speech';
 import type { ScriptLine } from './scenes';
 import type { ScriptTime } from './scene-times';
@@ -45,12 +46,25 @@ export interface ToldStroke {
   hand?: 'left' | 'right';
 }
 
-/** What a director, or the script, says of how a line is played. */
+/** What a director, or the script, says of how something is played. */
 export interface LineDirection {
   energy?: number;
   tempo?: number;
   hands?: 'still' | readonly ToldStroke[];
   take?: number;
+  /** Somebody's name, 'away', 'up', 'down', or a thing of the set in words. */
+  look?: string;
+  posture?: StyleMix;
+  face?: { expression: ExpressionName; amount: number };
+}
+
+/** What somebody is to do at a time: with a sentence of the action, or for a part of the scene. */
+export interface ToldAct extends LineDirection {
+  who: string;
+  from: number;
+  to: number;
+  /** The sentence it goes with, or the direction in words. */
+  text: string;
 }
 
 export interface SpeechInput {
@@ -67,6 +81,8 @@ export interface SpeechInput {
   table(who: string, at: Readonly<Vec3>, yaw: number, stance: BodyStance): boolean;
   /** How somebody listens in the time of a line, when that was said. */
   listens(who: string, line: number): LineDirection;
+  /** Strokes that were asked for where nobody need speak. */
+  told?: readonly ToldAct[];
 }
 
 export interface SpeechActs {
@@ -324,6 +340,10 @@ class Hands {
     }
   }
 
+  takes(who: string, from: number, to: number): void {
+    this.list.push({ who, from, to, both: true });
+  }
+
   free(who: string, hand: 'L' | 'R', from: number, to: number): boolean {
     return !this.list.some((b) => b.who === who && b.from < to && b.to > from && (b.both || hand === 'R'));
   }
@@ -363,6 +383,7 @@ class SpeechPlan {
 
   plan(): SpeechActs {
     const { said } = this.o;
+    for (const t of this.o.told ?? []) this.asked(t);
     said.forEach((l, i) => {
       const next = said[i + 1];
       const beats = this.speaks(l);
@@ -373,6 +394,47 @@ class SpeechPlan {
       for (const who of l.others) this.push(who, l, this.listens(l, who, next ?? null), true);
     });
     return this.out;
+  }
+
+  /** Strokes at a time of the scene, one after the other in it. */
+  private asked(t: ToldAct): void {
+    const { fps } = this.o;
+    const list = typeof t.hands === 'object' ? t.hands.filter((x) => strokeOf(x.stroke)) : [];
+    const tempo = t.tempo ?? 1;
+    const beats = list.flatMap((x, i): StrokeBeat[] => {
+      const s = strokeOf(x.stroke)!;
+      const comes = -strokeTimes(s, { t: 0, tempo }).from * fps;
+      const at = Math.round(
+        t.from + Math.max(comes, ((i + 0.5) * Math.min(t.to - t.from, 2 * fps)) / list.length),
+      );
+      const no = (why: string): [] => {
+        this.out.not.push({ text: t.text, frame: t.from, who: t.who, why });
+        return [];
+      };
+      const hand = x.hand ? (x.hand === 'left' ? 'L' : 'R') : this.handFor(t.who, s, at, tempo, null);
+      if (!hand) return no(`their hands have something else to do when '${s.id}' should come`);
+      if (s.table && !this.table(t.who, at)) return no(`there is no table before them for '${s.id}'`);
+      const size = clamp(0.6 + 0.4 * (t.energy ?? 1), 0.5, 1.3);
+      return [
+        { stroke: s.id, word: '', at, hand, size, tempo, stays: s.kept ? Math.max(0, t.to - at) : null },
+      ];
+    });
+    if (!beats.length) return;
+    const spans = beats.map((b) => strokeTimes(strokeOf(b.stroke)!, { t: 0, tempo }));
+    const act: Act = {
+      type: 'STROKES',
+      who: t.who,
+      from: Math.round(Math.max(this.o.start, Math.min(...beats.map((b, i) => b.at + spans[i].from * fps)))),
+      to: Math.round(
+        Math.min(this.o.end + 1, Math.max(...beats.map((b, i) => b.at + (b.stays ?? 0) + spans[i].to * fps))),
+      ),
+      text: t.text,
+      line: -1,
+      listens: false,
+      beats,
+    };
+    this.out.acts.push(act);
+    this.hands.takes(t.who, act.from, act.to);
   }
 
   private push(who: string, l: SaidLine, list: readonly Chosen[], listens: boolean): void {
@@ -464,7 +526,8 @@ class SpeechPlan {
     // who is loud by nature is so in all lines
     const own = energyOf(l.line, l.mood) * (0.82 + 0.36 * this.habit(who, 0));
     const energy = own * (direct.energy ?? 1) * [1, 0.72, 1.35][(take - 1) % 3];
-    const tempo = clamp((direct.tempo ?? 1) * (0.9 + 0.2 * clamp(energy, 0.3, 1.8)), 0.5, 2);
+    const pace = [1, 0.9, 1.12][(take - 1) % 3];
+    const tempo = clamp((direct.tempo ?? 1) * pace * (0.9 + 0.2 * clamp(energy, 0.3, 1.8)), 0.5, 2);
     const size = clamp(0.5 + 0.5 * energy, 0.4, 1.3);
     if (!words.length || this.stanceAt(who, l.time.from) === 'lie') return [];
     const told = direct.hands === undefined || direct.hands === 'still' ? [] : direct.hands;
@@ -507,7 +570,8 @@ class SpeechPlan {
     const hand = t.hand ? (t.hand === 'left' ? 'L' : 'R') : this.handFor(l.who, s, word.at, o.tempo, null);
     if (!hand) return no(`their hands have something else to do at '${word.text}'`);
     if (s.table && !this.table(l.who, word.at)) return no(`there is no table before them for '${s.id}'`);
-    return { s, beat: this.beatOf(l, s, word, hand, { ...o, size: clamp(0.6 + 0.4 * o.energy, 0.5, 1.3) }) };
+    // (what was asked for by name has to be seen, however small the rest is)
+    return { s, beat: this.beatOf(l, s, word, hand, { ...o, size: clamp(0.6 + 0.4 * o.energy, 0.85, 1.3) }) };
   }
 
   /** The hand a stroke can be done with, null when there is none. */

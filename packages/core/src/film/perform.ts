@@ -20,11 +20,12 @@ import { filmBreakdown } from './breakdown';
 import { clearSceneFollow } from '../clips/follow-track';
 import { doorPlace } from '../clips/act/door';
 import { togetherPlace } from '../clips/act/together';
-import { clipFor, poseOf, STANCE_OF } from './perform-clips';
+import { toldOfScene } from './directions';
+import { clipFor, clipNamed, poseOf, STANCE_OF } from './perform-clips';
 import { planPerformance } from './perform-plan';
 import { tableBefore, tableHeights } from './perform-table';
 import { lineWords } from './spoken-words';
-import type { ActingFault } from '../doc/film-types';
+import type { ActingFault, SceneDirection } from '../doc/film-types';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
 import { DOOR_DEG, PerformWriter } from './perform-write';
 import {
@@ -63,6 +64,10 @@ export interface PerformOptions {
   who?: readonly string[];
   /** false: nothing is written. */
   apply: boolean;
+  /** The version of the acting (absent: the one that counts in this scene). */
+  take?: number;
+  /** What its people were told (absent: what is kept with the scene). */
+  directions?: readonly SceneDirection[];
   /** Lines are when a sound says them; false: when the shots have them (while shots are being made). */
   heard?: boolean;
 }
@@ -173,6 +178,7 @@ function performOnGround(
   const sets = info?.set ? [info.set] : undefined;
   const solid = (frame: number) => desk.setSpace(frame, sets);
   const mood = bodyOfScene(info?.mood ?? '');
+  const asked = toldOfScene(scene, o.directions ?? info?.directions ?? [], times);
   const plan = planPerformance({
     scene,
     times,
@@ -186,6 +192,10 @@ function performOnGround(
     meet: (who, other, what, from, to) =>
       togetherPlace(doc, metas.get(who)!.id, metas.get(other)!.id, what, times.start, from, to),
     seed: scene.number,
+    take: o.take ?? info?.take ?? 1,
+    direction: asked.direction,
+    told: asked.told,
+    named: clipNamed,
     words: (l, t) => lineWords(doc, l.text, t, heard.get(l.index)?.strip ?? null, times.fps),
     table: (who, at, yaw, stance) => {
       const p = people.find((x) => x.who === who);
@@ -212,6 +222,12 @@ function performOnGround(
     (a) => plays.has(a.who) && !stays.has(moved(a) ?? '') && (a.type !== 'TOGETHER' || plays.has(a.with)),
   );
   out.not = plan.not;
+  for (const d of asked.lost)
+    out.not.push({
+      text: (d.line ?? d.beat)!.text,
+      frame: times.start,
+      why: `direction ${d.id} is about words the script does not have any more`,
+    });
   out.late = plan.late;
   out.needs = plan.needs;
   out.arrives = plan.arrives;
@@ -496,15 +512,21 @@ function placeOf(
 /** A mark of what a scene's acting is made from. */
 export function actingMadeFrom(doc: SceneDoc, scene: ScriptScene, times: SceneTimes): string {
   const info = doc.getFilm().scenes[scene.number];
-  return new ContentHash()
+  const hash = new ContentHash()
     .value(scene.beats.map((b) => b.text))
     .value(scene.lines.map((l) => [l.speaker, l.parenthetical, l.text]))
     .value([times.start, times.end, times.beats, times.lines, times.shots.map((s) => [s.start, s.end])])
     .value([
       info?.set ?? null,
       (info?.staging?.places ?? []).map((p) => [p.actor, p.at, p.yaw, p.pose, p.from]),
-    ])
-    .digest();
+    ]);
+  // (a scene nobody was directed in counts as it did before there were directions)
+  if (info?.directions?.length || (info?.take ?? 1) > 1)
+    hash.value([
+      info?.take ?? 1,
+      (info?.directions ?? []).map(({ paused: _paused, note: _note, ...d }) => d),
+    ]);
+  return hash.digest();
 }
 
 /** Numbers of the scenes whose script, shots or places changed since their people were told to act. */

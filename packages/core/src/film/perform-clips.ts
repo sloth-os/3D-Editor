@@ -112,6 +112,12 @@ export function clipFor(person: boolean, verb: string, rest: string, stance: Bod
   return clip ? asAct(clip) : null;
 }
 
+/** A clip of the library by its name, for somebody who was told to do it. */
+export function clipNamed(id: string): ActClip | null {
+  const clip = libraryClip(id);
+  return clip ? asAct(clip) : null;
+}
+
 const stanceOfClip = (s: BodyStance) => (s === 'crouch' ? 'kneel' : s);
 
 function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {

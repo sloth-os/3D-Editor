@@ -6,7 +6,7 @@ import type { StyleMix } from '../desk/characters/gait-styles';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes, type ScriptTime } from './scene-times';
-import type { LineDirection } from './perform-speech';
+import type { LineDirection, ToldAct } from './perform-speech';
 import type { LineWord } from './spoken-words';
 import type { ActingFault } from '../doc/film-types';
 import { fitsWords, isCalled, type StageMark } from './stage-marks';
@@ -248,6 +248,10 @@ export interface PerformInput {
   words(line: ScriptLine, time: ScriptTime): LineWord[];
   /** How a line is to be played, by whoever says it or listens. */
   direction?(who: string, line: number): LineDirection;
+  /** What somebody is to do at a time, or with a sentence of the action. */
+  told?: readonly ToldAct[];
+  /** A clip of the library by its name. */
+  named?(id: string): ActClip | null;
   /** What the small choices of the hands are made by: the number of the scene. */
   seed?: string;
   /** Which version of the acting this is, from 1. */

@@ -42,6 +42,31 @@ async function acceptFirst(page: Page): Promise<void> {
   await expect(meant).toHaveCount(0);
   await expect(wrong).toHaveCount(n);
 }
+/** The line at the caret is told what its hands do, acted so, and in another take. */
+async function directsLine(page: Page): Promise<void> {
+  const line = page.getByTestId('script-page').getByText('Not yet.');
+  await line.click();
+  const strip = page.getByTestId('script-direct');
+  await expect(strip).toContainText('BEN');
+  await page.getByTestId('direct-hands').selectOption('shake');
+  await page.getByTestId('direct-word').selectOption('not');
+  await expect(line).toHaveAttribute('data-told', "shake the head on 'not'");
+  expect(await overflow(page)).toBe(0);
+  // nothing of the strip is cut off
+  const room = (await page.getByTestId('script').boundingBox())!;
+  for (const id of ['direct-energy', 'direct-hands', 'direct-pause', 'direct-take', 'direct-act']) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.x, id).toBeGreaterThanOrEqual(room.x);
+    expect(box.x + box.width, id).toBeLessThanOrEqual(room.x + room.width + 0.5);
+  }
+  await page.getByTestId('direct-act').click();
+  await expect(page.getByTestId('direct-act')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('direct-take-3').click();
+  await expect(page.getByTestId('direct-take-3')).toHaveAttribute('aria-pressed', 'true', {
+    timeout: 60_000,
+  });
+  await expect(line).toHaveAttribute('data-told', /take 3/);
+}
 const SCRIPT = `EXT. HILL - DAY
 
 Wind. ANNA, 8, holds a kite.
@@ -144,6 +169,19 @@ test.describe('on a wide screen', () => {
     await fitsShots(page);
     await expect.poll(() => marked(page)).toEqual([]);
     await expect(page.getByTestId('script-rewritten')).toHaveCount(0);
+  });
+
+  test('a line is directed on the page, acted, and another take of it used', async ({ page }) => {
+    await newProject(page);
+    expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
+    for (const [kind, name] of [
+      ['girl', 'Anna'],
+      ['man', 'Ben'],
+    ])
+      expect(await run(page, 'desk.actor_add', { kind, name })).toBe(true);
+    expect(await run(page, 'film.shots_from_script', {})).toBe(true);
+    await page.getByTestId('workspace-story').click();
+    await directsLine(page);
   });
 
   test('a script is typed, becomes cards, and a card gets a drawing', async ({ page }) => {
@@ -339,6 +377,17 @@ test.describe('on a phone', () => {
     await page.getByTestId('film-check').tap();
     await expect.poll(() => page.getByTestId('finding').count(), { timeout: 60_000 }).toBeGreaterThan(0);
     await acceptFirst(page);
+  });
+
+  test('a line is directed on the page, acted, and another take of it used', async ({ page }) => {
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('viewport')).toBeVisible();
+    expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
+    expect(await run(page, 'desk.actor_add', { kind: 'man', name: 'Ben' })).toBe(true);
+    expect(await run(page, 'film.shots_from_script', {})).toBe(true);
+    await page.getByTestId('workspace-select').selectOption('Story');
+    await directsLine(page);
   });
 
   test('a scene that was rewritten is marked, and its shots fitted', async ({ page }) => {

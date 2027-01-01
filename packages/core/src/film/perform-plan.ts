@@ -20,7 +20,9 @@ import {
   type PerformThing,
   type Player,
 } from './perform-stage';
-import { speechActs, type SaidLine } from './perform-speech';
+import { strokeInWords, strokeOf } from '../clips/speech';
+import { speechActs, wordOf, type LineDirection, type SaidLine, type ToldAct } from './perform-speech';
+import { obey, type Command } from './perform-told';
 import type { ScriptLine } from './scenes';
 import { shotAt, type ScriptTime } from './scene-times';
 import { headNoun } from './script-words';
@@ -101,6 +103,12 @@ class Performance extends PerformHands {
   private readonly arrives = new Map<number, number>();
   /** What is said, for the hands once all else is known. */
   private readonly said: SaidLine[] = [];
+  /** What somebody was told, over what the script has them do. */
+  private readonly commands: Command[] = [];
+  /** What the action asks of the hands that no clip shows. */
+  private readonly asked: ToldAct[] = [];
+  /** The directions whose time has not come. */
+  private readonly waits: ToldAct[] = [...(this.o.told ?? [])].sort((a, b) => a.from - b.from);
 
   plan(): Performed {
     const { scene, times } = this.o;
@@ -109,14 +117,16 @@ class Performance extends PerformHands {
       this.part = i;
       const t = p.type === 'BEAT' ? times.beats[scene.beats.indexOf(p.beat)] : times.lines[p.line.index];
       this.s.arrive(Math.max(t.from, t.to - 1));
+      this.obeyUntil(t.from);
       if (p.type === 'BEAT') this.beat(p.beat, t);
       else this.line(p.line, t);
       this.staysUp(t.from, t.to);
     });
+    this.obeyUntil(Infinity);
     // the picture may be cut while they still turn
     for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
-    const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
-    acts.sort((a, b) => a.from - b.from);
+    const planned = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
+    const acts = obey(planned, this.commands);
     const speech = speechActs({
       acts,
       said: this.said,
@@ -128,11 +138,65 @@ class Performance extends PerformHands {
       take: this.o.take ?? 1,
       table: (who, at, yaw, stance) => this.o.table?.(who, at, yaw, stance) ?? false,
       listens: (who, line) => this.o.direction?.(who, line) ?? {},
+      told: [...this.asked, ...(this.o.told ?? [])],
     });
     acts.push(...speech.acts);
     acts.sort((a, b) => a.from - b.from);
     for (const n of speech.not) this.s.leave(n.text, n.frame, `${n.who}: ${n.why}`);
     return { acts, not: this.s.not, late: this.s.late, needs: this.needs, arrives: this.arrives };
+  }
+
+  /** What somebody was told for a time that has come by `frame`. */
+  private obeyUntil(frame: number): void {
+    while (this.waits.length && this.waits[0].from <= frame) {
+      const t = this.waits.shift()!;
+      const p = this.s.players.get(t.who);
+      if (!p?.here) this.s.leave(t.text, t.from, `${t.who} is not there`);
+      else {
+        this.command(p, t, t.from, t.to, t.text);
+        this.clipsOf(p, t, t.from, t.to, t.text, () => t.from);
+      }
+    }
+  }
+
+  /** Eyes, face and body as somebody was told. */
+  private command(p: Player, d: LineDirection, from: number, to: number, text: string): void {
+    const look = d.look ? this.gaze.toldTarget(p, d.look) : undefined;
+    if (d.look && !look) this.s.leave(text, from, `${p.b.who}: there is no '${d.look}' to look at`);
+    if (look && Math.abs(this.gaze.beside(p, look) ?? 0) > 1.9 && p.stance !== 'stand')
+      this.s.leave(text, from, `${p.b.who}: '${d.look}' is behind them, and they cannot turn there`);
+    if (d.face) p.mood = d.face.expression;
+    this.commands.push({
+      who: p.b.who,
+      from,
+      to,
+      text,
+      ...(look && { look }),
+      ...(d.face && p.b.face && { face: d.face }),
+      ...(d.posture && p.b.person && { posture: d.posture }),
+      ...(d.hands === 'still' && { still: true }),
+      ...(d.energy !== undefined && { energy: d.energy }),
+    });
+  }
+
+  /** Clips of the library somebody was told to do, by their names; `at`: the frame of a word. */
+  private clipsOf(
+    p: Player,
+    d: LineDirection,
+    from: number,
+    to: number,
+    text: string,
+    at: (word: string | undefined) => number,
+  ): void {
+    for (const x of typeof d.hands === 'object' ? d.hands : []) {
+      const clip = strokeOf(x.stroke) ? null : this.o.named?.(x.stroke);
+      if (!clip) continue;
+      const comes = this.frames(Math.min(clip.reach ?? 0.4, 1));
+      const begins = Math.max(this.o.times.start, Math.min(at(x.word), to) - (x.word ? comes : 0));
+      if (begins < p.free - this.frames(0.5))
+        this.s.leave(text, from, `${p.b.who} is still busy when '${x.stroke}' should come`);
+      else this.play(p, clip, begins, to, text);
+    }
   }
 
   // ------------------------------------------------------------------------------------ the action
@@ -264,7 +328,7 @@ class Performance extends PerformHands {
     if (both) return this.together(p, both, d, b, at, lead);
     if (d.kind === 'TOUCH' && d.partner) return this.touches(p, d, b, at);
     if (d.kind === 'HANDLE') return this.handles(p, d, b, at);
-    return this.gesture(p, d, at, b.text);
+    return this.hands(p, d, b, at);
   }
 
   /** The stance a verb leads to, null when it is none. */
@@ -393,6 +457,16 @@ class Performance extends PerformHands {
     return null;
   }
 
+  /** What hands do by a verb: a movement of the library, else a stroke that is called so ('slams the table'). */
+  private hands(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
+    const why = this.gesture(p, d, t, b.text);
+    const stroke = why && p.b.person ? strokeInWords(`${d.verb}s ${d.particle} ${d.object} ${d.rest}`) : null;
+    if (!stroke) return why;
+    const to = Math.max(t.to, t.from + this.frames(1));
+    this.asked.push({ who: p.b.who, from: t.from, to, text: b.text, hands: [{ stroke: stroke.id }] });
+    return null;
+  }
+
   // ------------------------------------------------------------------------------- eyes and face
 
   private looks(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null {
@@ -491,6 +565,13 @@ class Performance extends PerformHands {
       if (x.stance === 'lie') continue;
       this.look(x, { type: 'WHO', who: p.b.who }, t.from + (x === listener ? 7 : 12), l.text);
     }
+    const words = p.b.person ? this.o.words(l, t) : [];
+    const direct = this.o.direction?.(p.b.who, l.index) ?? {};
+    this.command(p, direct, t.from - 2, t.to, l.text);
+    const frameOf = (w: string | undefined): number => (w ? wordOf(words, w)?.at : undefined) ?? t.from;
+    this.clipsOf(p, direct, t.from, t.to, l.text, frameOf);
+    for (const x of this.s.others(p))
+      this.command(x, this.o.direction?.(x.b.who, l.index) ?? {}, t.from, t.to, l.text);
     if (p.b.person)
       this.said.push({
         line: l,
@@ -499,9 +580,9 @@ class Performance extends PerformHands {
         listener: listener?.b.who ?? null,
         others: this.s.others(p).flatMap((x) => (x.b.person ? [x.b.who] : [])),
         mood: p.mood,
-        words: this.o.words(l, t),
+        words,
         heard: listener?.mood ?? null,
-        direct: this.o.direction?.(p.b.who, l.index) ?? {},
+        direct,
       });
   }
 

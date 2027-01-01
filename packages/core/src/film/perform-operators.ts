@@ -11,6 +11,19 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
 import { marksStand, placedByProgram } from './camera-mark';
 import { layMarksAgain } from './camera-marks';
+import {
+  directedAs,
+  checkPauses,
+  directionsOf,
+  directSchema,
+  givePauses,
+  MAX_DIRECTIONS,
+  partNamed,
+  readDirections,
+  sceneNamed,
+  setSceneInfo,
+} from './direction-operators';
+import type { SceneDirection } from '../doc/film-types';
 import { asList, listed, refs, refuse, sceneNumberParam } from './params';
 import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
@@ -40,6 +53,10 @@ const stylesInShort = (mix: StyleMix): string =>
   Object.entries(mix)
     .map(([s, a]) => `${s} ${round(a)}`)
     .join(', ');
+
+/** So many takes there are of the acting of a scene. */
+const TAKES = 3;
+const TAKE_WORDS = ['as it is meant', 'smaller and slower', 'bigger and quicker'] as const;
 
 const HAND = { L: 'left', R: 'right' } as const;
 /** 'push away on "never" (right, frame 612), slow nod on "sea"'. */
@@ -82,7 +99,9 @@ function inWords(a: Act): string {
     case 'FLY':
       return `${a.what} ${a.arc ? 'flies' : 'is put'} to ${point(a.at)}`;
     case 'LOOK':
-      return `looks at ${a.target.type === 'WHO' ? a.target.who : a.target.what}`;
+      return a.target.type === 'POINT' && /^(?:away|down|up)$/.test(a.target.what)
+        ? `looks ${a.target.what}`
+        : `looks at ${a.target.type === 'WHO' ? a.target.who : a.target.what}`;
     case 'FACE':
       return `${a.expression} (${round(a.amount)})`;
     case 'CARRY':
@@ -152,6 +171,136 @@ function filmAgain(ctx: OperatorContext, s: ScriptScene, how: 'AUTO' | 'AGAIN' |
   };
 }
 
+/** What film.perform is asked for, with its defaults. */
+interface ActOrder {
+  scene?: string | string[];
+  who?: string | string[];
+  replace: boolean;
+  cameras: 'AUTO' | 'AGAIN' | 'KEEP';
+  swing: boolean;
+  apply: boolean;
+  takes?: number;
+}
+
+/** Has the people of scenes act them, after they were directed (`direct`, by scene). */
+function actScenes(
+  ctx: OperatorContext,
+  p: ActOrder,
+  direct?: ReadonlyMap<string, readonly Omit<SceneDirection, 'id'>[]>,
+) {
+  const { doc } = ctx;
+  const all = filmBreakdown(doc).scenes;
+  if (!all.length) refuse('The film has no script yet: film.script_set gives it one', 'POLL_FAILED');
+  const wanted = p.scene === undefined ? null : typeof p.scene === 'string' ? [p.scene] : p.scene;
+  const scenes = wanted
+    ? wanted.map((n) => {
+        const hit = all.find((s) => s.number.toUpperCase() === n);
+        if (!hit)
+          refuse(`The script has no scene ${n}; it has ${listed(all.map((s) => s.number))}`, 'NOT_FOUND');
+        return hit!;
+      })
+    : all;
+  const shown = scenes.filter((s) => hasShots(doc, s));
+  const without = scenes.filter((s) => !shown.includes(s)).map((s) => s.number);
+  const settled = p.apply ? shown.filter((s) => settledInScene(doc, s.number).length > 0) : [];
+  if (wanted)
+    for (const s of settled)
+      keepApproved(doc, settledInScene(doc, s.number), 'PICTURE', 'its people do what they do');
+  if (settled.length)
+    ctx.report(
+      'INFO',
+      `Approved, the acting of scene ${listed(settled.map((s) => s.number))} stays as it is`,
+    );
+  const filmed = shown.filter((s) => !settled.includes(s));
+  if (!shown.length)
+    refuse(
+      `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots yet, which say when what happens: ` +
+        'film.shots_from_script makes them',
+      'POLL_FAILED',
+    );
+  if (without.length)
+    ctx.report(
+      'INFO',
+      `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots and nobody acts there yet`,
+    );
+  const who = p.who === undefined ? undefined : whoOf(filmed, asList(p.who));
+  const directions = new Map<string, SceneDirection[]>();
+  for (const s of filmed) {
+    const had = doc.getFilm().scenes[s.number]?.directions ?? [];
+    directions.set(s.number, directedAs(had, direct?.get(s.number) ?? []));
+  }
+  if (p.apply) {
+    for (const s of filmed) checkPauses(doc, s, directions.get(s.number)!);
+    for (const s of filmed) {
+      if (direct?.has(s.number)) setSceneInfo(doc, s.number, { directions: directions.get(s.number) });
+      givePauses(ctx, s);
+    }
+  }
+  /** What swings is made of what everybody does: last, scene by scene. */
+  const swings = (s: ScriptScene, acted: PerformedScene) => {
+    const ids = new Set(acted.cast.map((c) => c.actor));
+    if (!p.swing) {
+      clearSceneFollow(doc, s.number, ids);
+      return {};
+    }
+    const r = swingScene(doc, s, { who: ids });
+    if (!r) return {};
+    return {
+      swings: r.swings.map((w) => {
+        const widest = w.motion.chains.reduce((a, b) => (b.metres > a.metres ? b : a));
+        return {
+          who: w.object,
+          chains: w.chains.length,
+          widest: widest.name,
+          tip_cm: Math.round(widest.metres * 100),
+        };
+      }),
+    };
+  };
+  let acts = 0;
+  const missing = new Set<string>();
+  const scenesDone = filmed.flatMap((s) => {
+    ctx.progress?.(`scene ${s.number}`);
+    const r = performScene(doc, s, {
+      replace: p.replace,
+      who,
+      apply: p.apply,
+      ...(p.apply ? {} : { directions: directions.get(s.number) }),
+    });
+    if (!r) return [];
+    acts += r.acts.length;
+    for (const x of sceneCast(doc, s)) if (!x.actor) missing.add(x.who);
+    for (const f of r.faults) ctx.report('WARNING', `Scene ${s.number}: ${faultWords(f)}`);
+    if (r.late.length)
+      ctx.report(
+        'WARNING',
+        `Scene ${s.number}: ${listed(r.late.map((l) => `'${l.text}' comes ${l.seconds} s late`))}: what is before it ` +
+          'takes longer than its shot gives it; make the shots named in `late` so much longer, or the shots of the ' +
+          'scene again (film.shots_from_script with replace: true gives them the time people need), then act it again',
+      );
+    const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
+    if (cameras?.blocked.length)
+      ctx.report('WARNING', `Something stands before what ${listed(cameras.blocked)} should show`);
+    const told = {
+      ...(direct?.has(s.number) && p.apply ? { directions: directionsOf(doc, s) } : {}),
+      ...(p.takes ? { takes: takesOf(doc, s, p.takes, directions.get(s.number)!) } : {}),
+    };
+    return [{ ...report(doc, s, r, cameras), ...told, ...(p.apply ? swings(s, r) : {}) }];
+  });
+  if (missing.size)
+    ctx.report(
+      'WARNING',
+      `Nobody plays ${listed([...missing])}: character.create with the name, or film.role with actor`,
+    );
+  const left = scenesDone.flatMap((s) => s.left_as_they_are.filter((x) => /by hand|already/.test(x.why)));
+  if (left.length)
+    ctx.report(
+      'INFO',
+      `${listed([...new Set(left.map((x) => x.who))])} kept what they do (replace: true has them act anew)`,
+    );
+  return { scenes: scenesDone, acts };
+}
+
 const perform = defineOperator({
   id: 'film.perform',
   label: 'Act the Script',
@@ -192,101 +341,52 @@ const perform = defineOperator({
         'Hair, scarves, coats and tails swing after them, in the wind of the scene (anim.follow_through {scenes}); ' +
           'false: they stay as they are built, and what swung in these scenes is taken out',
       ),
+    direct: z
+      .array(directSchema)
+      .min(1)
+      .max(MAX_DIRECTIONS)
+      .optional()
+      .describe(
+        'How they are to play it; kept with the scene, so that acting it anew obeys it (film.direction lists)',
+      ),
+    takes: z
+      .number()
+      .int()
+      .min(1)
+      .max(TAKES)
+      .optional()
+      .describe(
+        'Tells besides how so many takes of each scene differ; film.take_use makes one of them count',
+      ),
     apply: z.boolean().default(true).describe('false: only tell what they would do, change nothing'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
-    const all = filmBreakdown(doc).scenes;
-    if (!all.length) refuse('The film has no script yet: film.script_set gives it one', 'POLL_FAILED');
-    const wanted = p.scene === undefined ? null : typeof p.scene === 'string' ? [p.scene] : p.scene;
-    const scenes = wanted
-      ? wanted.map((n) => {
-          const hit = all.find((s) => s.number.toUpperCase() === n);
-          if (!hit)
-            refuse(`The script has no scene ${n}; it has ${listed(all.map((s) => s.number))}`, 'NOT_FOUND');
-          return hit!;
-        })
-      : all;
-    const shown = scenes.filter((s) => hasShots(doc, s));
-    const without = scenes.filter((s) => !shown.includes(s)).map((s) => s.number);
-    const settled = p.apply ? shown.filter((s) => settledInScene(doc, s.number).length > 0) : [];
-    if (wanted)
-      for (const s of settled)
-        keepApproved(doc, settledInScene(doc, s.number), 'PICTURE', 'its people do what they do');
-    if (settled.length)
-      ctx.report(
-        'INFO',
-        `Approved, the acting of scene ${listed(settled.map((s) => s.number))} stays as it is`,
-      );
-    const filmed = shown.filter((s) => !settled.includes(s));
-    if (!shown.length)
-      refuse(
-        `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots yet, which say when what happens: ` +
-          'film.shots_from_script makes them',
-        'POLL_FAILED',
-      );
-    if (without.length)
-      ctx.report(
-        'INFO',
-        `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots and nobody acts there yet`,
-      );
-    const who = p.who === undefined ? undefined : whoOf(filmed, asList(p.who));
-    /** What swings is made of what everybody does: last, scene by scene. */
-    const swings = (s: ScriptScene, acted: PerformedScene) => {
-      const ids = new Set(acted.cast.map((c) => c.actor));
-      if (!p.swing) {
-        clearSceneFollow(doc, s.number, ids);
-        return {};
-      }
-      const r = swingScene(doc, s, { who: ids });
-      if (!r) return {};
-      return {
-        swings: r.swings.map((w) => {
-          const widest = w.motion.chains.reduce((a, b) => (b.metres > a.metres ? b : a));
-          return {
-            who: w.object,
-            chains: w.chains.length,
-            widest: widest.name,
-            tip_cm: Math.round(widest.metres * 100),
-          };
-        }),
-      };
-    };
-    let acts = 0;
-    const missing = new Set<string>();
-    const scenesDone = filmed.flatMap((s) => {
-      ctx.progress?.(`scene ${s.number}`);
-      const r = performScene(doc, s, { replace: p.replace, who, apply: p.apply });
-      if (!r) return [];
-      acts += r.acts.length;
-      for (const x of sceneCast(doc, s)) if (!x.actor) missing.add(x.who);
-      for (const f of r.faults) ctx.report('WARNING', `Scene ${s.number}: ${faultWords(f)}`);
-      if (r.late.length)
-        ctx.report(
-          'WARNING',
-          `Scene ${s.number}: ${listed(r.late.map((l) => `'${l.text}' comes ${l.seconds} s late`))}: what is before it ` +
-            'takes longer than its shot gives it; make the shots named in `late` so much longer, or the shots of the ' +
-            'scene again (film.shots_from_script with replace: true gives them the time people need), then act it again',
-        );
-      const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
-      if (cameras?.blocked.length)
-        ctx.report('WARNING', `Something stands before what ${listed(cameras.blocked)} should show`);
-      return [{ ...report(doc, s, r, cameras), ...(p.apply ? swings(s, r) : {}) }];
-    });
-    if (missing.size)
-      ctx.report(
-        'WARNING',
-        `Nobody plays ${listed([...missing])}: character.create with the name, or film.role with actor`,
-      );
-    const left = scenesDone.flatMap((s) => s.left_as_they_are.filter((x) => /by hand|already/.test(x.why)));
-    if (left.length)
-      ctx.report(
-        'INFO',
-        `${listed([...new Set(left.map((x) => x.who))])} kept what they do (replace: true has them act anew)`,
-      );
-    return { scenes: scenesDone, acts };
+    const only = typeof p.scene === 'string' ? p.scene : undefined;
+    const direct = p.direct ? readDirections(filmBreakdown(doc).scenes, p.direct, only) : undefined;
+    return actScenes(
+      ctx,
+      { ...p, scene: p.scene ?? (direct && [...direct.keys()].map((n) => n.toUpperCase())) },
+      direct,
+    );
   },
 });
+
+/** How the takes of a scene differ: what hands and heads do on which word, and where to look at it. */
+function takesOf(doc: SceneDoc, s: ScriptScene, n: number, directions: readonly SceneDirection[]) {
+  const counts = doc.getFilm().scenes[s.number]?.take ?? 1;
+  return Array.from({ length: n }, (_, i) => {
+    const r = performScene(doc, s, { replace: true, apply: false, take: i + 1, directions });
+    const strokes = (r?.acts ?? []).filter((a) => a.type === 'STROKES' && !a.listens);
+    return {
+      take: i + 1,
+      ...(i + 1 === counts ? { counts: true } : {}),
+      is: TAKE_WORDS[i],
+      hands: strokes.map((a) => `${a.who}: ${inWords(a)}`),
+      frames: strokes.flatMap((a) => (a.type === 'STROKES' ? [Math.round(a.beats[0].at)] : [])).slice(0, 12),
+    };
+  });
+}
 
 function report(
   doc: SceneDoc,
@@ -317,6 +417,40 @@ function report(
   };
 }
 
+const takeUse = defineOperator({
+  id: 'film.take_use',
+  label: 'Use a Take',
+  description:
+    'Makes one of three takes of the acting count, of a scene or of one line, and acts the scene with it. Takes differ in ' +
+    'what hands and heads do, in energy (2 is smaller, 3 is bigger) and in tempo; directions hold in all of them, and ' +
+    'the same take is always the same. film.perform {takes: 3} tells how they differ; film_frames shows the one that ' +
+    'counts.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    scene: sceneNumberParam.describe('Number of the scene'),
+    line: z
+      .union([z.number().int().min(1).max(10_000), z.string().min(1).max(400)])
+      .optional()
+      .describe('Only this line: its number from 1, or some of its words'),
+    take: z.number().int().min(1).max(TAKES).describe('1: as it was first, 2: smaller, 3: bigger'),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const s = sceneNamed(doc, p.scene);
+    keepApproved(doc, settledInScene(doc, s.number), 'PICTURE', 'its people do what they do');
+    if (p.line === undefined) setSceneInfo(doc, s.number, { take: p.take });
+    else {
+      const line = partNamed(s.number, 'line', p.line, s.lines);
+      const had = doc.getFilm().scenes[s.number]?.directions ?? [];
+      setSceneInfo(doc, s.number, { directions: directedAs(had, [{ line, take: p.take }]) });
+    }
+    const order = { scene: p.scene, replace: false, cameras: 'AUTO', swing: true, apply: true } as const;
+    return { take: p.take, ...actScenes(ctx, order) };
+  },
+});
+
 export function registerPerformOperators(reg: OperatorRegistry): void {
   reg.register(perform);
+  reg.register(takeUse);
 }
