@@ -24,6 +24,8 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
       await tap();
       await page.getByTestId('mode-select').selectOption('TEXTURE_PAINT');
       await expect(page.getByTestId('paint-size')).toBeVisible({ timeout: 60_000 });
+      const colours = page.getByTestId('paint-palette-open');
+      expect(await colours.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
       const before = await seen(page, mid);
 
       const way: Place[] = [-20, 0, 20].map((d) => [mid[0] + d, mid[1] + d / 4]);

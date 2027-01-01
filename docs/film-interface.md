@@ -67,7 +67,8 @@ say how far the film is and what comes next: the script, the people, the places,
 voices, the acting, the light and so on, in the order that works, each with what it has and what it
 lacks. What the film has nothing for, such as voices where nobody speaks, is left out.
 
-- **Next** stands at the first step something is missing of.
+- **Next** stands at the first step the editor can go on with. One that only you can do, such as a
+  thing in somebody's hand that no library has, keeps no other waiting.
 - The name of a step opens the place where it is done by hand.
 - **Make it** lets the editor do the step for the whole film, in the background, each operator of it
   one step of the undo; what is there already stays. Where it has to know something first, such as
