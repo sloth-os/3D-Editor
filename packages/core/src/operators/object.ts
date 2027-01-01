@@ -233,6 +233,28 @@ export function enterEditMode(ctx: OperatorContext, id: string): void {
   ctx.state.meshSelection = selectAllElements(mesh);
 }
 
+/**
+ * The mesh a mode works on when what is active is the root of a model or a figure: its only mesh, and
+ * for painting, where the brush goes on to other meshes by itself, the one with the most faces.
+ */
+function meshUnder(doc: OperatorContext['doc'], root: ObjectData, mode: string): ObjectData {
+  const meshes: ObjectData[] = [];
+  const open = [...doc.childrenOf(root.id)];
+  for (let o = open.pop(); o; o = open.pop()) {
+    if (o.type === 'MESH' && o.data && !o.hide_viewport) meshes.push(o);
+    open.push(...doc.childrenOf(o.id));
+  }
+  if (!meshes.length) throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
+  const faces = (o: ObjectData): number => doc.getMesh(o.data!)?.faces.length ?? 0;
+  const mesh = mode === 'TEXTURE_PAINT' ? meshes.reduce((a, b) => (faces(b) > faces(a) ? b : a)) : meshes[0];
+  if (meshes.length > 1 && mode !== 'TEXTURE_PAINT') {
+    const names = meshes.map((o) => `'${o.name}'`).sort();
+    const some = names.slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '');
+    throw new OperatorError(`'${root.name}' has ${names.length} meshes: select one (${some})`, 'POLL_FAILED');
+  }
+  return mesh;
+}
+
 const fillType = z.enum(['NOTHING', 'NGON', 'TRIFAN']);
 
 /** Bakes the evaluated (post-modifier) mesh of an object. */
@@ -1426,7 +1448,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       }),
       execute(ctx, p) {
         let mode = p.mode;
-        const a = activeObject(ctx);
+        let a = activeObject(ctx);
         if (mode === 'EDIT' && a?.type === 'ARMATURE') mode = 'EDIT_ARMATURE';
         if (p.toggle && ctx.state.mode === mode) mode = 'OBJECT';
         if (mode === 'OBJECT') {
@@ -1457,8 +1479,9 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           if (!ctx.state.selectedIds.includes(rig.id)) ctx.state.selectedIds = [rig.id];
           return;
         }
-        if (!a || a.type !== 'MESH')
-          throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
+        const root = a && a.type !== 'MESH' ? a : null;
+        if (root) a = meshUnder(ctx.doc, root, mode);
+        if (!a) throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
         if (mode === 'WEIGHT_PAINT' && !armatureOf(ctx.doc, a) && !ctx.doc.getVertexGroups(a.data!).length)
           throw new OperatorError(
             `'${a.name}' follows no bones: bind it to an armature first (object.parent_set with ARMATURE_AUTO)`,
@@ -1467,8 +1490,10 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         if (mode === 'EDIT') enterEditMode(ctx, a.id);
         else {
           ctx.state.mode = mode;
+          ctx.state.activeId = a.id;
           if (!ctx.state.selectedIds.includes(a.id)) ctx.state.selectedIds = [...ctx.state.selectedIds, a.id];
         }
+        if (root) ctx.state.selectedIds = [a.id];
       },
     }),
   );
