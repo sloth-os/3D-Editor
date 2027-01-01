@@ -156,6 +156,14 @@ export function registerMeshCutOperators(reg: OperatorRegistry): void {
       cyclic: z.boolean().default(false).describe('Join the last point to the first'),
       eye: eyeParam,
       direction: directionParam,
+      eyes: z
+        .array(vec3)
+        .max(1000)
+        .optional()
+        .describe(
+          `One place per point from which it was drawn (${WORLD}), in place of eye, for a line drawn while ` +
+            'the view turned: each piece is seen from where its second point was drawn',
+        ),
       through: z.boolean().default(false).describe('Cut also what is hidden behind the first surface'),
       only_selected: z.boolean().default(false).describe('Cut only the selected faces'),
       snap: z
@@ -168,14 +176,24 @@ export function registerMeshCutOperators(reg: OperatorRegistry): void {
         ),
     }),
     run(_ctx, t, p) {
-      if (p.through && !p.eye && !p.direction)
+      if (p.eyes && (p.eye || p.direction))
+        throw new OperatorError('Give eyes, eye or direction, not two of them', 'INVALID_PARAMS');
+      if (p.eyes && p.eyes.length !== p.points.length)
+        throw new OperatorError('eyes needs one place for each of the points', 'INVALID_PARAMS');
+      if (p.through && !p.eyes && !p.eye && !p.direction)
         throw new OperatorError(
           'through needs eye or direction: from where the line is seen',
           'INVALID_PARAMS',
         );
       const faces = p.only_selected ? facesOfSelection(t.mesh, t.selection) : undefined;
       if (p.only_selected && !faces?.size) throw new OperatorError('No faces are selected', 'POLL_FAILED');
-      const lines: KnifeLine[] = [{ points: p.points.map((q) => pointToLocal(t, q)), cyclic: p.cyclic }];
+      const lines: KnifeLine[] = [
+        {
+          points: p.points.map((q) => pointToLocal(t, q)),
+          cyclic: p.cyclic,
+          eyes: p.eyes?.map((q) => pointToLocal(t, q)),
+        },
+      ];
       return knifeInfo(
         knifeCut(t.mesh, lines, {
           ...viewOf(t, p),

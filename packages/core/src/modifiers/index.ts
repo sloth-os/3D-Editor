@@ -11,3 +11,4 @@ export {
   type ModifierTypeInfo,
 } from './builtin';
 export { csgMeshBoolean, type CsgOperation } from './csg';
+export { skinRadii } from './skin';
