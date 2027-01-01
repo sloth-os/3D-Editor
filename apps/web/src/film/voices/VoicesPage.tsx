@@ -7,6 +7,7 @@ import {
   lineFileName,
   overPicture,
   readWav,
+  timeForLine,
   type LineTake,
   type PcmSound,
   type VoiceLine,
@@ -751,10 +752,11 @@ function Takes({
             type="button"
             class="btn"
             data-testid="voices-longer"
-            title="Gives the shot time where nobody moves; everything after it moves along"
-            onClick={() =>
-              run('film.shot_time', { shot: line.until!.last_shot, by: Math.ceil((over + 0.15) * fps) / fps })
-            }
+            title="Gives the shot time at its end; everything after it moves along"
+            onClick={() => {
+              const time = timeForLine(line, transportOf(s).film);
+              if (time) run('film.shot_time', time);
+            }}
           >
             Make the shot longer
           </button>

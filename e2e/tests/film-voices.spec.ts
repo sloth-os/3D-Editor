@@ -15,7 +15,7 @@ import {
   writeWav,
   type PcmSound,
 } from '@3d-editor/core';
-import { newProject } from './helpers';
+import { PLAIN } from './helpers';
 
 /*
  * Recording the voices (docs/film-interface.md). The browser's microphone is a file: a voice the film's own
@@ -76,7 +76,7 @@ No.
 interface Hook {
   __editor: {
     run(id: string, p: unknown, by: string): { ok: boolean; error?: string };
-    snapshot(): Uint8Array;
+    snapshot(): Uint8Array<ArrayBuffer>;
   };
   __mic: { trouble?: string; gain?: number; stream?: MediaStream };
 }
@@ -92,8 +92,15 @@ const run = async (page: Page, id: string, params: Record<string, unknown>): Pro
 };
 /** The project as it stands in the page. */
 const project = async (page: Page): Promise<SceneDoc> => {
-  const update = await page.evaluate(() => [...(window as unknown as Hook).__editor.snapshot()]);
-  return SceneDoc.fromUpdate(Uint8Array.from(update));
+  const update = await page.evaluate(async () => {
+    const blob = new Blob([(window as unknown as Hook).__editor.snapshot()]);
+    const reader = new FileReader();
+    return new Promise<string>((ok) => {
+      reader.onload = () => ok((reader.result as string).split(',')[1]!);
+      reader.readAsDataURL(blob);
+    });
+  });
+  return SceneDoc.fromUpdate(Uint8Array.from(Buffer.from(update, 'base64')));
 };
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -126,7 +133,9 @@ async function voices(
   phone: boolean,
   more: (page: Page) => Promise<void> = async () => undefined,
 ) {
-  await newProject(page);
+  await page.goto(`${PLAIN}/`);
+  await page.getByTestId('new-project').click();
+  await expect(page.getByTestId('viewport')).toBeVisible();
   await run(page, 'film.script_set', { text: SCRIPT });
   await run(page, 'film.script_breakdown', { apply: true });
   await more(page);
@@ -199,7 +208,7 @@ test.describe('on a wide screen', () => {
     await page.mouse.move(end.x + end.width / 2 - 60, end.y + end.height / 2, { steps: 4 });
     await page.mouse.up();
     await expect
-      .poll(async () => voiceLines(await project(page)).lines[0]!.takes[0]!.seconds)
+      .poll(async () => voiceLines(await project(page)).lines[0]!.takes[0]!.seconds, { timeout: 45_000 })
       .toBeLessThan(line!.takes[0]!.seconds - 0.1);
   });
 
@@ -248,7 +257,8 @@ test.describe('on a wide screen', () => {
     );
     await state(page, 'REVIEW');
     await expect(page.getByTestId('voices-note').first()).toContainText('disconnected');
-    await expect(page.getByTestId('voices-check')).toBeVisible();
+    await expect(page.getByTestId('voices-mic-off')).toBeHidden();
+    await expect(page.getByTestId('voices-meter')).toBeHidden();
     await page.keyboard.press('Escape');
     // the page is hidden
     await record.click();

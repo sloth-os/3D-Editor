@@ -24,6 +24,7 @@ export {
   lineFileName,
   lineOfFileName,
   overPicture,
+  timeForLine,
   voiceLines,
   type LineTake,
   type LineVoice,

@@ -217,6 +217,28 @@ export function overPicture(l: Pick<VoiceLine, 'strip' | 'until'>, fps: number):
   return l.strip && l.until ? (l.strip.length - l.until.shot) / fps : null;
 }
 
+/** Seconds a picture goes on after a line it was made longer for. */
+const AFTER_S = 0.15;
+
+/**
+ * What film.shot_time is called with so that a line that is too long has its picture to the end; null: it has.
+ * The time goes in at the end of the shot: put in before the line, it would only move the line along.
+ */
+export function timeForLine(
+  l: Pick<VoiceLine, 'strip' | 'until'>,
+  film: FilmTimeline,
+): { shot: string; by: number; at: number } | null {
+  const { fps } = film;
+  const over = overPicture(l, fps);
+  const last = film.shots.find((s) => s.shot.id === l.until?.last_shot);
+  if (over === null || over <= 0.04 || !last) return null;
+  return {
+    shot: last.shot.id,
+    by: Math.round((Math.ceil((over + AFTER_S) * fps) / fps) * 1000) / 1000,
+    at: Math.round((Math.max(0, last.length - 2) / fps) * 1000) / 1000,
+  };
+}
+
 // ------------------------------------------------------------------------------------ files
 
 const plain = (s: string): string =>

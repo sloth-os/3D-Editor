@@ -8,7 +8,7 @@ import { base64Decode } from '../../util/json';
 import { MAX_SOUND_BYTES, soundMime } from '../files';
 import { placeSound, PLACE_SCHEMA, resolveSound, round } from '../placing';
 import { readWav, writeWav } from '../wav';
-import { heardSeconds, overPicture, speechBegins, voiceLines, type VoiceLine } from './lines';
+import { heardSeconds, overPicture, speechBegins, timeForLine, voiceLines, type VoiceLine } from './lines';
 import { madeVoiceOf } from './made-line';
 import { mannerOfWords } from './saying';
 import { followingVoice, type Followed } from './take-follow';
@@ -109,9 +109,10 @@ function told(
   const warnings = [...(followed?.warnings ?? [])];
   if (!l.place)
     warnings.push(`Scene ${scene} has no shots yet: the take is heard once it has (sound.speak_script).`);
-  if (over !== null && over > 0.04)
+  const time = timeForLine(l, film);
+  if (time)
     warnings.push(
-      `The line goes on ${round(over)} s after its picture: film.shot_time {shot, by: ${round(over + 0.2, 1)}} gives it the time, or it lies over the next shot.`,
+      `The line goes on ${round(over!)} s after its picture: film.shot_time {shot: "${time.shot}", by: ${time.by}, at: ${time.at}} gives it the time, or it lies over the next shot.`,
     );
   if (l.strip && l.until?.next !== null && l.until && l.strip.length > l.until.next! + 0.1 * fps)
     warnings.push(

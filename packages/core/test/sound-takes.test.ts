@@ -17,6 +17,7 @@ import {
   readyTake,
   renderRecipe,
   takeNotes,
+  timeForLine,
   voiceLines,
   writeWav,
   type PcmSound,
@@ -266,6 +267,15 @@ describe('a take of a line', () => {
     const l = line('1', 1);
     expect(l.takes.map((x) => x.number)).toEqual([1, 2]);
 
+    // its picture is made longer at its end: the line stays, and is seen whole
+    const film = filmTimeline(doc);
+    const time = timeForLine({ ...l, strip: { ...l.strip!, length: l.until!.shot + 20 } }, film)!;
+    expect(time.by).toBeCloseTo(20 / film.fps + 0.15, 1);
+    const shot = film.shots.find((s) => s.shot.id === l.until!.last_shot)!;
+    expect(time.shot).toBe(shot.shot.id);
+    expect(time.at).toBeCloseTo((shot.length - 2) / film.fps, 2);
+    expect(timeForLine({ ...l, strip: { ...l.strip!, length: l.until!.shot } }, film)).toBeNull();
+
     // its ends: the words stay where they are
     const { from, to } = doc.getSound(t.sound)!.take!;
     y.ok('sound.take_set', { scene: '1', line: 1, from: from - 0.2, to: to - 0.1 });
@@ -330,6 +340,35 @@ describe('a take of a line', () => {
     y.ok('film.script_set', { text: SCRIPT });
     y.ok('sound.speak_script', { scene: '2' });
     expect(line('2', 1)).toMatchObject({ voice: 'TAKE', take: 1 });
+  });
+
+  it('has its picture to its end when the shot is given the time', () => {
+    const one = yardFilm('EXT. YARD - DAY\n\nBEN\nNo.\n\nANNA\nYes.\n');
+    one.ok('character.create', { preset: 'mila', name: 'Anna' });
+    one.ok('film.script_breakdown', { apply: true });
+    one.ok('film.shots_from_script', {});
+    const own = () => voiceLines(one.doc).lines[1];
+    const mouth = () => faceEvents(one.doc.getObject(one.id('Anna'))).find((e) => e.type === 'speech')!;
+    const long = renderRecipe({
+      generator: 'voice.speech',
+      params: { text: 'Yes, and that for a very long time, my dear, as you know.', pitch: 200 },
+      seed: 3,
+    });
+    const r = one.ok('sound.take', { scene: '1', line: 2, data_base64: wav(recorded(long)) }) as {
+      warnings: string[];
+    };
+    const was = own();
+    const time = timeForLine(was, filmTimeline(one.doc))!;
+    expect(r.warnings.join()).toContain(`{shot: "${time.shot}", by: ${time.by}, at: ${time.at}}`);
+    const spoken = mouth();
+    one.ok('film.shot_time', { ...time });
+    const now = own();
+    expect(Math.abs(now.strip!.start - was.strip!.start)).toBeLessThan(0.5);
+    expect(now.strip!.length).toBe(was.strip!.length);
+    // the mouth speaks on with it over the time that went in
+    expect(mouth()).toEqual(spoken);
+    expect(now.until!.shot).toBeGreaterThan(now.strip!.length);
+    expect(timeForLine(now, filmTimeline(one.doc))).toBeNull();
   });
 
   it('is heard over the picture without a mouth, and in the mix like the voice it replaces', async () => {

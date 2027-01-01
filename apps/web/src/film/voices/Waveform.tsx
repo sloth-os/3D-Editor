@@ -24,7 +24,10 @@ interface Props {
 export function Waveform({ samples, rate, from, to, words = [], onCut }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [drag, setDrag] = useState<{ side: 'from' | 'to'; at: number } | null>(null);
+  const [drag, show] = useState<{ side: 'from' | 'to'; at: number } | null>(null);
+  // (the hand may let go before the last move is drawn)
+  const held = useRef(drag);
+  const setDrag = (d: typeof drag) => show((held.current = d));
   const [width, setWidth] = useState(600);
   const seconds = samples.length / rate;
   const a = drag?.side === 'from' ? drag.at : from;
@@ -90,11 +93,13 @@ export function Waveform({ samples, rate, from, to, words = [], onCut }: Props) 
           e.currentTarget.setPointerCapture(e.pointerId);
           setDrag({ side, at });
         }}
-        onPointerMove={(e) => drag?.side === side && setDrag({ side, at: place(side, secondsAt(e)) })}
+        onPointerMove={(e) => held.current?.side === side && setDrag({ side, at: place(side, secondsAt(e)) })}
         onPointerUp={() => {
-          if (drag?.side !== side) return;
+          const last = held.current;
+          if (last?.side !== side) return;
           setDrag(null);
-          if (Math.abs(drag.at - (side === 'from' ? from : to)) > 0.002) onCut(a, b);
+          if (Math.abs(last.at - (side === 'from' ? from : to)) <= 0.002) return;
+          onCut(side === 'from' ? last.at : from, side === 'to' ? last.at : to);
         }}
         onPointerCancel={() => setDrag(null)}
         onKeyDown={(e) => {

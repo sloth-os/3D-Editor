@@ -642,7 +642,8 @@ spread over the new length. For a scene the change is shared by its shots.
 
 The answer says where time went in (`waits_at_frame`) or out (`taken_out`), what was spread, and
 which sounds or music should be made again. A line is never cut: a shot in which somebody speaks all
-the time cannot get shorter, and the operator says so.
+the time cannot get shorter, and the operator says so. A line that is heard on over the cut can be
+given the end of its picture: `at` the end of the shot, time goes in while it is spoken.
 
 **The rhythm.** `film.pacing` answers with the number of shots, mean, median, shortest and longest
 shot, cuts a minute and `variety` (0: all of one length; a lively short has about 0.7), for the film
