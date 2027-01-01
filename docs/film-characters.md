@@ -221,6 +221,31 @@ of the table: a coat over a sweater, a cape over the coat.
 Patterns are cut into the cloth as faces of a second material; no textures are needed, and the
 colours are changed like any other.
 
+**A hat comes off in the middle of a scene** with two keys on its mesh, `<name>.Beanie`; glasses, a
+backpack and a scarf too. What is taken off is no thing yet: who holds it in the hand afterwards
+holds a second one.
+
+```json
+{
+  "op": "anim.keyframes_insert_many",
+  "params": {
+    "target_type": "object",
+    "target": "Ann.Beanie",
+    "path": "hide_render",
+    "frames": [1, 40],
+    "values": [0, 1],
+    "interpolation": "CONSTANT"
+  }
+}
+```
+
+Not so a coat or a sweater: what lies under it is cut away and would show a hole. **Other clothes in
+another scene** are a second figure: the same `character.create` under another name with other
+`clothes`, or a copy of the figure and `character.update {clothes}`.
+`film.role {name: "ANNA", actor: "Anna at home"}` before `film.perform {scene}` has that one act the
+scene; each belongs into the collection of its own set, so that it does not stand in the other's
+pictures ([How a character fits the desk](#how-a-character-fits-the-desk), "In one set only").
+
 ### Creatures
 
 `species` makes a creature that stands on two legs on a person's bones: it walks, sits, holds,
