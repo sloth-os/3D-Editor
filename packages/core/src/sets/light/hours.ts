@@ -14,6 +14,7 @@ import { LIGHTS, isDark, type SetLight } from '../kinds/light';
 import { SET_KINDS, planSet, type SetRequest } from '../plan';
 import { daylight } from '../planner';
 import { buildProp } from '../props';
+import { tokenOf } from '../leaves';
 import { requestOf } from '../request';
 import type { SetLamp, SetLayer, SetPiece, SetPlan, SetSurface } from '../types';
 import {
@@ -26,6 +27,7 @@ import {
   readSet,
   skyInScene,
   surfaceMesh,
+  entryMaterial,
   tokenMaterial,
   type SetRecord,
 } from '../write';
@@ -187,13 +189,13 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
   const material = (token: string): string => {
     let id = materials[token];
     if (!id || !doc.getMaterial(id)) {
-      id = materials[token] = doc.addMaterial(tokenMaterial(set.name, token, then.palette[token]));
+      id = materials[token] = doc.addMaterial(entryMaterial(doc, set.name, token, then.palette));
       grown = true;
     }
     return id;
   };
   for (const [entry, id] of Object.entries(set.materials)) {
-    const token = entry.split('|')[0];
+    const token = tokenOf(entry);
     const has = doc.getMaterial(id);
     if (!has || then.palette[token] === undefined) continue;
     const now = tokenMaterial(set.name, token, then.palette[token]);

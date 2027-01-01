@@ -1106,6 +1106,7 @@ export function snapshotMeshChars(l: MeshLayout): number {
     12 * l.faces +
     (l.uvs ? 48 * l.corners + 3 * l.faces : 0) +
     (l.colors ? 96 * l.vertices : 0) +
+    (l.normals ? 72 * l.vertices : 0) +
     64 * (l.edgeAttrs ?? 0) +
     16 * (l.looseEdges ?? 0) +
     256
@@ -1154,6 +1155,7 @@ export function meshJsonChars(mesh: MeshData, budget = Infinity): number {
     () => (mesh.colors ? numbersChars(mesh.colors) : 4),
     () => JSON.stringify(mesh.edgeAttrs).length,
     () => numbersChars(mesh.looseEdges),
+    () => (mesh.normals ? 12 + numbersChars(mesh.normals) : 0),
   ];
   let chars = 128;
   for (const part of parts) {
@@ -1203,6 +1205,7 @@ export function snapshotRefusal(
         ...c,
         uvs: !!mesh.uvs,
         colors: !!mesh.colors,
+        normals: !!mesh.normals,
         edgeAttrs: Object.keys(mesh.edgeAttrs).length,
         looseEdges: mesh.looseEdges.length / 2,
       };

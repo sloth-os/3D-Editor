@@ -113,7 +113,7 @@ export interface FilmPass extends DepthPass {
 /** What is in the maps drawn last: in the next frame most lamps still stand and shine on the same things. */
 const DRAWN = new WeakMap<Float32Array, { what: readonly unknown[]; map: TiledMap }>();
 
-const same = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+export const same = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
 export function squaresOf({ width, height, depth: near }: ShadowMap, size: number): Squares {

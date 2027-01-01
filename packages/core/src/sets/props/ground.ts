@@ -15,8 +15,10 @@ import {
 import { GradientNoise } from '../../generate/noise';
 import { Rng } from '../../generate/random';
 import { Shape, offset } from '../shape';
+import type { LeafSpecies } from '../../paint/leaves';
+import { addCard, addLeafWall } from './leafage';
 import { addFoliage, type Detail } from './plants';
-import { count, detail, flag, metres, prop, seed, share, type SetPropDef } from './define';
+import { count, detail, flag, metres, prop, seed, share, twigs, type SetPropDef } from './define';
 
 /*
  * What lies on the ground of the sets: stones cut like chiselled blocks, logs and stumps, mushrooms,
@@ -414,9 +416,24 @@ export function buildReeds(o: {
   count: number;
   detail: Detail;
   seed: number;
+  twigs?: LeafSpecies;
 }): Shape {
   const rng = new Rng(o.seed, 0x7265);
   const b = new Shape();
+  if (o.twigs) {
+    for (let i = 0; i < o.count; i++) {
+      const [a, r, q] = [rng.range(0, TAU), o.radius * Math.sqrt(rng.next()), rng.range(0, Math.PI)];
+      const length = o.height * rng.range(0.75, 1.2) + 0.1;
+      const s = rng.range(0.78, 1);
+      addCard(b, {
+        ...{ cell: i % 2 ? 1 : 0, foot: [Math.cos(a) * r, Math.sin(a) * r, -0.1] },
+        ...{ dir: normalize3([rng.spread(0.14), rng.spread(0.14), 1]), side: [Math.cos(q), Math.sin(q), 0] },
+        ...{ length, width: length * 0.5, droop: 0.02, cuts: 1, normal: normalize3([rng.spread(0.5), rng.spread(0.5), 1]) }, // prettier-ignore
+        ...{ root: [0.5 * s, 0.56 * s, 0.54 * s], tip: [s, s, s * 0.95], mat: 0, mirrored: rng.chance(0.5) },
+      });
+    }
+    return b;
+  }
   for (let i = 0; i < o.count; i++) {
     const a = rng.range(0, TAU);
     const r = o.radius * Math.sqrt(rng.next());
@@ -480,10 +497,56 @@ export function buildMound(o: { size: number; height: number; detail: Detail; se
   return b;
 }
 
+/** Ivy of twigs with pictures: stems that fork up the wall, leaves thick in the middle and in tongues at the edge. */
+function addCreeper(
+  b: Shape,
+  o: { width: number; height: number; detail: Detail; twigs: LeafSpecies },
+  rng: Rng,
+): Shape {
+  const noise = new GradientNoise(rng.int(0, 1 << 20));
+  const [w, h] = [o.width, o.height];
+  /** How deep the leaves lie at a place of the wall (0 … 1 across and up), 0: none. */
+  const on = (u: number, v: number): number => {
+    const x = Math.abs(2 * u - 1);
+    const reach = 1 - 0.5 * x ** 1.6 + 0.42 * noise.noise3(u * w * 1.3, 3.1, 0.5) + 0.2 * noise.noise3(u * w * 4, 7.7, 0.5); // prettier-ignore
+    const side = 1.04 - x + 0.16 * noise.noise3(v * h * 1.6, 1.7, 9.5);
+    const hole = noise.noise3(u * w * 1.9, v * h * 1.9, 4.5) + 0.62;
+    const d = Math.min((reach - v) * 2.2, side * 3, hole * 2.4);
+    return d <= 0 ? 0 : 0.35 + 0.65 * smoothstep(0, 0.8, d);
+  };
+  const stems = Math.max(2, Math.round(w * 1.8));
+  for (let i = 0; i < stems; i++) {
+    const u0 = (i + 0.5 + rng.spread(0.3)) / stems;
+    const top = rng.range(0.55, 0.92) * (1 - 0.45 * Math.abs(2 * u0 - 1) ** 1.6);
+    const path = Array.from({ length: 7 }, (_, k): Vec3 => {
+      const t = k / 6;
+      return [(u0 - 0.5) * w + (noise.noise3(i * 3.7, t * h * 0.9, 2.5) * 0.26 + rng.spread(0.02)) * Math.sqrt(t * h), -0.015, t * top * h]; // prettier-ignore
+    });
+    addTube(b, path, (q) => 0.016 * (1 - q * 0.13), o.detail === 0 ? 5 : 3, { mat: 0, smooth: true, caps: false }); // prettier-ignore
+  }
+  addLeafWall(b, {
+    ...{ species: o.twigs, at: [-w / 2, 0, 0], u: [w, 0, 0], v: [0, 0, h], out: [0, -1, 0], layers: 2.3 },
+    ...{ depth: 0.13, size: 0.72, up: -0.7, detail: o.detail, mat: 1, rng, on },
+  });
+  const P = b.positions;
+  for (let i = 0; i < P.length; i += 3) {
+    if (P[i + 1] > 0) P[i + 1] = 0;
+    if (P[i + 2] < 0) P[i + 2] = 0;
+  }
+  return b;
+}
+
 /** Slots of ivy or a creeper that hangs on a wall: bark, leaf. It grows on the XZ plane, facing −Y. */
-export function buildCreeper(o: { width: number; height: number; detail: Detail; seed: number }): Shape {
+export function buildCreeper(o: {
+  width: number;
+  height: number;
+  detail: Detail;
+  seed: number;
+  twigs?: LeafSpecies;
+}): Shape {
   const rng = new Rng(o.seed, 0x6976);
   const b = new Shape();
+  if (o.twigs) return addCreeper(b, { ...o, twigs: o.twigs }, rng);
   const n = Math.max(2, Math.round(o.width * 1.6));
   const lobes = [];
   for (let i = 0; i < n; i++) {
@@ -641,6 +704,7 @@ export const GROUND_PROPS: readonly SetPropDef[] = [
       count: count(3, 120, 24, 'Number of blades'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['grass', 'cane'],
     build: buildReeds,
@@ -669,6 +733,7 @@ export const GROUND_PROPS: readonly SetPropDef[] = [
       height: metres(0.2, 12, 1.8, 'Height'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'leaf_b'],
     build: buildCreeper,

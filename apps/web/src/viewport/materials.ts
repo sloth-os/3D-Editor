@@ -173,7 +173,12 @@ export function buildMaterial(
   kind: ShadingKind,
   doc: SceneDoc,
   textures: TextureCache,
-  opts: { objectColor?: [number, number, number, number]; vertexColors?: boolean } = {},
+  opts: {
+    objectColor?: [number, number, number, number];
+    vertexColors?: boolean;
+    /** The mesh has normals of its own, which hold for both sides of its faces (leaves). */
+    ownNormals?: boolean;
+  } = {},
 ): THREE.Material {
   if (kind === 'SOLID') {
     const mat = new THREE.MeshMatcapMaterial({ matcap: studioMatcap() });
@@ -246,6 +251,7 @@ export function buildMaterial(
   const surface = proceduralSurface(d);
   if (surface) installProcedural(mat, d, surface, doc);
   installSlots(mat, d, doc, textures);
+  if (opts.ownNormals) installOwnNormals(mat);
   // glass and liquids seen through other glass refract their own layer picture (transmission.ts)
   if (mat.transmission > 0) installTransmissionLayer(mat, surface?.roughness ? 1 : mat.roughness);
   return mat;
@@ -445,6 +451,23 @@ function installProcedural(
       orcoWidth.value = t?.width ?? 0;
     }
   };
+}
+
+/** What three.js does to a normal on the back of a face, and what leaves want instead. */
+const FACING = /float faceDirection = gl_FrontFacing \? 1\.0 : - ?1\.0;/;
+
+/** Lights both sides of a face by the normals of its mesh (`MeshData.normals`: leaves lit as the crown is). */
+export function installOwnNormals(mat: THREE.MeshPhysicalMaterial): void {
+  const compile = mat.onBeforeCompile;
+  const inner = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace(FACING, 'float faceDirection = 1.0;'),
+    );
+  };
+  mat.customProgramCacheKey = () => `own-normals|${inner.call(mat)}`;
 }
 
 /**

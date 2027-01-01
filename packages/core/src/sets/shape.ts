@@ -26,6 +26,11 @@ export class Shape extends MeshBuilder {
   readonly shades: number[] = [];
   private shade: Vec3 = [1, 1, 1];
   private opacity = 1;
+  private bent: Vec3 = [0, 0, 0];
+  /** Shading normals per vertex; 0, 0, 0 where the faces give them. */
+  private readonly normals: number[] = [];
+  /** Cards of leaves: the mesh keeps its texture coordinates and the normals it was given. */
+  cards = false;
 
   /** The shade of the vertices added from now on. */
   tint(r: number, g = r, b = r): this {
@@ -39,8 +44,15 @@ export class Shape extends MeshBuilder {
     return this;
   }
 
+  /** The shading normal of the vertices added from now on (unit length); none: what the faces give. */
+  lean(n: Readonly<Vec3> | null): this {
+    this.bent = n ? [n[0], n[1], n[2]] : [0, 0, 0];
+    return this;
+  }
+
   override vert(p: Readonly<Vec3>): number {
     const i = super.vert(p);
+    this.normals.push(this.bent[0], this.bent[1], this.bent[2]);
     this.shades.push(this.shade[0], this.shade[1], this.shade[2], this.opacity);
     return i;
   }
@@ -68,6 +80,15 @@ export class Shape extends MeshBuilder {
       P[i + 1] = q[1];
       P[i + 2] = q[2];
     }
+    const N = this.normals;
+    if (this.cards)
+      for (let i = start * 3; i < N.length; i += 3) {
+        const [x, y, z] = [N[i], N[i + 1], N[i + 2]];
+        if (!(x || y || z)) continue;
+        const q = [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z);
+        const l = Math.hypot(...q) || 1;
+        for (let k = 0; k < 3; k++) N[i + k] = q[k] / l;
+      }
     return this;
   }
 
@@ -82,7 +103,8 @@ export class Shape extends MeshBuilder {
   /** The mesh: smooth faces keep creases sharper than `crease` radians; `uv` keeps texture coordinates. */
   finish(opts: { crease?: number; uv?: boolean } = {}): MeshData {
     const mesh = this.build();
-    if (!opts.uv) mesh.uvs = null;
+    if (!opts.uv && !this.cards) mesh.uvs = null;
+    if (this.cards) mesh.normals = this.normals.slice();
     mesh.colors = this.shades.map((v) => (v < 0 ? 0 : v > 1 ? 1 : v));
     if (opts.crease !== undefined && mesh.faceSmooth.some((s) => s)) markSharpEdges(mesh, opts.crease);
     return mesh;

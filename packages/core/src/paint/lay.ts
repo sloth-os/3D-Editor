@@ -14,6 +14,8 @@ const meshObjects = (doc: SceneDoc, mesh: string): ObjectData[] =>
 /** Whether a mesh object may be given a UV map: it has none, or one of ours. */
 export function mayLayPieces(doc: SceneDoc, o: ObjectData): boolean {
   if (o.type !== 'MESH' || !o.data) return false;
+  // (cards of leaves keep their own places: only the other faces of their mesh are laid out)
+  if (doc.getMesh(o.data)?.normals) return true;
   return !hasUVMap(doc, o) || meshObjects(doc, o.data).some((x) => x.custom_props[PIECES_PROP] !== undefined);
 }
 
@@ -37,6 +39,11 @@ export function layPieces(
     repeat: repeats[0] ?? 1,
     lay: (slot) => marks[o.material_slots[slot] ?? '']?.[0] ?? null,
   });
+  const own = mesh.normals ? mesh.uvs : null;
+  if (own)
+    mesh.faceMaterials.forEach((slot, f) => {
+      if (!marks[o.material_slots[slot] ?? ''] && own[f]) uvs[f] = own[f].slice();
+    });
   doc.setMesh(o.data!, { ...mesh, uvs });
   doc.updateObject(o.id, { custom_props: { ...o.custom_props, [PIECES_PROP]: JSON.stringify(marks) } });
 }
@@ -65,7 +72,8 @@ export function layMissing(doc: SceneDoc, ids: readonly string[]): void {
   for (const id of ids) {
     const o = doc.getObject(id);
     if (o?.type !== 'MESH' || !o.data || !o.material_slots.some((m) => m && known.has(m))) continue;
-    if (doc.getMesh(o.data)?.uvs) continue;
+    const mesh = doc.getMesh(o.data);
+    if (mesh?.uvs && !(mesh.normals && o.custom_props[PIECES_PROP] === undefined)) continue;
     layPieces(doc, o, known);
   }
 }

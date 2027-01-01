@@ -21,6 +21,7 @@ import {
 } from './extras';
 import { SET_LIGHTS, isDark } from './kinds/light';
 import { checkSetParams, checkSetSize, findSet } from './operators';
+import { leavesParam } from './leaves';
 import { SET_PALETTE_NAMES } from './palette';
 import { SEASONS } from './planner';
 import { SET_KINDS, planSet, type SetRequest } from './plan';
@@ -170,6 +171,7 @@ const updateSchema = z.object({
     .max(8)
     .optional()
     .describe("Key colours '#rrggbb' that every colour is drawn towards, in place of `palette`"),
+  leaves: leavesParam,
   params: z
     .record(
       z.string(),
@@ -217,6 +219,7 @@ function updateSet(ctx: OperatorContext, p: z.output<typeof updateSchema>) {
       seed: was.seed,
       season: was.season,
       palette: was.palette,
+      leaves: was.leaves,
       params: {},
     };
   }
@@ -235,6 +238,7 @@ function updateSet(ctx: OperatorContext, p: z.output<typeof updateSchema>) {
     ...(p.density === undefined ? {} : { density: p.density }),
     ...(p.age === undefined ? {} : { age: p.age }),
     ...(p.mist === undefined ? {} : { mist: p.mist }),
+    ...(p.leaves === undefined ? {} : { leaves: p.leaves }),
     ...(p.colors || p.palette ? { palette: p.colors ?? p.palette } : {}),
     params: {
       ...request.params,
