@@ -9,6 +9,7 @@ import {
   type OperatorRegistry,
 } from '@3d-editor/core';
 import { filmModule } from '../playback/hooks';
+import { GUIDED_TOOLS, modelModule } from '../stage/hooks';
 import { session, openDialog, toast, workspace } from '../app/store';
 import { enterWorkspace } from '../ui/enter-workspace';
 import { WORKSPACE_IDS } from '../ui/workspaces';
@@ -696,6 +697,50 @@ export function registerUiOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+  const guidedPoll = (ctx: { state: { mode: string } }) =>
+    !modelModule.load
+      ? 'Tools guided by hand are in the editor only'
+      : ctx.state.mode === 'EDIT'
+        ? true
+        : 'Requires Edit Mode';
+  reg.register(
+    defineOperator({
+      id: 'view3d.edit_modal',
+      label: 'Interactive Edit Tool',
+      description:
+        'Start a tool of Edit Mode that is guided in the viewport: knife, bisect, loop cut, slides, inset, ' +
+        'bevel, rip and more. It shows what it makes; a click or Enter keeps it, Escape gives it up.',
+      category: 'Mesh',
+      ...ui,
+      poll: guidedPoll,
+      schema: z.object({
+        tool: z.enum(GUIDED_TOOLS).describe('Which tool'),
+        params: z
+          .record(z.string(), z.unknown())
+          .default({})
+          .describe('Parameters of its operator to begin with'),
+      }),
+      execute(_ctx, p) {
+        void viewport.interaction?.startGuided(p.tool, p.params);
+      },
+    }),
+  );
+  reg.register(
+    defineOperator({
+      id: 'mesh.knife_tool',
+      label: 'Knife by Hand',
+      description: 'Draw a cut on the surface in the viewport (K): click points, Enter cuts.',
+      category: 'Mesh',
+      ...ui,
+      poll: guidedPoll,
+      schema: z.object({
+        only_selected: z.boolean().default(false).describe('Cut only the selected faces'),
+      }),
+      execute(_ctx, p) {
+        void viewport.interaction?.startGuided('KNIFE', p);
+      },
+    }),
+  );
   reg.register(
     defineOperator({
       id: 'sculpt.commit_stroke',
@@ -715,7 +760,9 @@ export function registerUiOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'mesh.loopcut_pick',
       label: 'Loop Cut',
-      description: 'Insert an edge loop across the edge ring under the mouse (Ctrl+R).',
+      description:
+        'Insert an edge loop across the edge ring under the mouse. By hand Ctrl+R shows the loops first and ' +
+        'slides them (view3d.edit_modal).',
       category: 'Mesh',
       uiOnly: true,
       redoable: false,

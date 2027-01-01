@@ -8,8 +8,11 @@ import {
   denseToSkinWeights,
   meshToArmatureSpace,
   skinPositions,
+  type SkinWeights,
 } from '../armature/skinning';
 import { disabledObjectParam, type ModifierDef } from './registry';
+import type { PoseBoneMatrix } from '../armature/types';
+import type { VertexGroupData } from '../doc/types';
 import { transformPositions, withPositions, zObjectRef } from './util';
 
 const schema = z.object({
@@ -32,6 +35,56 @@ const schema = z.object({
     .describe('Optional vertex group scaling the whole deformation per vertex (empty = none)'),
   invert_vertex_group: z.boolean().default(false).describe('Invert the influence of `vertex_group`'),
 });
+
+/**
+ * The weights of a mesh's vertices by bone. They are the same at every frame, and finding them in the dense groups
+ * takes longer than bending the mesh: kept with the groups, which are replaced and never changed in place, and a
+ * fraction of their size (a few bones per vertex out of a hundred).
+ */
+const skins = new WeakMap<readonly VertexGroupData[], { by: string; weights: SkinWeights }>();
+
+function weightsOf(
+  groups: ReadonlyMap<string, VertexGroupData>,
+  bones: readonly PoseBoneMatrix[],
+  n: number,
+  pos: ArrayLike<number>,
+  p: z.output<typeof schema>,
+): SkinWeights {
+  const perBone: (Float32Array | null)[] = bones.map(() => null);
+  let mismatch = false;
+  if (p.use_vertex_groups) {
+    bones.forEach((b, i) => {
+      const g = groups.get(b.name);
+      if (!g) return;
+      const w = decodeFloat32(g.weights);
+      if (w.length === n) perBone[i] = w;
+      else mismatch = true;
+    });
+    if (mismatch && !p.use_bone_envelopes)
+      throw new Error(
+        `vertex groups do not match the mesh (${n} vertices): move the Armature modifier above modifiers ` +
+          'that change the topology, or reassign the weights',
+      );
+    if (mismatch) perBone.fill(null);
+  }
+  if (p.use_bone_envelopes) {
+    // envelopes only for vertices without any bone-group weight (Blender behaviour)
+    const hasGroupWeight = new Uint8Array(n);
+    for (const w of perBone) if (w) for (let v = 0; v < n; v++) if (w[v] > 0) hasGroupWeight[v] = 1;
+    bones.forEach((b, i) => {
+      let env: Float32Array | null = null;
+      for (let v = 0; v < n; v++) {
+        if (hasGroupWeight[v]) continue;
+        const w = boneEnvelopeWeight(b, [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]);
+        if (!(w > 0)) continue;
+        if (!env) env = perBone[i] ? Float32Array.from(perBone[i]!) : new Float32Array(n);
+        env[v] = w;
+      }
+      if (env) perBone[i] = env;
+    });
+  }
+  return denseToSkinWeights(perBone, n);
+}
 
 export const armatureModifier: ModifierDef<typeof schema> = {
   type: 'ARMATURE',
@@ -67,40 +120,10 @@ export const armatureModifier: ModifierDef<typeof schema> = {
     const pos = transformPositions(mesh.positions, toArm);
     const groups = new Map((ctx.vertexGroups ?? []).map((g) => [g.name, g]));
 
-    const perBone: (Float32Array | null)[] = bones.map(() => null);
-    let mismatch = false;
-    if (p.use_vertex_groups) {
-      bones.forEach((b, i) => {
-        const g = groups.get(b.name);
-        if (!g) return;
-        const w = decodeFloat32(g.weights);
-        if (w.length === n) perBone[i] = w;
-        else mismatch = true;
-      });
-      if (mismatch && !p.use_bone_envelopes)
-        throw new Error(
-          `vertex groups do not match the mesh (${n} vertices): move the Armature modifier above modifiers ` +
-            'that change the topology, or reassign the weights',
-        );
-      if (mismatch) perBone.fill(null);
-    }
-    if (p.use_bone_envelopes) {
-      // envelopes only for vertices without any bone-group weight (Blender behaviour)
-      const hasGroupWeight = new Uint8Array(n);
-      for (const w of perBone) if (w) for (let v = 0; v < n; v++) if (w[v] > 0) hasGroupWeight[v] = 1;
-      bones.forEach((b, i) => {
-        let env: Float32Array | null = null;
-        for (let v = 0; v < n; v++) {
-          if (hasGroupWeight[v]) continue;
-          const w = boneEnvelopeWeight(b, [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]);
-          if (!(w > 0)) continue;
-          if (!env) env = perBone[i] ? Float32Array.from(perBone[i]!) : new Float32Array(n);
-          env[v] = w;
-        }
-        if (env) perBone[i] = env;
-      });
-    }
-    const weights = denseToSkinWeights(perBone, n);
+    const known = p.use_bone_envelopes ? undefined : ctx.vertexGroups && skins.get(ctx.vertexGroups);
+    const by = `${n}:${bones.map((b) => b.name).join('\n')}`;
+    const weights = known?.by === by ? known.weights : weightsOf(groups, bones, n, pos, p);
+    if (ctx.vertexGroups && !p.use_bone_envelopes) skins.set(ctx.vertexGroups, { by, weights });
     if (weights.bones.length === 0) return mesh;
 
     let mask: Float32Array | null = null;

@@ -1,23 +1,24 @@
 import { z } from 'zod';
 import type { SpeechData, StripData, VoiceSettings } from '../../doc/film-types';
 import type { SceneDoc } from '../../doc/scene-doc';
-import { filmBreakdown, roleVoice } from '../../film/breakdown';
+import { filmBreakdown } from '../../film/breakdown';
 import { scriptLinePlaces } from '../../film/script-lines';
-import { filmStrips, filmTimeline, type FilmTimeline } from '../../film/timeline';
+import { filmStrips, filmTimecode, filmTimeline, stripStart, type FilmTimeline } from '../../film/timeline';
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { suggestNames } from '../../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
-import { stableStringify } from '../../util/json';
-import { recipeInfo } from '../generators';
 import { checkSoundParams, placeSound, PLACE_SCHEMA, resolveSound, round, whereOf } from '../placing';
 import { isWav, readWav, wavInfo } from '../wav';
 import { alignLine, LONGEST_ALIGNED } from './align';
 import { DELIVERIES, FEELINGS } from './feelings';
+import { voiceLines } from './lines';
+import { keepSpoken, soundOfLine, titleOf, voicesOfScript } from './made-line';
 import { noiseCues, VOICE_NOISES } from './noises';
 import { FELT, lineOptions, mannerOfWords, tongueOf } from './saying';
 import { planLine, type LineOptions } from './speak';
+import { registerTakeOperators, sayWith } from './take-operators';
 import { SPEECH_LETTERS } from './text';
-import { SPEECH_SOUND, VOICE_NAMES, VOICE_SOUND, VOICES } from './voices';
+import { VOICE_NAMES, VOICE_SOUND, VOICES } from './voices';
 
 /*
  * The operators of voices: a line spoken into the film (sound.speak), all lines of the script
@@ -103,50 +104,6 @@ function fitted(o: LineOptions, seconds: number): LineOptions {
     line = { ...line, rate: Math.round(rate * 10) / 10 };
   }
   return line;
-}
-
-/** Keeps a spoken line in the project, or finds it there. */
-function soundOfLine(
-  doc: SceneDoc,
-  speaker: string,
-  o: LineOptions,
-  seed: number,
-  name?: string,
-): { id: string; speech: SpeechData; seconds: number } {
-  const recipe = { generator: SPEECH_SOUND.id, params: checkSoundParams(SPEECH_SOUND, { ...o }), seed };
-  const plan = planLine(o);
-  const speech: SpeechData = { speaker, text: o.text, cues: plan.cues, words: plan.words };
-  return { ...keep(doc, recipe, speech, name ?? titleOf(speaker, o.text)), speech };
-}
-
-const titleOf = (speaker: string, text: string): string => {
-  const short = text.replace(/\s+/g, ' ').trim();
-  return `${speaker ? `${speaker}: ` : ''}${short.length > 48 ? `${short.slice(0, 46).trimEnd()}…` : short}`;
-};
-
-function keep(
-  doc: SceneDoc,
-  recipe: { generator: string; params: Record<string, unknown>; seed: number },
-  speech: SpeechData,
-  name: string,
-): { id: string; seconds: number } {
-  const key = stableStringify(recipe);
-  const info = recipeInfo(recipe)!;
-  const same = doc
-    .listSounds()
-    .find(
-      (s) => s.recipe && s.speech && s.speech.speaker === speech.speaker && stableStringify(s.recipe) === key,
-    );
-  if (same) return { id: same.id, seconds: info.seconds };
-  const id = doc.addSound({
-    name,
-    source: 'RECIPE',
-    recipe,
-    duration: info.seconds,
-    channels: info.channels,
-    speech,
-  });
-  return { id, seconds: info.seconds };
 }
 
 // ------------------------------------------------------------------------------------ sound.speak
@@ -293,7 +250,7 @@ function speak(ctx: OperatorContext, p: z.infer<typeof speakSchema>): Record<str
     });
     const speech = { speaker: who.name, text: '', cues: noiseCues(p.noise, p.strength), words: [] };
     const title = p.name ?? titleOf(who.name, `(${p.noise.toLowerCase()})`);
-    made = { ...keep(doc, { generator: VOICE_SOUND.id, params, seed: p.seed }, speech, title), speech };
+    made = { ...keepSpoken(doc, { generator: VOICE_SOUND.id, params, seed: p.seed }, speech, title), speech };
   } else {
     let o = lineOptions(p.text, who.voice, {
       feeling: p.emotion,
@@ -438,24 +395,18 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
       `${chosen.length} lines are more than one call speaks (${MAX_SPOKEN_LINES}): do it scene by scene.`,
       'INVALID_PARAMS',
     );
-  const { cast } = doc.getFilm();
   // whom the cast does not have speaks with a voice made from what the script says of it
-  const others = new Map<string, VoiceSettings>();
-  const voiceOf = (name: string): VoiceSettings => {
-    const known = cast.find((r) => r.name.toUpperCase() === name);
-    if (known) return known.voice;
-    let v = others.get(name);
-    if (!v) {
-      const about = broken.cast.find((r) => r.name === name);
-      v = roleVoice(about ?? { kind: null, age: null, called: null }, [
-        ...cast.map((r) => r.voice),
-        ...others.values(),
-      ]);
-      others.set(name, v);
-      warnings.push(`${name} is not in the cast: it has a voice made up for now (film.role gives it one).`);
-    }
-    return v;
-  };
+  const voiceOf = voicesOfScript(doc, broken, (name) =>
+    warnings.push(`${name} is not in the cast: it has a voice made up for now (film.role gives it one).`),
+  );
+  // whoever recorded a line is heard, whatever a made voice would say
+  const recorded = new Map(
+    doc.listSounds().some((x) => x.take)
+      ? voiceLines(doc, { film, scenes: broken.scenes }).lines.flatMap((x) =>
+          x.takes.length ? [[`${x.scene}#${x.line}`, x] as const] : [],
+        )
+      : [],
+  );
 
   const spoken = filmStrips(doc, film, { muted: true }).flatMap((s) => {
     const speech = s.strip.sound ? doc.getSound(s.strip.sound)?.speech : null;
@@ -478,6 +429,19 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
       (s) => !s.used && s.speech.speaker === l.speaker && s.speech.text === l.text && near(s),
     );
     if (there) there.used = true;
+    const take = recorded.get(`${l.scene}#${l.line + 1}`);
+    if (take?.voice === 'TAKE') {
+      busyUntil = Math.max(busyUntil, take.strip!.start + take.strip!.length);
+      began = take.strip!.start;
+      return {
+        ...about(l),
+        strip: take.strip!.id,
+        sound: take.strip!.sound,
+        film_frame: round(take.strip!.start),
+        kept: true,
+        take: take.take,
+      };
+    }
     const own = p.emotions.find((e) => e.scene === l.scene && e.line === l.line + 1);
     const said = mannerOfWords(line.parenthetical);
     if (there && !p.again && !own) {
@@ -489,6 +453,23 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
         sound: there.strip.sound,
         film_frame: round(there.start),
         kept: true,
+      };
+    }
+    if (take && !there) {
+      const from = l.dual ? Math.max(l.start, began) : Math.max(l.start, busyUntil + p.gap * fps);
+      const last = take.takes[take.takes.length - 1];
+      const strip = doc.getStrip(sayWith(ctx, take, last.sound, (from - l.start) / fps)!)!;
+      const at = stripStart(film, strip)!;
+      began = at;
+      busyUntil = Math.max(l.dual ? busyUntil : -Infinity, at + strip.frame_length);
+      return {
+        ...about(l),
+        strip: strip.id,
+        sound: last.sound,
+        film_frame: round(at),
+        timecode: filmTimecode(at, fps),
+        frames: round(strip.frame_length),
+        take: last.number,
       };
     }
     const o = lineOptions(l.text, voiceOf(l.speaker), {
@@ -596,7 +577,8 @@ export function registerVoiceOperators(reg: OperatorRegistry): void {
       description:
         'Speaks every line of the script (or of one scene, or one role) with the voices of the cast, where the shots ' +
         'have it, and says where each one landed. How a line is said follows the script’s brackets, e.g. (whispering). ' +
-        'Lines spoken already are kept, so it can be called again after the script or the shots changed.',
+        'Lines spoken already are kept, so it can be called again after the script or the shots changed; recorded takes ' +
+        '(sound.take) always are.',
       schema: scriptSchema,
       execute: speakScript,
     }),
@@ -669,4 +651,6 @@ export function registerVoiceOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+
+  registerTakeOperators(reg);
 }

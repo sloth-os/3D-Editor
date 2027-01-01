@@ -82,6 +82,13 @@ function rampInfluence(
 
 const LOOK_PREFIX = 'Look ';
 const LOOK_LIMIT = 'Look Limit';
+/**
+ * How far neck and head of a film character turn to a side (degrees): about evenly, or the skin between
+ * them narrows until one looks down the collar.
+ */
+const FILM_TURNS = { neck: 45, head: 65 } as const;
+/** How far round a film character's face goes (degrees from straight ahead of its chest). */
+export const FACE_TURNS = FILM_TURNS.neck + FILM_TURNS.head;
 /** The constraint types a look puts on a neck and head: a person's TRACK_TO, an animal's DAMPED_TRACK. */
 const LOOK_TYPES: ReadonlySet<string> = new Set(['TRACK_TO', 'DAMPED_TRACK']);
 /** Whether constraint `c` is a look (lookAtObject's), not the limit that keeps a head from turning round. */
@@ -122,7 +129,12 @@ export function lookAtObject(
   const share = Math.min(1, Math.max(0, o.share ?? 1));
   // the head goes on from where the neck has brought it
   const neck = Math.min(0.5, share / 1.5);
-  const rig: { bone: string; weight: number; type: ConstraintType; params: Record<string, unknown> }[] = human
+  const rig: {
+    bone: 'neck' | 'head';
+    weight: number;
+    type: ConstraintType;
+    params: Record<string, unknown>;
+  }[] = human
     ? [
         { bone: 'neck', weight: neck, type: 'TRACK_TO', params: PERSON_LOOK },
         { bone: 'head', weight: (share - neck) / (1 - neck), type: 'TRACK_TO', params: PERSON_LOOK },
@@ -191,8 +203,13 @@ export function lookAtObject(
         const limit = list.findIndex((x) => x.name === LOOK_LIMIT);
         list.splice(limit >= 0 ? limit : list.length, 0, c);
       }
-      if (human && bone === 'head' && !list.some((x) => x.name === LOOK_LIMIT))
-        list.push(
+      // (a mannequin's neck may turn half way round: nobody sees its skin twist)
+      const round = meta.film ? FILM_TURNS[bone] : bone === 'head' ? 80 : null;
+      const old = list.findIndex((x) => x.name === LOOK_LIMIT);
+      if (human && round !== null && (old < 0 || meta.film))
+        list.splice(
+          old < 0 ? list.length : old,
+          old < 0 ? 0 : 1,
           createConstraint('LIMIT_ROTATION', {
             name: LOOK_LIMIT,
             show_expanded: false,
@@ -202,10 +219,12 @@ export function lookAtObject(
               use_limit_z: true,
               min_x: -55 * DEG,
               max_x: 55 * DEG,
-              min_y: -80 * DEG,
-              max_y: 80 * DEG,
+              min_y: -round * DEG,
+              max_y: round * DEG,
               min_z: -35 * DEG,
               max_z: 35 * DEG,
+              // (split the other way a turn past 90° reads as three half turns)
+              ...(meta.film ? { euler_order: 'ZXY' } : {}),
               owner_space: 'LOCAL',
             },
           }),
@@ -461,6 +480,8 @@ const channelsOf = (m: Readonly<Mat4>, oldRot: Readonly<Vec3>): { location: Vec3
 const HOLD_ARM: HumanPoseSpec = { arm: [16, 16], armOut: [10, 10], armTwist: [20, 20], elbow: [80, 80] };
 /** … and what hangs from a hand beside the leg, clear of it: a bucket, a bag. */
 const HANG_ARM: HumanPoseSpec = { arm: [4, 4], armOut: [16, 16], armTwist: [0, 0], elbow: [14, 14] };
+/** … and the hand before the shoulder that has an umbrella over the head. */
+const ROOF_ARM: HumanPoseSpec = { arm: [34, 34], armOut: [18, 18], armTwist: [4, 4], elbow: [122, 122] };
 
 /**
  * Frames the arm takes to come up into the carrying posture before the grab (and to go down after
@@ -637,28 +658,104 @@ function removeHold(doc: SceneDoc, propId: string, s: AttachSpan): void {
  * down within HOLD_BLEND frames and comes up again before the end. What it holds stays in its hand.
  */
 export function freeHeldArm(doc: SceneDoc, actorId: string, side: 'L' | 'R', from: number, to: number): void {
-  const holder = doc.getObject(actorId);
   const w = new KeyWriter();
   for (const bone of [`upper_arm.${side}`, `forearm.${side}`])
-    for (const c of holder?.pose?.bones?.[bone]?.constraints ?? []) {
-      if (c.type !== 'LIMIT_ROTATION' || !c.name.startsWith(HOLD_PREFIX)) continue;
-      const path = boneInfluence(bone, c.name);
-      const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: actorId, path, index: 0 }));
-      if (!fc?.keyframes.length) continue;
-      const at = (f: number) => evaluateFCurve(fc, f) ?? c.influence;
-      const mid = fc.keyframes.filter((k) => k.frame > from && k.frame < to);
-      if (Math.max(at(from), at(to), ...mid.map((k) => k.value)) < 0.01) continue;
-      const blend = Math.min(HOLD_BLEND, (to - from) / 2.5);
-      w.clear(actorId, path, 0, from - FRAME_EPS, to + FRAME_EPS);
-      for (const [f, v] of [
-        [from, at(from)],
-        [from + blend, 0],
-        [to - blend, 0],
-        [to, at(to)],
-      ])
-        w.key(actorId, path, 0, f, v);
-    }
+    dipInfluences(doc, w, actorId, bone, isCarry, from, to);
   w.commit(doc);
+}
+
+const isCarry = (c: ConstraintData): boolean => c.type === 'LIMIT_ROTATION' && c.name.startsWith(HOLD_PREFIX);
+
+/** Constraints of a bone count for nothing between two frames: down within HOLD_BLEND frames, and up before the end. */
+function dipInfluences(
+  doc: SceneDoc,
+  w: KeyWriter,
+  actorId: string,
+  bone: string,
+  which: (c: ConstraintData) => boolean,
+  from: number,
+  to: number,
+): void {
+  for (const c of doc.getObject(actorId)?.pose?.bones?.[bone]?.constraints ?? []) {
+    if (!which(c)) continue;
+    const path = boneInfluence(bone, c.name);
+    const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: actorId, path, index: 0 }));
+    if (!fc?.keyframes.length) continue;
+    const at = (f: number) => evaluateFCurve(fc, f) ?? c.influence;
+    const mid = fc.keyframes.filter((k) => k.frame > from && k.frame < to);
+    if (Math.max(at(from), at(to), ...mid.map((k) => k.value)) < 0.01) continue;
+    const blend = Math.min(HOLD_BLEND, (to - from) / 2.5);
+    w.clear(actorId, path, 0, from - FRAME_EPS, to + FRAME_EPS);
+    for (const [f, v] of [
+      [from, at(from)],
+      [from + blend, 0],
+      [to - blend, 0],
+      [to, at(to)],
+    ])
+      w.key(actorId, path, 0, f, v);
+  }
+}
+
+/** Frames from which and up to which hands are on somebody's own head. */
+export type HeadSpans = readonly (readonly [from: number, to: number])[];
+
+/**
+ * A head that hands lie on does not turn away under them: what it looks at is left to the eyes from before the hands
+ * come until they are gone.
+ */
+export function steadyHead(doc: SceneDoc, actorId: string, spans: HeadSpans): void {
+  const all = spans
+    .map(([a, b]) => [Math.max(0, a - HOLD_BLEND), b + HOLD_BLEND] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  for (let i = all.length - 1; i > 0; i--)
+    if (all[i][0] <= all[i - 1][1] + HOLD_BLEND) {
+      all[i - 1][1] = Math.max(all[i - 1][1], all[i][1]);
+      all.splice(i, 1);
+    }
+  for (const [a, b] of all) {
+    const w = new KeyWriter();
+    for (const bone of ['neck', 'head']) dipInfluences(doc, w, actorId, bone, isLook, a, b);
+    w.commit(doc);
+  }
+}
+
+/** How near to the middle of the head a hand is that lies on it (lengths of the head). */
+const ON_THE_HEAD = 0.72;
+/** How many keys of the arms are looked at. */
+const MOST_ARM_KEYS = 160;
+
+/** When somebody has a hand on their own head between two frames, by the keys of their arms. */
+export function handsOnHead(doc: SceneDoc, actorId: string, from: number, to: number): HeadSpans {
+  const meta = requireActor(doc, actorId);
+  if (!isHumanoidKind(requireBuiltKind(meta.kind))) return [];
+  const out: [number, number][] = [];
+  const states = new Map<number, FrameState>();
+  for (const S of ['L', 'R']) {
+    const frames = new Set<number>([from]);
+    for (const bone of [`upper_arm.${S}`, `forearm.${S}`])
+      for (const k of channelKeys(doc, actorId, bonePath(bone, 'rotation_euler'), 0))
+        if (k.frame > from && k.frame <= to) frames.add(Math.round(k.frame));
+    let since: number | null = null;
+    let last = from;
+    for (const f of [...frames].sort((a, b) => a - b).slice(0, MOST_ARM_KEYS)) {
+      let fs = states.get(f);
+      if (!fs) states.set(f, (fs = new FrameState(doc, f)));
+      const head = fs.boneMatrix(actorId, 'head');
+      const hand = fs.boneMatrix(actorId, `hand.${S}`);
+      if (!head || !hand) return [];
+      const a = transformPoint3(head.matrix, [0, 0.5 * head.length, 0]);
+      const b = transformPoint3(hand.matrix, [0, 0.7 * hand.length, 0]);
+      const on = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < ON_THE_HEAD * head.length;
+      if (on) since ??= f;
+      else if (since !== null) {
+        out.push([since, last]);
+        since = null;
+      }
+      last = f;
+    }
+    if (since !== null) out.push([since, last]);
+  }
+  return out;
 }
 
 /** Hold `s` lets go of the prop at `at`, its holder's arm going down from there. */
@@ -956,11 +1053,11 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
     show_expanded: false,
     params: { set_inverse_pending: false, ...(hangsFromMover(doc, prop.id) ? { without_parent: true } : {}) },
   });
-  const hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
+  let hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
   if (human) {
-    const beside = hung && carriedBeside(hung, meta.height);
+    const posture = hung?.roof ? ROOF_ARM : hung && carriedBeside(hung, meta.height) ? HANG_ARM : HOLD_ARM;
     const wa = new KeyWriter();
-    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, beside ? HANG_ARM : HOLD_ARM);
+    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, posture);
     wa.commit(doc);
   }
 
@@ -968,6 +1065,7 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
   const before = new FrameState(doc, grab - RELEASE_EPS);
   const fs = new FrameState(doc, grab, null, { base: before });
   const hand = boneWorld(fs, meta.id, bone);
+  if (hung?.stick) hung = hangingOf(doc, before, prop.id, hand.matrix[14] - fs.world(meta.id)![14]) ?? hung;
   const seen = before.world(prop.id) ?? multiply4(before.parent(prop.id), before.local(prop.id));
   // the grip: on the palm side of the hand's middle (the palm of a hanging or carrying hand faces
   // the body: +X, the character's left, for the right hand) or between an animal's jaws

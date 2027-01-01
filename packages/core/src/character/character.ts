@@ -101,20 +101,20 @@ const lidFollows = (actor: string, bone: 'gaze' | 'eye', side: Side, influence: 
   },
 });
 
-/** A skirt's constraint: when the thigh goes up it gives a part of the turn back and sinks onto the lap. */
+/** A skirt's constraint: when the thigh goes up it gives a part of the turn back (or, below 0, goes further). */
 const skirtHangs = (actor: string, thigh: string, influence: number): ConstraintData => ({
   id: 'hang',
   name: 'Hang',
   type: 'COPY_ROTATION',
   target: actor,
   subtarget: thigh,
-  influence,
+  influence: Math.abs(influence),
   mute: false,
   show_expanded: false,
   params: {
     use_y: false,
     use_z: false,
-    invert_x: true,
+    invert_x: influence > 0,
     mix_mode: 'ADD',
     target_space: 'LOCAL',
     owner_space: 'LOCAL',
@@ -165,9 +165,10 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
       } as PoseBone,
     ]),
   );
+  const longSkirt = sk.extra.some((b) => /^coat_back\.2/.test(b.name) && b.tail[2] < sk.marks.kneeZ);
   // bones without a pose of their own could not be keyed
   const rest = sk.extra.map((b): [string, PoseBone] => {
-    const hang = skirtHang(b.name);
+    const hang = skirtHang(b.name, longSkirt);
     return [
       b.name,
       {

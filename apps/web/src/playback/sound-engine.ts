@@ -80,7 +80,7 @@ export class SoundEngine {
   private key = '';
   /** Counts the documents that came: work for an older one stops. */
   private turn = 0;
-  private mixer: { turn: number; ready: Promise<FilmMixer> } | null = null;
+  private mixer: { turn: number; without: string; ready: Promise<FilmMixer> } | null = null;
   private levels: MixMeasurement | null = null;
   private readonly made = new SoundShelf();
   private readonly files = new WeakMap<Uint8Array, Promise<PcmSound>>();
@@ -109,17 +109,19 @@ export class SoundEngine {
     return this.doc;
   }
 
-  private newMixer(): FilmMixer {
-    return createFilmMixer(this.document(), { decode: this.decodeOnce, render: this.render });
+  private newMixer(without: readonly string[] = []): FilmMixer {
+    return createFilmMixer(this.document(), { decode: this.decodeOnce, render: this.render, without });
   }
 
   /** The mixer of the document as it is, ready to play at the levels known so far. */
-  private playing(): Promise<FilmMixer> {
-    if (this.mixer?.turn !== this.turn) {
-      const mixer = this.newMixer();
+  private playing(without: readonly string[] = []): Promise<FilmMixer> {
+    const left = without.join();
+    if (this.mixer?.turn !== this.turn || this.mixer.without !== left) {
+      const mixer = this.newMixer(without);
       const levels = this.levels;
       this.mixer = {
         turn: this.turn,
+        without: left,
         // until this film is measured it plays at the gain of the one before the edit
         ready: mixer.prepare({ measure: false, gain_db: levels?.levels.gain_db ?? 0 }).then(() => mixer),
       };
@@ -155,7 +157,7 @@ export class SoundEngine {
         return { result: null, transfer: [] };
       }
       case 'mix': {
-        const mixer = await this.playing();
+        const mixer = await this.playing(req.without);
         let [left, right] = mixer.mixBlock(req.start, req.count);
         const levels: MixBlock['levels'] = {};
         if (req.buses) [left, right] = [new Float32Array(req.count), new Float32Array(req.count)];

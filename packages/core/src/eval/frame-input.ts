@@ -1,5 +1,16 @@
 import type * as Y from 'yjs';
-import type { ActionData, DriverData, FCurve, Keyframe, NlaTrackData, ObjectData } from '../doc/types';
+import type {
+  ActionData,
+  ArmatureData,
+  DriverData,
+  FCurve,
+  Keyframe,
+  NlaTrackData,
+  ObjectData,
+  ShapeKeyData,
+  VertexGroupData,
+} from '../doc/types';
+import { defaultArmature } from '../doc/defaults';
 import type { SceneDoc } from '../doc/scene-doc';
 import { defaultAction } from '../doc/film-defaults';
 import { ydocChangeToken } from '../doc/change-token';
@@ -25,6 +36,9 @@ import { dataAnimType } from '../anim/nla';
  *   changes a stored value in place (SceneDoc stores copies and replaces whole values; Yjs decodes
  *   a remote value into new objects), frame states only read them, and they never leave frame
  *   states.
+ * - So are the bones of armatures and the shape keys and vertex groups of meshes: a film character
+ *   has a hundred bones, dozens of shapes of its face and the weights of ten meshes, which copied at
+ *   every frame took longer than bending them.
  * - Each F-curve's keyframes in frame order are found once (the stored order, checked once), so a
  *   frame finds its keys by binary search (the keys passed to anim/fcurve.ts evaluateFCurve).
  *
@@ -61,6 +75,11 @@ export interface FrameInput {
   readonly nla: ReadonlyMap<string, NlaInput>;
   /** The action with an id as stored (never copied, like the F-curves), null when there is none. */
   action(id: string): ActionData | null;
+  /** The armature with an id as stored, null when there is none. */
+  armature(id: string): ArmatureData | null;
+  /** The shape keys and the vertex groups of a mesh as stored. */
+  shapeKeys(meshId: string): ShapeKeyData[];
+  vertexGroups(meshId: string): readonly VertexGroupData[];
   /** Estimated heap this input keeps (bytes), see {@link frameInputCacheBytes}. */
   readonly bytes: number;
 }
@@ -133,6 +152,18 @@ function readInput(doc: SceneDoc, stored: boolean): FrameInput {
       nla.set(`${type}:${o.data}`, { tracks: o.nla_tracks, target: 'DATA' });
   }
   const actions = new Map<string, ActionData | null>();
+  const armatures = new Map<string, ArmatureData | null>();
+  const layers = new Map<string, unknown[]>();
+  const layer = <T>(meshId: string, field: 'shape_keys' | 'vertex_groups'): T[] => {
+    const k = `${field}:${meshId}`;
+    let list = layers.get(k);
+    if (!list) {
+      const v = (doc.map('meshes').get(meshId) as Y.Map<unknown> | undefined)?.get(field);
+      layers.set(k, (list = Array.isArray(v) ? v : []));
+      if (frozen) deepFreeze(list);
+    }
+    return list as T[];
+  };
   const input: FrameInput = {
     raw,
     rawById: new Map(raw.map((o) => [o.id, o])),
@@ -154,6 +185,18 @@ function readInput(doc: SceneDoc, stored: boolean): FrameInput {
       }
       return a;
     },
+    armature(id) {
+      let a = armatures.get(id);
+      if (a === undefined) {
+        const y = doc.map('armatures').get(id) as Y.Map<unknown> | undefined;
+        a = y ? ({ ...defaultArmature(id, ''), ...Object.fromEntries(y.entries()) } as ArmatureData) : null;
+        if (a && frozen) deepFreeze(a);
+        armatures.set(id, a);
+      }
+      return a;
+    },
+    shapeKeys: (meshId) => layer<ShapeKeyData>(meshId, 'shape_keys'),
+    vertexGroups: (meshId) => layer<VertexGroupData>(meshId, 'vertex_groups'),
     bytes:
       FRAME_INPUT_BYTES_PER_OBJECT * raw.length +
       FRAME_INPUT_BYTES_PER_POSE_BONE * bones +

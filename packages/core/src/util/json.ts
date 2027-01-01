@@ -33,6 +33,15 @@ export function stableStringify(v: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify((v as Record<string, unknown>)[k])}`).join(',')}}`;
 }
 
+const storedKeys = new WeakMap<object, string>();
+
+/** {@link stableStringify} of a value that nobody changes in place (one the document stores): written once. */
+export function storedKey(v: object): string {
+  let key = storedKeys.get(v);
+  if (key === undefined) storedKeys.set(v, (key = stableStringify(v)));
+  return key;
+}
+
 export function base64Encode(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined')
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');

@@ -1,6 +1,6 @@
 import { armatureOf } from '@3d-editor/core';
 import { session, openDialog, dialog } from '../app/store';
-import { flyModule, modeModules, stageModule } from '../stage/hooks';
+import { flyModule, modelModule, modeModules, stageModule, type GuidedToolId } from '../stage/hooks';
 import { hoveredArea, paletteOpen, popupMenu, run, viewport } from './editor';
 import { fly } from './menus';
 
@@ -160,6 +160,12 @@ const OBJECT_MODE: Record<string, Handler> = {
   'Alt+I': () => run('anim.keyframe_delete', {}, 'hotkey'),
 };
 
+/** Begins a guided tool; where there is none (the embedded desk) the operator runs as it is. */
+const byHand = (tool: GuidedToolId, op?: string, params: Record<string, unknown> = {}) => {
+  if (modelModule.load) return run('view3d.edit_modal', { tool, params }, 'hotkey');
+  return op ? run(op, params, 'hotkey') : false;
+};
+
 const EDIT_MODE: Record<string, Handler> = {
   '1': () => run('mesh.select_mode', { type: 'VERT' }, 'hotkey'),
   '2': () => run('mesh.select_mode', { type: 'EDGE' }, 'hotkey'),
@@ -179,9 +185,23 @@ const EDIT_MODE: Record<string, Handler> = {
     if (run('mesh.extrude_region_move', { value: [0, 0, 0] }, 'hotkey'))
       run('view3d.transform_modal', { mode: 'translate', continue_last: true }, 'hotkey');
   },
-  I: () => run('mesh.inset', {}, 'hotkey'),
-  'Ctrl+B': () => run('mesh.bevel', {}, 'hotkey'),
-  'Ctrl+R': () => run('mesh.loopcut_pick', {}, 'hotkey'),
+  I: () => byHand('INSET', 'mesh.inset'),
+  'Ctrl+B': () => byHand('BEVEL', 'mesh.bevel'),
+  'Ctrl+Shift+B': () => byHand('BEVEL', 'mesh.bevel', { affect: 'VERTICES' }),
+  'Ctrl+R': () => byHand('LOOP_CUT', 'mesh.loopcut_pick'),
+  K: () => byHand('KNIFE'),
+  'Shift+K': () => byHand('KNIFE', undefined, { only_selected: true }),
+  J: () => run('mesh.vert_connect_path', {}, 'hotkey'),
+  V: () => byHand('RIP', 'mesh.rip_move'),
+  'Alt+E': () => run('wm.call_menu', { name: 'extrude' }, 'hotkey'),
+  'Ctrl+E': () => run('wm.call_menu', { name: 'edge' }, 'hotkey'),
+  'Ctrl+V': () => run('wm.call_menu', { name: 'vertex' }, 'hotkey'),
+  'Ctrl+F': () => run('wm.call_menu', { name: 'face' }, 'hotkey'),
+  'Shift+V': () => byHand('VERT_SLIDE', 'transform.vert_slide'),
+  'Shift+E': () => byHand('CREASE', 'transform.edge_crease'),
+  'Alt+S': () => byHand('SHRINK_FATTEN', 'transform.shrink_fatten'),
+  'Alt+Shift+S': () => byHand('TO_SPHERE', 'transform.tosphere'),
+  'Shift+G': () => run('wm.call_menu', { name: 'select_similar' }, 'hotkey'),
   F: () => run('mesh.edge_face_add', {}, 'hotkey'),
   M: () => run('wm.call_menu', { name: 'merge' }, 'hotkey'),
   P: () => run('wm.call_menu', { name: 'separate' }, 'hotkey'),
@@ -313,6 +333,17 @@ export function installKeymap(
       if (viewport.interaction.modalKey(e)) e.preventDefault();
       return;
     }
+    // a guided tool takes the keys it knows; the view may be turned with the others
+    const guided = viewport.interaction?.guided.peek();
+    if (guided && !paletteOpen.value && !popupMenu.value && !dialog.value) {
+      const k = combo(e);
+      if (guided.key(e)) e.preventDefault();
+      else if (NUMPAD_VIEWS[k]) {
+        NUMPAD_VIEWS[k]();
+        e.preventDefault();
+      } else if ((k === 'Home' || k === 'Alt+Z') && handle(VIEWPORT_COMMON, k, e)) e.preventDefault();
+      return;
+    }
     // other keys do nothing while a popup menu or the search is open
     if (paletteOpen.value || popupMenu.value) return;
     if (dialog.value || opts.blocked?.()) return;
@@ -403,7 +434,11 @@ export const SHORTCUT_HELP: [string, string][] = [
   ],
   [
     'Edit Mode',
-    'Tab toggle · 1/2/3 vert/edge/face · E extrude · I inset · Ctrl+B bevel · Ctrl+R loop cut · F fill · M merge · X delete',
+    'Tab toggle · 1/2/3 vert/edge/face · E extrude · I inset · Ctrl+B bevel · Ctrl+R loop cut · F fill · M merge · X delete · Ctrl+V/E/F vertex, edge, face menu',
+  ],
+  [
+    'Cut and slide',
+    'K knife (Shift+K selected only) · J connect · V rip · G G slide edges or vertices · Shift+V vertex slide · Alt+S shrink/fatten · Shift+Alt+S to sphere · Shift+E crease · Shift+G select similar · then move the mouse or type a number, click or Enter keeps, Esc or right click gives up',
   ],
   [
     'Pose Mode',

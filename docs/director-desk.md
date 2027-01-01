@@ -121,6 +121,8 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   hangs upright from it however the hand turns: a lantern goes before the body, a bucket or a bag
   beside the leg. In a project of a film that is so for everything whose name has a handle
   (lantern, hand lamp, bucket, basket, bag, suitcase, toolbox, kettle …) unless `hang` says no.
+  What stands on a stick (umbrella, broom, rake, spear, flag, paddle, torch …) is held the same way
+  by its stick: a long one so that it nearly touches the ground, an umbrella low, over the head.
 - **Riding** (`desk.actor_mount {rider, mount, frame, dismount_frame?}`): a humanoid sits in the
   `ride` pose on the `saddle` bone of a horse, pony, donkey or cow, with the legs round the
   barrel.

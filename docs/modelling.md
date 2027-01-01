@@ -6,6 +6,7 @@ tools of Edit Mode, by hand or by operators. They carry Blender's names and para
 has the tool.
 
 - [How the tools work](#how-the-tools-work)
+- [By hand](#by-hand): in the browser, with a mouse or a finger
 - [An example: an arched window](#an-example-an-arched-window)
 - [Cutting](#cutting), [Sliding](#sliding), [Opening](#opening), [Building](#building),
   [Shaping](#shaping), [LoopTools](#looptools)
@@ -35,6 +36,87 @@ What every tool keeps:
 What cannot be done is refused with the reason, and the mesh stays as it was. Answers count the
 elements and what is selected, tools that move say how many vertices went and how far
 (`moved_vertices`, `farthest` in metres), and `warnings` names what was left out.
+
+## By hand
+
+Tab, or the mode list, begins Edit Mode for the active mesh. The tools that are guided in the
+viewport show what they would make while the hand moves: the preview is the result of the operator
+itself, and nothing is stored before it is kept. Keeping it is one operator and one undo step; its
+panel opens in the lower left corner, and every number can still be changed there.
+
+| Tool                         | Key                | In the toolbar | What the hand does                                          | More keys                                      |
+| ---------------------------- | ------------------ | -------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+| Knife                        | K                  | yes            | clicks points of a line on the surface                      | below                                          |
+| Knife, chosen faces          | Shift + K          |                | the same; only chosen faces are cut                         |                                                |
+| Bisect                       |                    | yes            | drags a line across the view, then its ends or its middle   | F fill, X which side goes, Ctrl steps of 15°   |
+| Loop Cut                     | Ctrl + R           | yes            | points at an edge, clicks, slides the loop                  | wheel: how many                                |
+| Edge Slide                   | G, G               | yes            | goes along the edges beside the chosen ones                 | E even, F flip, C stop at the next edges       |
+| Vertex Slide                 | Shift + V, or G, G |                | goes towards a neighbour, each vertex along its own edge    | E even, C stop at the next vertex              |
+| Extrude                      |                    | yes            | goes along the normals                                      | E even                                         |
+| Inset                        | I                  | yes            | moves away from where it began: the width                   | H height, I each face by itself                |
+| Bevel                        | Ctrl + B           | yes            | the same                                                    | wheel: segments, P profile, C clamp, V corners |
+| Rip                          | V                  |                | pulls the open side; where it stands before says which side |                                                |
+| Shrink/Fatten                | Alt + S            |                | goes along the normals, in or out                           | E even                                         |
+| To Sphere                    | Shift + Alt + S    |                | to the right: from 0 to 1                                   |                                                |
+| Edge Crease                  | Shift + E          |                | the same                                                    |                                                |
+| Push/Pull, Offset Edge Loops |                    |                | menus **Mesh > Transform** and **Edge**                     |                                                |
+
+For all of them:
+
+- **A click or Enter keeps it, Esc or the right button gives it up.** The bar at the lower edge has
+  the same as buttons, and the switches that the keys turn.
+- **A number** typed while the hand moves is the value; Backspace takes a digit away. The bar takes
+  numbers too.
+- **Shift** goes slowly, **Ctrl** in steps.
+- Slides draw the way of their edges, and a dot where they are.
+- The view can be turned, moved and zoomed meanwhile, with the middle button, the wheel where it
+  counts nothing, or the keys of the views.
+- What a tool refuses stands beside it, and it goes on when the hand does.
+
+**With a finger** the tools are in the toolbar and the menus. A tap sets a point of the knife or
+takes the edge of a loop cut; a drag changes the value and can be let go as often as needed;
+**Keep** or **Cut** ends it. Two fingers move and zoom the view. With the knife one finger beside its
+points turns the view.
+
+### Knife
+
+| To                               | Mouse and keys                                         | Touch               |
+| -------------------------------- | ------------------------------------------------------ | ------------------- |
+| Set a point                      | click; it holds on to a corner or an edge that is near | tap                 |
+| Hold on to the middle of an edge | Ctrl                                                   | **Middle**          |
+| Hold on to nothing               | Shift                                                  |                     |
+| Lines in steps of 45°            | C, as seen in the picture                              | **45°**             |
+| Cut what is hidden too           | Z                                                      | **Through**         |
+| Move a point                     | drag it                                                | drag it             |
+| Take the last point back         | Backspace, or Ctrl + Z                                 | **Back**            |
+| Close the line                   | double click, or click the first point                 | tap the first point |
+| Cut, give up                     | Enter, Esc                                             | **Cut**, **Cancel** |
+
+Blue is the line, red are the places where it crosses edges: they become vertices. A part that is
+dashed cuts nothing, because it ends inside a face; go on to an edge, or close the line. The view
+may be turned between two points to go round a corner: each part is cut as it was seen when its
+second point was set (`eyes` of `mesh.knife_cut`).
+
+### Example: a door in a wall, by hand
+
+1. Add a cube, scale it to a wall, apply the scale (Ctrl + A), press Tab and numpad 1 for the front.
+2. K. Click on the lower edge, go up with C on so that the side is upright, set the points of the
+   arch, come down with C again and click on the lower edge. Enter.
+3. 3 for faces, click the face inside, I and a small way: the frame. Enter.
+4. Alt + E, **Extrude along Normals**, and a way inwards: the door stands back in its frame.
+5. 2 for edges, Alt + click the rim, Ctrl + B, a small way, the wheel twice up: a round edge that
+   catches the light.
+
+### Menus and other keys
+
+- **Mesh** holds everything; **Vertex** (Ctrl + V), **Edge** (Ctrl + E), **Face** (Ctrl + F) and
+  **Extrude** (Alt + E) open under the pointer as well, and the right button opens the one that fits
+  the kind of selection. They hold the tools of this page that need no hand: Grid Fill, Bridge, Rip,
+  Connect, LoopTools, Symmetrize, Knife Project with the other chosen object. These begin with the
+  values of their operator and are adjusted in the panel afterwards.
+- **Select** has Similar (Shift + G), Linked, Shortest Path, Loops, Every Nth, Sharp Edges, Side of
+  an Axis, Faces by Sides.
+- J connects the chosen vertices, F makes an edge or a face, M merges, Y splits, P separates.
 
 ## An example: an arched window
 
@@ -83,16 +165,16 @@ the inner face, then `mesh.extrude_region_move` and `mesh.inset` in turns, inwar
 
 ## Cutting
 
-| Tool                     | Parameters                                                                    | What it does                                                                                                                                                                                                                                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mesh.bisect`            | `plane_co`, `plane_no`, `use_fill`, `clear_inner`, `clear_outer`, `threshold` | Cuts the selected faces, or all, with a plane. Clears the side behind (`clear_inner`) or before it; `use_fill` closes the opening, also a ring (a pipe) and several openings; when no side is cleared it leaves a wall inside, with a warning. Vertices nearer than `threshold` are on the plane                 |
-| `mesh.knife_cut`         | `points`, `cyclic`, `eye`, `direction`, `through`, `only_selected`, `snap`    | Cuts along a line of points. Seen from the point `eye` or along `direction` it cuts what is seen first, with `through` everything behind it too. Without either the points lie on the surface and the line runs straight over it, round edges as well. Points nearer than `snap` to a corner or an edge go to it |
-| `mesh.knife_project`     | `cutter`, `eye`, `direction`, `cut_through`                                   | Cuts with the outline of another object: a circle, a text, the outline of a body                                                                                                                                                                                                                                 |
-| `mesh.vert_connect`      |                                                                               | Joins the selected corners of each face                                                                                                                                                                                                                                                                          |
-| `mesh.vert_connect_path` | `verts`                                                                       | Joins two vertices, or several in their order, straight across the faces between them (J)                                                                                                                                                                                                                        |
-| `mesh.loopcut`           | `edge`, `number_cuts`, `smoothness`, `factor`                                 | Loops across a ring of quads                                                                                                                                                                                                                                                                                     |
-| `mesh.subdivide`         | `number_cuts`, `smoothness`                                                   | Divides the selected edges and faces                                                                                                                                                                                                                                                                             |
-| `mesh.poke`              | `offset`, `use_relative_offset`, `center_mode`                                | A fan of triangles around the middle of each face                                                                                                                                                                                                                                                                |
+| Tool                     | Parameters                                                                         | What it does                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mesh.bisect`            | `plane_co`, `plane_no`, `use_fill`, `clear_inner`, `clear_outer`, `threshold`      | Cuts the selected faces, or all, with a plane. Clears the side behind (`clear_inner`) or before it; `use_fill` closes the opening, also a ring (a pipe) and several openings; when no side is cleared it leaves a wall inside, with a warning. Vertices nearer than `threshold` are on the plane                                                                                              |
+| `mesh.knife_cut`         | `points`, `cyclic`, `eye`, `eyes`, `direction`, `through`, `only_selected`, `snap` | Cuts along a line of points. Seen from the point `eye` or along `direction` it cuts what is seen first, with `through` everything behind it too. Without either the points lie on the surface and the line runs straight over it, round edges as well. Points nearer than `snap` to a corner or an edge go to it. `eyes` gives one eye for each point, for a line drawn while the view turned |
+| `mesh.knife_project`     | `cutter`, `eye`, `direction`, `cut_through`                                        | Cuts with the outline of another object: a circle, a text, the outline of a body                                                                                                                                                                                                                                                                                                              |
+| `mesh.vert_connect`      |                                                                                    | Joins the selected corners of each face                                                                                                                                                                                                                                                                                                                                                       |
+| `mesh.vert_connect_path` | `verts`                                                                            | Joins two vertices, or several in their order, straight across the faces between them (J)                                                                                                                                                                                                                                                                                                     |
+| `mesh.loopcut`           | `edge`, `number_cuts`, `smoothness`, `factor`                                      | Loops across a ring of quads                                                                                                                                                                                                                                                                                                                                                                  |
+| `mesh.subdivide`         | `number_cuts`, `smoothness`                                                        | Divides the selected edges and faces                                                                                                                                                                                                                                                                                                                                                          |
+| `mesh.poke`              | `offset`, `use_relative_offset`, `center_mode`                                     | A fan of triangles around the middle of each face                                                                                                                                                                                                                                                                                                                                             |
 
 A cut is selected afterwards (in vertex and edge mode): `mesh.loop_to_region` turns a closed one
 into the faces inside. A plane that misses the mesh is refused with the place of the mesh; a line
@@ -190,7 +272,7 @@ the inside goes along. `influence` 0 … 1 is how much of the way the vertices g
 | `mesh.select_elements`                                                | `verts`, `edges`, `faces`, `extend`, `deselect`     | By number (`get_mesh_data`)                                                                                          |
 | `mesh.select_similar`                                                 | `type`, `compare`, `threshold`                      | What is like the selected: length, area, normal, material, sides, faces around …                                     |
 | `mesh.shortest_path_select`                                           | `start`, `end`, `use_topology_distance`             | The way between two elements                                                                                         |
-| `mesh.loop_select`, `mesh.edgering_select`                            | `edge`, `extend`, `deselect`, `toggle`              | The loop, or the ring, through an edge                                                                               |
+| `mesh.loop_select`, `mesh.edgering_select`                            | `edge`, `extend`, `deselect`, `toggle`              | The loop, or the ring, through an edge; without `edge` through every chosen one                                      |
 | `mesh.region_to_loop`, `mesh.loop_to_region`                          | `select_bigger`                                     | The border of faces; the faces inside a loop, in every connected body by itself                                      |
 | `mesh.select_nth`                                                     | `skip`, `nth`, `offset`                             | Every nth along loops or over faces: battlements, spokes, dashes                                                     |
 | `mesh.edges_select_sharp`                                             | `sharpness`                                         | Edges with at least this angle (radians) between their faces                                                         |
@@ -205,6 +287,11 @@ the inside goes along. `influence` 0 … 1 is how much of the way the vertices g
 They leave the mesh as it is and are added with `object.modifier_add` (MCP: `add_modifier`);
 `list_modifier_types` gives all parameters. The other modifiers are in
 [features.md](features.md#modifiers).
+
+In the browser they are in the Modifiers tab of the properties, under **Add Modifier**. Vertex
+groups are chosen from a list there. The tab of a hook has a button that binds it where it is; with
+vertices chosen in Edit Mode the tab of a skin gives them a radius of their own or makes one the
+root; the tab of a remesh says how many quads fit along the longest side.
 
 | Modifier            | Parameters                                                                                            | What it does                                                                                                                                                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

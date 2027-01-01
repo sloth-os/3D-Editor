@@ -261,6 +261,16 @@ export function skinMesh(m: MeshData, p: z.infer<typeof schema>): MeshData {
   return withPositions(out, smoothPositions(out, 0.5, 2, [true, true, true]));
 }
 
+/**
+ * The radius the Skin modifier gives every vertex of a skeleton; null when `radii` was written for
+ * another number of vertices. A panel starts from it when single vertices get a radius of their own.
+ */
+export function skinRadii(m: MeshData, params: Record<string, unknown>): number[] | null {
+  const p = schema.parse(params);
+  if (p.radii.length && p.radii.length !== vertexCount(m)) return null;
+  return [...radiiOf(m, linesOf(m).next, p)];
+}
+
 export const skinModifier: ModifierDef<typeof schema> = {
   type: 'SKIN',
   label: 'Skin',

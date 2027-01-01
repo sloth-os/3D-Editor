@@ -238,6 +238,57 @@ cast has its own (`film.role`), and an old role is a little hoarse (`rough` 0.4)
 A line of ordinary speech has -18 LUFS in its loudest 0.4 seconds, a whisper 6 dB less, a shout 3 dB
 more.
 
+## Recorded voices
+
+A film maker's own voice, or an actor's, says a line in place of the made one. In the browser the
+Voices page records it against the picture
+([film-interface.md](film-interface.md#recording-the-voices)); an agent sends a file with
+`sound.take {scene, line}` or `media_import {scene, line}`.
+
+`sound.lines` lists the lines of the script in the order of the film: who says what, how (the
+script's brackets), where it is heard, how long its picture lasts, its takes, and what says it now:
+`NOTHING`, the made `VOICE`, or a recorded `TAKE`.
+
+`sound.take` makes a take of a recording. It is a WAV file of any rate and depth, with any amount of
+silence around the line:
+
+1. **The line is found in it**: what is louder than the room it was recorded in. A key or a chair
+   alone at an end does not count. 0.06 s before the first sound and 0.16 s after the last one are
+   heard, and 0.6 s more on both sides are kept, so that the ends can be set wider later.
+2. **Rumble** below 65 Hz is taken away. A file with one silent side is taken as mono.
+3. **Its loudness** is brought to that of the made voices: the loudest 0.4 seconds have -18 LUFS, a
+   whisper by the script's brackets -24, a soft line -21, a shout -15. At most 36 dB are added, and
+   peaks are held at -1.4 dB.
+4. **Its words and mouth shapes** are found as `sound.align` finds them. Lines in another alphabet
+   have their words spread by their letters.
+5. **It is stored** as a sound of the project with one channel of 16 bit at 48 kHz: 96 kB for a
+   second. `SoundData.take` knows its line, its number, its ends and where its words lie.
+6. **The line's strip plays it**, its first word where that of the line was, to within a frame. The
+   strip stays the same one, with its level, room and channel; a line without a strip gets one where
+   the script has it. The mouth of whoever says it and the line's subtitles are laid anew. `shift`
+   has it come earlier or later than the line did.
+
+The answer has the numbers a person at a microphone would want: seconds, what was added to the
+level, how far the voice is above the room, how well the words fit, how much longer the line is than
+its picture. A recording without a voice is refused; one that crackles, is far too quiet, or stands
+in a loud room is taken with a warning. When the line has another length than before, the answer
+says that `film.perform` would fit gestures and answers to it. No shot is made longer by itself:
+`film.shot_time` does it.
+
+Every call adds a take. `sound.take_set` chooses one, or `MADE`: the made voice again; it moves the
+ends (`from`, `to`, in seconds of the take's sound, the words stay where they are) and the line in
+the film (`move_by`), sets its level, or removes a take. When the take that is heard is removed, the
+newest other one is heard, else the made voice. A line can be recorded before its scene has shots:
+the last take is heard as soon as `sound.speak_script` finds it a place.
+
+Takes belong to a line by its words, so they stay with it when scenes are moved. When a line is
+reworded, its takes stay with its place, and `sound.lines` tells what each says instead.
+`sound.speak_script` leaves lines with a take alone, also with `again`, and `sound.remove_unused`
+takes them away only with `takes`.
+
+A file finds its line by its name: `03-02 BEN what are you.wav`, `s3_l2.wav`,
+`scene 3 line 2 take 4.wav`, or the first words of the line, when only one line has them.
+
 ## Music
 
 `music.score` composes a piece and plays it on its own instruments: piano, harp, guitar, music box,
@@ -447,6 +498,9 @@ same document and saves measuring the whole film again.
 | `sound.speak`         | Has one line, or a sigh or laugh, spoken and puts it into the film                 |
 | `sound.speak_script`  | Speaks the lines of the script, each in its shot                                   |
 | `sound.align`         | Finds words and mouth shapes in a recorded line                                    |
+| `sound.lines`         | Lists the lines of the script with their voices and takes; changes nothing         |
+| `sound.take`          | Makes a recording the voice of a line of the script                                |
+| `sound.take_set`      | Chooses, cuts, moves or removes a take, or takes the made voice back               |
 | `sound.score`         | Composes the music for a stretch of the film from its cut                          |
 | `sound.design`        | Gives the film the sound of its picture: places, steps, touches, effects           |
 | `sound.foley`         | Steps, clothes, touches and hits of some people, scenes or shots                   |
@@ -556,6 +610,34 @@ to the sound.
 It goes by loudness and brightness, not by understanding. `fit` says how well the text suits the
 recording; a wrong text also gives a middling value, so it is a hint only.
 
+`sound.lines` takes `scene`, `role` and `voice`, a list of `NOTHING`, `VOICE` and `TAKE`; without
+them it lists every line, at most 400.
+
+`sound.take`
+
+| Parameter              | Default  | Meaning                                                                       |
+| ---------------------- | -------- | ----------------------------------------------------------------------------- |
+| `scene`, `line`        | required | The scene's number, and which of its lines, from 1                            |
+| `data_base64`, `sound` | required | One of them: a WAV file, or one of the project (it stays, the take is a copy) |
+| `from`, `to`           | found    | Seconds of the recording that are heard                                       |
+| `shift`                | 0        | Seconds the first word comes later than the line has it                       |
+| `level`                | `VOICES` | `VOICES`: as loud as the made voices; `AS_IT_IS`                              |
+| `high_pass`            | on       | Takes the rumble below a voice away                                           |
+| `use`                  | on       | Off: the take is kept, the line sounds as before                              |
+| `credit`               |          | Who speaks, for the credits                                                   |
+
+`sound.take_set`
+
+| Parameter       | Default       | Meaning                                                     |
+| --------------- | ------------- | ----------------------------------------------------------- |
+| `scene`, `line` | required      | The line                                                    |
+| `take`          | the one heard | Its number, or `MADE`; given alone it is chosen             |
+| `use`           | on            | Off: `take` is cut without being chosen                     |
+| `from`, `to`    |               | Seconds of the take's sound between which it is heard       |
+| `move_by`       |               | Seconds the line comes later in the film, negative: earlier |
+| `gain_db`       |               | Level of the line                                           |
+| `remove`        | off           | Removes the take                                            |
+
 `sound.score`
 
 | Parameter                                                                         | Default           | Meaning                                                                                 |
@@ -631,7 +713,8 @@ sounds with film frame and timecode, and `strips`, `replaced`, `steps`, `kept`, 
 `ambience` (dB of the buses), `mute` (buses left out) and `ducking` (dB). Only what is given
 changes; it returns all of them.
 
-`sound.remove_unused` takes `files` (on): off, it leaves imported files alone.
+`sound.remove_unused` takes `files` (on): off, it leaves imported files alone; and `takes` (off):
+on, recorded takes that are not chosen go too.
 
 ## Worked example
 

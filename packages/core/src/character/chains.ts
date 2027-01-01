@@ -220,9 +220,28 @@ export function tailRoot(design: CharacterDesign, m: HumanoidMarks): Vec3 {
   return [0, 0.034 * h, m.hipZ + 0.02 * h];
 }
 
-/** How much of the thigh's turn a coat's chain gives back: it hangs, and lies on a lap. */
-export const skirtHang = (bone: string): number =>
-  /^coat_front\.1/.test(bone) ? 0.34 : /^coat_(side|back)\.1/.test(bone) ? 0.2 : 0;
+/**
+ * How much of the thigh's turn a coat's chain gives back: in front it hangs, and lies on a lap. What is behind
+ * the thigh goes a little further than it: the cloth somebody sits on lies close under the legs. Where it
+ * reaches past the knee (`long`) it falls behind the calves instead of through them.
+ */
+export function skirtHang(bone: string, long: boolean): number {
+  if (/^coat_front\.1/.test(bone)) return 0.34;
+  if (/^coat_side\.1/.test(bone)) return 0.1;
+  if (/^coat_back\.1/.test(bone)) return long ? -0.05 : -0.12;
+  return long && /^coat_back\.2/.test(bone) ? 0.75 : 0;
+}
+
+/** How thick what lies on the lap is over the thighs of somebody who sits, in heights: 0 without a skirt or a coat. */
+export function clothOnLap(design: CharacterDesign): number {
+  let thick = 0;
+  for (const c of design.clothes) {
+    const long = SKIRT_LENGTHS[c.item];
+    if (long === undefined || long + 0.45 * c.length < 0.5) continue;
+    thick = Math.max(thick, c.item === 'skirt' || c.item === 'dress' ? 0.016 : 0.044);
+  }
+  return thick;
+}
 
 /** The bones of chains, for the armature. */
 export function chainSpecs(chains: readonly SwingChain[]): BoneSpec[] {

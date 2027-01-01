@@ -34,7 +34,7 @@ import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
 import { finishModule } from '../viewport/film-hook';
-import { modeModules, stageModule, type ModeTools } from '../stage/hooks';
+import { modelModule, modeModules, stageModule, type GuidedToolId, type ModeTools } from '../stage/hooks';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -85,6 +85,17 @@ const TOOLS: { id: ToolId; icon: IconName; title: string; modes: string[] }[] = 
   { id: 'sculpt_flatten', icon: 'face', title: 'Flatten', modes: ['SCULPT'] },
   { id: 'sculpt_grab', icon: 'hand', title: 'Grab', modes: ['SCULPT'] },
   { id: 'paint', icon: 'brush', title: 'Paint vertex colors', modes: ['VERTEX_PAINT'] },
+];
+
+/** Tools of Edit Mode that are guided by hand, in the toolbar. */
+const EDIT_TOOLS: { tool: GuidedToolId; icon: IconName; title: string }[] = [
+  { tool: 'EXTRUDE', icon: 'extrude', title: 'Extrude along the normal (E: extrude and move)' },
+  { tool: 'INSET', icon: 'inset', title: 'Inset Faces (I)' },
+  { tool: 'BEVEL', icon: 'bevel', title: 'Bevel (Ctrl+B)' },
+  { tool: 'LOOP_CUT', icon: 'loopCut', title: 'Loop Cut (Ctrl+R)' },
+  { tool: 'KNIFE', icon: 'knife', title: 'Knife (K)' },
+  { tool: 'BISECT', icon: 'bisect', title: 'Bisect' },
+  { tool: 'EDGE_SLIDE', icon: 'slide', title: 'Edge Slide (G G)' },
 ];
 
 /**
@@ -670,6 +681,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
     if (!valid.includes(s.view.tool.value)) s.view.tool.value = valid[0] ?? 'select';
   }, [mode, s]);
   const box = interaction?.boxRect.value;
+  const guided = interaction?.guided.value ?? null;
   const hud = s.view.hud.value;
   const filming = s.view.filmPicture.value !== null;
   return (
@@ -696,7 +708,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
       >
         <canvas ref={canvasRef} />
         {stageModule.load && <div class="stage-host" ref={stageRef} />}
-        {s.view.toolbar.value && !filming && !tools?.pen && !tools?.ownTools && (
+        {s.view.toolbar.value && !filming && !tools?.pen && !tools?.ownTools && !guided && (
           <div class="toolbar" onPointerDown={(e) => e.stopPropagation()} data-testid="toolbar">
             {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (
               <button
@@ -720,7 +732,19 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
                 </button>
               </>
             )}
-            {mode === 'EDIT' && canRun('mesh.extrude_region_shrink_fatten') && (
+            {mode === 'EDIT' &&
+              modelModule.load &&
+              EDIT_TOOLS.map((t) => (
+                <button
+                  key={t.tool}
+                  title={t.title}
+                  data-testid={`edit-tool-${t.tool.toLowerCase()}`}
+                  onClick={() => run('view3d.edit_modal', { tool: t.tool }, 'toolbar')}
+                >
+                  <Icon name={t.icon} />
+                </button>
+              ))}
+            {mode === 'EDIT' && !modelModule.load && canRun('mesh.extrude_region_shrink_fatten') && (
               <button
                 title="Extrude (E)"
                 onClick={() => run('mesh.extrude_region_shrink_fatten', { value: 0.5 }, 'toolbar')}
@@ -758,6 +782,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
           </button>
         </div>
         {tools?.Bar && !filming && <tools.Bar />}
+        {guided && !filming && <guided.Bar />}
         {box && (
           <div
             class="selection-rect"
@@ -775,7 +800,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
           </div>
         )}
         {s.view.sidebar.value && <Sidebar s={s} />}
-        {!filming && <RedoPanel s={s} />}
+        {!filming && !guided && <RedoPanel s={s} />}
       </div>
     </div>
   );

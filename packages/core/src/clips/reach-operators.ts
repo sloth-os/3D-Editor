@@ -11,7 +11,7 @@ import { goToReach, reachWithHand } from './act/hands';
 import type { ReachResult } from './act/reach';
 import { openDoor } from './act/door';
 import { TOGETHER, actTogether } from './act/together';
-import { frameNumber, Warnings } from './lookup';
+import { wholeFrame, Warnings } from './lookup';
 
 /*
  * Operators of hands (docs/film-animation.md, "Hands that reach"): anim.reach; `reach` of action.apply takes
@@ -99,8 +99,8 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           .describe("'auto': the one on the side of the thing"),
         ...targetSchema,
         go_there: goThere,
-        frame: frameNumber.int().optional().describe('Frame the hand is there (default: the current one)'),
-        until: frameNumber.int().optional().describe('Frame it lets go (default: 0.6 s later)'),
+        frame: wholeFrame.optional().describe('Frame the hand is there (default: the current one)'),
+        until: wholeFrame.optional().describe('Frame it lets go (default: 0.6 s later)'),
         come: z
           .number()
           .int()
@@ -175,9 +175,8 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           .length(2)
           .describe('The two, by name or id: who does it and comes, then who it is done with'),
         what: z.enum(TOGETHER).describe('What they do'),
-        frame: frameNumber.int().optional().describe('Frame it begins, the walk included (default: current)'),
-        until: frameNumber
-          .int()
+        frame: wholeFrame.optional().describe('Frame it begins, the walk included (default: current)'),
+        until: wholeFrame
           .optional()
           .describe('Frame until which they hold each other or the hand stays (default: about 2 s of touch)'),
         approach: z
@@ -229,7 +228,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           .enum(['open', 'closed'])
           .default('open')
           .describe("'closed': back to where it was before its first key"),
-        frame: frameNumber.int().optional().describe('Frame it begins, the walk included (default: current)'),
+        frame: wholeFrame.optional().describe('Frame it begins, the walk included (default: current)'),
         angle: z.number().min(5).max(175).default(80).describe('How far it opens, degrees from closed'),
         swing: z
           .enum(['push', 'pull'])

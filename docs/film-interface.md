@@ -30,11 +30,11 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 
 Three workspaces have pages that stand in place of the viewport, on tabs above it:
 
-| Workspace | In place of the viewport                                                  |
-| --------- | ------------------------------------------------------------------------- |
-| Story     | **[Script](#the-script)**, [Boards](#the-boards), 3D View                 |
-| Edit      | **Picture**, [Overview](#the-overview)                                    |
-| Deliver   | **Picture**, [Finished Films](#finished-films), [Overview](#the-overview) |
+| Workspace | In place of the viewport                                                                   |
+| --------- | ------------------------------------------------------------------------------------------ |
+| Story     | **[Script](#the-script)**, [Boards](#the-boards), [Voices](#recording-the-voices), 3D View |
+| Edit      | **Picture**, [Overview](#the-overview)                                                     |
+| Deliver   | **Picture**, [Finished Films](#finished-films), [Overview](#the-overview)                  |
 
 - What entering a workspace changes in the viewport is put back when you leave it for another one,
   except what you changed yourself in the meantime. Shading's Material Preview stays.
@@ -338,6 +338,12 @@ all. The skeleton is drawn over it, the bone being painted in orange.
   other, keeps the four strongest bones of each vertex, makes the sums 1, and binds a mesh that has
   no weights yet.
 - A stroke is one `object.vertex_group_stroke` and one undo step, vertex for vertex what was shown.
+
+## Mesh Edit Mode
+
+Props and sets by hand: knife, bisect, loop cut, slides, inset, bevel, rip and the others follow the
+mouse or a finger and show their result before it is stored. Tools, keys, menus and an example are
+in [modelling.md](modelling.md#by-hand).
 
 ## Armature Edit Mode
 
@@ -711,6 +717,58 @@ it, its lines spoken, its people acting. Its shots stand below; a click shows on
 **Cast** has a line for each role: the colour of its lines, who plays it, its voice, and a button
 that says a line of the script with that voice. Names of the script that are no roles yet are added
 with one click.
+
+## Recording the voices
+
+The **Voices** page of the Story workspace has the lines of the script in the order of the film.
+Each can be spoken by a person, against its picture, in place of the voice the film makes. The
+script page opens it with **Record voices**, a line's strip in the edit timeline with **Speak it
+yourself**.
+
+The circle before a line tells what says it: empty is nobody yet, half a circle the made voice,
+green a recording. The list above it shows one speaker's lines only, which is what an actor wants.
+**Next open line** goes to the next one without a recording.
+
+**Record** asks the browser for the microphone, then counts three while the picture runs up to the
+line. The words stand large under the picture; the bar above them is the time the picture has, with
+a mark where the next line begins. The recording stops by a key, by the button, or by itself 1.5
+seconds after the last word. What was recorded is shown before it is kept, and can be heard. Nothing
+leaves the browser until **Keep** makes a take of it, as one step to undo.
+
+| Key      | Does                                                             |
+| -------- | ---------------------------------------------------------------- |
+| R        | Counts three and records                                         |
+| Space    | Stops the recording; else plays it, or the line with its picture |
+| P        | Plays the recording that is looked at with the picture           |
+| Enter    | Stops the recording; keeps the one that is looked at             |
+| Escape   | Stops without a take; throws away the one that is looked at      |
+| Up, Down | The line before, the next line                                   |
+| N        | The next line without a recording                                |
+
+- **Check microphone** opens it without recording. The meter reads Quiet below -30 dB, Good level,
+  and Too loud above -3 dB, where a recording begins to crackle. The microphone is taken as it is,
+  without the browser's echo cancelling, noise suppression and automatic level.
+- **Recording settings**: which microphone; whether the picture plays meanwhile (on a device that
+  draws it too slowly for that, it stands at the line by itself, and the count begins again);
+  whether the film's other voices and sounds are heard meanwhile (only with headphones: a
+  loudspeaker would be recorded too); whether it stops by itself; and whether a take keeps the
+  moment it was spoken at. Without that its first word falls where the line begins in the script's
+  timing, however late it was spoken.
+- A take is cut to its words, freed of rumble and brought to the loudness of the other voices; the
+  mouth and the subtitles follow it ([film-sound.md](film-sound.md#recorded-voices)).
+- **Takes**: a line can have many. Press one to hear it in the film; press **Made voice** to go
+  back. Drag the two ends of the waveform, or move them with the arrow keys by 0.02 s (Shift: 0.2
+  s). The row below moves the line against the picture by one or five frames.
+- When a line is longer than its picture, the page says by how much. **Make the shot longer** gives
+  the shot that time; left alone, the voice goes on over what follows.
+- **Files** recorded elsewhere are dropped on a line. Many at once, or a folder, find their lines by
+  their names, like `03-02 BEN.wav`: scene 3, line 2. The page names the ones it has no line for.
+- When the microphone is refused, missing or used by another program, the page says what to do about
+  it. When it is pulled out, or the page is hidden while it records, what was heard until then is
+  shown and can still be kept. A recording without a voice in it is not taken.
+- On a phone there is one line to a page, with the buttons at the bottom; **Lines** opens the list.
+
+Browsers give the microphone only to pages with a secure address: `https://`, or `localhost`.
 
 ## The boards
 
@@ -1166,8 +1224,10 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - The script page has no revisions or coloured pages: **Save as file** keeps a draft.
 - Boards are drawn on one layer. Cards are dragged with a mouse; on a touch screen the arrows move
   them.
-- Voices and sounds are not recorded from the microphone: record them elsewhere and bring the file
-  in ([Bringing files in](#bringing-files-in)).
+- The microphone records lines of the script, one microphone at a time. Other sounds are recorded
+  elsewhere and brought in as files. Nothing takes noise or echo of a room out of a recording, and
+  the delay of a microphone is not measured: with **Keep the moment I spoke at**, a wireless one may
+  want a frame or two earlier.
 - Props are scattered over an area by a form, not with a brush.
 - Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
   people may paint the same mesh, but a stroke is seen by the other one when it ends.

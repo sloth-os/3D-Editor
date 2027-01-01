@@ -33,7 +33,7 @@ import {
 import { applyAnimalClip, type AnimalClip } from './act/animals';
 import { chainsOf, FOLLOW_KINDS, FOLLOW_PROP, followThrough, type FollowChain } from './follow';
 import { groundFeet } from './ground';
-import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
+import { findObject, frameNumber, wholeFrame, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
 import { goThere, reached, targetOf, targetSchema } from './reach-operators';
 
@@ -243,10 +243,10 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       schema: z.object({
         actor: actorParam,
         clip: z.string().min(1).describe("Clip of the library: 'wave', 'sit_down', 'laugh' …"),
-        frame: frameNumber.int().optional().describe('Frame it begins (default: the current one)'),
+        frame: wholeFrame.optional().describe('Frame it begins (default: the current one)'),
         speed: z.number().min(0.1).max(5).default(1).describe('2: twice as fast'),
         repeat: z.number().min(0.1).max(500).optional().describe('Loops: how many rounds'),
-        until: frameNumber.int().optional().describe('Loops: up to this frame'),
+        until: wholeFrame.optional().describe('Loops: up to this frame'),
         hold: z
           .number()
           .int()
@@ -397,7 +397,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('Where it lands, [x, y] or [x, y, z]; without it on the spot'),
         height: z.number().min(0.03).max(5).default(0.35).describe('How high the body rises, metres'),
-        frame: frameNumber.int().optional().describe('Frame it begins to gather (default: the current one)'),
+        frame: wholeFrame.optional().describe('Frame it begins to gather (default: the current one)'),
         turn: z.boolean().default(true).describe('Turn to the point while gathering'),
         face: z.boolean().default(true).describe('The face acts too'),
       }),
@@ -485,8 +485,8 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       category: 'Animation',
       schema: z.object({
         actor: z.string().describe('Actor, character or animal of the desk (name or id)'),
-        from: frameNumber.int().optional().describe('First frame (the scene)'),
-        to: frameNumber.int().optional().describe('Last frame (the scene)'),
+        from: wholeFrame.optional().describe('First frame (the scene)'),
+        to: wholeFrame.optional().describe('Last frame (the scene)'),
         ground: z.number().optional().describe("Height of the ground (the figure's own origin)"),
         hold: z
           .boolean()
@@ -585,8 +585,8 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .boolean()
           .default(true)
           .describe("Stay out of the body (the desk's actors and characters)"),
-        from: frameNumber.int().optional().describe('First frame (the scene)'),
-        to: frameNumber.int().optional().describe('Last frame (the scene)'),
+        from: wholeFrame.optional().describe('First frame (the scene)'),
+        to: wholeFrame.optional().describe('Last frame (the scene)'),
       }),
       execute: (ctx, p) => {
         const o = findObject(ctx, p.object);
@@ -708,7 +708,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       schema: z.object({
         object: objectRef,
         preset: z.enum(MOTION_PRESETS).describe('The movement'),
-        frame: frameNumber.int().optional().describe('Frame it begins (default: the current one)'),
+        frame: wholeFrame.optional().describe('Frame it begins (default: the current one)'),
         length: z
           .number()
           .int()

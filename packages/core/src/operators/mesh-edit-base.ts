@@ -5,7 +5,7 @@ import { meshStats } from '../mesh/types';
 import type { MeshSelection } from '../mesh/selection';
 import { flushSelection } from '../mesh/selection';
 import type { MeshOpResult } from '../mesh/ops/types';
-import type { OperatorContext } from './context';
+import { OperatorError, type OperatorContext } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   commitEdit,
@@ -70,10 +70,35 @@ export interface SelectOpDef<S extends z.ZodType> {
   ): MeshSelection | { selection: MeshSelection; info: Record<string, unknown> };
 }
 
+/** The tools of a registry that change a mesh, for previews. */
+const tools = new WeakMap<OperatorRegistry, Map<string, EditOpDef<z.ZodType>>>();
+
+/**
+ * What the tool `id` would make of the edit mesh, without storing it: what a browser shows while a hand
+ * guides the tool. Throws what the operator would refuse with.
+ */
+export function previewMeshTool(
+  reg: OperatorRegistry,
+  ctx: OperatorContext,
+  id: string,
+  params: Record<string, unknown> = {},
+): MeshToolResult & { object: string } {
+  const def = tools.get(reg)?.get(id);
+  if (!def) throw new OperatorError(`'${id}' is no tool that changes a mesh`, 'NOT_FOUND');
+  const ready = (def.poll ?? pollEditMesh)(ctx);
+  if (ready !== true) throw new OperatorError(ready, 'POLL_FAILED');
+  const t = editTarget(ctx);
+  const p = def.schema.safeParse(params);
+  if (!p.success) throw new OperatorError(p.error.issues[0]?.message ?? 'Invalid values', 'INVALID_PARAMS');
+  return { ...def.run(ctx, t, p.data), object: t.object.id };
+}
+
 /** The two ways to register a tool of Edit Mode: one that changes the mesh, one that only selects. */
 export function meshToolRegistrar(reg: OperatorRegistry) {
   /** Mesh-changing operator: one undo step, the result selection becomes the edit selection. */
-  const edit = <S extends z.ZodType>(def: EditOpDef<S>) =>
+  const edit = <S extends z.ZodType>(def: EditOpDef<S>) => {
+    if (!tools.has(reg)) tools.set(reg, new Map());
+    tools.get(reg)!.set(def.id, def as unknown as EditOpDef<z.ZodType>);
     reg.register(
       defineOperator({
         id: def.id,
@@ -91,6 +116,7 @@ export function meshToolRegistrar(reg: OperatorRegistry) {
         },
       }),
     );
+  };
 
   /** Selection-only operator: changes the local edit selection, not the document. */
   const select = <S extends z.ZodType>(def: SelectOpDef<S>) =>

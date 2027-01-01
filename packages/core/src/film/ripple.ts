@@ -296,8 +296,10 @@ function movedEvent(e: FaceEvent, map: ReturnType<typeof frameMap>): FaceEvent |
   const frame = map.start(e.frame);
   switch (e.type) {
     case 'speech': {
-      const cues = e.cues.map(([f, v, s]): [number, number, number] => [map.start(f), v, s]);
-      return { ...e, frame, end: Math.max(frame, map.end(e.end)), cues };
+      // a voice keeps its flow, also when its picture is given time meanwhile: so does the mouth
+      const by = frame - e.frame;
+      const cues = e.cues.map(([f, v, s]): [number, number, number] => [f + by, v, s]);
+      return { ...e, frame, end: e.end + by, cues };
     }
     case 'idle':
       return map.end(e.end) > frame ? { ...e, frame, end: map.end(e.end) } : null;

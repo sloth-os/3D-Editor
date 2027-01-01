@@ -16,7 +16,7 @@ import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
 import { filmModule } from '../playback/hooks';
-import { flyModule, modeModules, stageModule, uvModule } from '../stage/hooks';
+import { flyModule, modelModule, modeModules, stageModule, uvModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
 import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
@@ -40,6 +40,7 @@ modeModules.EDIT_ARMATURE = {
   menu: 'Bones',
   load: () => import('../stage/bones/bone-tools'),
 };
+modelModule.load = () => import('../stage/model/tools');
 flyModule.load = () => import('../stage/fly/fly');
 finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
@@ -158,6 +159,15 @@ registerPanel({
   workspaces: ['Story'],
   before: 'viewport',
   load: () => import('../film/story/BoardsPage').then((m) => m.BoardsPage),
+});
+
+registerPanel({
+  id: 'voices',
+  label: 'Voices',
+  slot: 'main',
+  workspaces: ['Story'],
+  before: 'viewport',
+  load: () => import('../film/voices/VoicesPage').then((m) => m.VoicesPage),
 });
 
 registerPanel({

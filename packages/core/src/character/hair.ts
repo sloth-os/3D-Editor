@@ -231,22 +231,35 @@ function addPlait(
     { at: { p: off(0, 0.4 * w) }, way: end.dir, r: (0.85 * w) / H, thick: (0.45 * w) / H, chain: k.chain },
     grain.across + 5,
   );
-  addLock(
-    h,
-    scalp,
-    {
-      path: [{ p: off(0, 0.4 * w) }, { p: off(1.3 * w, 0.55 * w) }, { p: off(3.4 * w, 0.35 * w) }],
-      width: (1.05 * w) / H,
-      thick: (0.8 * w) / H,
-      flat: 0.2,
-      root: 0.6,
-      belly: 0.4,
-      fan: 0.5,
-      chain: [{ name: k.chain, share: 1 }],
-      hold: -1,
-    },
-    grain,
-  );
+  // a brush of hair: full below the band, then drawn together to a point, in strands that part a little
+  const strands = 5;
+  for (let i = 0; i < strands; i++) {
+    const f = (2 * Math.PI * (i + 0.25)) / strands;
+    const [x, y] = [Math.cos(f), Math.sin(f)];
+    const at = (d: number, r: number): Vec3 =>
+      local(
+        [0, 1, 2].map(
+          (j) => end.p[j] + end.dir[j] * d * w + (end.side[j] * x * r + end.up[j] * (0.4 + y * r)) * w,
+        ) as Vec3,
+      );
+    const long = 3.3 + 0.5 * Math.cos(2.4 * i);
+    addLock(
+      h,
+      scalp,
+      {
+        path: [{ p: at(0, 0.18) }, { p: at(0.9, 0.5) }, { p: at(0.62 * long, 0.42) }, { p: at(long, 0.1) }],
+        width: (0.95 * w) / H,
+        thick: (0.85 * w) / H,
+        flat: 0,
+        root: 0.7,
+        belly: 0.35,
+        fan: 0.1,
+        chain: [{ name: k.chain, share: 1 }],
+        hold: -1,
+      },
+      grain,
+    );
+  }
 }
 
 /** A band round gathered hair. */
