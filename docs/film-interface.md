@@ -910,7 +910,7 @@ has a camera.
 The button **Film** over the viewport shows the film instead of the scene: each frame through the
 camera, with the sets, the world and the lights of its shot, and with titles, subtitles, images,
 fades, transitions and black bars over it, drawn by the code that draws the finished film. The
-workspaces Edit and Deliver turn it on. Turning the view with the mouse leaves it.
+workspaces Edit and Deliver turn it on. [Looking round](#another-picture) leaves it.
 
 | To                                | In the viewport or over the edit timeline                     |
 | --------------------------------- | ------------------------------------------------------------- |
@@ -937,6 +937,30 @@ from the playhead on, first every fourth and then those between; the green line 
 which are ready, and playing uses them. They are kept when titles, sounds or the cut change, and
 drawn anew when the scene does. With In and Out set, only that part is drawn.
 
+### Another picture
+
+**Look round**, at the lower right of the resting picture, leaves the film where its camera stands,
+to look for a better picture of the same moment. So does a drag with the middle mouse button. The
+frame of the film lies over the view, and what is beside it is dimmed; sets, light and look stay
+those of the shot.
+
+| To                                   | Mouse and keys                                   | Touch                          |
+| ------------------------------------ | ------------------------------------------------ | ------------------------------ |
+| Go round whom the shot is of         | drag                                             | one finger                     |
+| Turn on the spot                     | drag with the right button, or **Turn** and drag | **Turn**, one finger           |
+| Move to the side, up and down        | drag with Shift                                  | two fingers                    |
+| Go closer, go back                   | the wheel                                        | two fingers, apart or together |
+| Take another lens                    | the number beside **Turn**                       | the same                       |
+| Have the camera there at this moment | **Mark here**, Enter                             | **Mark here**                  |
+| Go back to the film                  | **Back**, Escape                                 | **Back**                       |
+
+- **Mark here** makes the picture a [mark of the shot's camera](#the-marks-of-a-camera). Where the
+  camera has a mark already, that one gets the picture.
+- The playhead can be moved meanwhile: the scene goes along, the view stays where it is.
+- One can [fly](#flying-through-the-scene) to another place. A shot that is added now begins with
+  what lies in the frame.
+- The scene keeps the view it had: it is there again when the film is left otherwise.
+
 ## The edit timeline
 
 The tab **Edit** shows the whole film: subtitles, titles and pictures at the top (what is higher
@@ -958,6 +982,9 @@ timecode.
 | Let a shot end by itself             | **Ends** in the menu of the right button: a fade, a circle that closes          |                        |
 | Make a transition longer or shorter  | drag an end of its yellow mark                                                  |                        |
 | Make a gap longer or shorter         | drag in the gap                                                                 |                        |
+| Mark what the camera shows           | **Camera mark** under **Add**, or in the menu of the shot                       | Shift + M              |
+| Move a mark of the camera            | drag its diamond: its way goes along                                            |                        |
+| Let it set off earlier or later      | drag the beginning of the line before the diamond                               |                        |
 | Fade the film in and out             | drag the round handles on the first and the last shot                           |                        |
 | Move a marker                        | drag it on the ruler                                                            |                        |
 | Cut at the playhead                  | the scissors: the chosen strips, or the shot                                    | S                      |
@@ -996,6 +1023,35 @@ subtitles. **Approved**, for a shot or several, settles the cut or all of it: fr
 would change that is refused and says who approved it
 ([film-editing.md](film-editing.md#approved-shots)). A tick on the clip shows it, a thin one when
 the cut alone is approved.
+
+### The marks of a camera
+
+The camera of a shot can go from picture to picture
+([film-editing.md](film-editing.md#several-pictures-in-one-shot)). Each is a diamond under the
+shot's name, where the camera is there; the line before it is the way to it. A click on a diamond
+goes there and chooses it, X takes it out.
+
+The panel **Clip** lists them under **Camera**: a small picture of each, when the camera sets off
+for it and is there, and what is new at it. A shot without marks says there how to begin. Below the
+list are the settings of the chosen mark:
+
+| Field                   | What it says                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Sets off, Is there      | When the camera leaves the mark before it, and when it has come to this one                      |
+| At the words            | The mark goes by words of a line, or of something done in the shot, and moves with them          |
+| Before                  | Whom the camera stands before, or a camera place of the set                                      |
+| Shows, Round them, Lens | How much of them, from which side, and through which lens                                        |
+| Looks at, Sharp on      | Somebody, a thing or a place other than whom it stands before                                    |
+| Once there              | It stands still, turns with them, or goes along with them                                        |
+| More                    | Height, distance, where in the picture they are, and whether the way goes straight or round them |
+
+- What a mark does not say it has from the one before it: such a value is paler. The cross beside a
+  value takes it back.
+- **From this view** gives the mark the picture one has [looked round](#another-picture) for.
+- **Lay again** has the camera go to its marks anew, where people stand and walk by now. The panel
+  says when somebody has moved the camera by hand since.
+- Each change is one `film.camera_mark` ([film-editing.md](film-editing.md#one-mark-at-a-time)) and
+  one undo step.
 
 ## The mixer
 

@@ -48,6 +48,15 @@ export function viewFromPose(pose: ViewPose, viewportAspect: number, shotAspect:
   };
 }
 
+/** The shot view of what lies in a frame over the viewport, `width` heights of the viewport wide. */
+export function viewInFrame(pose: ViewPose, width: number): ShotView {
+  return {
+    position: vec(posePosition(pose).toArray()),
+    target: vec(pose.target.toArray()),
+    lens_mm: clampLens(18 / (Math.tan(pose.fovY / 2) * width)),
+  };
+}
+
 /**
  * The shot view of a camera object at a frame (as the desk measures it: its eye, a point ahead of it
  * on its view axis, and the lens on a 36 mm wide sensor showing its horizontal field of view); null

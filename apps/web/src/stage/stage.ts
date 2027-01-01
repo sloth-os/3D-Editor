@@ -247,11 +247,12 @@ class Stage implements StageTools {
       });
     }
     const spots = spotsShown(s.view).peek();
-    const set = spots && !playing && !s.view.filmPicture.peek() ? readSet(s.doc, spots.set) : null;
+    const filming = s.view.filmPicture.peek() !== null || s.view.finder.peek();
+    const set = spots && !playing && !filming ? readSet(s.doc, spots.set) : null;
     canvas.dataset.spots = String(set ? paintSpots(g, set, spots!.hover, project, engine) : 0);
     const { pose: view } = engine;
     canvas.dataset.wind = String(
-      windShown(s.view).peek() && !s.view.filmPicture.peek()
+      windShown(s.view).peek() && !filming
         ? paintWind(g, s.doc, frame, [view.target.x, view.target.y, view.target.z], view.distance, project)
         : 0,
     );

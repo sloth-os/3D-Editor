@@ -179,17 +179,25 @@ export function SyncStatus({ s }: { s: ProjectSession }) {
   );
 }
 
-function StatusBar() {
+export function StatusBar() {
   const s = session.value;
   const mode = s?.state.$mode.value;
+  const finder = s?.view.finder.value;
   return (
     <div class="statusbar" data-testid="statusbar">
       {s ? (
         <>
-          <span class="hide-mobile">
-            <kbd>LMB</kbd> Select <kbd>MMB</kbd> Rotate View <kbd>RMB</kbd> Context Menu
-          </span>
-          {mode === 'EDIT' && (
+          {finder ? (
+            <span class="hide-mobile">
+              <kbd>LMB</kbd> {s.view.finderTurns.value ? 'Turn' : 'Go Round'} <kbd>Shift LMB</kbd> Move{' '}
+              <kbd>RMB</kbd> Turn <kbd>Enter</kbd> Mark Here <kbd>Esc</kbd> Back
+            </span>
+          ) : (
+            <span class="hide-mobile">
+              <kbd>LMB</kbd> Select <kbd>MMB</kbd> Rotate View <kbd>RMB</kbd> Context Menu
+            </span>
+          )}
+          {mode === 'EDIT' && !finder && (
             <span class="hide-mobile">
               <kbd>E</kbd> Extrude <kbd>I</kbd> Inset <kbd>Tab</kbd> Object Mode
             </span>

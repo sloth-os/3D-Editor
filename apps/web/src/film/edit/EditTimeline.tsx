@@ -47,6 +47,7 @@ import {
   endingItems,
   transitionItems,
 } from './actions';
+import { goToMark, leaveAt, markFromView, markHere, moveMark } from './camera-marks';
 import {
   ROW_HEIGHT,
   channelRoom,
@@ -55,8 +56,10 @@ import {
   hitShots,
   hitStrips,
   kindOf,
+  lastFrame,
   layDraft,
   levelDb,
+  markRoom,
   moveStrips,
   placeInCut,
   reorder,
@@ -67,12 +70,13 @@ import {
   type EditDraft,
   type EditHit,
   type EditRow,
+  type MovedMark,
   withPoint,
 } from './model';
 import { cutsMenu } from './other-cuts';
-import { paintShots, paintStrip } from './paint';
+import { markId, paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
-import { NOTHING, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
+import { NOTHING, chooseMark, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
 import { TransportBar } from './TransportBar';
 import './edit.css';
 
@@ -96,6 +100,7 @@ interface Live extends EditDraft {
   lifted?: string;
   box?: { x0: number; y0: number; x1: number; y1: number };
   marker?: { id: string; frame: number };
+  mark?: MovedMark;
 }
 
 export function EditTimeline({ s }: PanelProps) {
@@ -197,6 +202,8 @@ export function EditTimeline({ s }: PanelProps) {
       aspect: Math.min(2.4, aspect),
       fades: live.current.fades ?? settings,
       hover: hover.current,
+      mark: chosen.mark,
+      moved: live.current.mark,
     });
     const o = {
       chosen: chosen.strips,
@@ -335,14 +342,23 @@ export function EditTimeline({ s }: PanelProps) {
     if (h.on === 'STRIP') next = { ...NOTHING, strips: add(chosen.strips, h.strip.strip.id) };
     else if (h.on === 'SHOT') next = { ...NOTHING, shots: add(chosen.shots, h.shot.shot.id) };
     else if (h.on === 'TRANSITION') next = { ...NOTHING, transition: h.shot.shot.id };
+    else if (h.on === 'MARK') next = chooseMark(h.shot.shot.id, h.mark);
     state.chosen.value = next;
   };
-  const isChosen = (h: EditHit): boolean =>
-    h.on === 'STRIP'
-      ? chosen.strips.has(h.strip.strip.id)
-      : h.on === 'SHOT'
-        ? chosen.shots.has(h.shot.shot.id)
-        : h.on === 'TRANSITION' && chosen.transition === h.shot.shot.id;
+  const isChosen = (h: EditHit): boolean => {
+    switch (h.on) {
+      case 'STRIP':
+        return chosen.strips.has(h.strip.strip.id);
+      case 'SHOT':
+        return chosen.shots.has(h.shot.shot.id) && chosen.mark === null;
+      case 'MARK':
+        return chosen.shots.has(h.shot.shot.id) && chosen.mark === h.mark;
+      case 'TRANSITION':
+        return chosen.transition === h.shot.shot.id;
+      default:
+        return false;
+    }
+  };
 
   // ---------------------------------------------------------------- drags
 
@@ -569,6 +585,51 @@ export function EditTimeline({ s }: PanelProps) {
     };
   };
 
+  /** A mark of a shot's camera: another moment for it, its way with it; or only when the camera sets off for it. */
+  const dragMark = (from: TimePoint, h: EditHit & { on: 'MARK' }): TimeDrag => {
+    const { shot, mark } = h;
+    const { id } = shot.shot;
+    const old = shot.film.camera_marks!.marks[mark - 1];
+    const leaves = h.part === 'LEAVES';
+    // the frame under the hand, and the one that counts for where it may lie
+    const held = leaves ? old.from : old.to;
+    const moment = leaves || !old.lands ? old.from : old.to;
+    const room = markRoom(shot, mark);
+    if (leaves) room[1] = Math.min(room[1], old.to - 2);
+    const at = targets(new Set());
+    let by = 0;
+    return {
+      move(p, m) {
+        const was = shot.start + held / shot.speed;
+        const g = to(was + p.frame - from.frame, at, m, p);
+        const wanted = moment + Math.round((g.frame - was) * shot.speed);
+        by = Math.max(room[0], Math.min(room[1], wanted)) - moment;
+        const goes = {
+          from: old.from + by,
+          to: leaves ? old.to : Math.min(lastFrame(shot), old.to + by),
+        };
+        const now = leaves ? goes.from : goes.to;
+        // what happens at that moment, as the camera sees it now
+        t.look({ shot, sceneFrame: shot.shot.frame_start + now });
+        const free = by && old.on && (!leaves || !old.lands) ? `   no longer at “${old.on}”` : '';
+        show({
+          mark: { shot: id, mark, ...goes },
+          snapped: by === wanted - moment ? g.snapped : null,
+          note: `Mark ${mark}${leaves ? ' sets off' : ''}   ${(now / film.fps / shot.speed).toFixed(2)} s${free}`,
+        });
+      },
+      commit() {
+        settle(() => {
+          t.look(null);
+          if (!by) return;
+          if (leaves) leaveAt(s, shot, mark, old.from + by);
+          else moveMark(s, shot, mark, moment + by);
+        });
+      },
+      cancel,
+    };
+  };
+
   const dragGap = (from: TimePoint, h: EditHit & { on: 'GAP' }): TimeDrag => {
     const { shot } = h;
     const cut = filmCut(s.doc);
@@ -775,6 +836,14 @@ export function EditTimeline({ s }: PanelProps) {
         { label: 'Delete', shortcut: 'X', action: () => remove(s) },
       ];
     }
+    if (h?.on === 'MARK')
+      return [
+        { title: `${h.shot.shot.name}, mark ${h.mark}` },
+        { label: 'Go there', action: () => goToMark(s, h.shot, h.mark) },
+        { label: 'Show what the viewport shows', action: () => markFromView(s, h.shot, h.mark) },
+        { sep: true },
+        { label: 'Take it out', shortcut: 'X', action: () => remove(s) },
+      ];
     if (h?.on === 'SHOT' || h?.on === 'TRANSITION' || h?.on === 'GAP') {
       const x = h.shot;
       const id = x.shot.id;
@@ -786,6 +855,7 @@ export function EditTimeline({ s }: PanelProps) {
         ...(h.on === 'SHOT'
           ? [
               { label: 'Split here', shortcut: 'S', action: () => (t.seek(at), split(s)) },
+              { label: 'Camera mark here', shortcut: 'Shift M', action: () => (t.seek(at), markHere(s, x)) },
               { label: 'Transition in', submenu: () => transitionItems(s, id) },
               { label: 'Ends', submenu: () => endingItems(s, id) },
               {
@@ -892,8 +962,9 @@ export function EditTimeline({ s }: PanelProps) {
         else if (!p.mods.shift) pick(h, false);
         // pressed again with Shift: it is no longer chosen
         else if (n === 1 && !pressed.current) pick(h, true);
+        if (h?.on === 'MARK') goToMark(s, h.shot, h.mark);
         if (h && n === 2) {
-          const x = h.on === 'STRIP' ? h.strip : h.on === 'SHOT' ? h.shot : null;
+          const x = h.on === 'STRIP' ? h.strip : h.on === 'SHOT' || h.on === 'MARK' ? h.shot : null;
           if (x) refs.canvas.current?.fit({ start: x.start, end: x.start + Math.min(x.length, film.length) });
         }
       },
@@ -939,12 +1010,21 @@ export function EditTimeline({ s }: PanelProps) {
             return h.part === 'BODY' ? null : follow(dragTransition(h));
           case 'FADE':
             return follow(dragFade(h.side));
+          case 'MARK':
+            return follow(dragMark(from, h));
         }
       },
       cursor(p, m) {
         if (p.y < TOP) return markerAt(p, m) ? 'ew-resize' : 'col-resize';
         const h = hit(p, m);
-        const over = h?.on === 'STRIP' ? h.strip.strip.id : h?.on === 'FADE' ? h.side : null;
+        const over =
+          h?.on === 'STRIP'
+            ? h.strip.strip.id
+            : h?.on === 'FADE'
+              ? h.side
+              : h?.on === 'MARK'
+                ? markId(h.shot.shot.id, h.mark)
+                : null;
         if (over !== hover.current) {
           hover.current = over;
           redraw();
@@ -955,7 +1035,7 @@ export function EditTimeline({ s }: PanelProps) {
           if (h.part === 'LEVEL') return 'ns-resize';
           if (h.part === 'POINT') return 'move';
         }
-        if (h.on === 'GAP' || h.on === 'FADE') return 'ew-resize';
+        if (h.on === 'GAP' || h.on === 'FADE' || h.on === 'MARK') return 'ew-resize';
         return h.part === 'BODY' ? (h.on === 'TRANSITION' ? 'pointer' : 'grab') : 'ew-resize';
       },
     },
@@ -995,6 +1075,7 @@ export function EditTimeline({ s }: PanelProps) {
     if (e.shiftKey && key === 'd') duplicate(s);
     else if (key === 's') split(s);
     else if (key === 'x' || key === 'delete' || key === 'backspace') remove(s);
+    else if (key === 'm' && e.shiftKey) markHere(s);
     else if (key === 'm') mark(s);
     else if (key === 'i') setRange('in');
     else if (key === 'o') setRange('out');

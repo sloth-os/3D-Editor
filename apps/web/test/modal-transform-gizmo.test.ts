@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signal } from '@preact/signals';
 import * as THREE from 'three';
 import {
   SceneDoc,
@@ -45,7 +46,8 @@ function setup() {
     requestRender() {},
   };
   const tool = { value: 'move' };
-  const session = { doc, state, view: { tool, snapping: { value: false }, hud: { value: null } } };
+  const view = { tool, snapping: { value: false }, hud: { value: null }, finder: signal(false) };
+  const session = { doc, state, view };
   const el = document.createElement('div');
   const interaction = new ViewportInteraction(
     engine as unknown as ViewportEngine,

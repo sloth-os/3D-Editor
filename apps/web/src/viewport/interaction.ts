@@ -16,7 +16,7 @@ import {
 import type { ViewportEngine } from './engine';
 import type { ProjectSession } from '../project/session';
 import { ModalTransform, type ModalKind, type ModalTool } from './modal-transform';
-import { clonePose, poseBasis } from './navigation';
+import { clonePose, poseBasis, poseDirection, posePosition } from './navigation';
 import { nearestEdge, nearestVertex, objectsInRect, pickFace, pickObject, projectEditVerts } from './picking';
 import { prefs } from '../app/prefs';
 import { telemetry } from '../telemetry/telemetry';
@@ -38,7 +38,7 @@ export interface InteractionHost {
   openContextMenu(x: number, y: number): void;
 }
 
-type DragMode = 'orbit' | 'pan' | 'zoom' | 'box' | 'pose' | 'none';
+type DragMode = 'orbit' | 'turn' | 'pan' | 'zoom' | 'box' | 'pose' | 'none';
 
 const GIZMO_KINDS: Record<'translate' | 'rotate' | 'scale', ModalKind> = {
   translate: 'translate',
@@ -141,7 +141,7 @@ export class ViewportInteraction {
     const byMode = st.mode !== 'OBJECT' && st.mode !== 'EDIT';
     const hasSel =
       st.mode === 'EDIT' ? st.meshSelection.verts.size > 0 : byMode ? !!posed : st.selectedIds.length > 0;
-    if (!gmode || !hasSel || this.modal || this.guided.peek()) {
+    if (!gmode || !hasSel || this.modal || this.guided.peek() || this.session.view.finder.peek()) {
       if (this.gizmo.object) {
         this.gizmo.detach();
         this.engine.requestRender();
@@ -437,7 +437,9 @@ export class ViewportInteraction {
       }
     }
     if (this.gizmoActive()) return;
-    const emulate = prefs.value.ui.emulate3Button && e.altKey && e.button === 0;
+    // while one looks for a picture every drag is for the view
+    const finder = this.session.view.finder.peek();
+    const emulate = e.button === 0 && (finder || (prefs.value.ui.emulate3Button && e.altKey));
     const guided = this.guided.peek();
     if (guided && e.button === 2) {
       guided.cancel();
@@ -457,7 +459,7 @@ export class ViewportInteraction {
     const st = this.session.state;
     const painting = st.mode === 'SCULPT' || st.mode === 'VERTEX_PAINT';
     const brushPointer = e.pointerType === 'touch' ? this.pointers.size === 1 : e.button === 0 && !emulate;
-    if (painting && brushPointer) {
+    if (painting && brushPointer && !finder) {
       const o = st.activeId ? this.session.doc.getObject(st.activeId) : null;
       if (o?.type === 'MESH' && o.data) {
         this.stroke = new BrushStroke(
@@ -479,7 +481,7 @@ export class ViewportInteraction {
       e.pointerType === 'touch'
         ? this.pointers.size === 1 && !this.penSeen
         : (e.button === 0 && !emulate) || (e.pointerType === 'pen' && e.button === 5);
-    if (pen && draws) {
+    if (pen && draws && !finder) {
       const keys = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, eraser: e.button === 5 };
       if (pen.press(this.penPoint(e), keys)) {
         this.drawing = { pointer: e.pointerId };
@@ -489,7 +491,10 @@ export class ViewportInteraction {
       }
     }
     let mode: DragMode = 'none';
-    if (e.button === 1 || emulate) mode = e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
+    if (e.button === 1 || emulate) {
+      const turns = finder && this.session.view.finderTurns.peek();
+      mode = e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : turns ? 'turn' : 'orbit';
+    } else if (finder && e.button === 2) mode = 'turn';
     else if (e.button === 0) {
       const touch = e.pointerType === 'touch';
       // (a brush beside what it paints turns the view)
@@ -589,6 +594,7 @@ export class ViewportInteraction {
       return;
     }
     if (d.mode === 'orbit' && d.moved) this.orbit(dx, dy);
+    else if (d.mode === 'turn' && d.moved) this.turn(dx, dy);
     else if (d.mode === 'pan') this.pan(dx, dy);
     else if (d.mode === 'zoom') this.zoomBy(Math.pow(1.01, dy));
     else if (d.mode === 'box' && d.moved && this.session.view.tool.value !== 'cursor')
@@ -653,11 +659,11 @@ export class ViewportInteraction {
       this.clickSelect(p.x, p.y, false, false, false, e.pointerType === 'touch');
       return;
     }
-    if (d.mode === 'orbit' || d.mode === 'pan' || d.mode === 'zoom') {
+    if (d.mode === 'orbit' || d.mode === 'turn' || d.mode === 'pan' || d.mode === 'zoom') {
       const guided = this.guided.peek();
-      if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch' && guided)
-        guided.tap(p, this.guideKeys(e));
-      else if (d.mode === 'orbit' && !d.moved && e.pointerType === 'touch')
+      const tapped = d.mode === 'orbit' && !d.moved && e.pointerType === 'touch';
+      if (tapped && guided) guided.tap(p, this.guideKeys(e));
+      else if (tapped && !this.session.view.finder.peek())
         this.clickSelect(p.x, p.y, false, false, false, true);
       this.engine.persistPose();
       return;
@@ -701,6 +707,8 @@ export class ViewportInteraction {
 
   private leaveCameraView(): void {
     const v = this.session.view;
+    // out of the film one goes on from its picture, to look for another
+    if (v.filmPicture.peek()) this.engine.lookRound();
     if (v.cameraView.value) v.cameraView.value = false;
     v.following.value = null;
   }
@@ -719,6 +727,19 @@ export class ViewportInteraction {
     this.engine.requestRender();
   }
   autoOrtho = false;
+
+  /** Turns the view where it stands: what is seen goes along with the pointer. */
+  turn(dx: number, dy: number): void {
+    this.leaveCameraView();
+    const p = this.engine.pose;
+    const eye = posePosition(p);
+    const s = (2 * Math.tan(p.fovY / 2)) / Math.max(1, this.engine.height);
+    // (far up or down the same way in the picture is a longer one round)
+    p.yaw += (dx * s) / Math.max(0.2, Math.cos(p.pitch));
+    p.pitch = THREE.MathUtils.clamp(p.pitch - dy * s, -Math.PI / 2, Math.PI / 2);
+    p.target.copy(eye).addScaledVector(poseDirection(p), -p.distance);
+    this.engine.requestRender();
+  }
 
   pan(dx: number, dy: number): void {
     this.leaveCameraView();

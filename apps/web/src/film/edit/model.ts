@@ -111,6 +111,7 @@ export type EditHit =
   | { on: 'GAP'; shot: FilmShot }
   | { on: 'TRANSITION'; shot: FilmShot; part: 'BODY' | 'START' | 'END' }
   | { on: 'FADE'; side: 'fade_in' | 'fade_out' }
+  | { on: 'MARK'; shot: FilmShot; mark: number; part: 'THERE' | 'LEAVES' }
   | { on: 'STRIP'; strip: FilmStrip; row: EditRow; part: StripPart; point?: number };
 export type StripPart = 'BODY' | 'START' | 'END' | 'FADE_IN' | 'FADE_OUT' | 'LEVEL' | 'POINT';
 
@@ -118,6 +119,9 @@ export type StripPart = 'BODY' | 'START' | 'END' | 'FADE_IN' | 'FADE_OUT' | 'LEV
 export const TRANSITION_H = 17;
 /** Height of the shots' name bar. */
 export const SHOT_BAR = 16;
+/** Height of the line under it with the marks of their cameras, and how wide a shot is that shows them. */
+export const MARKS_H = 15;
+export const MARKS_FROM = 34;
 /** Loudest and quietest level a strip's height shows, in dB; 0 dB lies at a quarter. */
 const LEVELS = [12, -36] as const;
 
@@ -131,6 +135,62 @@ export const levelDb = (row: { height: number }, y: number): number =>
       Math.min(LEVELS[0], LEVELS[0] - ((y - 4) / (row.height - 8)) * (LEVELS[0] - LEVELS[1])),
     ) * 2,
   ) / 2;
+
+/** A mark of a shot's camera on the film's time, in film frames. */
+export interface MarkPlace {
+  /** Its number, from 1. */
+  mark: number;
+  /** When the camera sets off for it, and when it is there. */
+  leaves: number;
+  there: number;
+}
+
+/** A mark as a drag has it, in scene frames from the shot's first one. */
+export interface MovedMark {
+  shot: string;
+  mark: number;
+  from: number;
+  to: number;
+}
+
+/** Where the marks of a shot's camera are in the film. */
+export const markPlaces = (shot: FilmShot, moved?: MovedMark): MarkPlace[] =>
+  (shot.film.camera_marks?.marks ?? []).map((m, i) => {
+    const { from, to } = moved?.shot === shot.shot.id && moved.mark === i + 1 ? moved : m;
+    return { mark: i + 1, leaves: shot.start + from / shot.speed, there: shot.start + to / shot.speed };
+  });
+
+/** The last frame of a shot's scene, counted from its first one. */
+export const lastFrame = (shot: FilmShot): number => shot.shot.frame_end - shot.shot.frame_start;
+
+/** Scene frames in which the moment of a mark can lie, between those beside it (film.camera_mark). */
+export function markRoom(shot: FilmShot, mark: number): [number, number] {
+  const marks = shot.film.camera_marks?.marks ?? [];
+  const next = marks[mark];
+  return [(marks[mark - 2]?.from ?? -1) + 1, Math.min(lastFrame(shot), next ? next.to - 3 : Infinity)];
+}
+
+/** The mark nearest to a frame, or the beginning of the way to it where that has room for a handle of its own. */
+function hitMarks(shots: readonly FilmShot[], frame: number, ppf: number, reach: number): EditHit | null {
+  const near = reach / ppf;
+  let best: EditHit | null = null;
+  let least = near;
+  for (const shot of shots) {
+    if (shot.length * ppf < MARKS_FROM) continue;
+    if (frame < shot.start - near || frame > shot.start + shot.length + near) continue;
+    // (the first one is where the shot begins: there its end is taken)
+    for (const { mark, leaves, there } of markPlaces(shot).slice(1)) {
+      const wide = (there - leaves) * ppf > 2 * reach;
+      for (const part of wide ? (['THERE', 'LEAVES'] as const) : (['THERE'] as const)) {
+        const off = Math.abs(frame - (part === 'THERE' ? there : leaves));
+        if (off >= least) continue;
+        least = off;
+        best = { on: 'MARK', shot, mark, part };
+      }
+    }
+  }
+  return best;
+}
 
 /** What of the film lies at a frame of the shots' row; `reach` and `ppf` in pixels. */
 export function hitShots(
@@ -163,6 +223,12 @@ export function hitShots(
         part: frame < s.start - half + edge ? 'START' : frame > s.start + half - edge ? 'END' : 'BODY',
       };
     }
+  // (a finger may miss the line of the marks by a little)
+  const miss = Math.max(0, reach - 7) / 2;
+  if (y >= SHOT_BAR + 2 - miss && y <= SHOT_BAR + 2 + MARKS_H + miss) {
+    const mark = hitMarks(shots, frame, ppf, reach);
+    if (mark) return mark;
+  }
   // the shot under the pointer; its ends reach a little past it
   let lo = 0;
   let hi = shots.length - 1;

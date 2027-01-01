@@ -738,8 +738,8 @@ stay where they are in time:
 
 The answer is that of `film.camera` with `marks`: every mark of the shot, when the camera sets off
 for it, when it is there, and what it shows. In the browser the same is done with the diamonds of
-the edit timeline and the list in the Clip panel
-([The edit timeline](film-interface.md#the-edit-timeline)).
+the edit timeline and the list in the panel Clip
+([The marks of a camera](film-interface.md#the-marks-of-a-camera)).
 
 ### Plants before the lens
 

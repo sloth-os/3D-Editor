@@ -14,6 +14,7 @@ import { importMedia } from '../../io/media';
 import { cutOf } from '../../playback/film';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
+import { markHere, takeMarkOut } from './camera-marks';
 import { stripsOfShot } from './model';
 import { chooseShots, chooseStrips, editStateOf, known, NOTHING } from './state';
 
@@ -67,7 +68,7 @@ export function split(s: ProjectSession): void {
   if (r?.ok) chosen.value = chooseShots([(r.result as { shots: { id: string }[] }).shots[1].id]);
 }
 
-/** X: takes the chosen strips, transition or shots out. */
+/** X: takes the chosen strips, transition, mark of a camera or shots out. */
 export function remove(s: ProjectSession): void {
   const { chosen } = editStateOf(s);
   const c = chosen.peek();
@@ -77,6 +78,11 @@ export function remove(s: ProjectSession): void {
     if (run('film.strip_remove', { strip: ids }, 'ui')) chosen.value = NOTHING;
   } else if (c.transition) {
     if (run('film.transition', { shot: c.transition, type: 'CUT' }, 'ui')) chosen.value = NOTHING;
+  } else if (c.mark !== null) {
+    // never the shot, also when somebody else took the mark out meanwhile
+    const shot = film.shots.find((x) => c.shots.has(x.shot.id));
+    if (shot?.film.camera_marks?.marks[c.mark - 1]) takeMarkOut(s, shot, c.mark);
+    else chosen.value = chooseShots(c.shots);
   } else if (c.shots.size) {
     const shots = film.shots.filter((x) => c.shots.has(x.shot.id)).map((x) => x.shot.id);
     if (!shots.length) return;
@@ -88,6 +94,12 @@ export function remove(s: ProjectSession): void {
     ];
     if (runTogether(s, ops)) chosen.value = NOTHING;
   } else toast('Choose a strip, a shot or a transition first');
+}
+
+/** Takes shots out, whatever else is chosen. */
+export function removeShots(s: ProjectSession, shots: readonly string[]): void {
+  editStateOf(s).chosen.value = chooseShots(shots);
+  remove(s);
 }
 
 /** Lays copies of strips after the originals, or at a frame. */
@@ -270,6 +282,7 @@ export function addItems(s: ProjectSession, openSounds: () => void): MenuItem[] 
         }),
     },
     { label: 'Marker', shortcut: 'M', action: () => mark(s) },
+    { label: 'Camera mark', shortcut: 'Shift M', action: () => markHere(s) },
   ];
 }
 
