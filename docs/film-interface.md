@@ -1037,8 +1037,10 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - The script page has no revisions or coloured pages: **Save as file** keeps a draft.
 - Boards are drawn on one layer. Cards are dragged with a mouse; on a touch screen the arrows move
   them.
-- Voices and sounds are not recorded from the microphone: record them elsewhere and bring the file
-  in ([Bringing files in](#bringing-files-in)).
+- The microphone records lines of the script, one microphone at a time. Other sounds are recorded
+  elsewhere and brought in as files. Nothing takes noise or echo of a room out of a recording, and
+  the delay of a microphone is not measured: with **Keep the moment I spoke at**, a wireless one may
+  want a frame or two earlier.
 - Textures and weights are not painted and surfaces are not unwrapped by hand in these panels; props
   are scattered over an area by a form, not with a brush.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the
