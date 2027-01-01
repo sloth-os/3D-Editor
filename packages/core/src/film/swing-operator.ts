@@ -26,18 +26,13 @@ function report(w: FollowWritten, from: number, to: number, scene?: string) {
     ...(scene === undefined ? {} : { scene }),
     from,
     to,
-    chains: w.chains.map((c, i) => {
-      const s = w.motion.chains[i];
-      return {
-        name: c.name,
-        bones: c.bones,
-        stiffness: c.stiffness,
-        damping: c.damping,
-        widest_deg: Math.round(s.degrees),
-        tip_cm: round(s.metres * 100),
-        at_frame: s.frame,
-      };
-    }),
+    chains: w.chains.map(({ name, bones, stiffness, damping }) => ({ name, bones, stiffness, damping })),
+    tips: w.motion.chains.map((s) => ({
+      chain: s.name,
+      widest_deg: Math.round(s.degrees),
+      away_cm: round(s.metres * 100),
+      at_frame: s.frame,
+    })),
     track: w.track,
     strip: w.strip,
     replaced: w.replaced,

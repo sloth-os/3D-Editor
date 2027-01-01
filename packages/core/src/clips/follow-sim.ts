@@ -164,6 +164,7 @@ interface Body {
 }
 
 const NO_BODY: Body = { caps: [], low: new Map(), height: 1, thighs: [] };
+const TRUNK = /^(?:hips|spine|chest|upper_chest)/;
 const FINE = /^(?:hand|thumb|index|middle|ring|pinky|finger|toe|foot)/;
 
 function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlySet<string>): Body {
@@ -201,7 +202,8 @@ function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlyS
     }
     if (FINE.test(bone)) continue;
     const d = q.map((v) => Math.hypot(v[0], v[2])).sort((x, y) => x - y);
-    const r = d[Math.floor(d.length * 0.6)];
+    // what hangs beside a trunk was drawn close to it, and never comes closer than that: its full width then
+    const r = d[Math.floor(d.length * (TRUNK.test(bone) ? 0.9 : 0.6))];
     const lo = Math.min(...q.map((v) => v[1]));
     const hi = Math.max(...q.map((v) => v[1]));
     caps.push({ bone, a: [0, Math.min(lo + r, (lo + hi) / 2), 0], b: [0, Math.max(hi - r, (lo + hi) / 2), 0], r });
@@ -280,7 +282,7 @@ function read(fs: FrameState, s: Solver, wind: (p: Readonly<Vec3>) => Vec3): Pos
     });
     const z = Math.min(...s.body.low.get('hips')!.map((p) => transformPoint3(hips, p)[2]));
     if (level && hips[6] > 0.5 * size && z > floor + 0.1 * s.body.height * size)
-      seat = { z, x: hips[12], y: hips[13], r: 0.27 * s.body.height * size };
+      seat = { z, x: hips[12], y: hips[13], r: 0.17 * s.body.height * size };
   }
   const root = of(s.anchor);
   const at: Vec3 = [root[12], root[13], root[14]];
@@ -299,6 +301,8 @@ const mixVec = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   mix(a[2], b[2], u),
 ];
 const DOWN: Vec3 = [0, 0, -1];
+/** Bones longer than this share of the body are kept out of it in their middle too. */
+const LONG = 0.07;
 
 class Springs {
   private readonly x: Vec3[] = [];
@@ -416,19 +420,20 @@ class Springs {
         if (away > 0) v = vsub(v, vscale(way, away));
       };
       bend(spring.limit);
-      const bump = (c: Posed['caps'][number]): void => {
+      const bump = (c: Posed['caps'][number], part: number): void => {
         const ab = vsub(c.b, c.a);
         const close = (q: Readonly<Vec3>): Vec3 => {
           const t = dot3(vsub(q, c.a), ab) / Math.max(1e-12, dot3(ab, ab));
           return vadd(c.a, vscale(ab, Math.max(0, Math.min(1, t))));
         };
-        const q = vadd(head, vscale(dir, L));
+        const q = vadd(head, vscale(dir, L * part));
         const c0 = close(q);
         const off = vsub(q, c0);
         const far = length3(off);
         if (far >= c.r || far <= 1e-9) return;
         // a chain that is drawn lying in the body stays as deep as it is
-        const r = Math.min(c.r, 0.98 * length3(vsub(tip, close(tip))));
+        const plain = vadd(head, vscale(aim, L * part));
+        const r = Math.min(c.r, 0.98 * length3(vsub(plain, close(plain))));
         if (far >= r) return;
         const n1 = vscale(off, 1 / far);
         const to = vsub(vadd(c0, vscale(n1, r)), head);
@@ -438,8 +443,11 @@ class Springs {
         if (into < 0) v = vsub(v, vscale(n1, into));
         this.bumps++;
       };
-      for (const c of caps) if (c.bone !== bone.parent) bump(c);
-      for (const c of near) bump(c);
+      // the middle of a long bone first (a back is round), then its tip
+      for (const part of L > LONG * body.height * a.size ? [0.5, 1] : [1]) {
+        for (const c of caps) bump(c, part);
+        for (const c of near) bump(c, part);
+      }
       // on the ground, or on the seat: it lies there, however far that turns it
       let under = floor;
       if (seat) {

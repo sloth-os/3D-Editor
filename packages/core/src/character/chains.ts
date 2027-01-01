@@ -109,7 +109,7 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
     const line = tailLine(form.tail, tailRoot(design, marks), design.height);
     const n = form.tail.length > 0.25 ? 4 : 1;
     const points = Array.from({ length: n + 1 }, (_, i) => line[Math.round((i * (line.length - 1)) / n)]);
-    add('tail_swing', 'hips', points, form.tail.length > 0.25 ? 1.7 : 3, 0.3, 45);
+    add('tail_swing', 'hips', points, form.tail.length > 0.25 ? 2 : 3, 0.5, 45);
   }
   const { beard } = design.hair;
   if (beard === 'full' || beard === 'long') {
