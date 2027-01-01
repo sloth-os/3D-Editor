@@ -590,6 +590,13 @@
     border-radius: 20px;
     padding: 0 14px;
   }
+  .voices-take.review .voices-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .voices-take.review .btn {
+    justify-content: center;
+  }
   .voices-nudge > span {
     flex-basis: 100%;
     text-align: center;

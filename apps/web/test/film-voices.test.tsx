@@ -221,6 +221,32 @@ describe('the studio', () => {
     expect(studio.trouble.value).toMatch(/nothing was recorded/);
   });
 
+  it('counts again with a still picture when the page hangs while the picture plays', async () => {
+    expect(run('film.shots_from_script', {})).toBe(true);
+    const studio = new Studio(s, host);
+    // (the first line begins too early to have three seconds of picture before it)
+    studio.next();
+    studio.next();
+    await studio.record();
+    pass(0.2);
+    for (let i = 0; i < 2 && !studio.tooSlow.value; i++) {
+      now += 1.4;
+      vi.advanceTimersByTime(40);
+    }
+    expect(studio.tooSlow.value).toBe(true);
+    expect(studio.state.value).toBe('COUNT');
+    pass(3.5);
+    expect(studio.state.value).toBe('COUNT');
+    pass(1.2);
+    expect(studio.state.value).toBe('RECORDING');
+    studio.cancel();
+    // the next one does not try again
+    await studio.record();
+    pass(3.2);
+    expect(studio.state.value).toBe('RECORDING');
+    studio.leave();
+  });
+
   it('takes nothing when a recording is thrown away while its last samples come in', async () => {
     const studio = new Studio(s, host);
     await studio.record();

@@ -32,7 +32,7 @@ const BEFORE = 3.9;
 /** The voice in a quiet room, as a microphone hears it. */
 function room(voice: PcmSound, gain: number): PcmSound {
   const v = voice.channels[0]!;
-  const x = new Float32Array(v.length + Math.round((BEFORE + 6) * RATE));
+  const x = new Float32Array(v.length + Math.round((BEFORE + 3.5) * RATE));
   let r = 1;
   for (let i = 0; i < x.length; i++) {
     r = (r * 16807) % 2147483647;
@@ -57,7 +57,8 @@ test.use({
       '--ignore-gpu-blocklist',
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${MICROPHONE}%noloop`,
+      // (it begins again: on a machine so busy that the page counts twice, the voice comes again)
+      `--use-file-for-fake-audio-capture=${MICROPHONE}`,
     ],
   },
 });

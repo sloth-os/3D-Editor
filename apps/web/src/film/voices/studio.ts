@@ -66,6 +66,8 @@ export const COUNT_S = 3;
 const BEFORE_S = 0.8;
 /** Seconds of silence after the line that stop the recording. */
 const QUIET_S = 1.5;
+/** A page that hangs this long (s) at once, or half of it twice, cannot play the picture and count as well. */
+const HANGS_S = 1;
 /** The longest recording (s). */
 const LONGEST_S = 90;
 
@@ -136,6 +138,10 @@ export class Studio {
   readonly mic = signal<Microphone | null>(null);
   readonly devices = signal<MicDevice[]>([]);
   readonly settings = signal(savedSettings());
+  /** The picture stands still while somebody records: asked for, or because this device draws it too slowly. */
+  readonly still = signal(false);
+  /** It was the device. */
+  readonly tooSlow = signal(false);
   readonly review = signal<Review | null>(null);
   /** The last recording that was not kept: thrown away by mistake it can be fetched back. */
   readonly dropped = signal<Review | null>(null);
@@ -337,8 +343,11 @@ export class Studio {
     const { hear } = this.settings.peek();
     const t = transportOf(this.s);
     const { fps, length } = t.film;
-    const word = this.wordAt(line);
-    const shows = word !== null && length > 0;
+    const at = this.wordAt(line);
+    const shows = at !== null && length > 0;
+    const word = at ?? 0;
+    let runs = shows && !this.still.peek();
+    if (shows && !runs) this.show();
     const muted = t.muted.peek();
     if (!hear) t.muted.value = true;
     t.without.value = line.strip ? [line.strip.id] : [];
@@ -361,12 +370,30 @@ export class Studio {
     mic.start();
     let from = 0;
     let rolling = false;
+    let before = pressed;
+    let hung = 0;
     // a line at the very beginning of the film has no picture to run up to it: it waits for its turn
-    const roll = shows ? Math.min(COUNT_S, word / fps) : 0;
+    const roll = runs ? Math.min(COUNT_S, word / fps) : 0;
     const tick = () => {
       if (this.take !== take) return;
       const now = mic.now();
-      if (shows && !rolling && now - pressed >= COUNT_S - roll) {
+      const gap = now - before;
+      before = now;
+      if (gap > HANGS_S / 2) hung += gap > HANGS_S ? 2 : 1;
+      if (runs && rolling && hung >= 2 && this.state.peek() === 'COUNT') {
+        // whoever is to speak needs the count more than a picture that comes too late: counted again without it
+        runs = false;
+        t.pause();
+        t.seek(word);
+        batch(() => {
+          this.still.value = true;
+          this.tooSlow.value = true;
+        });
+        // (the picture it stands at is drawn meanwhile)
+        take.begins = now + COUNT_S + Math.min(3, gap);
+        take.hearing.setStart(take.begins);
+      }
+      if (runs && !rolling && now - pressed >= COUNT_S - roll) {
         rolling = true;
         from = Math.floor(word - roll * fps);
         const until = line.until
@@ -376,7 +403,7 @@ export class Studio {
         this.playing(from, Math.min(length, Math.max(until, said) + fps));
       }
       if (take.begins === null) {
-        if (!shows) take.begins = pressed + COUNT_S;
+        if (!runs) take.begins = pressed + COUNT_S;
         else if (rolling && t.playing.peek()) {
           // (the first picture may wait for its sound: only what has moved tells the time)
           const p = t.player.position();

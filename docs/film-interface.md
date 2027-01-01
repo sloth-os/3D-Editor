@@ -561,10 +561,12 @@ leaves the browser until **Keep** makes a take of it, as one step to undo.
 - **Check microphone** opens it without recording. The meter reads Quiet below -30 dB, Good level,
   and Too loud above -3 dB, where a recording begins to crackle. The microphone is taken as it is,
   without the browser's echo cancelling, noise suppression and automatic level.
-- **Recording settings**: which microphone; whether the film's other voices and sounds are heard
-  meanwhile (only with headphones: a loudspeaker would be recorded too); whether it stops by itself;
-  and whether a take keeps the moment it was spoken at. Without that its first word falls where the
-  line begins in the script's timing, however late it was spoken.
+- **Recording settings**: which microphone; whether the picture plays meanwhile (on a device that
+  draws it too slowly for that, it stands at the line by itself, and the count begins again);
+  whether the film's other voices and sounds are heard meanwhile (only with headphones: a
+  loudspeaker would be recorded too); whether it stops by itself; and whether a take keeps the
+  moment it was spoken at. Without that its first word falls where the line begins in the script's
+  timing, however late it was spoken.
 - A take is cut to its words, freed of rumble and brought to the loudness of the other voices; the
   mouth and the subtitles follow it ([film-sound.md](film-sound.md#recorded-voices)).
 - **Takes**: a line can have many. Press one to hear it in the film; press **Made voice** to go

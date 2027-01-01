@@ -489,6 +489,11 @@ function Controls({ s, studio, line }: { s: PanelProps['s']; studio: Studio; lin
         )}
       </div>
       {mic && <Meter studio={studio} />}
+      {studio.tooSlow.value && (
+        <p class="hint" data-testid="voices-slow">
+          This device draws the picture too slowly to play it while it records, so it stands still.
+        </p>
+      )}
       <details class="voices-settings">
         <summary>Recording settings</summary>
         {devices.length > 0 && (
@@ -506,6 +511,15 @@ function Controls({ s, studio, line }: { s: PanelProps['s']; studio: Studio; lin
             />
           </label>
         )}
+        <Checkbox
+          value={!studio.still.value}
+          testId="voices-runs"
+          label="Play the picture while recording (off: it stands at the line)"
+          onChange={(runs) => {
+            studio.still.value = !runs;
+            studio.tooSlow.value = false;
+          }}
+        />
         <Checkbox
           value={settings.hear}
           testId="voices-hear"
