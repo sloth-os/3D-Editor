@@ -188,7 +188,19 @@ const SETS: OperatorGroup = {
     {
       id: 'set.dress',
       title: 'Strew things about',
-      only: ['set', 'theme', 'model', 'where', 'at', 'radius', 'spacing', 'density', 'clear', 'seed'],
+      only: [
+        'set',
+        'theme',
+        'model',
+        'where',
+        'at',
+        'radius',
+        'spacing',
+        'density',
+        'clear',
+        'seed',
+        'scene',
+      ],
       units: { radius: ' m', spacing: ' m' },
       verb: 'Strew',
     },
@@ -380,6 +392,18 @@ const EFFECTS: OperatorGroup = {
       only: ['heading', 'speed', 'gusts', 'gust_size', 'sets', 'frame', 'over', 'remove'],
       verb: 'Blow',
     },
+    {
+      id: 'fx.pane_drops',
+      title: 'Drops on panes',
+      labels: { on: 'Only on', scene: 'In scene', from: 'First drop' },
+      verb: 'Rain',
+    },
+    {
+      id: 'fx.footprints',
+      title: 'Footprints',
+      labels: { scene: 'In scene', who: 'Of', on: 'In', fades: 'Gone after' },
+      verb: 'Press',
+    },
   ],
 };
 
@@ -449,7 +473,7 @@ const LIGHT: OperatorGroup = {
     {
       id: 'set.time_of_day',
       title: 'Time of day',
-      only: ['time', 'target', 'id', 'sun_azimuth', 'sun_elevation', 'mist', 'brightness'],
+      only: ['time', 'season', 'age', 'target', 'id', 'sun_azimuth', 'sun_elevation', 'mist', 'brightness'],
       labels: { ...SHOT_LOOK, sun_azimuth: 'Sun from', sun_elevation: 'Sun height' },
       verb: 'Set',
     },

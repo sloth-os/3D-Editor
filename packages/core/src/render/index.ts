@@ -103,6 +103,9 @@ import {
 import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } from './ao';
 import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
+import { PaneShade, isPane } from './film-drops';
+import { PrintShade } from './film-prints';
+import { groundSeenIn, leavesAnything } from './plain-ground';
 import {
   GroundShade,
   groundMapBytes,
@@ -993,6 +996,21 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   let skyShade: SkyShade | null = null;
   /** What the weather has left on the surfaces (`filmLight`). */
   let ground: GroundShade | null = null;
+  const drops = asFilm ? world.ground?.panes : undefined;
+  const wetPanes = drops?.objects ? new Set(drops.objects) : null;
+  /** Whether rain runs down the panes of an object: all, or those of what it hangs from. */
+  const rained = (id: string): boolean => {
+    if (!drops) return false;
+    for (let cur: string | null = id, k = 0; wetPanes && k < 64; k++) {
+      if (!cur) return false;
+      if (wetPanes.has(cur)) return true;
+      cur = scene.byId.get(cur)?.data.parent ?? null;
+    }
+    return true;
+  };
+  if (drops) r.panes = new PaneShade(drops);
+  const prints = asFilm ? world.ground?.prints : undefined;
+  if (prints) r.prints = new PrintShade(prints, world.ground?.snowing);
   /** World lighting of a rasterizer (the main view and the reflection probe faces). */
   const light = (ras: Rasterizer) => {
     if (!lights) return;
@@ -1004,6 +1022,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.bounce = bounce;
     ras.skyShade = skyShade;
     ras.ground = ground;
+    for (let i = 0; ras.prints && i < lights.count; i++) {
+      const [kind, , , , x, y, z] = lights.data.slice(i * LIGHT_STRIDE, (i + 1) * LIGHT_STRIDE);
+      if (kind === LIGHT_SUN && z < 0) ras.prints.sun ??= [-x, -y, -z];
+    }
     const boost = lights.studio ? 0.03 : 0;
     ras.ambient = env
       ? [0, 0, 0]
@@ -1074,6 +1096,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         : undefined;
       mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures, on));
       fallback = surfaceFromMaterial(null, hasColors);
+      if (drops && rained(o.object.id)) o.materials.forEach((m, i) => (mats[i].pane = isPane(m?.name)));
       if (mesh.paint) for (const m of [...mats, fallback]) m.painted = true;
       if (o.behind_clouds && sky?.model.clouds) for (const m of [...mats, fallback]) m.behindClouds = true;
     }
@@ -1149,8 +1172,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.objectIndex = d.objIndex;
     ras.itemIndex = d.itemIndex;
     ras.unlit = d.unlit;
+    ras.moves = moving.has(d.o);
     if (ground) {
-      ground.moves = moving.has(d.o);
+      ground.moves = ras.moves;
       ground.blanket = d.sheet;
     }
     if (d.texSpace) ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback, d.texSpace);
@@ -1174,7 +1198,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   /** What does not stand still while the shot runs. */
   const moves = asFilm ? movers(doc, opts.span) : () => false;
   const moving = new Set<RenderItem>(draws.flatMap(({ o }) => (moves(o) ? [o] : [])));
-  const weather = asFilm ? world.ground : null;
+  const weather =
+    asFilm && world.ground && (!!world.ground.people || groundSeenIn(world.ground)) ? world.ground : null;
   let rainMap: RainMap | null = null;
   let onLand = (_: (typeof draws)[number]): boolean => false;
   if (weather && bounds) {
@@ -2212,7 +2237,8 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (!solid && world?.environment === 'SKY' && world.clouds) bytes += MOST_CLOUD_BYTES;
   // wet ground and snow: the maps of what stands under the sky (film-ground.ts)
   const grounds = doc && [world, ...Object.values(doc.getFilm().scenes).map((x) => x.world)];
-  if (opts.filmLight && !solid && grounds?.some((w) => w?.ground)) bytes += groundMapBytes();
+  if (opts.filmLight && !solid && grounds?.some((w) => w?.ground && leavesAnything(w.ground)))
+    bytes += groundMapBytes();
   if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
   const ways = opts.shutter || (aovs.has('motion') && opts.ways);
   if (opts.linear && !solid && (ways || opts.lensBlur)) {

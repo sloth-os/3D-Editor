@@ -467,7 +467,6 @@ export class GroundShade {
     metallic: number,
     drinks: Drinks,
     pixel: number,
-    relief: number,
   ): boolean {
     this.snow = this.water = 0;
     const { state, table: T } = this;

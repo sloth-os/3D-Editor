@@ -47,6 +47,8 @@ import { registerRopeOperators } from './cloth/rope-operators';
 import { piecesOf, registerShatterOperator, removeShatter } from './shatter/operators';
 import { registerWaterOperators, removeWater } from './water/operators';
 import { describeSwarm, registerSwarmOperator, removeSwarm } from './swarm-operator';
+import { registerFootprints } from './footprints';
+import { registerPaneDrops } from './pane-drops';
 import { registerWindOperator } from './wind-operator';
 import { MAX_EMITTER_PARTICLES, MAX_SCENE_PARTICLES } from './types';
 
@@ -268,6 +270,8 @@ export function registerFxOperators(reg: OperatorRegistry): void {
   registerRopeOperators(reg);
   registerShatterOperator(reg);
   registerWindOperator(reg);
+  registerPaneDrops(reg);
+  registerFootprints(reg);
   registerSwarmOperator(reg);
   registerCrowdOperator(reg);
   registerEnergyOperators(reg);

@@ -138,7 +138,25 @@ export function groundedWorld(
     }
   }
   if (unit(g.people) > 0) now.people = unit(g.people);
+  if (g.panes && unit(g.panes.amount) > 0) {
+    const { from, ...panes } = g.panes;
+    // (what has run for long has done so by another number of seconds in every scene frame)
+    const seconds = from === undefined ? 600 + frame / fps : (frame - from) / fps;
+    if (seconds > 0) now.panes = { ...panes, seconds };
+  }
+  if (g.prints?.length) {
+    const prints = g.prints
+      .map((t) => {
+        const fills = !!t.fades || !!now.snowing;
+        const steps = t.steps.filter((s) => s[0] <= frame);
+        return { ...t, steps: steps.map((s) => [fills ? (frame - s[0]) / fps : 0, ...s.slice(1)]) };
+      })
+      .filter((t) => t.steps.length);
+    if (prints.length) now.prints = prints;
+  }
   // (rings in the puddles move; without them every frame has the same ground)
   if (now.rain) now.time = (frame - doc.getScene().frame_start) / fps;
-  return now.wet || now.puddles || now.snow || now.people ? { ...rest, ground: now } : rest;
+  return now.wet || now.puddles || now.snow || now.people || now.panes || now.prints
+    ? { ...rest, ground: now }
+    : rest;
 }

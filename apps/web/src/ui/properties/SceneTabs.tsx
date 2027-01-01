@@ -987,6 +987,8 @@ const GROUND_ROWS = [
   ['people', 'Wet People', 'How wet people are wherever they are, also under a roof'],
 ] as const;
 
+const DRY = { wet: 0, puddles: 0, snow: 0 };
+
 /** How wet and how snowed in the places of the project are (world.ground_set). */
 function GroundPanel(p: {
   w: WorldSettings;
@@ -995,7 +997,7 @@ function GroundPanel(p: {
   const g = p.w.ground;
   const change = (k: string, v: number, final = true) => {
     const keys = k === 'people' ? g?.keys : g?.keys?.map((x) => ({ ...x, [k]: v }));
-    p.set('ground', { wet: 0, puddles: 0, snow: 0, ...g, ...(keys && { keys }), [k]: v }, final);
+    p.set('ground', { ...DRY, ...g, ...(keys && { keys }), [k]: v }, final);
   };
   return (
     <Panel title="Wet and Snow" id="world-ground">
@@ -1011,6 +1013,18 @@ function GroundPanel(p: {
           />
         </Row>
       ))}
+      <Row label="On Panes" title="Drops and runs on window panes (pictures of the film)">
+        <NumberField
+          value={g?.panes?.amount ?? 0}
+          min={0}
+          max={1}
+          step={0.01}
+          testId="world-ground-panes"
+          onChange={(amount, final) =>
+            p.set('ground', { ...DRY, ...g, panes: { seed: 1, ...g?.panes, amount } }, final)
+          }
+        />
+      </Row>
       <Row label="">
         <Checkbox
           value={!!g?.falls}

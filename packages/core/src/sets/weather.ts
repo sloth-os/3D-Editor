@@ -3,6 +3,7 @@ import { BEGINS, STOPS, weatherTold } from '../audio/picture/weather';
 import type { SceneDoc } from '../doc/scene-doc';
 import { getShots } from '../desk/shots';
 import type { GroundCover, GroundState, SceneHour, WorldSettings } from '../doc/types';
+import { leavesAnything } from '../render/plain-ground';
 import { GROUND_PARTS, groundAtFrame, groundedWorld, withGroundKeys } from '../eval/ground';
 import { parseFountain } from '../film/fountain';
 import { refuse, sceneNumberParam } from '../film/params';
@@ -26,8 +27,7 @@ const DRY: GroundCover = { wet: 0, puddles: 0, snow: 0 };
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const share = (what: string) => z.number().min(0).max(1).optional().describe(what);
 
-const has = (g: GroundState): boolean =>
-  !!(g.wet || g.puddles || g.snow || g.falls || g.people || g.keys?.length);
+const has = (g: GroundState): boolean => !!g.panes || !!g.prints || leavesAnything(g);
 
 /** Writes the ground of a scene, or of the project, by what it was. */
 function writeGround(doc: SceneDoc, scene: string | undefined, g: GroundState | null): void {
@@ -363,7 +363,9 @@ function giveWeather(ctx: OperatorContext, scene: string | undefined, w: Wish) {
         { frame: w.from, ...scaled(recipe.first) },
       ],
     };
-  writeGround(doc, scene, ground);
+  // (drops on panes and prints of feet are effects of their own: fx.pane_drops, fx.footprints)
+  const { panes, prints } = worldOf(doc, scene).world.ground ?? {};
+  writeGround(doc, scene, { ...ground, ...(panes && { panes }), ...(prints && { prints }) });
 
   // the light that goes with it
   let time: string | null = null;

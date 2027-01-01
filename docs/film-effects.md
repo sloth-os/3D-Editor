@@ -276,6 +276,83 @@ minute, snow settles, and after the last drop the place dries again. `fx.add` wr
 world of the scene; `wets: false` leaves the place as it is. [Weather](film-sets.md#weather) tells
 what that looks like, and how `set.weather` brings rain with its light and clouds in one call.
 
+### Drops on panes
+
+Rain on a window tells the weather from inside. `fx.pane_drops` puts it there, in the pictures of a
+film: beads gather on the pane, each at its own time; the heavy ones run down, wander, wipe the
+beads from their way and leave a thin trail. A drop shows what lies behind the pane upside down, the
+sky at its bottom and the ground at its top, and lamps glint in it.
+
+```jsonc
+// fx.pane_drops: the lamp room in the storm of scene 1
+{ "on": "Lamp Room", "scene": "1", "amount": 0.8 }
+// fx.pane_drops: it begins to rain while she looks out
+{ "scene": "4", "amount": 0.5, "from": 120 }
+```
+
+- A pane is what carries a material with glass, pane or window in its name; the glass of lamps,
+  lenses, lanterns and bottles is none. Lit windows that one cannot look through have drops too.
+- It is a part of the [ground](film-look.md#wet-ground-and-snow) of the scene's world: numbers, no
+  particles. Every frame follows from the place on the pane, the seed and the seconds since the
+  first drop; both faces of a pane have the same drops.
+- It brings no rain by itself, and no wet street: `set.weather` or `fx.add` does. A weather given
+  later keeps the drops (`DRY` takes them away with the rest).
+- The plain renderer, the path tracer and the browser's viewport do not draw them.
+
+### `fx.pane_drops`
+
+Answer: `{scene, panes, drops}`: on how many objects, and what was written.
+
+| Parameter | Meaning                                                                      |
+| --------- | ---------------------------------------------------------------------------- |
+| `on`      | a set or objects (id or name), with what hangs from them; default every pane |
+| `scene`   | number of a scene of the script; default the world of the project            |
+| `amount`  | 0.2 a few beads, 0.6 a rainy day (default), 1 a storm against the window     |
+| `from`    | scene frame of the first drop; default: it has rained on them for long       |
+| `seed`    | another seed, other drops (default 1)                                        |
+| `remove`  | take them away                                                               |
+
+### Footprints
+
+Who walks through snow, over a beach or through mud leaves prints. `fx.footprints` looks where the
+feet of a scene's people and animals come down, in the shots as they are now, and writes each step
+into the scene's world: a picture of the film then shows a print from the moment its foot is down.
+
+```jsonc
+// fx.footprints: everybody in scene 7, on whatever lies there
+{ "scene": "7" }
+// fx.footprints: her steps at the edge of the water, gone after ten seconds
+{ "scene": "2", "who": ["Ida"], "on": "SAND", "fades": 10 }
+```
+
+- **The form** is a hollow with a rim: a sole with its heel, a bare foot with toes, a paw, a hoof,
+  as long as the foot, turned as it stands, deeper under who is heavy, runs or stamps. Snow gives
+  way furthest (7 cm), sand and mud about 2 to 3 cm; mud shines. One looks into the hollow, and its
+  edge throws a shadow into it.
+- **Where**: `FOUND` takes sand and mud where the set has them, snow where snow lies at that frame
+  ([weather](film-sets.md#weather)), a meadow that is soaked as mud, and leaves no prints on stone
+  and wood. `on` names the ground for all steps.
+- **They fade** while it snows: a snowfall fills them in a minute and a half, a blizzard in under
+  one. `fades` lets them go by themselves: wind over dry sand, water that runs back.
+- The steps of earlier shots of the scene are there in the later ones. They are numbers of the scene
+  and do not follow a walk that is changed: **call it again after a walk has changed**; it replaces
+  the prints of the same people. A longer or shorter shot moves them with the film.
+- The surface itself stays level: a hollow has no outline against the sky, and grass does not lean
+  away. The plain renderer, the path tracer and the browser's viewport do not draw prints.
+
+### `fx.footprints`
+
+Answer: `{scene, trails: [{who, on, steps}]}`. It refuses when nobody sets a foot on such ground.
+
+| Parameter | Meaning                                                                    |
+| --------- | -------------------------------------------------------------------------- |
+| `scene`   | number of a scene of the script that has its shots and walks               |
+| `who`     | characters (name or id); default everybody who walks there                 |
+| `on`      | `FOUND` (default), `SNOW`, `SAND` or `MUD`                                 |
+| `depth`   | 1 as deep as this ground gives way (default), 0.2 to 3                     |
+| `fades`   | seconds after which a print is gone; default: only falling snow fills them |
+| `remove`  | take them away, those of `who` or all                                      |
+
 ## The set of an effect
 
 A film has several sets, and they may stand at the same place of the scene; a shot shows only the
@@ -947,6 +1024,8 @@ that fills the picture, or a finer look, costs in proportion to the pixels it co
 | `fx.bolt` ARC or BEAM                         | 0.1           |                                      |
 | `fx.bolt` LIGHTNING, with its sun and shadows | 0.4           | only in the frames it is seen        |
 | `fx.trail`                                    | under 0.1     |                                      |
+| `fx.pane_drops`                               | under 0.1     |                                      |
+| `fx.footprints`                               | under 0.1     | 0.1 to 1 s to find the steps         |
 | `fx.dissolve` of a character                  | 0.2           |                                      |
 | `fx.shatter`, some 60 pieces                  | 0.3           | 1 to 4 s for the pieces and the fall |
 | `fx.crowd`, a flock of 60                     | under 0.1     |                                      |

@@ -29,6 +29,10 @@ export interface PlainSurface {
 export const groundSeenIn = (g: GroundState | null | undefined): g is GroundState =>
   !!g && (g.wet > 0 || g.puddles > 0 || g.snow > 0);
 
+/** Whether it may at some time: what drops on panes alone do not. */
+export const leavesAnything = (g: GroundState): boolean =>
+  !!(g.wet || g.puddles || g.snow || g.falls || g.people || g.keys?.length);
+
 /** Wets a surface whose normal looks up by `nz`, and lays snow on it; `open`: the share of the sky over it. */
 export function wetPlainly(s: PlainSurface, g: GroundState, nz: number, open: number): void {
   const wet = g.wet * open * (nz > 0.5 ? 1 : 0.75);
