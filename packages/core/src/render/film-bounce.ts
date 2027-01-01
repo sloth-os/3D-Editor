@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { FilmLamp } from './film-shadows';
 import { lampReach } from './film-shadows';
+import { patternAt, type LampPattern } from './light-pattern';
 import { cornersOf, orthoView, perspectiveView, type Bounds, type RenderView } from './view';
 
 /*
@@ -42,10 +43,15 @@ export interface CoarsePicture {
 export type CoarsePass = (view: RenderView, width: number, height: number) => CoarsePicture;
 
 /** A light whose bounce is followed; `color` is its intensity (or, for the sun, its irradiance). */
-export type BounceLight =
-  | { kind: 'sun'; toLight: Vec3; color: Vec3 }
-  | { kind: 'point' | 'area'; lamp: FilmLamp; color: Vec3 }
-  | { kind: 'spot'; lamp: FilmLamp; color: Vec3; angle: number; cosHalf: number; smooth: number };
+export type BounceLight = {
+  color: Vec3;
+  /** What it shines through. */
+  pattern?: LampPattern | null;
+} & (
+  | { kind: 'sun'; toLight: Vec3 }
+  | { kind: 'point' | 'area'; lamp: FilmLamp }
+  | { kind: 'spot'; lamp: FilmLamp; angle: number; cosHalf: number; smooth: number }
+);
 
 /** Whether a ball touches what a view sees. */
 export function seesBall(view: RenderView, c: Vec3, radius: number): boolean {
@@ -66,6 +72,7 @@ class Patches {
   data: number[] = [];
   private bright = 0;
   private given = 0;
+  private readonly through = new Float64Array(3);
 
   /**
    * The squares of `block` pixels from (x0, y0) to (x1, y1) of a picture. `power` is the light through a
@@ -78,7 +85,7 @@ class Patches {
     block: number,
     [x0, y0, x1, y1]: readonly number[],
     skip: readonly number[] | null,
-    color: Vec3,
+    { color, pattern }: BounceLight,
     power: (x: number, y: number) => number,
   ): void {
     const { right: R, up: U, forward: F, eye: E, ortho } = view;
@@ -104,12 +111,21 @@ class Patches {
             if (!(light > 0)) continue;
             const s = ortho ? 1 : z;
             const q = [0, 1, 2].map((j) => E[j] + F[j] * z + (R[j] * a + U[j] * b) * s);
-            const w = light;
+            let w = light;
+            const t = this.through;
+            if (pattern) {
+              // (as wide as the pixel: what a pattern lets through in the mean is what comes back)
+              patternAt(pattern, q[0], q[1], q[2], step[0] * s, t);
+              const most = Math.max(t[0], t[1], t[2]);
+              if (!(most > 1e-4)) continue;
+              w *= most;
+              for (let j = 0; j < 3; j++) t[j] /= most;
+            }
             sum += w;
             for (let j = 0; j < 3; j++) {
               at[j] += q[j] * w;
               n[j] += p.normal[i * 3 + j] * w;
-              c[j] += Math.min(1, p.color[i * 3 + j]) * w;
+              c[j] += Math.min(1, p.color[i * 3 + j]) * (pattern ? w * t[j] : w);
             }
             square += (q[0] ** 2 + q[1] ** 2 + q[2] ** 2) * w;
             area += step[0] * step[1] * s * s;
@@ -193,7 +209,7 @@ export function bouncePatches(
           [1, 2, 6][k],
           [mid - r, mid - r, mid + r, mid + r],
           k ? [mid - inner, mid - inner, mid + inner, mid + inner] : null,
-          l.color,
+          l,
           flux,
         );
       });
@@ -222,7 +238,7 @@ export function bouncePatches(
         4,
         [0, 0, SPOT_VIEW, SPOT_VIEW],
         null,
-        l.color,
+        l,
         (x, y) => {
           const c = 1 / Math.sqrt(1 + x * x + y * y);
           const t = Math.min(1, Math.max(0, (c - l.cosHalf) / (l.smooth || 1e-6)));
@@ -248,7 +264,7 @@ export function bouncePatches(
         block,
         [0, 0, side, side],
         null,
-        l.color,
+        l,
         (x, y) => {
           const c = 1 / Math.sqrt(1 + x * x + y * y);
           let light = px * px * c * c * c;

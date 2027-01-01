@@ -52,6 +52,7 @@ export function mediaUses(doc: SceneDoc): Map<string, string[]> {
   for (const m of doc.listMaterials()) note(uses, m, `material ${m.name}`);
   for (const s of doc.listStrips()) note(uses, s, `strip ${s.name}`);
   for (const c of doc.listCurves()) note(uses, c, `text ${c.name}`);
+  for (const l of doc.listLights()) note(uses, l, `light ${l.name}`);
   for (const o of doc.listObjects()) note(uses, o, `object ${o.name}`);
   note(uses, doc.getWorld(), 'the world');
   const { scenes, ...film } = doc.getFilm();

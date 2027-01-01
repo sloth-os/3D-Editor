@@ -27,6 +27,7 @@ import { registerSceneToolsOperators } from './scene-tools';
 import { registerPhysicsOperators } from './physics';
 import { registerDriverOperators } from './driver';
 import { registerLightCameraOperators } from './light-camera';
+import { registerLightPatternOperators } from './light-pattern';
 import { registerDeskShotOperators } from './desk-shots';
 import { registerDeskActorOperators } from './desk-actors';
 import { registerDeskMotionOperators } from './desk-motion';
@@ -61,6 +62,7 @@ export function createOperatorRegistry(): OperatorRegistry {
   registerViewOperators(reg);
   registerDataOperators(reg);
   registerLightCameraOperators(reg);
+  registerLightPatternOperators(reg);
   registerMeshEditOperators(reg);
   registerMeshCutOperators(reg);
   registerMeshBuildOperators(reg);

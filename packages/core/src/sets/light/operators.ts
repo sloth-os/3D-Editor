@@ -789,7 +789,7 @@ function ofProject(ctx: OperatorContext, hour: HourRequest | null, only: string 
     const r = rewrite(ctx, set, request, extras);
     const room = r.now.info.world?.environment !== 'SKY';
     const world = doc.getWorld();
-    placeWorld(doc, r.now);
+    placeWorld(doc, r.now, set);
     // the world of the project is that of a place outside where there is one
     if (sky || room) doc.updateWorld(world);
     if (!room) sky ??= r.now.info.world ?? null;

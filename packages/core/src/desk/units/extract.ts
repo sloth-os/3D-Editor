@@ -379,6 +379,7 @@ export function extractUnit(doc: SceneDoc, spec: UnitSpec, o: { deskVersion: str
     'data',
     'material',
     'texture_image',
+    'light_image',
     'modifier',
     'bevel_object',
     'particle_object',

@@ -22,14 +22,14 @@ import { DESK_PROPS } from '../props';
  *   instance_collection; particle_systems[].settings instance_object, instance_collection and
  *   instance_weights[].object; nla_tracks[].strips[].action; custom_props.desk_actor.
  * - CurveData.bevel_object, CameraData.dof_focus_object, MaterialData.textures[channel].image
- *   ('' is none), CollectionData.parent.
+ *   ('' is none), LightData.pattern.image, CollectionData.parent.
  * - Drivers: target_id and variables[].target_id, by their target type.
  * Not ids, never remapped: constraint subtargets and parent_bone (bone names), BoneData.parent,
  * F-curve paths; ids inside desk_tether_flights (a scene-owned prop, never in a unit).
  *
  * Cutting a reference (the map gives null): a parent goes (parent null), a constraint whose target
  * is cut goes, a weight entry goes, an NLA strip goes, desk_actor goes, a collection becomes the scene collection, a
- * texture's image becomes '' and every other field becomes null.
+ * texture's image becomes '', a light loses the pattern whose picture goes, and every other field becomes null.
  */
 
 /** A record: the stored fields of a datablock (minus `id`). */
@@ -55,6 +55,7 @@ export type RefSite =
   | 'bevel_object'
   | 'dof_focus_object'
   | 'texture_image'
+  | 'light_image'
   | 'collection_parent';
 
 /** One reference of a record. */
@@ -119,6 +120,7 @@ export const REF_KINDS = [
   'objects',
   'curves',
   'cameras',
+  'lights',
   'materials',
   'collections',
 ] as const satisfies readonly DatablockKind[];
@@ -212,6 +214,12 @@ export function mapRecordRefs(kind: DatablockKind, record: UnitRecord, map: RefM
     case 'cameras':
       if (typeof r.dof_focus_object === 'string' && r.dof_focus_object)
         r.dof_focus_object = map('objects', r.dof_focus_object, 'dof_focus_object');
+      break;
+    case 'lights':
+      if (isRecord(r.pattern) && typeof r.pattern.image === 'string' && r.pattern.image) {
+        const image = map('images', r.pattern.image, 'light_image');
+        r.pattern = image === null ? null : { ...r.pattern, image };
+      }
       break;
     case 'materials':
       if (isRecord(r.textures)) {

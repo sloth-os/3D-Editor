@@ -7,6 +7,7 @@ import type {
   CameraData,
   CurveData,
   LightData,
+  LightPattern,
   MaterialData,
   ObjectData,
   ObjectType,
@@ -580,6 +581,8 @@ export class SceneEvaluator {
         const light = fs.get<LightData>('light', o.data) ?? undefined;
         const lit = light && view ? view.light(o.id, light) : light;
         ev.light = lit ?? light;
+        const moved = movingPattern(ev.light?.pattern, doc.getScene(), frame);
+        if (moved) ev.light = { ...ev.light!, pattern: moved };
         if (light && !lit) ev.visible = ev.renderVisible = false;
       } else if (o.type === 'CAMERA' && o.data) {
         const cam = fs.get<CameraData>('camera', o.data);
@@ -631,7 +634,7 @@ export class SceneEvaluator {
     }
     const scene = doc.getScene();
     const sceneWorld = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
-    const world = driftingSky(view ? view.world(sceneWorld) : sceneWorld, scene, frame);
+    const world = movingWorld(view ? view.world(sceneWorld) : sceneWorld, scene, frame);
     const activeCamera = scene.camera ? (byId.get(scene.camera) ?? null) : null;
     return {
       frame,
@@ -648,11 +651,27 @@ export class SceneEvaluator {
   }
 }
 
-/** The world with its clouds as far as the wind has carried them at a frame. */
-function driftingSky(world: WorldSettings, scene: SceneSettings, frame: number): WorldSettings {
-  const c = world.clouds;
-  if (!c?.speed || world.environment !== 'SKY') return world;
-  return { ...world, clouds: { ...c, time: (frame - scene.frame_start) / (scene.fps || 24) } };
+/** Seconds of the scene that have gone by at a frame. */
+const secondsAt = (scene: SceneSettings, frame: number): number =>
+  (frame - scene.frame_start) / (scene.fps || 24);
+
+/** A pattern in the light as it has moved by a frame: leaves in the wind, water; null: it stands still. */
+const movingPattern = (
+  p: LightPattern | null | undefined,
+  scene: SceneSettings,
+  frame: number,
+): LightPattern | null => (p?.speed ? { ...p, time: secondsAt(scene, frame) } : null);
+
+/** The world with its clouds as far as the wind has carried them at a frame, and what its sun shines through. */
+function movingWorld(world: WorldSettings, scene: SceneSettings, frame: number): WorldSettings {
+  const c = world.clouds?.speed && world.environment === 'SKY' ? world.clouds : null;
+  const pattern = movingPattern(world.sun_pattern, scene, frame);
+  if (!c && !pattern) return world;
+  return {
+    ...world,
+    ...(c && { clouds: { ...c, time: secondsAt(scene, frame) } }),
+    ...(pattern && { sun_pattern: pattern }),
+  };
 }
 
 /**
