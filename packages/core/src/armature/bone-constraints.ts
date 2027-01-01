@@ -5,7 +5,9 @@ import { quatFromEuler } from '../math/quat';
 import { transformPoint3 } from '../math/vec3';
 import type { ConstraintData, ConstraintType } from '../doc/types';
 import { composeTRS, decomposeTRS, rotateAbout, rotationBetween, rotationPart } from './bone-math';
-import { axisLengths, scaleColumn, withTranslation } from '../constraints/math';
+import { resolveEulerOrder } from '../constraints/copy';
+import { axisLengths, eulerToMatrix, matrixToEuler, scaleColumn, withTranslation } from '../constraints/math';
+import { constraintEulerOrderSchema } from '../constraints/schemas';
 import { TRACK_INDEX, UP_INDEX, trackToRotation } from '../constraints/track';
 
 /*
@@ -138,7 +140,12 @@ const limitRotationSchema = z.object({
   max_y: z.number().default(0).describe('Radians'),
   min_z: z.number().default(0).describe('Radians'),
   max_z: z.number().default(0).describe('Radians'),
-  euler_order: eulerOrder,
+  euler_order: constraintEulerOrderSchema
+    .default('AUTO')
+    .describe(
+      'Order in which the rotation is split into angles (AUTO = XYZ). The axis that may turn past 90° must not ' +
+        'be the middle one: ZXY for a head that turns about its bone (Y)',
+    ),
   use_legacy_behavior: z
     .boolean()
     .default(false)
@@ -367,7 +374,8 @@ export function applyBoneConstraint(c: ConstraintData, owner: Mat4, env: BoneCon
       if (!p.use_limit_x && !p.use_limit_y && !p.use_limit_z) return owner;
       const own = toSpace(owner, p.owner_space, env.frame, env);
       const d = decomposeTRS(own);
-      const e = eulerFromRotation(rotationPart(own));
+      const order = resolveEulerOrder(p.euler_order);
+      const e = order === 'XYZ' ? eulerFromRotation(rotationPart(own)) : matrixToEuler(own, order);
       const lim: [boolean, number, number][] = [
         [p.use_limit_x, p.min_x, p.max_x],
         [p.use_limit_y, p.min_y, p.max_y],
@@ -385,7 +393,8 @@ export function applyBoneConstraint(c: ConstraintData, owner: Mat4, env: BoneCon
         e[k] = clamped;
       }
       if (!changed) return owner;
-      const res = composeTRS({ location: d.location, rotation: quatFromEuler(e), scale: d.scale });
+      const rotation = order === 'XYZ' ? quatFromEuler(e) : decomposeTRS(eulerToMatrix(e, order)).rotation;
+      const res = composeTRS({ location: d.location, rotation, scale: d.scale });
       return fromSpace(res, p.owner_space, env);
     }
     case 'IK':

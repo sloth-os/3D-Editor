@@ -82,6 +82,13 @@ function rampInfluence(
 
 const LOOK_PREFIX = 'Look ';
 const LOOK_LIMIT = 'Look Limit';
+/**
+ * How far neck and head of a film character turn to a side (degrees): about evenly, or the skin between
+ * them narrows until one looks down the collar.
+ */
+const FILM_TURNS = { neck: 45, head: 65 } as const;
+/** How far round a film character's face goes (degrees from straight ahead of its chest). */
+export const FACE_TURNS = FILM_TURNS.neck + FILM_TURNS.head;
 /** The constraint types a look puts on a neck and head: a person's TRACK_TO, an animal's DAMPED_TRACK. */
 const LOOK_TYPES: ReadonlySet<string> = new Set(['TRACK_TO', 'DAMPED_TRACK']);
 /** Whether constraint `c` is a look (lookAtObject's), not the limit that keeps a head from turning round. */
@@ -122,7 +129,12 @@ export function lookAtObject(
   const share = Math.min(1, Math.max(0, o.share ?? 1));
   // the head goes on from where the neck has brought it
   const neck = Math.min(0.5, share / 1.5);
-  const rig: { bone: string; weight: number; type: ConstraintType; params: Record<string, unknown> }[] = human
+  const rig: {
+    bone: 'neck' | 'head';
+    weight: number;
+    type: ConstraintType;
+    params: Record<string, unknown>;
+  }[] = human
     ? [
         { bone: 'neck', weight: neck, type: 'TRACK_TO', params: PERSON_LOOK },
         { bone: 'head', weight: (share - neck) / (1 - neck), type: 'TRACK_TO', params: PERSON_LOOK },
@@ -191,8 +203,13 @@ export function lookAtObject(
         const limit = list.findIndex((x) => x.name === LOOK_LIMIT);
         list.splice(limit >= 0 ? limit : list.length, 0, c);
       }
-      if (human && bone === 'head' && !list.some((x) => x.name === LOOK_LIMIT))
-        list.push(
+      // (a mannequin's neck may turn half way round: nobody sees its skin twist)
+      const round = meta.film ? FILM_TURNS[bone] : bone === 'head' ? 80 : null;
+      const old = list.findIndex((x) => x.name === LOOK_LIMIT);
+      if (human && round !== null && (old < 0 || meta.film))
+        list.splice(
+          old < 0 ? list.length : old,
+          old < 0 ? 0 : 1,
           createConstraint('LIMIT_ROTATION', {
             name: LOOK_LIMIT,
             show_expanded: false,
@@ -202,10 +219,12 @@ export function lookAtObject(
               use_limit_z: true,
               min_x: -55 * DEG,
               max_x: 55 * DEG,
-              min_y: -80 * DEG,
-              max_y: 80 * DEG,
+              min_y: -round * DEG,
+              max_y: round * DEG,
               min_z: -35 * DEG,
               max_z: 35 * DEG,
+              // (split the other way a turn past 90° reads as three half turns)
+              ...(meta.film ? { euler_order: 'ZXY' } : {}),
               owner_space: 'LOCAL',
             },
           }),
