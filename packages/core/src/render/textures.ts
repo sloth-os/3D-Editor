@@ -286,6 +286,12 @@ export class TextureCache {
     return file && decodedOf(file).image;
   }
 
+  /** Whether an image has no clear parts by its kind of file. */
+  solid(imageId: string): boolean {
+    const file = this.doc.getImageBytes(imageId);
+    return !!file && sniffImageMime(file) === 'image/jpeg';
+  }
+
   /** The image with its mip levels for `use`. */
   mips(imageId: string | undefined, use: MipUse, threshold = 0.5): MipTexture | null {
     const d = this.entry(imageId);
@@ -690,8 +696,11 @@ export function surfaceMaps(
     out.group = at >= 0 ? at : groups.push(out) - 1;
     return out;
   };
+  // (where another picture cuts it out, a file without alpha need not be asked at every sample)
+  const cut = m.textures?.alpha?.image && m.textures.base_color?.image;
+  const plain = cut ? textures.solid(m.textures!.base_color!.image) : false;
   const out: SurfaceMaps = {
-    base: get('base_color', blend === 1 ? 'cutout' : blend === 2 ? 'blend' : 'colour'),
+    base: get('base_color', plain || !blend ? 'colour' : blend === 1 ? 'cutout' : 'blend'),
     metallic: get('metallic', 'data', 2),
     roughness: get('roughness', 'data', 1),
     normal: (m.normal_strength ?? 1) > 0 ? get('normal', 'normal') : null,

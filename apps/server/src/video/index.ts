@@ -419,7 +419,7 @@ export class VideoExports {
           height,
           duration_s: Math.round((frames / fps) * 1000) / 1000,
           shots: plan.shots.length,
-          pictures: { drawn: 0, kept: 0, repeated: 0 },
+          pictures: { drawn: 0, regraded: 0, kept: 0, repeated: 0 },
           sound: null,
           check: null,
         },
@@ -906,11 +906,15 @@ export class VideoExports {
             ...environment,
             pictures:
               cfg.filmCacheMaxBytes > 0
-                ? { dir: path.join(cfg.filmCacheDir, job.project), version: await rendererVersion() }
+                ? {
+                    dir: path.join(cfg.filmCacheDir, job.project),
+                    version: await rendererVersion(),
+                    most: cfg.filmCacheMaxBytes,
+                  }
                 : null,
-            onPictures: (drawn, kept) => {
-              this.ctx.metrics?.filmPictures.inc({ source: 'drawn' }, drawn);
-              this.ctx.metrics?.filmPictures.inc({ source: 'kept' }, kept);
+            onPictures: (n) => {
+              for (const source of ['drawn', 'regraded', 'kept'] as const)
+                this.ctx.metrics?.filmPictures.inc({ source }, n[source]);
             },
           },
           {
@@ -998,7 +1002,7 @@ export class VideoExports {
   /** Takes the speed of a film's pictures over for the next estimates, when enough were drawn. */
   private learnFilm(job: ExportJob, ms: number | undefined): void {
     const { pictures, params, width, height } = job.film!;
-    if (!ms || pictures.drawn < 24 || pictures.drawn < pictures.kept) return;
+    if (!ms || pictures.drawn < 24 || pictures.drawn < pictures.kept + pictures.regraded) return;
     const preset = qualityPreset(params.quality, width, height);
     const cost = 1 + 0.25 * (preset.samples - 1);
     const processes = Math.max(1, job.render?.processes ?? 1);

@@ -130,6 +130,37 @@ the mesh. Two lays give the mesh a UV map in metres, made from its shape:
 
 A mesh that has a UV map of its own keeps it; such objects get BOX.
 
+## Leaves
+
+`texture.generate {kind: 'LEAVES', species, season}` makes twigs: real outlines with veins and
+stalks, leaf over leaf with the shade one throws on the next, in several tones, cut out of a clear
+picture. In autumn leaves turn at different speeds, some are spotted or eaten. They go on cards:
+planes with a UV map. The crowns, hedges, ivy and ferns of the sets wear them by themselves
+([film-sets.md](film-sets.md), "Leaves").
+
+`species`: `OAK`, `BIRCH`, `MAPLE`, `WILLOW`, `BEECH`, `CHESTNUT`, `FIR`, `PINE`, `IVY`, `FERN`,
+`GRASS`, `REED`, `OLIVE`, `BLOSSOM`. `season`: `SPRING`, `SUMMER`, `AUTUMN`, `WINTER` (the last
+leaves; firs, pines, ivy and olives stay green all year).
+
+A picture is twice as wide as high and holds three cut-outs, each with its foot at the middle of the
+lower edge:
+
+| `part`   | u          | Shows                                                                |
+| -------- | ---------- | -------------------------------------------------------------------- |
+| `TWIG`   | 0 – 0.25   | One twig, twice as high as wide                                      |
+| `TWIG_B` | 0.25 – 0.5 | Another one                                                          |
+| `BOUGH`  | 0.5 – 1    | A bough with many twigs; its leaves are as large, so it is 2.3 times |
+| `ALL`    | 0 – 1      | The whole picture, for a mesh whose UV map picks the cut-outs itself |
+
+The result gives the metres that each cut-out stands for (`cells[].metres`, its height) and the
+share of it that is covered. Colours outside the outline are those of the leaves beside it, so that
+no dark or light seam shows; with distance a cut-out keeps the area it covers. Four files: colour,
+outline, bumps, shine; 1024 × 512 pixels at `resolution: 1024`, about 0.4 MB.
+
+In a set they cost little: a picture of a wood takes about a fifth longer than with painted strokes,
+one of a street about a tenth ([film-sets.md](film-sets.md), "Leaves", has the table). The browser's
+viewport shows them with their holes, but without the wind and the light that shines through.
+
 ## Dressing sets and characters
 
 `texture.dress` gives every material of a [film set](film-sets.md), a
@@ -339,25 +370,25 @@ show none.
 
 ## Operators
 
-| Operator                 | Parameters                                                                                                                                                                            | Does                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `texture.image_import`   | `data_base64`, `name`                                                                                                                                                                 | Brings in a PNG, JPEG, `.hdr` or `.exr` file (32 MB at most); the same file is kept once |
-| `texture.generate`       | `kind`, `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name`                                   | Makes a material of the library and puts it on; without a target only its images         |
-| `texture.dress`          | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                     | Gives every material of a set, a character or objects what suits it                      |
-| `texture.decal`          | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`        | Puts letters, a picture, dirt, rust, moss or snow on a surface                           |
-| `texture.assign`         | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user` | Puts an image on a material                                                              |
-| `texture.remove`         | `channel` (default: all), `material` or `object` + `slot`                                                                                                                             | Takes images off a material                                                              |
-| `texture.paint_stroke`   | `object`, `points` (`co`, `uv`, `place` or `rest` with `normal`; `radius`, `strength`), `color`, `blend`, `hardness`, `grain`, `cell`, `dots`, `scatter`, `mirror`, `size`            | A brush stroke, a dab, strewn dabs                                                       |
-| `texture.paint_fill`     | `object`, `color`, `amount`, `blend`, `where`, `size`                                                                                                                                 | Paints all of a mesh or what a mask describes                                            |
-| `texture.paint_gradient` | `object`, `from`, `to`, `direction`, `start`, `end`, `amount`, `blend`, `where`                                                                                                       | Paints from one colour to another                                                        |
-| `texture.paint_clear`    | `object`                                                                                                                                                                              | Takes all paint off                                                                      |
-| `texture.bake`           | `object`, `what`, `to`, `size`, `samples`, `amount`, `color`, `reach`, `from`, `with`, `name`                                                                                         | Bakes shade, edges, colours, light or relief into the painting or an image               |
-| `texture.paint_describe` | `object`                                                                                                                                                                              | Size, share covered, mean colour, strokes                                                |
-| `uv.unwrap`              | `object`, `faces`, `method`, `seams` (`AUTO`, `MARKED`), `stretch`, `margin`, `rotate`                                                                                                | Cuts a mesh open and lays it flat                                                        |
-| `uv.pack_islands`        | `object`, `faces`, `margin`, `rotate`, `even`                                                                                                                                         | Packs the islands of a UV map anew, with equal texels per metre                          |
-| `uv.transform`           | `object`, `islands` or `faces`, `move`, `rotate`, `scale`, `mirror`, `pivot`, `each`                                                                                                  | Moves, turns, scales or mirrors parts of a UV map                                        |
-| `uv.describe`            | `object`, `size`, `faces_listed`                                                                                                                                                      | Lists islands, stretch, overlaps, texels per metre                                       |
-| `texture.describe`       | `material` or `object` (default: the whole project), `library`                                                                                                                        | Lists images and slots, and what keeps a picture from showing                            |
+| Operator                 | Parameters                                                                                                                                                                                    | Does                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `texture.image_import`   | `data_base64`, `name`                                                                                                                                                                         | Brings in a PNG, JPEG, `.hdr` or `.exr` file (32 MB at most); the same file is kept once |
+| `texture.generate`       | `kind`, `species` + `season` + `part` (`LEAVES`), `material` or `object` + `slot`, `single_user`, `style`, `colors`, `wear`, `size`, `lay`, `rotation`, `bumps`, `seed`, `resolution`, `name` | Makes a material of the library and puts it on; without a target only its images         |
+| `texture.dress`          | `on`, `style`, `materials`, `wear`, `strength`, `bumps`, `scale`, `seed`, `resolution`, `replace`                                                                                             | Gives every material of a set, a character or objects what suits it                      |
+| `texture.decal`          | `on`, `mark`, `text`, `font`, `image`, `side` + `place` or `at` + `normal`, `size`, `rotation`, `color`, `amount`, `wear`, `opacity`, `where`, `level`, `only`, `seed`, `name`                | Puts letters, a picture, dirt, rust, moss or snow on a surface                           |
+| `texture.assign`         | `image`, `channel` (one or a list), `material` or `object` + `slot`, `projection`, `size` (metres) or `scale`, `rotation`, `offset`, `strength`, `blend`, `keep_value`, `single_user`         | Puts an image on a material                                                              |
+| `texture.remove`         | `channel` (default: all), `material` or `object` + `slot`                                                                                                                                     | Takes images off a material                                                              |
+| `texture.paint_stroke`   | `object`, `points` (`co`, `uv`, `place` or `rest` with `normal`; `radius`, `strength`), `color`, `blend`, `hardness`, `grain`, `cell`, `dots`, `scatter`, `mirror`, `size`                    | A brush stroke, a dab, strewn dabs                                                       |
+| `texture.paint_fill`     | `object`, `color`, `amount`, `blend`, `where`, `size`                                                                                                                                         | Paints all of a mesh or what a mask describes                                            |
+| `texture.paint_gradient` | `object`, `from`, `to`, `direction`, `start`, `end`, `amount`, `blend`, `where`                                                                                                               | Paints from one colour to another                                                        |
+| `texture.paint_clear`    | `object`                                                                                                                                                                                      | Takes all paint off                                                                      |
+| `texture.bake`           | `object`, `what`, `to`, `size`, `samples`, `amount`, `color`, `reach`, `from`, `with`, `name`                                                                                                 | Bakes shade, edges, colours, light or relief into the painting or an image               |
+| `texture.paint_describe` | `object`                                                                                                                                                                                      | Size, share covered, mean colour, strokes                                                |
+| `uv.unwrap`              | `object`, `faces`, `method`, `seams` (`AUTO`, `MARKED`), `stretch`, `margin`, `rotate`                                                                                                        | Cuts a mesh open and lays it flat                                                        |
+| `uv.pack_islands`        | `object`, `faces`, `margin`, `rotate`, `even`                                                                                                                                                 | Packs the islands of a UV map anew, with equal texels per metre                          |
+| `uv.transform`           | `object`, `islands` or `faces`, `move`, `rotate`, `scale`, `mirror`, `pivot`, `each`                                                                                                          | Moves, turns, scales or mirrors parts of a UV map                                        |
+| `uv.describe`            | `object`, `size`, `faces_listed`                                                                                                                                                              | Lists islands, stretch, overlaps, texels per metre                                       |
+| `texture.describe`       | `material` or `object` (default: the whole project), `library`                                                                                                                                | Lists images and slots, and what keeps a picture from showing                            |
 
 ### A lighthouse on the coast
 

@@ -23,6 +23,7 @@ import { registerDecalOperators } from './decal-operators';
 import { readImagePixels, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_PIXELS } from './decode';
 import { keepImage } from './generated';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY } from './library';
+import { LEAF_KINDS, LEAF_SPECIES } from './leaves';
 import { registerLibraryOperators } from './library-operators';
 import { registerSurfacePaintOperators } from './paint-operators';
 import { registerUVOperators } from './uv-operators';
@@ -411,6 +412,16 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
       execute(ctx, p) {
         if (p.library)
           return {
+            leaves: LEAF_SPECIES.map((species) => {
+              const k = LEAF_KINDS[species];
+              return {
+                species,
+                what: k.note,
+                twig_metres: k.twig,
+                evergreen: !!k.evergreen,
+                colors: k.colors,
+              };
+            }),
             library: TEXTURE_KINDS.map((kind) => {
               const r = TEXTURE_LIBRARY[kind];
               return {

@@ -17,6 +17,24 @@
   min-height: 120px;
   line-height: 0;
 }
+/* while a part of the picture is corrected the picture stays in sight */
+.look-panel.correcting .look-seen {
+  display: contents;
+}
+.look-panel.correcting .look-seen > :not(.look-picture) {
+  margin: 0 8px 5px;
+}
+.look-panel.correcting .look-picture {
+  position: sticky;
+  top: 38px;
+  z-index: 1;
+  min-height: 0;
+  margin: 0 8px 5px;
+  box-shadow: 0 0 0 1px #000;
+}
+.look-panel.correcting .look-scope {
+  width: calc(100% - 16px);
+}
 .look-picture canvas {
   width: 100%;
   transition: opacity 0.2s;
@@ -37,6 +55,83 @@
   text-align: center;
   line-height: 1.4;
   color: var(--text-dim);
+}
+.look-area {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.look-area-shape {
+  fill: transparent;
+  stroke: #fff;
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 1px #000);
+  pointer-events: all;
+  cursor: move;
+  touch-action: none;
+}
+.look-area g:focus-visible {
+  outline: none;
+}
+.look-area g:focus-visible .look-area-shape {
+  stroke: var(--select);
+  stroke-width: 2.5px;
+}
+.look-area-size {
+  fill: #fff;
+  stroke: #000;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.look-correction {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.look-correction.on {
+  border-color: var(--select);
+}
+.look-correction-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.look-correction-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.look-correction-name span {
+  color: var(--text-dim);
+}
+.look-correction-edit {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+@media (pointer: coarse) {
+  .look-correction-name {
+    min-height: 40px;
+    align-content: center;
+  }
 }
 .look-scope {
   width: 100%;

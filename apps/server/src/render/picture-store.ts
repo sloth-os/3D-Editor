@@ -4,11 +4,13 @@ import { readdir, readFile, rm, rmdir, stat, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { lightFromBytes, lightToBytes, type KeptLight, type LightHead } from '@3d-editor/core';
 
 /*
  * The pictures of a film's shots, kept between exports (docs/film-export.md): one file per picture under
  * the key of what it was drawn from (core `shotPictureKey`), `<root>/<project>/<first two digits>/<key>`,
- * without loss. Render processes read and write them, so that a kept picture never passes through the
+ * without loss, and beside them as `<key>.light` the light they were finished from, which another look
+ * starts with (core `KeptLight`). Render processes read and write them, so that a kept picture never passes through the
  * server; the server only deletes those of projects that are gone, and the ones used longest ago when all
  * of them take more than their limit (FILM_CACHE_MB). The time a file was last changed is the time its
  * picture was last used.
@@ -26,6 +28,8 @@ export interface StoredPicture {
 
 const MAGIC = 0x46503031; // FP01
 const HEADER = 16;
+const LIGHT_MAGIC = 0x464c3031; // FL01
+const LIGHT = '.light';
 /** How the bytes are packed: with zstd where Node has it (22.15 and later), else deflate. */
 const DEFLATE = 1;
 const ZSTD = 2;
@@ -41,6 +45,20 @@ const KEY = /^[0-9a-f]{32}$/;
 export function pictureFile(dir: string, key: string): string {
   if (!KEY.test(key)) throw new Error(`'${key}' is no picture key`);
   return path.join(dir, key.slice(0, 2), key);
+}
+
+/** The file of a picture's light. */
+export const lightFile = (dir: string, key: string): string => pictureFile(dir, key) + LIGHT;
+
+function pack(bytes: Uint8Array): { way: number; packed: Uint8Array } {
+  return zstd.zstdCompressSync
+    ? { way: ZSTD, packed: zstd.zstdCompressSync(bytes) }
+    : { way: DEFLATE, packed: zlib.deflateRawSync(bytes, { level: 1 }) };
+}
+
+function unpack(way: number, packed: Uint8Array): Uint8Array {
+  if (way === ZSTD && !zstd.zstdDecompressSync) throw new Error('packed by a later Node');
+  return way === ZSTD ? zstd.zstdDecompressSync!(packed) : zlib.inflateRawSync(packed);
 }
 
 /**
@@ -86,9 +104,7 @@ function fromPlanes(b: Uint8Array, w: number, h: number): StoredPicture {
 }
 
 export function packPicture(p: StoredPicture): Uint8Array {
-  const planes = toPlanes(p);
-  const way = zstd.zstdCompressSync ? ZSTD : DEFLATE;
-  const packed = way === ZSTD ? zstd.zstdCompressSync!(planes) : zlib.deflateRawSync(planes, { level: 1 });
+  const { way, packed } = pack(toPlanes(p));
   const out = Buffer.alloc(HEADER + packed.length);
   out.writeUInt32LE(MAGIC, 0);
   out.writeUInt16LE(p.width, 4);
@@ -106,18 +122,39 @@ export function unpackPicture(b: Uint8Array): StoredPicture {
   const [width, height] = [v.readUInt16LE(4), v.readUInt16LE(6)];
   const packed = v.subarray(HEADER);
   if (check(packed) !== v.readUInt32LE(12)) throw new Error('a damaged picture');
-  const way = v.readUInt32LE(8);
-  if (way === ZSTD && !zstd.zstdDecompressSync) throw new Error('packed by a later Node');
-  const planes = way === ZSTD ? zstd.zstdDecompressSync!(packed) : zlib.inflateRawSync(packed);
+  const planes = unpack(v.readUInt32LE(8), packed);
   if (planes.length !== width * height * 3) throw new Error('a picture of another size');
   return fromPlanes(planes, width, height);
 }
 
+export function packLight(l: KeptLight): Uint8Array {
+  const { head, body } = lightToBytes(l);
+  const { way, packed } = pack(body);
+  const words = Buffer.from(JSON.stringify(head));
+  const out = Buffer.alloc(HEADER + words.length + packed.length);
+  out.writeUInt32LE(LIGHT_MAGIC, 0);
+  out.writeUInt32LE(words.length, 4);
+  out.writeUInt32LE(way, 8);
+  out.set(words, HEADER);
+  out.set(packed, HEADER + words.length);
+  out.writeUInt32LE(check(out.subarray(HEADER)), 12);
+  return out;
+}
+
+/** The light of a file; throws when it is not whole. */
+export function unpackLight(b: Uint8Array): KeptLight {
+  const v = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  if (v.length < HEADER || v.readUInt32LE(0) !== LIGHT_MAGIC) throw new Error('no kept light');
+  if (check(v.subarray(HEADER)) !== v.readUInt32LE(12)) throw new Error('damaged light');
+  const words = HEADER + v.readUInt32LE(4);
+  const head = JSON.parse(v.subarray(HEADER, words).toString()) as LightHead;
+  return lightFromBytes(head, unpack(v.readUInt32LE(8), v.subarray(words)));
+}
+
 const check = (b: Uint8Array): number => zlib.crc32(b);
 
-/** The kept picture `key`, null when there is none (or it is damaged); reading it counts as its use. */
-export function readPicture(dir: string, key: string, now = new Date()): StoredPicture | null {
-  const file = pictureFile(dir, key);
+/** What a file holds, null when there is none (or it is damaged); reading it counts as its use. */
+function readKept<T>(file: string, unpacked: (b: Buffer) => T, now: Date): T | null {
   let bytes: Buffer;
   try {
     bytes = readFileSync(file);
@@ -125,7 +162,7 @@ export function readPicture(dir: string, key: string, now = new Date()): StoredP
     return null;
   }
   try {
-    const p = unpackPicture(bytes);
+    const p = unpacked(bytes);
     try {
       utimesSync(file, now, now);
     } catch {
@@ -138,10 +175,7 @@ export function readPicture(dir: string, key: string, now = new Date()): StoredP
   }
 }
 
-/** Keeps a picture. Returns its bytes on disk. */
-export function writePicture(dir: string, key: string, p: StoredPicture): number {
-  const file = pictureFile(dir, key);
-  const packed = packPicture(p);
+function writeKept(file: string, packed: Uint8Array): number {
   mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   try {
@@ -153,6 +187,22 @@ export function writePicture(dir: string, key: string, p: StoredPicture): number
   }
   return packed.byteLength;
 }
+
+/** The kept picture `key`, null when there is none. */
+export const readPicture = (dir: string, key: string, now = new Date()): StoredPicture | null =>
+  readKept(pictureFile(dir, key), unpackPicture, now);
+
+/** Keeps a picture. Returns its bytes on disk. */
+export const writePicture = (dir: string, key: string, p: StoredPicture): number =>
+  writeKept(pictureFile(dir, key), packPicture(p));
+
+/** The kept light `key`, null when there is none. */
+export const readLight = (dir: string, key: string, now = new Date()): KeptLight | null =>
+  readKept(lightFile(dir, key), unpackLight, now);
+
+/** Keeps the light of a picture. Returns its bytes on disk. */
+export const writeLight = (dir: string, key: string, l: KeptLight): number =>
+  writeKept(lightFile(dir, key), packLight(l));
 
 // ---------------------------------------------------------------------------- the server's side
 
@@ -196,9 +246,13 @@ async function listKept(root: string): Promise<Kept[]> {
 /** An unfinished file of a process that stopped, once it is this old. */
 const STALE_MS = 3_600_000;
 
+/** What goes first: what is of a project that is gone, light (it only saves drawing for another look), the rest. */
+const turn = (k: Kept, gone: ReadonlySet<string>): number =>
+  gone.has(k.project) ? 0 : k.file.endsWith(LIGHT) ? 1 : 2;
+
 /**
  * Deletes the pictures of projects that are gone (`exists` answers false), the ones used longest ago until
- * all of them take at most `maxBytes`, and files left half written. Not while a film is exported, whose
+ * all of them take at most `maxBytes` (light before finished pictures), and files left half written. Not while a film is exported, whose
  * pictures are in use: it ends when `stop` says so.
  */
 export async function cleanPictures(
@@ -211,9 +265,7 @@ export async function cleanPictures(
   const gone = new Set<string>();
   for (const project of new Set(found.map((k) => k.project)))
     if (o.exists && !(await o.exists(project))) gone.add(project);
-  const kept = found.sort(
-    (a, b) => Number(gone.has(b.project)) - Number(gone.has(a.project)) || a.used - b.used,
-  );
+  const kept = found.sort((a, b) => turn(a, gone) - turn(b, gone) || a.used - b.used);
   let bytes = kept.reduce((n, k) => n + k.bytes, 0);
   let files = kept.length;
   let deleted = 0;

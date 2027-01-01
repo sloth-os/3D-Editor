@@ -291,7 +291,10 @@ and makes them. The plan is a function of the script and the parameters alone.
   close one. Who does something together is seen together. What somebody looks at follows the look:
   a small thing close, a building or something far away with the eyes of who looks. What happens to
   a thing somebody holds, close to somebody (`past her face`) or between two is seen with them. A
-  thing in capitals gets an insert, as large as the thing is.
+  thing in capitals gets an insert, as large as the thing is. Of "something scratches at the door"
+  the picture shows the door.
+- A word of the script finds the thing that bears it in its name: 'Firefly on the Rock' is a
+  firefly. Of several the one that was made for this scene alone comes first, then one of its set.
 - After a run of tight shots the scene opens again; a scene ends on its last reaction.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
@@ -463,7 +466,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `crosses the square`, `walks across the yard`                                                            | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                                                                                                                                                           |
 | `stops`, `pauses`, `stays`                                                                               | They stand where the way has brought them, and breathe                                                                                                                                                                                                                                                                       |
 | `comes in`, `leaves`, `runs out into the yard`                                                           | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                                                                                                             |
-| `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect                                                                                                                                                                                                            |
+| `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it, and on past the cut; `steps out and follows it` is one way without a stop. It must have its way before: keys, or an effect                                                                                                                                 |
 | `steps back from the fire`, `paces`                                                                      | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                                                                                                                                                            |
 | `sits down on the bench beside her`                                                                      | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                                                                                                                                               |
 | `kneels`, `lies down`, `gets up`                                                                         | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                                                                                                                                                    |
@@ -607,10 +610,11 @@ is not stored: it is the same every time it is made. So whoever was keyed by han
 that, as always, and has no takes.
 
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
-begins when they are done with the one before. Nobody runs because a shot is short. Where the
-picture is cut as they set off, only the end of a long way is walked. When something still comes a
-second late or more, the answer names it in `late`, with the shot it is in: make that shot longer,
-or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
+begins when they are done with the one before. Nobody runs because a shot is short, and nobody
+sprints to make up for lost time: who sets off late is there late. Where the picture is cut as they
+set off, only the end of a long way is walked. When something still comes a second late or more, the
+answer names it in `late`, with the shot it is in: make that shot longer, or the shots anew with
+`film.shots_from_script {"scene": "2", "replace": true}`.
 
 **What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
 has made, a verb the library has no movement for, something that should move or change by itself and

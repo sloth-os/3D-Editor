@@ -147,6 +147,12 @@ function buildMeshGeometry(mesh: MeshData): MeshGeometry {
       const v = vidx[i * 3 + k] * 3;
       if (N[v] * fx + N[v + 1] * fy + N[v + 2] * fz < 0.99999) flat = false;
     }
+    // (a leaf whose crown's normal turns away from its face has light of its own: paths need the side they meet)
+    if (rb.ownNormals)
+      for (let k = 0; k < 3; k++) {
+        const v = vidx[i * 3 + k] * 3;
+        if (N[v] * fx + N[v + 1] * fy + N[v + 2] * fz < 0.5) flat = true;
+      }
     smooth[i] = flat ? 0 : 1;
     slot[i] = triSlot[t];
   }

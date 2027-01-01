@@ -7,12 +7,13 @@ import { checkMeshDecode, type MeshLayout } from './memory';
  * (one binary blob per mesh datablock, last-writer-wins) and in project files.
  *
  * Layout (version 1):
- *   magic "M3DM" | u16 version | u16 flags (1 = uvs, 2 = colors)
+ *   magic "M3DM" | u16 version | u16 flags (1 = uvs, 2 = colors, 4 = normals)
  *   u32 vertexCount | u32 faceCount | u32 cornerCount | u32 edgeAttrCount | u32 looseEdgePairCount
  *   f32[3V] positions | u32[F] faceSizes | u32[C] faceIndices | u16[F] faceMaterials | u8[F] faceSmooth
  *   f32[2C] uvs? | f32[4V] colors?
  *   edgeAttrs: (u32 a, u32 b, u8 flags(1 seam, 2 sharp), f32 crease) * E
  *   u32[2L] looseEdges
+ *   i8[3V] normals? (flag 4; at the end, where readers that do not know them leave them alone)
  */
 
 const MAGIC = 0x4d44334d; // "M3DM" read as little-endian u32
@@ -29,6 +30,7 @@ export function encodeMesh(m: MeshData): Uint8Array {
   const L = m.looseEdges.length / 2;
   const hasUV = !!m.uvs;
   const hasColors = !!m.colors && m.colors.length === V * 4;
+  const normals = m.normals && m.normals.length === V * 3 ? m.normals : null;
   const size =
     HEADER_SIZE +
     V * 12 +
@@ -39,7 +41,8 @@ export function encodeMesh(m: MeshData): Uint8Array {
     (hasUV ? C * 8 : 0) +
     (hasColors ? V * 16 : 0) +
     E * 13 +
-    L * 8;
+    L * 8 +
+    (normals ? V * 3 : 0);
   const buf = new ArrayBuffer(size);
   const dv = new DataView(buf);
   let o = 0;
@@ -47,7 +50,7 @@ export function encodeMesh(m: MeshData): Uint8Array {
   o += 4;
   dv.setUint16(o, VERSION, true);
   o += 2;
-  dv.setUint16(o, (hasUV ? 1 : 0) | (hasColors ? 2 : 0), true);
+  dv.setUint16(o, (hasUV ? 1 : 0) | (hasColors ? 2 : 0) | (normals ? 4 : 0), true);
   o += 2;
   for (const n of [V, F, C, E, L]) {
     dv.setUint32(o, n, true);
@@ -80,6 +83,9 @@ export function encodeMesh(m: MeshData): Uint8Array {
     o += 13;
   }
   for (let i = 0; i < L * 2; i++, o += 4) dv.setUint32(o, m.looseEdges[i], true);
+  if (normals)
+    for (let i = 0; i < V * 3; i++, o += 1)
+      dv.setInt8(o, Math.round(Math.max(-1, Math.min(1, normals[i])) * 127));
   return new Uint8Array(buf);
 }
 
@@ -108,6 +114,7 @@ export function decodeMesh(bytes: Uint8Array): MeshData {
     corners: C,
     uvs: (flags & 1) !== 0,
     colors: (flags & 2) !== 0,
+    ...(flags & 4 ? { normals: true } : {}),
     edgeAttrs: E,
     looseEdges: L,
   });
@@ -157,7 +164,12 @@ export function decodeMesh(bytes: Uint8Array): MeshData {
   const looseEdges = new Array<number>(L * 2);
   for (let i = 0; i < L * 2; i++, o += 4) looseEdges[i] = dv.getUint32(o, true);
   if (C !== sizes.reduce((s, n) => s + n, 0)) throw new MeshCodecError('corrupt corner count');
-  return { positions, faces, faceMaterials, faceSmooth, uvs, colors, edgeAttrs, looseEdges };
+  const mesh: MeshData = { positions, faces, faceMaterials, faceSmooth, uvs, colors, edgeAttrs, looseEdges };
+  if (flags & 4) {
+    mesh.normals = new Array<number>(V * 3);
+    for (let i = 0; i < V * 3; i++, o += 1) mesh.normals[i] = dv.getInt8(o) / 127;
+  }
+  return mesh;
 }
 
 /** Reads only the header counts (cheap, for statistics). */
@@ -176,6 +188,7 @@ export function peekMeshLayout(bytes: Uint8Array): MeshLayout {
     corners: dv.getUint32(16, true),
     uvs: (flags & 1) !== 0,
     colors: (flags & 2) !== 0,
+    ...(flags & 4 ? { normals: true } : {}),
     edgeAttrs: dv.getUint32(20, true),
     looseEdges: dv.getUint32(24, true),
   };

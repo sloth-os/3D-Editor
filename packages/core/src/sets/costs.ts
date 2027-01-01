@@ -41,13 +41,20 @@ export const PROP_MOST_FACES = 30_000;
  */
 const SET_BYTES_PER_FACE = 1_100;
 
+/** Working memory of the pictures of the leaves of a set, drawn one species after the other, and what is kept. */
+const LEAF_WORK_BYTES = 60_000_000;
+const LEAF_STORED_BYTES = 4_000_000;
+const leafBytes = (p: Record<string, unknown>): { work: number; stored: number } =>
+  p.leaves === 'STROKES' ? { work: 0, stored: 0 } : { work: LEAF_WORK_BYTES, stored: LEAF_STORED_BYTES };
+
 const createEstimate: Estimator = (_ctx, p) => {
   const most = SET_MOST[String(p.kind)];
   if (!most) return null;
-  const stored = decodedFaces(most.faces) + decodedFaces(most.instances, 0);
+  const leaves = leafBytes(p);
+  const stored = decodedFaces(most.faces) + decodedFaces(most.instances, 0) + leaves.stored;
   return withObjects(
     {
-      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * most.faces + stored,
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * most.faces + leaves.work + stored,
       faces: most.faces,
       addedStoredBytes: stored,
       lower: 'size or density, or choose another kind',
@@ -63,10 +70,11 @@ const LAYER_FACES = 60_000;
 const changeEstimate: Estimator = (_ctx, p) => {
   const faces = Math.max(...Object.values(SET_MOST).map((m) => m.faces)) + LAYER_FACES;
   const objects = Math.max(...Object.values(SET_MOST).map((m) => m.objects)) + 400;
-  const stored = decodedFaces(faces) + decodedFaces(24_000, 0);
+  const leaves = leafBytes(p);
+  const stored = decodedFaces(faces) + decodedFaces(24_000, 0) + leaves.stored;
   return withObjects(
     {
-      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * faces + stored,
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * faces + leaves.work + stored,
       faces,
       addedStoredBytes: stored,
       lower: p.theme || p.model ? 'density or radius' : 'size or density',
@@ -75,11 +83,12 @@ const changeEstimate: Estimator = (_ctx, p) => {
   );
 };
 
-const propEstimate: Estimator = () => {
-  const stored = decodedFaces(PROP_MOST_FACES);
+const propEstimate: Estimator = (_ctx, p) => {
+  const leaves = leafBytes(p);
+  const stored = decodedFaces(PROP_MOST_FACES) + leaves.stored;
   return withObjects(
     {
-      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * PROP_MOST_FACES + stored,
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * PROP_MOST_FACES + leaves.work + stored,
       faces: PROP_MOST_FACES,
       addedStoredBytes: stored,
       lower: "the prop's own size",

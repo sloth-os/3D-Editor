@@ -66,6 +66,8 @@ const GRIDS = [8, 4, 2];
 const AGREE = 0.08;
 /** Size of the cells beside the grids (pixels), and the height of pictures without a grid. */
 const NEARBY = 3;
+/** The same among leaves, whose light is that of the crown about them. */
+const NEARBY_LEAVES = 18;
 const BLIND_HEIGHT = 64;
 
 /** What throws shade: a ball around each thing, and a number that stays while nothing of it changes. */
@@ -676,6 +678,7 @@ export class SkyShade {
   /**
    * Looks from the place (x, y, z) on a face with the unit normal n into the sky: `open` tells what it sees.
    * (px, py): the pixel of a picture that shows the place; −1 for what is blended over the picture.
+   * `leaf`: in a crown, where faces look anywhere and the grids of a picture say nothing.
    */
   look(
     x: number,
@@ -687,8 +690,10 @@ export class SkyShade {
     picture: SkyPlaces | null,
     px: number,
     py: number,
+    leaf = false,
   ): void {
     const V = this.open;
+    if (leaf) return this.within(x, y, z, picture);
     if (picture !== null && px >= 0) {
       const E = picture.view.eye;
       const P = picture.view.proj;
@@ -780,6 +785,31 @@ export class SkyShade {
     }
     this.direct++;
     this.gather(x, y, z, nx, ny, nz, V);
+    this.seen.set(key, Float32Array.from(V));
+  }
+
+  /**
+   * What the middle of a small piece of a crown sees of the sky, on all sides: every leaf in it takes of that what
+   * lies before its own face. So it does not matter which pixel asks first, and leaves that move do not flicker.
+   */
+  private within(x: number, y: number, z: number, picture: SkyPlaces | null): void {
+    const V = this.open;
+    const { eye: E, proj: P, ortho } = picture ? picture.view : this.camera;
+    const far = ortho ? 1 : Math.hypot(E[0] - x, E[1] - y, E[2] - z);
+    const pixel = (2 * far) / (P[5] * (picture ? picture.height : BLIND_HEIGHT));
+    const level = Math.ceil(Math.log2(NEARBY_LEAVES * this.coarse * pixel + 1e-9));
+    const k = 2 ** -level;
+    const i = Math.floor(x * k);
+    const j = Math.floor(y * k);
+    const l = Math.floor(z * k);
+    const key = -1 - ((((i & 4095) * 4096 + (j & 4095)) * 4096 + (l & 4095)) * 32 + (level & 31));
+    const has = this.seen.get(key);
+    if (has !== undefined) {
+      for (let q = 0; q < SKY_PARTS; q++) V[q] = has[q];
+      return;
+    }
+    this.direct++;
+    this.gather((i + 0.5) / k, (j + 0.5) / k, (l + 0.5) / k, 0, 0, 0, V);
     this.seen.set(key, Float32Array.from(V));
   }
 
@@ -881,7 +911,7 @@ function partAt(
   soft: number,
 ): number {
   const v = partFrom(m, x, y, z, nx, ny, nz, dx, dy, dz, facing, soft, LIFT);
-  if (!(v > 0 && v < 1)) return v;
+  if (!(v > 0 && v < 1) || (nx === 0 && ny === 0 && nz === 0)) return v;
   const w = partFrom(m, x, y, z, nx, ny, nz, dx, dy, dz, facing, soft, LIFT_MORE);
   return w < v ? w : v;
 }

@@ -170,6 +170,7 @@ const SETS: OperatorGroup = {
         'age',
         'mist',
         'palette',
+        'leaves',
         'params',
       ],
       labels: { scene: 'For scene', params: 'Of this kind' },
@@ -179,13 +180,13 @@ const SETS: OperatorGroup = {
     {
       id: 'set.update',
       title: 'Change a set',
-      only: ['set', 'variant', 'seed', 'season', 'density', 'age', 'mist', 'palette', 'wind'],
+      only: ['set', 'variant', 'seed', 'season', 'density', 'age', 'mist', 'palette', 'leaves', 'wind'],
       verb: 'Change',
     },
     {
       id: 'set.prop',
       title: 'Place a prop',
-      only: ['model', 'location', 'rotation_z', 'scale', 'set', 'spot', 'palette', 'params'],
+      only: ['model', 'location', 'rotation_z', 'scale', 'set', 'spot', 'palette', 'leaves', 'params'],
       labels: { rotation_z: 'Turn', spot: 'At the mark', params: 'Of this prop' },
       angleKeys: ['rotation_z'],
       start: (s) => ({ location: s.state.cursorLocation.map((x) => Math.round(x * 100) / 100) }),

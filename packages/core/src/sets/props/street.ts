@@ -3,8 +3,9 @@ import type { Vec2, Vec3 } from '../../math/types';
 import { addBox, addLathe, addRingSurface, addTube, smoothstep } from '../../generate/builder';
 import { Rng } from '../../generate/random';
 import { Shape, addBeam, addBevelBox, addDrum, addPanel, arc, offset } from '../shape';
+import type { LeafSpecies } from '../../paint/leaves';
 import { addLeafSkin } from './plants';
-import { choice, count, flag, metres, prop, seed, share, type SetPropDef } from './define';
+import { choice, count, flag, metres, prop, seed, share, twigs, type SetPropDef } from './define';
 
 /*
  * What stands in streets and yards: lamps, benches, a well and a fountain, market stalls, barrels,
@@ -1047,6 +1048,7 @@ export function buildHedge(o: {
   depth: number;
   snow: number;
   seed: number;
+  twigs?: LeafSpecies;
 }): Shape {
   const b = new Shape();
   addLeafSkin(b, [-o.length / 2, -o.depth / 2, 0], [o.length / 2, o.depth / 2, o.height], {
@@ -1054,6 +1056,7 @@ export function buildHedge(o: {
     leaf: 0.17,
     density: 26,
     seed: o.seed,
+    twigs: o.twigs,
   });
   if (o.snow > 0) {
     b.tint(1);
@@ -2115,6 +2118,7 @@ export const STREET_PROPS: readonly SetPropDef[] = [
       depth: metres(0.25, 2, 0.6, 'Depth'),
       snow: share(0, 'Snow on its top'),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['leaf_b', 'snow'],
     build: buildHedge,

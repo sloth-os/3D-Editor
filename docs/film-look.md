@@ -11,22 +11,25 @@ Part of [making an animated film](film.md).
 A look is a set of numbers (`LookSettings` in `packages/core/src/doc/film-types.ts`): exposure,
 white balance, bloom, grade, grain and so on. The film has a whole one. A script scene and a shot
 may say some of the fields themselves; the nearest one that says something wins, field by field:
-shot, then scene, then film. A film whose look is neutral shows exactly what the renderer gives.
+shot, then scene, then film. Only [corrections](#corrections-with-a-place), which change a part of
+the picture, add up. A film whose look is neutral shows exactly what the renderer gives.
 
 A look finishes the picture; it does not light the scene. A night look on a scene lit by the noon
 sun is a dark, blue noon. Light the scene first, then choose the look.
 
 ## Operators
 
-| Operator              | Main parameters                                                         | What it does                                                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `look.apply_preset`   | `preset`, `target`, `id`, `amount`                                      | One of the finished looks below; replaces the whole look kept there                                                                                           |
-| `look.set`            | `target`, `id`, any field of a look, `clear`                            | Sets single fields, or takes them back (`clear: ["all"]` takes all)                                                                                           |
-| `look.describe`       | `target`, `id`, `presets`                                               | The look in words and numbers, whether each part comes from the film, the scene or the shot, and for a shot what makes its frames slow and what has no effect |
-| `look.match`          | `shot`, `reference_shot`, `frame`, `reference_frame`, `parts`, `amount` | Makes a shot look like another; writes the difference into the shot's look                                                                                    |
-| `look.exposure_check` | `shots` (at most 8), `from`, `frame`                                    | Brightness, black and burnt-out area, brightness of the faces, and what to do about what is wrong                                                             |
-| `look.lut_import`     | `cube`, `name`, `size`, `target`, `id`, `amount`                        | Reads a `.cube` table (1D, 3D or both) into an image, and puts it into a look when `target` is given                                                          |
-| `look.lut_export`     | `image`, or `target` and `id`; `size`                                   | A stored table, or the grade of a look, as `.cube` text                                                                                                       |
+| Operator                 | Main parameters                                                                                                                                    | What it does                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `look.apply_preset`      | `preset`, `target`, `id`, `amount`                                                                                                                 | One of the finished looks below; replaces the whole look kept there, not its corrections                                                                      |
+| `look.set`               | `target`, `id`, any field of a look, `clear`                                                                                                       | Sets single fields, or takes them back (`clear: ["all"]` takes all, corrections too)                                                                          |
+| `look.correction_set`    | `target`, `id`, `name`, `who`, `depth`, `shape`, `colour`, `not`, `exposure` and the other changes, `amount`, `frame`, `key`, `from`, `to`, `fade` | Changes the light in one part of the picture (see "Corrections with a place")                                                                                 |
+| `look.correction_remove` | `target`, `id`, `name`                                                                                                                             | Takes one of them away, or all                                                                                                                                |
+| `look.describe`          | `target`, `id`, `presets`                                                                                                                          | The look in words and numbers, whether each part comes from the film, the scene or the shot, and for a shot what makes its frames slow and what has no effect |
+| `look.match`             | `shot`, `reference_shot`, `frame`, `reference_frame`, `parts`, `amount`                                                                            | Makes a shot look like another; writes the difference into the shot's look                                                                                    |
+| `look.exposure_check`    | `shots` (at most 8), `from`, `frame`                                                                                                               | Brightness, black and burnt-out area, brightness of the faces, and what to do about what is wrong                                                             |
+| `look.lut_import`        | `cube`, `name`, `size`, `target`, `id`, `amount`                                                                                                   | Reads a `.cube` table (1D, 3D or both) into an image, and puts it into a look when `target` is given                                                          |
+| `look.lut_export`        | `image`, or `target` and `id`; `size`                                                                                                              | A stored table, or the grade of a look, as `.cube` text                                                                                                       |
 
 `target` is `film` (the default), `scene` with the number of the script scene as `id`, or `shot`
 with the shot's id or name. Setting the look of the film warns when a scene or a shot has a word of
@@ -63,6 +66,8 @@ At `amount` 0.5 every strength is half; colours, radii and drawing steps stay.
 
 ## The finish, step by step
 
+Before the first step the corrections with a place change the light of parts of the picture.
+
 1. **Lens**: `distortion` and `aberration` (colour fringes) move the picture about.
 2. **Light**: `exposure` in stops, on top of the render settings, and white balance (`temperature`,
    `tint`).
@@ -82,7 +87,61 @@ shows the same glow and grain as the final picture. The same film frame always g
 on every machine and in any order.
 
 `toon`, `outline` and `shafts` belong to a look too, but they need the scene and not only its
-picture: the renderer draws them before the finish (see "Drawn looks" and "Air").
+picture: the renderer draws them before the finish (see "Drawn looks" and "Air"). So do `sky_shade`
+and `contact_shade`. A change of these draws a film's pictures again; a change of anything else is
+laid over light that is kept ([film-export.md](film-export.md#pictures-that-are-kept)).
+
+## Corrections with a place
+
+A correction changes the light in one part of a finished shot, as a colourist does: the face a
+little up, the wall behind it down and cooler, the sky alone. It needs no lamp and no new drawing:
+it is worked out on the kept light of the picture
+([film-export.md](film-export.md#pictures-that-are-kept)), so an export with other corrections takes
+minutes. A scene that is lit wrongly is still better lit anew.
+
+A look holds a list of them (`corrections`), each with a `name`, a place, what it changes and an
+`amount` (0 switches it off and keeps it). Those of the film, the scene and the shot all count, one
+after the other; one with the name of another above it takes its place. So a scene can take its
+walls down in all shots, and one shot leave that out with `amount: 0`.
+
+**The place** is one of these or several at once, each of which narrows it down. `not` names those
+that count the other way round: `who: "Mira", not: ["who"]` is everything but Mira.
+
+| Part     | What it is                                                                                                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `who`    | People, things, sets, collections, by name, with all that hangs from them (`Mira`, `Mira.Head`), with the soft edges they have in the picture. Roles of the film may be named too |
+| `depth`  | From and to so many metres before the camera, with `soft` metres of edge. Without `to` the sky belongs to it                                                                      |
+| `shape`  | A soft ellipse, rectangle or outline of up to 64 corners. Place and size are shares of the picture from the left and the top                                                      |
+| `colour` | A range of `hue`, `saturation` and `brightness`, as the picture shows them before its look: the red of a coat, all that is bright                                                 |
+
+A shape with `follow` goes with a face (a figure is followed by its face) or a thing, and grows and
+shrinks with its distance. Left without place and size it lies round the face; given some at a
+`frame`, it keeps that place beside the face in all others. Or it has keys: `key: true` sets it at
+`frame` only, and between its keys it moves evenly. Without either it stands.
+
+**The changes**: `exposure` in stops, `temperature`, `tint`, `contrast` about middle grey,
+`saturation`, factors of red, green and blue for the `shadows`, `midtones` and `highlights`, `blur`
+(a radius in pixels of a picture 1080 lines high; what is outside does not run into it) and
+`sharpen`. In the soft edge of a shape half of it is half the stops, so an even run is seen and no
+rim. `from`, `to` and `fade` let it come and go within the shot.
+
+The operator answers how much of the picture the correction takes, how bright that is with and
+without it, and where the shape lies at `frame`; `measure: false` leaves the small drawing for that
+out. A face a little up before a wall that steps back, and the wall for the whole scene:
+
+```json
+{"op": "look.correction_set", "params": {"id": "2-050", "name": "Face", "who": ["Mira.Head", "Mira.Eyes"], "shape": {"follow": "Mira"}, "exposure": 0.6}}
+{"op": "look.correction_set", "params": {"target": "scene", "id": "2", "name": "Room", "who": ["Mira", "Ole"], "not": ["who"], "exposure": -0.8, "saturation": 0.8}}
+{"op": "look.correction_set", "params": {"id": "3-010", "name": "Sky", "depth": {"from": 300}, "temperature": -0.3}}
+```
+
+An **adjustment strip** has a look too, and its corrections (`target: "strip"`) lie over the cut
+with all that is in it. A finished picture knows no people and no distances, so these take shapes
+that do not follow and ranges of colour only; for the rest the shots of it have to be corrected.
+
+Things behind glass belong to the glass, and a picture's outermost blur by motion or focus to what
+is sharp there: where such an edge is as bright as what is beside it, the change may run a few
+pixels over. Mirrors show what they show; who is seen in them belongs to the mirror.
 
 ## Camera and light
 
@@ -384,18 +443,33 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   `render/film-mirror.ts` follows mirror rays through what a reflection probe near the middle of the
   picture sees and how far away that is. None of them uses chance. What stands still while the shot
   runs (`render/movers.ts`) is kept from frame to frame, and the picture is the same without it.
+- Leaves cut out of pictures (meshes with normals of their own) have ways of their own there: a
+  first pass over the samples finds what is leaf and what is a hole, `SkyShade` looks once for a
+  small piece of a crown, the sun's map keeps the trees apart from what moves, and light from behind
+  goes on from leaf to leaf (`CROWN_REACH`). In small maps one larger card stands for several
+  (`thinnedCards`).
 - `render/film-shade.ts` holds what skin, coats, cloth, hair and steps of light add to the plain
   shading of the rasterizer, `render/film-ink.ts` lays the lines over the samples of a picture
   (`drawInk`), `render/film-air.ts` follows rays through the air (`addBeams`) and knows the mist on
   the ground. The options are `toon`, `ink` and `beams`, with `filmLight` only.
 - `shotEffort(doc, shotId, look)` is the `effort` that `look.describe` gives for a shot: what makes
   its frames slow, and which settings have no effect.
+- `renderShotLight(entry, shot, sceneFrame, options)` draws the light of a shot's picture in numbers
+  of 16 bits (`KeptLight`, with `keep` also distances and things), and `finishShotLight` lays the
+  look of the shot over it: together they are `renderShotPicture`. `lightToBytes` and
+  `lightFromBytes` write and read it.
 - `finishFilm(film, width, height, look, options)` finishes a scene-linear picture. `planFinish`
   gives the numbers and tables of each step for drawing on a graphics card.
 - `gradePicture(image, look, amount, filmFrame, { lut })` lays a look over a finished picture in
   place, as adjustment strips do. Its light part works on light worked out from the display values,
   so what was burnt out stays white. `lookLut(doc, look)` gives the table a look names in `lut`.
 - `mixLooks(a, b, t)` is the look between two looks.
+- `look/corrections.ts` has the corrections: `cleanCorrection`, `stackCorrections` (film, scene and
+  shot), `correctLight(film, light, placed, seen)`, which changes a film in place, and
+  `correctionMask`, which says where one of them is.
+  `placeCorrections(doc, look, shot, frame, aspect)` (`film/correction-place.ts`) turns those of a
+  look into what they are in one picture: names of objects, and areas at the place of what they
+  follow. That goes into the key of the picture.
 
 ## Limits and cost
 

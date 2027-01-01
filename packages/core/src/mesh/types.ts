@@ -38,6 +38,12 @@ export interface MeshData {
   /** Wire edges that are not part of any face, as flat index pairs. */
   looseEdges: number[];
   /**
+   * Shading normals of its own per vertex (flat, 3 floats; 0, 0, 0: as the faces give them), stored to 1/127.
+   * Cards of leaves have them: a crown is lit as the round thing it stands for, from both sides of a card alike.
+   * Left aside when their number is not that of the vertices.
+   */
+  normals?: number[];
+  /**
    * The painting on an evaluated mesh (paint/mesh-paint.ts). It is stored beside the mesh, not in it: only what
    * the evaluator hands to renderers has it, and `cloneMesh` leaves it out.
    */
@@ -70,6 +76,7 @@ export function cloneMesh(m: MeshData): MeshData {
     colors: m.colors ? m.colors.slice() : null,
     edgeAttrs,
     looseEdges: m.looseEdges.slice(),
+    ...(m.normals ? { normals: m.normals.slice() } : {}),
   };
   traceTable.copied(m, out);
   return out;

@@ -15,6 +15,9 @@ import { isModifierTimeDependent } from '../modifiers/registry';
  *
  * A picture depends on the answer a little, so its key counts it (film/picture-key.ts). Every new kind of movement
  * has to be named here: what moves and is taken for still is drawn anew into all maps at every frame.
+ *
+ * Trees in the wind (`breezeOf`, instancing/sway.ts) are not among them: only the camera sees their leaves stir,
+ * and the maps see them upright at every frame.
  */
 
 /** Places between the ends of a shot a curve is looked at, besides its keys. */

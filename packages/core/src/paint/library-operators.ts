@@ -5,6 +5,8 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { hasUVMap, materialUsers, metresPerUV } from './assign';
 import { materialHex, planDressing } from './dress';
 import { keepTexture, textureFiles, textureName, texturePatch, type TextureLay } from './generated';
+import { keepLeaves, leafFiles, leafName, leafPatch } from './leaf-files';
+import { BOUGH, LEAF_CELLS, LEAF_KINDS, LEAF_PARTS, LEAF_SEASONS, LEAF_SPECIES } from './leaves';
 import { layMissing, layPieces, mayLayPieces } from './lay';
 import { TEXTURE_KINDS, TEXTURE_LIBRARY, type TextureKind } from './library';
 import type { PieceLay } from './piece-uv';
@@ -38,19 +40,34 @@ const resolutionParam = z
 const bumpsParam = z.number().min(0).max(4);
 
 const kindList = TEXTURE_KINDS.join(', ');
+const leafList = LEAF_SPECIES.map((s) => `${s} (${LEAF_KINDS[s].note})`).join('; ');
 
 export function registerLibraryOperators(reg: OperatorRegistry): void {
   reg.register(
     defineOperator({
       id: 'texture.generate',
       label: 'Generate Texture',
-      description: `Make a tileable texture from the material library and lay it on a material: colour, bumps, shine and shade in the hollows, in true size. Kinds: ${kindList}; texture.describe {library: true} says what each looks like, its size and its colours. No UV map is needed: boards and trunks are laid along the longest side of every part of a mesh, rows of bricks and roof tiles run level round towers and up the slope of roofs, everything else is thrown on from the sides (BOX). The same settings give the same pictures, kept once. Without material and object only the images are made. For a whole set, a character or many objects at once: texture.dress. Returns { images: { color, normal, packed }, material, objects, lay, metres_per_repeat, average_color, added_bytes, … }.`,
+      description: `Make a tileable texture from the material library and lay it on a material: colour, bumps, shine and shade in the hollows, in true size. Kinds: ${kindList}; and LEAVES, twigs with clear parts for crowns, hedges, ivy and ferns (\`species\`, \`season\`), which lie by the UV map of cards; texture.describe {library: true} says what each looks like, its size and its colours. No UV map is needed: boards and trunks are laid along the longest side of every part of a mesh, rows of bricks and roof tiles run level round towers and up the slope of roofs, everything else is thrown on from the sides (BOX). The same settings give the same pictures, kept once. Without material and object only the images are made. For a whole set, a character or many objects at once: texture.dress. Returns { images: { color, normal, packed }, material, objects, lay, metres_per_repeat, average_color, added_bytes, … }.`,
       category: 'Material',
       schema: z.object({
         kind: z
-          .enum(TEXTURE_KINDS)
+          .enum([...TEXTURE_KINDS, 'LEAVES'])
           .describe(
-            'What it is. WOOD is one board, PLANKS are boards side by side; STONE is the face of one stone, CUT_STONE, RUBBLE_WALL and COBBLES are many.',
+            'What it is. WOOD is one board, PLANKS are boards side by side; STONE is the face of one stone, CUT_STONE, RUBBLE_WALL and COBBLES are many; LEAVES is no surface but twigs cut out of a clear picture.',
+          ),
+        species: z
+          .enum(LEAF_SPECIES)
+          .default('OAK')
+          .describe(`For LEAVES, which (default OAK): ${leafList}.`),
+        season: z
+          .enum(LEAF_SEASONS)
+          .default('SUMMER')
+          .describe('For LEAVES: their colours, spots and how many there are (default SUMMER).'),
+        part: z
+          .enum(['ALL', ...LEAF_PARTS])
+          .default('ALL')
+          .describe(
+            'For LEAVES: what the UV map shows from 0 to 1. ALL (default): the whole picture, with two twigs and a bough side by side. TWIG, TWIG_B, BOUGH: one of them, for a plane that is one card (twice as high as wide for a twig, square for a bough).',
           ),
         material: materialParam,
         object: objectParam,
@@ -99,6 +116,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .describe("Name of the images (default: the kind's)."),
       }),
       execute(ctx, p) {
+        if (p.kind === 'LEAVES') return generateLeaves(ctx, p);
         const recipe = TEXTURE_LIBRARY[p.kind];
         if (p.colors.length > recipe.colors.length)
           throw new OperatorError(
@@ -269,6 +287,64 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+}
+
+/** texture.generate for twigs: pictures with clear parts, laid by the UV map of cards. */
+function generateLeaves(
+  ctx: OperatorContext,
+  p: {
+    species: (typeof LEAF_SPECIES)[number];
+    season: (typeof LEAF_SEASONS)[number];
+    part: 'ALL' | (typeof LEAF_PARTS)[number];
+    style: 'PAINTED' | 'NATURAL';
+    colors: (string | null)[];
+    seed: number;
+    resolution: number;
+    bumps: number;
+    name?: string;
+  } & Parameters<typeof ownMaterial>[1],
+) {
+  const def = LEAF_KINDS[p.species];
+  if (p.colors.length > 1)
+    throw new OperatorError('LEAVES have 1 colour: that of the leaves', 'INVALID_PARAMS');
+  const o = { species: p.species, season: p.season, seed: p.seed, style: p.style };
+  const files = leafFiles({ ...o, resolution: p.resolution / 2, color: p.colors[0] ?? def.colors[p.season] });
+  const { added, ...images } = keepLeaves(ctx.doc, p.name ?? leafName(o, false), files);
+  const facts = {
+    images,
+    average_color: files.average,
+    cells: LEAF_PARTS.map((name, i) => ({
+      name,
+      u: [...LEAF_CELLS[i]!],
+      metres: round(def.twig * (name === 'BOUGH' ? BOUGH : 1), 2),
+      covered: round(files.covered[i]!, 2),
+    })),
+    added_bytes: added,
+  };
+  if (!p.material && !p.object) return { ...facts, material: null, objects: [] };
+  const { material, object, created } = ownMaterial(ctx, p, def.label);
+  const users = materialUsers(ctx.doc, material.id);
+  const bare = users.filter((q) => !hasUVMap(ctx.doc, q)).map((q) => q.name);
+  if (bare.length)
+    throw new OperatorError(
+      `Leaves lie by the UV map of cards, and ${bare.slice(0, 5).join(', ')} ${bare.length > 1 ? 'have' : 'has'} none: use a plane (mesh.primitive_plane_add has one), or unwrap it`,
+    );
+  const now = ctx.doc.getMaterial(material.id)!;
+  ctx.doc.updateMaterial(material.id, {
+    ...leafPatch(now, images, { bumps: p.bumps, ...(p.part === 'ALL' ? {} : { part: p.part }) }),
+    base_color: [1, 1, 1, 1],
+    metallic: 0,
+    ...(now.translucency ? {} : { translucency: 0.6, subsurface_radius: 0.12 }),
+  });
+  if (!users.length) ctx.report('WARNING', `No object has the material '${material.name}' yet`);
+  return {
+    ...facts,
+    material: { id: material.id, name: material.name },
+    created,
+    object: object?.name ?? null,
+    objects: users.map((q) => q.name),
+    lay: 'UV',
+  };
 }
 
 /** How a kind is laid on all the objects of a material. */

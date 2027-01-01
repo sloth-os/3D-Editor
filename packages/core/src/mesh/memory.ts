@@ -24,6 +24,8 @@ export interface MeshLayout {
   uvs: boolean;
   /** Vertex colors. */
   colors: boolean;
+  /** Normals of its own (`MeshData.normals`). */
+  normals?: boolean;
   /** Edges with attributes (seams, sharp edges, creases). */
   edgeAttrs?: number;
   /** Loose (wire) edges. */
@@ -47,6 +49,7 @@ export const DECODED_MESH_BYTES = {
   uvPerFace: 56,
   uvPerCorner: 16,
   colorPerVertex: 32,
+  normalPerVertex: 24,
   perEdgeAttr: 160,
   perLooseEdge: 16,
 } as const;
@@ -60,6 +63,7 @@ export function decodedMeshBytes(l: MeshLayout): number {
     K.perCorner * l.corners +
     (l.uvs ? K.uvPerFace * l.faces + K.uvPerCorner * l.corners : 0) +
     (l.colors ? K.colorPerVertex * l.vertices : 0) +
+    (l.normals ? K.normalPerVertex * l.vertices : 0) +
     K.perEdgeAttr * (l.edgeAttrs ?? 0) +
     K.perLooseEdge * (l.looseEdges ?? 0)
   );

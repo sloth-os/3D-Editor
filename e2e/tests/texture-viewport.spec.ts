@@ -114,4 +114,46 @@ for (const [title, viewport] of [
       };
       expect(strong(pale)).toBeLessThan(strong(got) * 0.6);
     });
+
+    test('leaves of pictures have their holes in the browser as in the film', async ({ page }) => {
+      test.setTimeout(240_000);
+      if (viewport.width < 760) {
+        await page.goto(`${PLAIN}/`);
+        await page.getByTestId('new-project').click();
+        await expect(page.getByTestId('viewport')).toBeVisible();
+      } else await newProject(page);
+      await run(page, 'object.delete', { objects: ['Cube'] });
+      await run(page, 'set.prop', {
+        model: 'broadleaf',
+        params: { height: 4, radius: 1.5, crown: 0.3, twigs: 'MAPLE' },
+        location: [0, 0, -2],
+        leaves: 'PICTURES',
+      });
+      await run(page, 'data.set_property', { kind: 'render', values: { resolution_percentage: 20 } });
+      const got = await renderStill(page, 120_000);
+      const update = await page.evaluate(() => [
+        ...(window as unknown as { __editor: Editor }).__editor.snapshot(),
+      ]);
+      const doc = SceneDoc.fromUpdate(Uint8Array.from(update));
+      const film = renderSceneSoftware(doc, { width: got.width, height: got.height, samples: 2 });
+      const leaf = (d: ArrayLike<number>, i: number) => d[i * 4 + 1]! > 1.25 * d[i * 4 + 2]!;
+      let both = 0;
+      let either = 0;
+      // the box around the leaves, and how much of it they fill
+      let [x0, x1, y0, y1] = [got.width, 0, got.height, 0];
+      for (let i = 0; i < got.width * got.height; i++) {
+        const [a, b] = [leaf(got.data, i), leaf(film.data, i)];
+        if (a || b) either++;
+        if (a && b) both++;
+        if (!a) continue;
+        x0 = Math.min(x0, i % got.width);
+        x1 = Math.max(x1, i % got.width);
+        y0 = Math.min(y0, Math.floor(i / got.width));
+        y1 = Math.max(y1, Math.floor(i / got.width));
+      }
+      expect(either).toBeGreaterThan(got.width * got.height * 0.02);
+      expect(both / either).toBeGreaterThan(0.8);
+      // (cards without their holes would fill it)
+      expect(either / ((x1 - x0 + 1) * (y1 - y0 + 1))).toBeLessThan(0.85);
+    });
   });

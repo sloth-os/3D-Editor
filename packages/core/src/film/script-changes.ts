@@ -301,13 +301,16 @@ export function sceneChanges(
     gone.push(
       ...laid('BEAT', known.beats, beats, (was, now, alike) => {
         const same = alike();
-        return same >= SAME_ACTION && !passes(was, now, said) ? 1.6 * (1 - same) : null;
+        // (never as good as the same words: those stand, and who changed places with them is new there)
+        return same >= SAME_ACTION && !passes(was, now, said) ? 0.05 + 1.55 * (1 - same) : null;
       }),
     );
   else for (const b of beats) b.is = 'KEPT';
-  // a long picture has no time for the last ones it tells of
+  // a long picture has no time for the last ones it tells of: as long as it shows something of the others
+  const stays = new Set(parts.flatMap((p) => p.places.map((x) => x.shot)));
   for (const b of beats)
-    if (b.is === 'NEW' && shots.some(({ plan }) => plan && tellsOnly(plan, b.text))) b.is = 'KEPT';
+    if (b.is === 'NEW' && shots.some((s) => stays.has(s.shot.id) && s.plan && tellsOnly(s.plan, b.text)))
+      b.is = 'KEPT';
   gone.push(
     ...laid(
       'BEAT',

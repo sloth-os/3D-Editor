@@ -2,7 +2,7 @@ import { OperatorError } from '../operators/context';
 import { SET_KINDS, type SetRequest } from './plan';
 import type { SetRecord } from './write';
 
-const BASICS = ['size', 'season', 'density', 'age', 'mist', 'palette'] as const;
+const BASICS = ['size', 'season', 'density', 'age', 'mist', 'palette', 'leaves'] as const;
 
 /** What a set was planned from, to plan it again. */
 export function requestOf(
