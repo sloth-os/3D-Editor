@@ -240,8 +240,9 @@ export function writeSet(
     parent: string = root,
   ): string => {
     const was = old.get(key);
-    // a cloud between the sun and the people would take the light off them, and draws hard edges on the ground
-    if (l === 'backdrop' && SKY_KEYS.test(key)) init = { ...init, visible_shadow: false };
+    // what stands in the sky takes no light off the people, and the clouds pass before it
+    if (l === 'backdrop' && SKY_KEYS.test(key))
+      init = { ...init, visible_shadow: false, behind_clouds: true };
     const props = { [SET_PROPS_KEYS.key]: key, [SET_PROPS_KEYS.made]: made, ...init.custom_props };
     let id: string;
     if (was) {

@@ -642,7 +642,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     salt: 62,
   });
 
-  clouds(pl, { amount: p.clouds, distance: b.size * 9.5, arc: [0, Math.PI], salt: 63 });
+  clouds(pl, { amount: p.clouds });
 
   // ------------------------------------------------------------ grass and flowers
   const pathNear = (x: number, y: number) => (p.path > 0 ? site.toWay(x, y, ['path']) : 9);

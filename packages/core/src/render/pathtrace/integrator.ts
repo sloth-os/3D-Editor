@@ -1486,6 +1486,12 @@ export class PathIntegrator {
         let cr = tpR * shader.emitR * w;
         let cg = tpG * shader.emitG * w;
         let cb = tpB * shader.emitB * w;
+        if (cameraRay && this.scene.instances.behindClouds?.[inst]) {
+          const through = env.cloudsBefore(dx, dy, dz);
+          cr = cr * through + tpR * env.r * w;
+          cg = cg * through + tpG * env.g * w;
+          cb = cb * through + tpB * env.b * w;
+        }
         if (scatters >= 2) {
           const mx = Math.max(cr, cg, cb);
           if (mx > clampK) {

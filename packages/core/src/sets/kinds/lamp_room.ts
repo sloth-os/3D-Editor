@@ -5,6 +5,7 @@ import { Planner, facing } from '../planner';
 import { Shape, addBevelBox, addDrum } from '../shape';
 import type { SetPlan } from '../types';
 import { finish, r2, seasonColors, type SetBasics } from './define';
+import { clouds } from './land';
 import { LANTERN_FLAME } from '../props/things';
 import { cloudColor, hasStars, isDark, nightPalette, nightSky, placeLight, type SetLight } from './light';
 import { sea } from './sea';
@@ -788,6 +789,7 @@ export function lampRoom(b: SetBasics, p: LampRoomParams, own: Record<string, un
     OVERCAST: [s * 60, 50],
     STORM: [180 + s * 48, 30],
   }[p.light];
+  clouds(pl, { amount: 0.45, light: p.light });
   return finish(
     pl,
     b,

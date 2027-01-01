@@ -333,6 +333,7 @@ export function compileScene(input: CompileInput): CompiledScene {
     xform: new Float64Array(n * 12),
     inv: new Float64Array(n * 12),
     filtered: new Uint8Array(n),
+    behindClouds: Uint8Array.from(list, (l) => (l.item.behind_clouds ? 1 : 0)),
     slotBase: new Int32Array(n),
     slotCount: new Int32Array(n),
     gen: new Float64Array(n * 6),

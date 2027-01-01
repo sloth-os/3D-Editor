@@ -9,6 +9,7 @@ import { proceduralSurface, type ProceduralSurface } from '../material/surface';
 import { evaluatedOrco } from '../material/orco';
 import { waterOf } from '../fx/water/surface';
 import { WaterShade, mirrorView } from './water';
+import { MOST_CLOUD_BYTES } from './clouds';
 import { prepareSky, sampleSkyModel, sampleSkyPixel, skyIrradianceSH, skySun, type SkyModel } from './sky';
 import {
   environmentLighting,
@@ -999,6 +1000,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures, on));
       fallback = surfaceFromMaterial(null, hasColors);
       if (mesh.paint) for (const m of [...mats, fallback]) m.painted = true;
+      if (o.behind_clouds && sky?.model.clouds) for (const m of [...mats, fallback]) m.behindClouds = true;
     }
     let texSpace: { min: Vec3; max: Vec3; orco: ArrayLike<number> | null } | null = null;
     if (mats.some((m) => m.procedural || m.maps?.box)) {
@@ -1717,7 +1719,7 @@ const SPOT_MAP_BYTES = SPOT_SHADOW_MAP_SIZE * SPOT_SHADOW_MAP_SIZE * 4;
  * keeps for the next render (`estimateTextureBytes`) and a few small helper renders.
  * With `doc`, the shadow maps follow its suns, spot lights and SKY world and the display film its
  * view transform; without, one sun map and a film row are counted (the desk's SKY sun and AgX). The
- * layers of effects' soft particles are counted for a `doc` that has emitters.
+ * layers of effects' soft particles are counted for a `doc` that has emitters, and the clouds of its sky.
  * Measured on the desk bench scene with 2 × 2 samples, shadows, ambient occlusion, lines and the
  * three passes: 150 MiB at 1280 × 720, 311 MiB at 1920 × 1080 (264 MiB without lines and passes)
  * and 637 MiB at 3840 × 2160, where `MAX_SAMPLES` leaves 1 sample per pixel.
@@ -1745,6 +1747,9 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (opts.linear) bytes += n * 16;
   else if (vt !== 'STANDARD') bytes += width * 16;
   if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc, opts.filmLight);
+  // the map of a sky with clouds (clouds/index.ts), as large as it may get
+  const world = doc?.getWorld();
+  if (!solid && world?.environment === 'SKY' && world.clouds) bytes += MOST_CLOUD_BYTES;
   if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
   const ways = opts.shutter || (aovs.has('motion') && opts.ways);
   if (opts.linear && !solid && (ways || opts.lensBlur)) {

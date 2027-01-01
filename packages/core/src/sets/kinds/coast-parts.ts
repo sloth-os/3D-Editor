@@ -77,9 +77,6 @@ export function sky(pl: Planner, p: CoastParams, towards: number, distance: numb
     });
   clouds(pl, {
     amount: p.light === 'STORM' || p.light === 'OVERCAST' ? Math.max(0.7, p.clouds) : p.clouds,
-    distance: distance * 0.42,
-    arc: [towards, 2],
-    salt: 63,
     light: p.light,
   });
 }
