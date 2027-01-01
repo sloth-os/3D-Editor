@@ -163,6 +163,8 @@ export interface FilmCheckRequest {
   continuity?: boolean;
   /** Also small renders of the shots: too dark, blown out, faces in the dark. */
   pictures?: boolean;
+  /** Also everybody's movement, frame by frame: feet, joints, arms, stillness. */
+  motion?: boolean;
   /** Also the mix: too loud, too soft, speech drowned. */
   sound?: boolean;
   min_severity?: 'error' | 'warning' | 'info';
@@ -174,6 +176,8 @@ export interface FilmCheckAnswer extends Omit<ReturnType<typeof checkReport>, 'f
   findings: ReturnType<typeof checkReport>['findings'];
   /** Shots whose pictures were looked at, and those there was no time for. */
   looked: number;
+  /** Shots whose people were watched as they move. */
+  watched: number;
   not_looked: string[];
   listened: boolean;
   /** Below 1 the sound was asked for, and the time too short: the next call goes on from there. */
@@ -611,10 +615,20 @@ export class FilmService {
         signal,
       ),
       req.sound && picked.length ? this.listen(target, { picture: false, file: 'NONE' }, { signal }) : null,
-      req.pictures ? this.lookAt(target, picked, signal, call, t0) : null,
+      // (one after the other: both take all the processes there are)
+      (async () => {
+        const seen = req.pictures ? await this.lookAt(target, picked, 'look', signal, call, t0) : null;
+        const moves = req.motion ? await this.lookAt(target, picked, 'watch', signal, call, t0) : null;
+        return { seen, moves };
+      })(),
     ] as const;
-    const [found, heard, seen] = await Promise.all(parts);
-    const all = [...found, ...(heard?.heard?.findings ?? []), ...(seen?.findings ?? [])];
+    const [found, heard, { seen, moves }] = await Promise.all(parts);
+    const all = [
+      ...found,
+      ...(heard?.heard?.findings ?? []),
+      ...(seen?.findings ?? []),
+      ...(moves?.findings ?? []),
+    ];
     const least = req.min_severity ?? 'info';
     const bad = markAccepted(
       doc,
@@ -624,7 +638,8 @@ export class FilmService {
     return {
       ...checkReport(doc, told, bad.length - told.length),
       looked: seen?.looked ?? 0,
-      not_looked: seen?.not_looked ?? [],
+      watched: moves?.looked ?? 0,
+      not_looked: [...new Set([...(seen?.not_looked ?? []), ...(moves?.not_looked ?? [])])],
       listened: !!heard?.heard,
       sound_ready: heard?.ready ?? 1,
       left_out: all.length - bad.length,
@@ -648,10 +663,11 @@ export class FilmService {
       .map((s) => ({ id: s.shot.id, name: s.shot.name, camera: !!s.shot.camera }));
   }
 
-  /** Looks at a small picture of every shot, for as long as there is time. */
+  /** Looks at a small picture of every shot, or at how its people move, for as long as there is time. */
   private async lookAt(
     target: FilmTarget,
     shots: readonly { id: string; name: string; camera: boolean }[],
+    ask: 'look' | 'watch',
     signal: AbortSignal,
     call: CallOptions,
     t0: number,
@@ -679,11 +695,15 @@ export class FilmService {
           t.call<FilmFinding[]>({
             type: 'film-ask',
             doc,
-            question: { ask: 'look', what: { shot: todo[i].id } },
+            question: { ask, what: { shot: todo[i].id } },
           }),
         write: (i, f) => {
           findings.push(...f);
-          call.onProgress?.(i + 1, todo.length, `looked at ${i + 1} of ${todo.length} shots`);
+          call.onProgress?.(
+            i + 1,
+            todo.length,
+            `${ask === 'look' ? 'looked at' : 'watched'} ${i + 1} of ${todo.length} shots`,
+          );
           return Promise.resolve();
         },
       });

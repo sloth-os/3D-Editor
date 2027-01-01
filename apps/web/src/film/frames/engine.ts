@@ -2,8 +2,10 @@ import {
   SceneDoc,
   createExportRenderDocument,
   filmChecks,
+  motionSteps,
   renderFilmFrame,
   renderShotLinear,
+  runThrough,
   type ExportRenderDocument,
 } from '@3d-editor/core';
 import * as Y from 'yjs';
@@ -66,6 +68,8 @@ export function serveFrames(
       if (!entry) throw new Error('No document yet');
       if (r.type === 'checks')
         return post({ id: r.id, ok: true, result: filmChecks(entry.doc, { accepted: true }) }, []);
+      if (r.type === 'motion')
+        return post({ id: r.id, ok: true, result: runThrough(motionSteps(entry.doc)) }, []);
       const result = await draw(entry, r.wish);
       post(
         { id: r.id, ok: true, result },

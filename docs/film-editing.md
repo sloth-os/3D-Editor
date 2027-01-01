@@ -390,6 +390,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `who`     | all     | Only these people act; the others stay as they are                                    |
 | `replace` | false   | true: also who was animated or changed by hand there acts anew, and loses that        |
 | `cameras` | `AUTO`  | `AUTO`: places the scene's cameras anew that stand as the program put them; see below |
+| `swing`   | true    | Hair, scarves, coats and tails swing after them, last; false takes that out           |
 | `apply`   | true    | false only tells what they would do                                                   |
 
 **What a sentence makes them do.**
@@ -910,14 +911,15 @@ nor does what happens in other shots. Sounds, titles and notes are not part of a
 
 ## Checks
 
-`film.check {scene?, shots?, min_severity?, continuity?, accepted?}` (`filmChecks(doc)`) looks
-through the film and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the
-worst first. An `error` shows in the finished film as a fault; a `warning` probably does; an `info`
-says what is not done yet. `fix` says in words what to do. `call` is there where nobody has to
-decide anything first: `{operator, params}` that mends it, ready to be sent as it is, such as a
-longer strip for a subtitle that is gone too fast. `continuity: false` leaves out the desk's checks,
-which read the scene at every shot. `checkReport(doc, findings)` counts findings and gives each the
-name of its shot, its timecode and a line of text, as the operator answers them.
+`film.check {scene?, shots?, min_severity?, continuity?, motion?, accepted?}` (`filmChecks(doc)`)
+looks through the film and gives findings
+`{code, severity, shot, strip, frame, message, fix, call?}`, the worst first. An `error` shows in
+the finished film as a fault; a `warning` probably does; an `info` says what is not done yet. `fix`
+says in words what to do. `call` is there where nobody has to decide anything first:
+`{operator, params}` that mends it, ready to be sent as it is, such as a longer strip for a subtitle
+that is gone too fast. `continuity: false` leaves out the desk's checks, which read the scene at
+every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
+timecode and a line of text, as the operator answers them.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -938,6 +940,8 @@ name of its shot, its timecode and a line of text, as the operator answers them.
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
 | `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
+| `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
+| `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
@@ -967,6 +971,27 @@ name of its shot, its timecode and a line of text, as the operator answers them.
 | `length_off`             | info     | The film is much longer or shorter than the script reads                         |
 | `notes_open`             | info     | Notes of a review are not resolved                                               |
 | `approved_changed`       | warning  | Something has changed an [approved shot](#approved-shots) from outside           |
+
+`motion: true` also watches the people of every shot, frame by frame, as the shot shows them: what
+no still picture tells. It is off unless asked for, because it takes about a second for 4 s of film;
+ask once, when everybody acts. Each finding says who, where, how much and when, in scene frames, and
+the worst of a kind stands for the others of somebody in a shot.
+
+| Code                | Severity | Found when                                                                                                                          |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `foot_slides`       | warning  | A foot goes more than 2 cm over the ground while it carries, 4 cm beside one that stands, or turns 40° lying flat                   |
+| `foot_sinks`        | warning  | A foot that stands is more than 3 cm in the ground, a step or a floor                                                               |
+| `foot_floats`       | warning  | Both feet are more than 3.5 cm over the ground for longer than a jump lasts (0.7 s)                                                 |
+| `joint_snaps`       | warning  | A joint turns faster than 1250° a second (neck and back 700°), or all at once between two frames in which it rests                  |
+| `limb_through_body` | warning  | A forearm or a hand is more than 3 cm in a trunk or a head, somebody's own or another's                                             |
+| `hand_off_thing`    | warning  | A thing leaps more than 6 cm to the hand that takes it or away from the one that lets go, or flies to one that does not come for it |
+| `jumps_in_shot`     | error    | Somebody is somewhere else from one frame to the next, in the middle of a shot                                                      |
+| `stands_frozen`     | warning  | Nobody in the picture moves at all for 1.5 s, not even breathing                                                                    |
+
+The measures are for somebody of 1.7 m and go with the size. Left out are people smaller than a
+tenth of the picture, feet that are out of it or behind something, the feet of who sits, kneels or
+lies, and a boat's own way under those aboard. Movement on twos is measured as it is held. The check
+reads and never writes; `anim.ground`, `character.idle` and the other calls it names do the mending.
 
 The desk's own checks run too, scene by scene, and keep their codes and severities
 ([director-desk.md](director-desk.md#concepts)): cameras on the other side of the line
@@ -1009,7 +1034,8 @@ A line is crossed on purpose, because she loses her footing. A take lasts forty 
 nothing may interrupt it. `film.finding_accept {code, why, shot?, strip?, scene?, by?}` accepts what
 a check finds: no check tells it any more, neither `film.check` nor the one with pictures and sound
 ([film_check](mcp.md)) nor the browser's Review. Without a place it accepts every finding of this
-code in the film. A finding of the picture or of the sound is named by its `message`, as `says`.
+code in the film. A finding of the picture, the sound or the movement is named by its `message`, as
+`says`.
 
 ```json
 {
@@ -1188,7 +1214,8 @@ operators of [the steps](#what-to-do-next) one after the other, and all it makes
 They last about a minute each. Called without a story, it goes on with the film there is: first
 `{template: "cosy", to: "SCRIPT"}`, change the lines, then `{}`. Everything together takes a minute
 or two. The answer has the length, scenes, cast and [steps](#what-to-do-next), and `made_by`: every
-call it made, to learn from or to make again with other values. Scenes in bright sun are exposed a
+call it made, to learn from or to make again with other values. Of a whole film `movement` tells
+what watching everybody move finds ([Checks](#checks), `motion`). Scenes in bright sun are exposed a
 little less, so that colours stay full. For a scene whose place no set is known for it takes a
 meadow and says so.
 

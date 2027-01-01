@@ -50,6 +50,13 @@ function acted(e: FilmEditor, says: string, at: number[]): void {
   e.ok('film.perform', { scene: '1' });
 }
 
+/** Pip has a scarf and is in the three shots. */
+function sways(e: FilmEditor): void {
+  e.ok('film.script_set', { text: SCRIPT });
+  e.ok('character.create', { preset: 'mira', name: 'Pip' });
+  e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+}
+
 /** What puts each finding into a film of three planned shots. */
 const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
   no_script: () => {},
@@ -72,6 +79,16 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     });
     e.ok('set.create', { kind: 'INTERIOR', variant: 'LIVING_ROOM', scene: '1' });
     e.ok('film.shots_from_script', { style: 'SUSPENSE' });
+  },
+  swing_outdated: (e) => {
+    sways(e);
+    e.ok('film.perform', { scene: '1' });
+    const pip = e.doc.listObjects().find((o) => o.name === 'Pip')!;
+    e.doc.updateObject(pip.id, { scale: [1, 1, 1.4] });
+  },
+  swing_missing: (e) => {
+    sways(e);
+    e.ok('film.perform', { scene: '1', swing: false });
   },
   not_final: () => {},
   set_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { sets: ['gone'] }),
@@ -268,6 +285,8 @@ describe('film.check', () => {
       'unknown_scene',
       'no_camera',
       'missing_thing',
+      'swing_outdated',
+      'swing_missing',
       'not_final',
       'acting_fault',
       'not_acted',

@@ -12,6 +12,7 @@ import { registerBoardOperators } from './board-operators';
 import { registerInterchange } from './interchange/operators';
 import { registerQuickstart } from './quickstart-operator';
 import { registerStageOperators } from './stage-operators';
+import { registerSwingOperators } from './swing-operator';
 import { registerStoryOperators } from './story-operators';
 
 /** Registers the operators of the film: script, shots, edit, titles, transitions, review and edit lists (film.*). */
@@ -22,6 +23,7 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStageOperators(reg);
   registerCameraOperators(reg);
   registerPerformOperators(reg);
+  registerSwingOperators(reg);
   registerEditOperators(reg);
   registerCutOperators(reg);
   registerPaceOperators(reg);

@@ -323,6 +323,8 @@ export interface MoveResult {
   speed_mps: number;
   /** Last keyed frame: the last steps close and the end pose is reached after frame_end. */
   frame_settled: number;
+  /** The frame from which both feet lie flat where they stay, while the body still comes upright: from here they can turn. */
+  frame_closed: number;
   keys: number;
 }
 
@@ -508,6 +510,7 @@ function moveSegment(
       gait: null,
       speed_mps: 0,
       frame_settled: f0,
+      frame_closed: f0,
       keys: 0,
     };
 
@@ -624,9 +627,12 @@ function moveSegment(
   for (const leg of legs) schedules.set(leg.id, planLeg(g, g.offsets[leg.id] ?? 0, phi0, S, L, endStands));
   // the steps have closed when every foot stands on its last footstep, past its heel roll
   let phiEnd = phiT;
+  let phiDown = phiT;
   for (const list of schedules.values()) {
-    const last = list[list.length - 1];
-    if (Number.isFinite(last.contact)) phiEnd = Math.max(phiEnd, last.contact + g.heelEnd + 1 / grid);
+    const { contact } = list[list.length - 1];
+    if (!Number.isFinite(contact)) continue;
+    phiDown = Math.max(phiDown, contact + g.heelEnd);
+    phiEnd = Math.max(phiEnd, contact + g.heelEnd + 1 / grid);
   }
   phiEnd = Math.min(phiEnd, phiT + 2);
   const tEnd = turnTo === null ? Math.max(T, tAt(phiEnd)) : 0;
@@ -1183,6 +1189,7 @@ function moveSegment(
     gait: gaitName,
     speed_mps: v,
     frame_settled: fFinal,
+    frame_closed: turnTo === null ? Math.min(fFinal, frameOf(tAt(Math.min(phiDown, phiEnd)))) : fFinal,
     keys,
   };
 }

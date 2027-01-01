@@ -43,6 +43,10 @@ const INDOORS = /^(?:INTERIOR|CAVE|STAGE)\/|^CASTLE\/GREAT_HALL$|^SPACE\/(?:BRID
 const UNDERGROUND =
   /\b(?:cav(?:e|ern)s?|grotto|mines?|tunnel|den|lair|burrow|hollow|under ?ground|rocks?|crystals?)\b/i;
 
+/** Whether a set is one where no wind blows from outside. */
+export const isIndoorSet = (s: { kind: string; variant: string }): boolean =>
+  INDOORS.test(`${s.kind}/${s.variant}`);
+
 /**
  * The call that gives a scene its set: the one another scene of the same place has, one of the kind its heading
  * asks for that is there already, else a new one.

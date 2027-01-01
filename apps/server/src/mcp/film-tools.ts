@@ -206,7 +206,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     {
       title: 'Check the film',
       description:
-        'What is missing or wrong in the film, the worst first: story, people and shots that are not made yet, cuts that jump or cross the line, somebody out of the picture or in a wall, titles and subtitles gone too fast, sounds that lack. Each finding says where it is and what to do; `call`, where there is one, is the operator call that mends it, ready to be sent. `pictures` also draws every shot small: too dark, burnt out, faces that cannot be read. `sound` also listens to the mix: lines that are drowned, too loud, silence. What is meant so, accept: operator film.finding_accept {code, shot or strip, why, says: its message}; it is told again only when it changes, `accepted` lists it.',
+        'What is missing or wrong in the film, the worst first: story, people and shots that are not made yet, cuts that jump or cross the line, somebody out of the picture or in a wall, titles and subtitles too fast, sounds that lack. Each says where and what to do; `call`, if there, is the operator call that mends it. `pictures` also draws every shot small: too dark, burnt out, faces that cannot be read. `motion` watches everybody move: feet that slide, joints that snap, statues. `sound` listens to the mix: drowned lines, silence. What is meant so, accept: operator film.finding_accept {code, shot or strip, why, says: its message}; it is told again only when it changes, `accepted` lists it.',
       annotations: READ_ONLY,
     },
     {
@@ -226,6 +226,9 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         looked_at: a.pictures
           ? `the pictures of ${r.looked} shot${r.looked === 1 ? '' : 's'}`
           : 'no pictures (pass pictures: true)',
+        movement: a.motion
+          ? `of the people in ${r.watched} shot${r.watched === 1 ? '' : 's'}`
+          : 'not watched (pass motion: true)',
         ...(r.not_looked.length ? { no_time_for: r.not_looked } : {}),
         listened: r.listened
           ? 'to the whole mix'

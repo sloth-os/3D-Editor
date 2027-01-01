@@ -43,7 +43,7 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 const col = (m: Readonly<Mat4>, i: number): Vec3 => [m[4 * i], m[4 * i + 1], m[4 * i + 2]];
 
 /** Points of a foot that touch the ground at rest: heel, ball and tip (character space). */
-function solePoints(leg: LegRig, tip: Vec3): Vec3[] {
+export function solePoints(leg: LegRig, tip: Vec3): Vec3[] {
   const behind = 0.45 * leg.footLen;
   return [
     [leg.end[0], leg.end[1] + (leg.toe ? behind : 0), 0],

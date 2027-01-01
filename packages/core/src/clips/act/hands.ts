@@ -3,6 +3,7 @@ import { invert4 } from '../../math/mat4';
 import { length3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { faceTo, moveAlongPath } from '../../desk/characters';
+import { firstTurnTime } from '../../desk/characters/gait';
 import type { HandShape } from '../../character/hand-shape';
 import { OperatorError } from '../../operators/context';
 import { sideSign, vscale, vsub, type Side } from '../../desk/characters/rig';
@@ -85,6 +86,9 @@ export interface WentTo {
   walked_m: number;
 }
 
+/** An angle between −180° and 180°. */
+const wrapDeg = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180;
+
 /** Nearer than this to the best place nobody takes a step (m). */
 const NEAR_M = 0.1;
 
@@ -109,14 +113,18 @@ export function goToReach(
   const m = f.world(o.frame);
   const far = Math.hypot(spot.at[0] - m[12], spot.at[1] - m[13]);
   const off = f.yaw(o.frame) / DEG - spot.facing_deg;
-  const turn = Math.abs(((((off + 180) % 360) + 360) % 360) - 180);
+  const turn = Math.abs(wrapDeg(off));
   if (far < NEAR_M && turn < 12) return null;
   let frame = o.frame;
   if (far >= NEAR_M)
+    // (the turn begins once both feet are down: one in the air cannot step round as well)
     frame = Math.ceil(
-      moveAlongPath(doc, f.meta.id, [[spot.at[0], spot.at[1], m[14]]], { frame_start: o.frame }).frame_end,
+      moveAlongPath(doc, f.meta.id, [[spot.at[0], spot.at[1], m[14]]], { frame_start: o.frame }).frame_closed,
     );
-  const turns = Math.round(0.3 * doc.getScene().fps);
+  const left = Math.abs(wrapDeg(f.yaw(frame) / DEG - spot.facing_deg));
+  const turns = Math.round(
+    Math.max(0.3, firstTurnTime('humanoid', f.meta.height, left * DEG)) * doc.getScene().fps,
+  );
   faceTo(doc, f.meta.id, { facing_deg: spot.facing_deg, frame: frame + turns, turn_frames: turns });
   // the last step is over when the legs stand still
   const settles = doc

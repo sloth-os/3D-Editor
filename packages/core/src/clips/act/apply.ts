@@ -18,6 +18,7 @@ import { blinkAt, type FaceEvent } from '../../character/face-track';
 import { rigKind, rigSize, emptyCurve, mixEuler, tracksOf } from '../action';
 import { placeStrip } from '../place';
 import { actBody, headOf, placeBone, type ActBody } from './body';
+import { easeSnaps } from './ease';
 import { Performance, type BodyPose } from './perform';
 import type { ArmKey, FaceAct, HumanClip } from './types';
 
@@ -263,16 +264,26 @@ export function mixPoses(
   const posed = new Map<string, Mat4>();
   for (const [bone, p] of body.parent) if (!p) posed.set(bone, body.rest.get(bone)!);
   placeBone(body, posed, 'hips', rot.hips, transformDirection3(body.inv.get('hips')!, hips));
+  const long = 0.09 * body.height;
   const gaps = SIDES.map((S) => {
-    const [x, y] = [headOf(pa.get(`foot.${S}`)!), headOf(pb.get(`foot.${S}`)!)];
-    return Math.hypot(x[0] - y[0], x[1] - y[1]);
+    const [x, y] = [pa.get(`foot.${S}`)!, pb.get(`foot.${S}`)!];
+    const ankle = Math.hypot(x[12] - y[12], x[13] - y[13]);
+    // (the ball goes round the ankle of a foot that turns)
+    const ball = Math.hypot(
+      x[12] + x[4] * long - y[12] - y[4] * long,
+      x[13] + x[5] * long - y[13] - y[5] * long,
+    );
+    return Math.max(ankle, ball);
   });
-  const both = gaps.every((g) => g > 0.03 * body.height);
+  const both = gaps.every((g) => g > 0.012 * body.height);
   SIDES.forEach((S, i) => {
     const leg = body.legs[S];
     // one foot after the other when both have to step
     const u = both ? smooth(i === 0 ? w / 0.56 : (w - 0.44) / 0.56) : w;
-    const up = gaps[i] > 0.012 * body.height ? Math.min(0.055 * body.height, 0.4 * gaps[i]) : 0;
+    const up =
+      gaps[i] > 0.012 * body.height
+        ? Math.min(0.055 * body.height, Math.max(0.016 * body.height, 0.4 * gaps[i]))
+        : 0;
     const mix = (x: Vec3, y: Vec3) => vadd(vscale(x, 1 - u), vscale(y, u));
     const end = mix(headOf(pa.get(leg.foot)!), headOf(pb.get(leg.foot)!));
     end[2] += up * Math.sin(Math.PI * u);
@@ -649,6 +660,7 @@ export function applyClip(
       samples: encodeSamples(v),
     });
     const shown = poses1.map(local);
+    easeSnaps(shown, 1 / fps);
     for (const bone of bones) {
       const v = continuous(shown, bone, before.rot[bone] ?? [0, 0, 0]);
       for (let i = 0; i < 3; i++)
@@ -703,8 +715,10 @@ export function applyClip(
     const shown = poses.map((p, i) => {
       const w = Math.min(blendIn ? smooth(i / blendIn) : 1, blendOut ? smooth((total - i) / blendOut) : 1);
       const q = local(p, i);
-      return w >= 1 ? q : mixPoses(perf, under.at(from + i), q, w, lower);
+      // (a copy: poses are kept for the frames they are at)
+      return w >= 1 ? { ...q, rot: { ...q.rot } } : mixPoses(perf, under.at(from + i), q, w, lower);
     });
+    easeSnaps(shown, 1 / fps);
     const legBone = /^(?:hips|thigh|shin|foot|toe)/;
     for (const bone of bones) {
       const v = continuous(shown, bone, before.rot[bone] ?? [0, 0, 0]);

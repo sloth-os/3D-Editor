@@ -53,6 +53,32 @@ BEN
 Not yet.
 `;
 
+/** Somebody stands like a statue before a camera: the checks find it, go there, and mend it. */
+async function mendsStatue(page: Page, review: string) {
+  for (const [op, params] of [
+    ['desk.actor_add', { kind: 'man', name: 'Ann' }],
+    ['object.camera_add', { name: 'Cam', location: [0, -6, 1], rotation: [Math.PI / 2, 0, 0] }],
+    ['desk.shot_add', { name: 'A', frame_start: 1, frame_end: 12 }],
+    ['desk.shot_add', { name: 'B', frame_start: 13, frame_end: 96, camera: 'Cam' }],
+  ] as const)
+    expect(await run(page, op, params), op).toBe(true);
+  await page.getByTestId(review).click();
+  await page
+    .getByTestId('review-tab')
+    .getByRole('button', { name: /Checks/ })
+    .click();
+  await page.getByTestId('film-check').click();
+  const statue = page.locator('[data-testid=finding][data-code=stands_frozen]');
+  await expect(statue).toHaveCount(1, { timeout: 90_000 });
+  await expect(statue).toContainText('Ann');
+  await statue.getByTestId('finding-go').click();
+  await expect(page.getByTestId('film-time')).toContainText('00:00:00:12');
+  expect(await overflow(page)).toBe(0);
+  await statue.getByRole('button', { name: 'Do it' }).click();
+  await expect(page.getByTestId('film-check')).toBeEnabled({ timeout: 90_000 });
+  await expect(statue).toHaveCount(0);
+}
+
 test.describe('on a wide screen', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -169,6 +195,13 @@ test.describe('on a wide screen', () => {
     await expect(clock).toHaveAttribute('data-frame', '0');
   });
 
+  test('the checks find a statue, go there and mend it', async ({ page }) => {
+    test.setTimeout(240_000);
+    await newProject(page);
+    await page.getByTestId('workspace-edit').click();
+    await mendsStatue(page, 'right-tab-review');
+  });
+
   test('a finished film is watched, published, and made in the browser', async ({ page }) => {
     test.setTimeout(300_000);
     await newProject(page);
@@ -242,5 +275,14 @@ test.describe('on a phone', () => {
     await page.getByTestId('film-check').tap();
     await expect.poll(() => page.getByTestId('finding').count(), { timeout: 60_000 }).toBeGreaterThan(0);
     await acceptFirst(page);
+  });
+
+  test('the checks find a statue, go there and mend it', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('viewport')).toBeVisible();
+    await page.getByTestId('workspace-select').selectOption('Edit');
+    await mendsStatue(page, 'bottom-tab-review');
   });
 });

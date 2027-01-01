@@ -240,6 +240,13 @@ describe.skipIf(!run)('a film made by an agent', { timeout: 120_000 }, () => {
       ['error', 'warning', 'info'].indexOf(f.severity),
     );
     expect(order).toEqual([...order].sort());
+    expect(found.movement).toBe('not watched (pass motion: true)');
+    // what the render processes see of the people is what the operator sees
+    const moves = await tool('film_check', { motion: true, continuity: false });
+    expect(moves.movement).toBe('of the people in 1 shot');
+    const same = await op('film.check', { motion: true, continuity: false });
+    const codes = (list: { code: string }[]) => list.map((f) => f.code).sort();
+    expect(codes(moves.findings)).toEqual(codes(same.findings));
     const only = await tool('film_check', { scenes: ['2'], min_severity: 'warning', continuity: false });
     expect(only.findings.every((f: { severity: string }) => f.severity !== 'info')).toBe(true);
   });

@@ -697,7 +697,7 @@ stands in them in angle brackets.
 | Things          | `film_overview {step: "things"}`: what stands there, what they hold; `set.prop`; `film.scene {only}`      | `render_image`: on the ground, clear of the marks                    |
 | Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side    |
 | Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                            |
-| Acting          | `film.perform`                                                                                            | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
+| Acting          | `film.perform`: walks, looks, faces, words; hair, scarves and coats swing by themselves                   | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
 | Cameras         | `film.camera {shot, who, framing, side_deg, lens_mm, focus}` where a picture is not yet right             | Its answer: who is seen, how large, what is before them; the picture |
 | Weather, magic  | `fx.add {preset, scene}`, `fx.ocean_add`, `fx.cloth_add`, `fx.crowd`, `fx.swarm`, `fx.bolt`               | `film_frames {shots}` of the shots that show them                    |
 | Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
@@ -705,7 +705,7 @@ stands in them in angle brackets.
 | Rhythm          | `film.pacing`; then `film.shot_time {shot, by}`, `film.trim`, `film.reorder`                              | Its `hints`: shots that stand still, or are too short to read        |
 | Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                         |
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
-| The whole film  | `film_check {pictures: true, sound: true}`; mend, look, listen                                            | Every shot twice                                                     |
+| The whole film  | `film_check {pictures: true, motion: true, sound: true}`; mend, look, listen                              | Every shot twice                                                     |
 | Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds              |
 
 Smoke, fog and water that fill the picture are what makes a frame slow. Crowds are cheap, and cloth
@@ -832,7 +832,8 @@ already. It lists the library, and with `project` what another project offers.
   shows at once who stands with their back to us. The line under each picture says what the shot is
   to show: judge the picture by that sentence.
 - **Look at movement with several pictures of a shot** (`per_shot: 4`, or `from`, `to` and `every`),
-  and at faces and hands with `contact_sheet: false`.
+  and at faces and hands with `contact_sheet: false`. What no still shows (feet that slide, joints
+  that snap, people like statues) `film_check {motion: true}` finds, with the frame and the call.
 - Ask of each picture: Who is it about, and is that where the eye goes (`grey: true`)? Can the face
   be read? Is there something behind the head that grows out of it? Does it differ enough from the
   shot before, and does everybody still look the same way across the cut?

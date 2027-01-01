@@ -25,7 +25,7 @@ export const CAMERA_ROOM_M = 0.1;
 /** What is nearer to the lens than this can spoil a picture (m); farther, it belongs to it. */
 export const FOREGROUND_M = 3;
 /** The most a step takes feet up (m). */
-const STEP_M = 0.45;
+export const STEP_M = 0.45;
 /** How far rays look for what lies round a point (m): farther than any set reaches. */
 const REACH_M = 2000;
 /** The most surfaces a ray passes through: panes, walls seen from behind. */

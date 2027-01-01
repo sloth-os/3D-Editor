@@ -41,6 +41,7 @@ export * from './pacing';
 export * from './calls';
 export * from './role-looks';
 export * from './checks';
+export * from './motion-findings';
 export { markAccepted } from './accepted';
 export * from './shots-from-script';
 export * from './describe';
@@ -79,3 +80,4 @@ export {
 } from './sketch';
 export { plannedSketch } from './boards';
 export { BOARD_HEIGHT } from './board-operators';
+export * from './swing';

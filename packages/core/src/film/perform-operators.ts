@@ -4,6 +4,7 @@ import type { Vec3 } from '../math/types';
 import { getShots } from '../desk/shots';
 import type { OperatorContext } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
+import { clearSceneFollow } from '../clips/follow-track';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
 import { placedByProgram } from './camera-mark';
@@ -15,6 +16,7 @@ import type { ScriptScene } from './scenes';
 import { keepApproved, settledInScene } from './settled';
 import { camerasOfScene } from './stage-shots';
 import { facingDeg, sceneCast } from './staging';
+import { swingScene } from './swing';
 
 /* The operator that has the people of the script act it (perform.ts, docs/film-editing.md). */
 
@@ -118,7 +120,8 @@ const perform = defineOperator({
     'Has the people of script scenes act what the script says, on the frames their shots give it: they walk where it ' +
     'sends them, sit down, get up, turn, take things; look at whoever speaks or moves and at what the script shows; ' +
     'show what they feel; speak with mouth and hands (by the sound of a line when it has one); and stay alive in ' +
-    'between. All of it is keys on the characters, to be changed by hand. Needs shots (film.shots_from_script) and ' +
+    'between. All of it is keys on the characters, to be changed by hand. Last, hair, scarves, coats and tails swing ' +
+    'after them, as clips of their own. Needs shots (film.shots_from_script) and ' +
     'characters that play the roles; then places the cameras of the scene again, by where everybody is now. Whoever ' +
     'was animated by hand in a scene keeps that. Tells what nobody could act: key that, or say it in other words.',
   category: 'Film',
@@ -142,6 +145,13 @@ const perform = defineOperator({
       .describe(
         'AUTO: places those cameras of the scene anew that stand as the program put them; AGAIN: all of its planned ' +
           'shots; KEEP: none',
+      ),
+    swing: z
+      .boolean()
+      .default(true)
+      .describe(
+        'Hair, scarves, coats and tails swing after them, in the wind of the scene (anim.follow_through {scenes}); ' +
+          'false: they stay as they are built, and what swung in these scenes is taken out',
       ),
     apply: z.boolean().default(true).describe('false: only tell what they would do, change nothing'),
   }),
@@ -182,6 +192,27 @@ const perform = defineOperator({
         `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots and nobody acts there yet`,
       );
     const who = p.who === undefined ? undefined : whoOf(filmed, asList(p.who));
+    /** What swings is made of what everybody does: last, scene by scene. */
+    const swings = (s: ScriptScene, acted: PerformedScene) => {
+      const ids = new Set(acted.cast.map((c) => c.actor));
+      if (!p.swing) {
+        clearSceneFollow(doc, s.number, ids);
+        return {};
+      }
+      const r = swingScene(doc, s, { who: ids });
+      if (!r) return {};
+      return {
+        swings: r.swings.map((w) => {
+          const widest = w.motion.chains.reduce((a, b) => (b.metres > a.metres ? b : a));
+          return {
+            who: w.object,
+            chains: w.chains.length,
+            widest: widest.name,
+            tip_cm: Math.round(widest.metres * 100),
+          };
+        }),
+      };
+    };
     let acts = 0;
     const missing = new Set<string>();
     const scenesDone = filmed.flatMap((s) => {
@@ -201,7 +232,7 @@ const perform = defineOperator({
       const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
       if (cameras?.blocked.length)
         ctx.report('WARNING', `Something stands before what ${listed(cameras.blocked)} should show`);
-      return [report(doc, s, r, cameras)];
+      return [{ ...report(doc, s, r, cameras), ...(p.apply ? swings(s, r) : {}) }];
     });
     if (missing.size)
       ctx.report(

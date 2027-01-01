@@ -6,7 +6,9 @@ import {
   filmSteps,
   filmTimeline,
   listenFilm,
+  motionSteps,
   nextFilmStep,
+  runThrough,
   seenFindings,
   type ExportRenderDocument,
   type FilmFinding,
@@ -34,6 +36,8 @@ export interface FilmQuestions {
   check: { scenes?: string[]; shots?: string[]; continuity?: boolean };
   /** How the picture of a shot is exposed, from a small render of its middle. */
   look: { shot: string };
+  /** How the people in a shot move (core `motionSteps`). */
+  watch: { shot: string };
   /** What is to be heard in a stretch of the film. */
   listen: FilmListenRequest;
 }
@@ -63,6 +67,7 @@ export interface FilmAnswers {
   overview: FilmOverviewData;
   check: FilmFinding[];
   look: FilmFinding[];
+  watch: FilmFinding[];
   listen: (FilmListening & { samples: number }) | FilmUnheard;
 }
 
@@ -175,6 +180,8 @@ export function answerFilm(
       });
     case 'look':
       return look(entry, q.what.shot);
+    case 'watch':
+      return runThrough(motionSteps(entry.doc, { shots: [q.what.shot] }));
     case 'listen':
       return listen(entry.doc, q.what);
   }

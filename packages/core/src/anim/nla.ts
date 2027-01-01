@@ -229,7 +229,8 @@ const NO_CHANNELS: ReadonlySet<string> = new Set();
  * it nests).
  *
  * A strip that fades in takes the track over from the one before it: channels both clips have go from
- * one to the other, those the coming clip has no value for fade to what is below the track.
+ * one to the other, those the coming clip has no value for fade to what is below the track. `own`: see
+ * writeChannel.
  */
 export function applyNla(
   block: Record<string, unknown>,
@@ -237,6 +238,7 @@ export function applyNla(
   frame: number,
   target: ActionChannel['target'],
   action: ActionSource,
+  own?: Set<object>,
 ): void {
   const solo = tracks.some((t) => t.solo && !t.mute);
   for (const track of tracks) {
@@ -253,7 +255,7 @@ export function applyNla(
         const to = next.blend_type === 'REPLACE' ? action(next.action) : null;
         leaving = { kept: to ? channelNames(to, target) : NO_CHANNELS, left: 1 - fadedIn(next, frame) };
       }
-      applyStrip(block, act, nlaStripActionFrame(strip, at), strip, w, target, leaving);
+      applyStrip(block, act, nlaStripActionFrame(strip, at), strip, w, target, leaving, own);
     }
   }
 }
@@ -286,6 +288,7 @@ function applyStrip(
   influence: number,
   target: ActionChannel['target'],
   leaving?: Leaving,
+  own?: Set<object>,
 ): void {
   const blend = strip.blend_type;
   const size = strip.location_scale ?? 1;
@@ -307,7 +310,7 @@ function applyStrip(
       continue;
     }
     if (blend === 'REPLACE' && w >= 1) {
-      writeChannel(block, ch.path, ch.index, v);
+      writeChannel(block, ch.path, ch.index, v, own);
       continue;
     }
     const base = readChannel(block, ch.path, ch.index);
@@ -316,7 +319,7 @@ function applyStrip(
     if (blend === 'REPLACE') out = base + (v - base) * w;
     else if (blend === 'COMBINE' && isScale(ch.path)) out = base * (v > 0 ? v ** w : 1 + (v - 1) * w);
     else out = base + v * w;
-    writeChannel(block, ch.path, ch.index, out);
+    writeChannel(block, ch.path, ch.index, out, own);
   }
   if (!turns) return;
   for (const { path, angles: e, w } of turns.values()) {
@@ -324,6 +327,6 @@ function applyStrip(
     const to: Vec3 = [e[0] ?? base[0], e[1] ?? base[1], e[2] ?? base[2]];
     const q: Quat = slerpQuat(quatFromEuler(base), quatFromEuler(to), w);
     const mixed = nearestEuler(eulerFromQuat(q), base);
-    for (let i = 0; i < 3; i++) writeChannel(block, path, i, mixed[i]);
+    for (let i = 0; i < 3; i++) writeChannel(block, path, i, mixed[i], own);
   }
 }

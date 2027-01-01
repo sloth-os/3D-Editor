@@ -100,6 +100,11 @@ export interface FrameStateOptions {
   unsimulated?: ReadonlySet<string>;
   /** Things that lie where this says (still.ts); absent: those of the document as it is now. */
   lying?: LyingThings | null;
+  /**
+   * The only objects there are for this frame state: what it is asked about, and everything that is read from
+   * (eval/reads.ts `readBy`). For whoever follows one figure through many frames of a large scene.
+   */
+  within?: ReadonlySet<string>;
 }
 
 /** The frame whose pose an object holds at `frame` when it is animated every `step` frames. */
@@ -224,12 +229,13 @@ class AnimatedStore {
     // fields it writes, copying nested values along their paths, so the input is never written)
     let out = raw && (curves || nla || type === 'object') ? { ...raw } : raw;
     const frame = type === 'object' ? heldFrame(this.frame, raw?.anim_step) : this.frame;
-    if (out && nla) applyNla(out, nla.tracks, frame, nla.target, this.input.action);
+    const own = new Set<object>();
+    if (out && nla) applyNla(out, nla.tracks, frame, nla.target, this.input.action, own);
     if (out && curves)
       for (const fc of curves) {
         const shown = this.previewed.size > 0 && this.previewed.get(k)?.get(fcurveKey(fc)) === fc;
         const v = evaluateFCurve(fc, frame, shown ? sortedKeyframes(fc) : this.input.keys(fc));
-        if (v !== undefined) writeChannel(out, fc.path, fc.index, v);
+        if (v !== undefined) writeChannel(out, fc.path, fc.index, v, own);
       }
     const c = raw && type === 'object' ? this.channels?.get(id) : undefined;
     if (out && c) out = { ...out, location: c.location, rotation_euler: c.rotation_euler, scale: c.scale };
@@ -311,6 +317,8 @@ export class FrameState {
 
   /** Armatures shown at rest (FramePreview.rest). */
   private readonly atRest: ReadonlySet<string> | null;
+  /** The only objects there are (FrameStateOptions.within). */
+  private readonly within: ReadonlySet<string> | null;
 
   constructor(
     readonly doc: SceneDoc,
@@ -320,6 +328,7 @@ export class FrameState {
     options: FrameStateOptions = {},
   ) {
     this.atRest = options.preview?.rest ?? null;
+    this.within = options.within ?? null;
     const released = options.unsimulated;
     this.lying = options.lying === undefined ? lyingThings(doc) : options.lying;
     this.simulated =
@@ -352,7 +361,10 @@ export class FrameState {
 
   /** The scene's objects, animated and driven. */
   get objects(): ObjectData[] {
-    return (this.objectList ??= this.input.raw.map((o) => this.store.get<ObjectData>('object', o.id)!));
+    const { within } = this;
+    return (this.objectList ??= (
+      within ? [...within].flatMap((id) => this.input.rawById.get(id) ?? []) : this.input.raw
+    ).map((o) => this.store.get<ObjectData>('object', o.id)!));
   }
 
   /** The scene's objects by id, animated and driven. */

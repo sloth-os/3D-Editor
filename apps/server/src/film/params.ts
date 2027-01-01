@@ -145,6 +145,12 @@ export const filmCheckShape = {
     .default(false)
     .describe('Also judge the light of small pictures (about a second a shot)'),
   sound: z.boolean().default(false).describe('Also listen to the whole mix (10 to 20 seconds)'),
+  motion: z
+    .boolean()
+    .optional()
+    .describe(
+      'Also watch everybody move, frame by frame: sliding feet, snapping joints, statues (some seconds a shot; default false)',
+    ),
   min_severity: z.enum(['error', 'warning', 'info']).default('info').describe('Leave out what is less bad'),
   accepted: z
     .boolean()

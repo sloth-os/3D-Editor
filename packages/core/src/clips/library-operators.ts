@@ -31,7 +31,6 @@ import {
   searchClips,
 } from './library';
 import { applyAnimalClip, type AnimalClip } from './act/animals';
-import { chainsOf, FOLLOW_KINDS, FOLLOW_PROP, followThrough, type FollowChain } from './follow';
 import { groundFeet } from './ground';
 import { findObject, frameNumber, wholeFrame, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
@@ -39,11 +38,10 @@ import { goThere, reached, targetOf, targetSchema } from './reach-operators';
 
 /*
  * Operators of the motion library and of life (docs/film-animation.md, "The motion library", "Life"):
- * action.library, action.apply, anim.jump, anim.ground, anim.follow_through, anim.overlap, anim.motion.
+ * action.library, action.apply, anim.jump, anim.ground, anim.overlap, anim.motion.
  */
 
 const actorParam = z.string().describe('Actor or character (name or id)');
-const degrees = (v: number) => Math.round((v * 180) / Math.PI);
 const round = (v: Readonly<Vec3>): Vec3 => [round3(v[0]), round3(v[1]), round3(v[2])];
 
 /** The clip asked for; an unknown name is answered with clips that may be meant. */
@@ -134,39 +132,6 @@ const applied = (r: AppliedClip, w: Warnings) => ({
   ...(r.hits.length ? { hits: r.hits.slice(0, 200) } : {}),
   ...w.result,
 });
-
-const chainSchema = z.array(
-  z.object({
-    name: z.string().min(1).optional(),
-    bones: z.array(z.string().min(1)).min(1).max(100),
-    stiffness: z.number().positive().max(20).optional(),
-    damping: z.number().min(0).max(3).optional(),
-    limit: z.number().min(1).max(180).optional(),
-  }),
-);
-
-/** The chains an object lists in its `follow` property. */
-export function parseFollow(json: string): FollowChain[] {
-  let v: unknown;
-  try {
-    v = JSON.parse(json);
-  } catch {
-    v = null;
-  }
-  const r = chainSchema.safeParse(v);
-  if (!r.success)
-    throw new OperatorError(
-      `The '${FOLLOW_PROP}' property is not a list of chains ([{"name", "bones": [], "stiffness", "damping"}])`,
-      'INVALID_PARAMS',
-    );
-  return r.data.map((c) => ({
-    name: c.name ?? c.bones[0],
-    bones: c.bones,
-    stiffness: c.stiffness ?? 1.7,
-    damping: c.damping ?? 0.35,
-    ...(c.limit ? { limit: c.limit } : {}),
-  }));
-}
 
 function rangeOf(ctx: OperatorContext, from?: number, to?: number): [number, number] {
   const s = ctx.doc.getScene();
@@ -532,105 +497,6 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             slid: round3(l.slid),
             sunk: round3(l.sunk),
           })),
-          ...w.result,
-        };
-      },
-    }),
-  );
-
-  reg.register(
-    defineOperator({
-      id: 'anim.follow_through',
-      label: 'Follow-through',
-      description:
-        "Lets what hangs on a figure swing after it: tails, ears, hair, capes, scarves, antennas. Damped springs on chains of bones, bumping into the body, as one clip on a track of its own. Running it again replaces it. Chains come from 'bones', from the object's 'follow' property, or from names of bones " +
-        `(${Object.keys(FOLLOW_KINDS).join(', ')}).`,
-      category: 'Animation',
-      schema: z.object({
-        object: objectRef,
-        chains: z
-          .array(z.string())
-          .max(100)
-          .optional()
-          .describe('Only these chains (names, or how they begin)'),
-        bones: z
-          .array(z.string())
-          .max(100)
-          .optional()
-          .describe('One chain of bones, from its root to its tip'),
-        stiffness: z
-          .number()
-          .min(0.2)
-          .max(20)
-          .optional()
-          .describe('Swings a second: 1.5 a pony tail, 3 an antenna (by the name)'),
-        damping: z
-          .number()
-          .min(0)
-          .max(3)
-          .optional()
-          .describe('0.15 swings long, 0.5 heavy cloth, 1 no swing (by the name)'),
-        gravity: z
-          .number()
-          .min(0)
-          .max(3)
-          .default(0.5)
-          .describe('How much it hangs down when the figure bends'),
-        wind: z
-          .tuple([z.number(), z.number(), z.number()])
-          .default([0, 0, 0])
-          .describe('Wind, m/s, world [x, y, z]'),
-        limit: z.number().min(1).max(120).default(45).describe('Most degrees a bone leaves its pose'),
-        collide: z
-          .boolean()
-          .default(true)
-          .describe("Stay out of the body (the desk's actors and characters)"),
-        from: wholeFrame.optional().describe('First frame (the scene)'),
-        to: wholeFrame.optional().describe('Last frame (the scene)'),
-      }),
-      execute: (ctx, p) => {
-        const o = findObject(ctx, p.object);
-        const arm = o.type === 'ARMATURE' && o.data ? ctx.doc.getArmature(o.data) : null;
-        if (!arm)
-          throw new OperatorError(
-            `'${o.name}' is not an armature: chains are made of bones`,
-            'INVALID_PARAMS',
-          );
-        const chains = chainsOf(o, arm, p, parseFollow);
-        if (!chains.length)
-          throw new OperatorError(
-            `'${o.name}' has no bones named like something that hangs (tail, ear, hair, cape …): give 'bones', or list chains in its '${FOLLOW_PROP}' property`,
-            'INVALID_PARAMS',
-          );
-        const [from, to] = rangeOf(ctx, p.from, p.to);
-        const r = followThrough(ctx.doc, o, chains, {
-          from,
-          to,
-          gravity: p.gravity,
-          wind: p.wind,
-          limit: (p.limit * Math.PI) / 180,
-          collide: p.collide,
-        });
-        const w = new Warnings(ctx);
-        r.warnings.forEach((x) => w.add(x));
-        if (r.swing < 0.01)
-          w.add(
-            `Nothing of '${o.name}' swings: it does not move between ${from} and ${to}; animate it first, then run this again`,
-          );
-        return {
-          object: o.name,
-          from,
-          to,
-          chains: chains.map((c) => ({
-            name: c.name,
-            bones: c.bones,
-            stiffness: c.stiffness,
-            damping: c.damping,
-          })),
-          track: r.track,
-          strip: r.strip,
-          replaced: r.replaced,
-          widest_swing: degrees(r.swing),
           ...w.result,
         };
       },

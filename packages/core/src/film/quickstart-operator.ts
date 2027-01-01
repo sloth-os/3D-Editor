@@ -3,11 +3,18 @@ import { COVERAGE_STYLES } from './coverage';
 import { getShots } from '../desk/shots';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { parseFountain } from './fountain';
+import type { SceneDoc } from '../doc/scene-doc';
+import { runThrough } from '../clips/follow-track';
+import { markAccepted } from './accepted';
+import { motionSteps } from './motion-findings';
 import { refuse } from './params';
 import { CallRunner } from './call-runner';
 import { QUICKSTART_STAGES, quickstart, quickstartReport } from './quickstart';
 import { FILM_TEMPLATES, filmTemplate } from './templates';
 import { scriptScenes } from './scenes';
+
+/** More findings about movement than this are not told at once. */
+const MOST_TOLD = 20;
 
 const LIST = FILM_TEMPLATES.map((t) => `${t.id} (${t.label}: ${t.genre}, ${t.logline})`).join('; ');
 
@@ -16,6 +23,13 @@ function sameStory(story: string, script: string): boolean {
   const plain = (text: string): string => text.replace(/[ \t]*#[\w.-]+#[ \t]*$/gm, '').trim();
   return plain(story) === plain(script);
 }
+
+/** What watching everybody move finds (film.check {motion}), once all of it is there. */
+const movement = (doc: SceneDoc) =>
+  markAccepted(doc, runThrough(motionSteps(doc)))
+    .filter((f) => !f.accepted)
+    .slice(0, MOST_TOLD)
+    .map(({ code, frame, message, fix, call }) => ({ code, frame, message, fix, ...(call ? { call } : {}) }));
 
 /** Registers film.quickstart, which runs other operators of `reg`. */
 export function registerQuickstart(reg: OperatorRegistry): void {
@@ -115,6 +129,7 @@ export function registerQuickstart(reg: OperatorRegistry): void {
         ctx.state.activeId = null;
         return {
           ...quickstartReport(doc),
+          ...(p.to === 'FILM' ? { movement: movement(doc) } : {}),
           made_by: run.log.map((l) => ({
             operator: l.operator,
             params: l.operator === 'film.script_set' ? {} : l.params,

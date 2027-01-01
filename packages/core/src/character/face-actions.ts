@@ -361,6 +361,8 @@ export interface LookOptions {
   /** The head turns too: all the way, or a share of it (0…1). */
   head?: boolean | number;
   blink?: boolean;
+  /** false: whoever writes several looks sees to it afterwards that a head hands lie on does not turn. */
+  steady?: boolean;
 }
 
 /** An empty at a place, one for each place a character looks at; on what it goes along with, if it does. */
@@ -553,7 +555,10 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
         });
     };
     // (where the hands are on the head as the body has it, before this look turns it)
-    const held = head ? handsOnHead(doc, meta.id, Math.round(o.from), (o.to ?? Infinity) + turn) : [];
+    const held =
+      head && o.steady !== false
+        ? handsOnHead(doc, meta.id, Math.round(o.from), (o.to ?? Infinity) + turn)
+        : [];
     look(target, o.from);
     if (o.to !== undefined) look(null, o.to);
     steadyHead(doc, meta.id, held);

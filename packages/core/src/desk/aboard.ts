@@ -34,12 +34,20 @@ export const drivenWhole = (doc: SceneDoc): Set<string> =>
     doc.listDrivers().flatMap((d) => (d.target_type === 'object' && WHOLE.has(d.path) ? d.target_id : [])),
   );
 
+/** Whether clips may move an object itself: what only has its hair and clothes swing (clips/follow-track.ts) stays put. */
+export const clipsMove = (doc: SceneDoc, o: ObjectData): boolean =>
+  Array.isArray(o.nla_tracks) &&
+  o.nla_tracks.length > 0 &&
+  o.nla_tracks.some(
+    (t) => !t.strips.length || t.strips.some((s) => !frameInput(doc).action(s.action)?.follow),
+  );
+
 /** Whether something goes somewhere by itself, as a whole: by its keys, a clip, a driver, a constraint, the waves. */
 export const goesByItself = (doc: SceneDoc, o: ObjectData, driven = drivenWhole(doc)): boolean =>
   !!o.float ||
   driven.has(o.id) ||
   o.constraints.some((c) => !c.mute && c.target && !isTie(c)) ||
-  (Array.isArray(o.nla_tracks) && o.nla_tracks.length > 0) ||
+  clipsMove(doc, o) ||
   !!frameInput(doc)
     .curves.get(`object:${o.id}`)
     ?.some((c) => WHOLE.has(c.path) && varies(c));
