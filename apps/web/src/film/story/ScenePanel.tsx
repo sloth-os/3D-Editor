@@ -9,7 +9,7 @@ import { Icon } from '../../ui/icons';
 import type { PanelProps } from '../../ui/panels';
 import { openOperator } from '../../ui/operators/state';
 import { Thumb } from '../review/Overview';
-import { goTo } from '../review/ReviewPanel';
+import { goTo } from '../review/go';
 import { thumbsOf } from '../thumbs';
 import { minutesOf, pagesOf } from './script-model';
 import { openScene, storyOf } from './state';

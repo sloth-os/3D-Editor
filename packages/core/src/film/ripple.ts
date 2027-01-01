@@ -1,5 +1,5 @@
-import { evaluateFCurve } from '../anim/fcurve';
-import { mapKeyTimes, SAME_KEY_FRAMES } from '../anim/keys';
+import { evaluateFCurve, keyframeHandle } from '../anim/fcurve';
+import { keyIndexAt, mapKeyTimes, SAME_KEY_FRAMES, settleHandles } from '../anim/keys';
 import { stripMark } from '../audio/picture/design';
 import { moveFaceEvents } from '../character/face-actions';
 import { faceCurveKeys, faceEvents, madeFaceCurves } from '../character/face-curves';
@@ -8,12 +8,14 @@ import { deleteSceneRanges, insertSceneTime, type FrameRange } from '../desk/bri
 import { getShots } from '../desk/shots';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { FCurve, FilmSceneInfo, ObjectData, ShotData, ShotFilmData, StripData } from '../doc/types';
+import { frameInput } from '../eval/frame-input';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
 import { placedByProgram, markCamera } from './camera-mark';
 import { followsAction } from './cut';
 import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
+import { keepApproved } from './settled';
 import { filmStrips, filmTimeline, layFilm, filmCut, type FilmShot, type FilmTimeline } from './timeline';
 
 /*
@@ -321,7 +323,7 @@ const FRAMES_OF: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** What a film keeps in its objects by scene frames: effects, cloth, swarms. */
-function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
+export function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
   const patch: Partial<ObjectData> = {};
   const swarm = swarmOf(o);
   if (swarm) {
@@ -504,15 +506,28 @@ export function rippleFilm(
   const before = filmTimeline(doc);
   const shotsWere = getShots(doc);
   const info = doc.getFilm();
+  const length = (from: number, to: number) => Math.round(to) - Math.round(from);
+  keepApproved(
+    doc,
+    shotsWere
+      .filter(
+        (s) => length(map.start(s.frame_start), map.end(s.frame_end)) !== length(s.frame_start, s.frame_end),
+      )
+      .map((s) => s.id),
+    'TIMING',
+    'its length stays',
+  );
   const faces = doc.listObjects().flatMap((o) => {
     const events = o.type === 'ARMATURE' ? faceEvents(o) : [];
     return events.length ? [{ id: o.id, events, made: madeFaceCurves(doc, o.id) }] : [];
   });
   const stretch = spread ? spreadCurves(doc, spread, map) : null;
+  const beside = handlesBeside(doc, edit);
 
   const warnings =
     'after' in edit ? insertSceneTime(doc, edit.after, edit.delta) : deleteSceneRanges(doc, edit.cut);
 
+  settleBeside(doc, beside, map.start);
   for (const c of stretch?.curves ?? []) {
     const modifiers = doc.getFCurve(fcurveKey(c))?.modifiers;
     doc.setFCurve({ ...c, ...(modifiers ? { modifiers } : {}) });
@@ -558,6 +573,54 @@ export function rippleFilm(
   };
 }
 
+/** A key beside an edit, and the handle it had on the side that looks away from it. */
+interface BesideKey {
+  curve: string;
+  frame: number;
+  left?: [number, number];
+  right?: [number, number];
+}
+
+/**
+ * The last key before every edit and the first one after it. An automatic handle goes by both neighbours of its key:
+ * with time put in or taken out on one side the curve on the other, in the next shot, would be another one too.
+ */
+function handlesBeside(doc: SceneDoc, edit: TimeEdit): BesideKey[] {
+  const spans = 'after' in edit ? [{ from: edit.after + 1, to: edit.after }] : edit.cut;
+  const input = frameInput(doc);
+  const out: BesideKey[] = [];
+  for (const curves of input.curves.values())
+    for (const c of curves) {
+      const keys = input.keys(c);
+      const curve = fcurveKey(c);
+      for (const { from, to } of spans) {
+        let next = keys.length;
+        while (next > 0 && keys[next - 1]!.frame > to + SAME_KEY_FRAMES) next--;
+        let last = next - 1;
+        while (last >= 0 && keys[last]!.frame > from - 1 + SAME_KEY_FRAMES) last--;
+        if (last > 0 && keys[last - 1]!.interpolation === 'BEZIER')
+          out.push({ curve, frame: keys[last]!.frame, left: keyframeHandle(keys, last, 'left') });
+        if (next < keys.length - 1 && keys[next]!.interpolation === 'BEZIER')
+          out.push({ curve, frame: keys[next]!.frame, right: keyframeHandle(keys, next, 'right') });
+      }
+    }
+  return out;
+}
+
+/** Writes those handles into the keys where the edit has changed them. */
+function settleBeside(doc: SceneDoc, beside: readonly BesideKey[], map: (f: number) => number): void {
+  for (const { curve, frame, left, right } of beside) {
+    const c = doc.getFCurve(curve);
+    const i = c ? keyIndexAt(c.keyframes, map(frame)) : -1;
+    if (!c || i < 0) continue;
+    const keyframes = settleHandles(c.keyframes, [i], () => ({
+      ...(left ? { left } : {}),
+      ...(right ? { right } : {}),
+    }));
+    if (keyframes[i] !== c.keyframes[i]) doc.setFCurve({ ...c, keyframes });
+  }
+}
+
 /** The curves of what moves all through a shot, their keys in it spread over the length it gets. */
 function spreadCurves(
   doc: SceneDoc,
@@ -570,8 +633,10 @@ function spreadCurves(
   const end = map.end(b);
   if (b <= a || end <= map.start(a)) return { curves: [], list: [] };
   const by = (end - map.start(a)) / (b - a);
+  // rounded in the shot alone: what comes before and after it keeps its curves to the last digit
+  const inShot = (f: number) => Math.round((map.start(a) + (f - a) * by) * 1000) / 1000;
   const to = (f: number) =>
-    f <= a ? map.start(f) : f < b ? map.start(a) + (f - a) * by : f < b + 1 ? end + f - b : map.start(f);
+    f <= a ? map.start(f) : f < b ? inShot(f) : f < b + 1 ? end + f - b : map.start(f);
   const lens = cameraData(doc, shot);
   const curves: FCurve[] = [];
   for (const c of doc.listFCurves()) {
@@ -584,7 +649,7 @@ function spreadCurves(
     if (c.target_type === 'object' && faceCurveKeys(doc, c.target_id).has(fcurveKey(c))) continue;
     const keyframes = mapKeyTimes(
       [...c.keyframes].sort((x, y) => x.frame - y.frame),
-      (f) => Math.round(to(f) * 1000) / 1000,
+      to,
     ).filter((k, i, all) => !i || k.frame - all[i - 1].frame > SAME_KEY_FRAMES);
     curves.push({ ...c, keyframes });
   }

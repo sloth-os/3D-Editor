@@ -7,10 +7,11 @@ import {
   neutralLookValue,
   presetLook,
   type LookFieldName,
+  type ExposureFinding,
   type LookSettings,
   type Vec3,
 } from '@3d-editor/core';
-import { run, runResult } from '../act';
+import { run, runLong } from '../act';
 import { shownFrame } from '../../editor/shown-frame';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
@@ -168,7 +169,7 @@ function Seen({
           class="btn"
           data-testid="look-match"
           title="Changes the light and the grade of this shot until the two go together"
-          onClick={() => run('look.match', { shot: place.id, reference_shot: against })}
+          onClick={() => void runLong(s, 'look.match', { shot: place.id, reference_shot: against })}
         >
           Match this shot to it
         </button>
@@ -315,6 +316,18 @@ const WHEELS = [
   { key: 'gain', label: 'Gain', title: 'Highlights', reach: 0.45 },
 ] as const;
 
+interface ExposureAnswer {
+  shots: { faces: { name: string; brightness_pct: number }[]; findings: ExposureFinding[] }[];
+}
+
+/** What the measuring of a shot found, as lines to read. */
+const exposureWords = (shot: ExposureAnswer['shots'][number]): string[] => [
+  ...(shot.findings.length
+    ? shot.findings.map((f) => f.message)
+    : ['Nothing is too dark, too bright or hard to read.']),
+  ...shot.faces.map((f) => `The face of ${f.name}: ${f.brightness_pct} % bright`),
+];
+
 function Numbers(p: {
   s: ProjectSession;
   place: NonNullable<ReturnType<typeof placeNow>>;
@@ -335,6 +348,14 @@ function Numbers(p: {
     tried.value = null;
   };
   const clear = (keys: string[]) => run('look.set', { ...to, clear: keys });
+  const [checked, setChecked] = useState<{ place: string; says: readonly string[] | null } | null>(null);
+  const here = `${place.id} ${place.frame}`;
+  const check = async (): Promise<void> => {
+    setChecked({ place: here, says: null });
+    const r = await runLong(s, 'look.exposure_check', { shots: [place.id], frame: place.frame });
+    const [shot] = r?.ok ? (r.result as ExposureAnswer).shots : [];
+    setChecked(shot ? { place: here, says: exposureWords(shot) } : null);
+  };
   const own = ownLook(s, target, id);
   const label = (key: LookFieldName, text: string) => {
     const by = saidBy(s, place, key);
@@ -430,10 +451,10 @@ function Numbers(p: {
             class="btn"
             title="Measures the picture: too dark, too bright, faces that cannot be read"
             data-testid="look-check"
-            disabled={!place.id}
-            onClick={() => runResult('look.exposure_check', { shots: [place.id], frame: place.frame })}
+            disabled={!place.id || checked?.says === null}
+            onClick={() => void check()}
           >
-            Check the exposure
+            {checked?.says === null ? 'Measures…' : 'Check the exposure'}
           </button>
           <button
             type="button"
@@ -445,6 +466,13 @@ function Numbers(p: {
             Take the {target}’s look back
           </button>
         </div>
+        {checked?.says && checked.place === here && (
+          <ul class="look-checked" role="status" data-testid="look-checked">
+            {checked.says.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        )}
       </div>
     </>
   );

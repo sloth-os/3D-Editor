@@ -39,6 +39,10 @@ export function castCalls(cast: readonly RoleBreakdown[], missing: readonly Role
 /** Kinds of places that are indoors, with those of their variants that are. */
 const INDOORS = /^(?:INTERIOR|CAVE|STAGE)\/|^CASTLE\/GREAT_HALL$|^SPACE\/(?:BRIDGE|LABORATORY)$/;
 
+/** What a place underground is called; any other room is no cave, however well its light fits one. */
+const UNDERGROUND =
+  /\b(?:cav(?:e|ern)s?|grotto|mines?|tunnel|den|lair|burrow|hollow|under ?ground|rocks?|crystals?)\b/i;
+
 /**
  * The call that gives a scene its set: the one another scene of the same place has, one of the kind its heading
  * asks for that is there already, else a new one.
@@ -51,11 +55,10 @@ export function setCall(doc: SceneDoc, scene: ScriptScene, scenes: readonly Scri
   const twin = scenes.find((s) => s.place === scene.place && s.number !== scene.number && of(s.number));
   if (twin && scene.place) return filmCall('film.scene', { number: scene.number, set: of(twin.number) });
   const inside = scene.int_ext === 'INT';
-  const found = filmLibrary({
-    search: `${scene.area} ${scene.place}`,
-    kind: 'place',
-    limit: 40,
-  }).matches.find((m) => INDOORS.test(m.id) === inside);
+  const where = `${scene.area} ${scene.place}`;
+  const found = filmLibrary({ search: where, kind: 'place', limit: 40 }).matches.find(
+    (m) => INDOORS.test(m.id) === inside && (!inside || !m.id.startsWith('CAVE/') || UNDERGROUND.test(where)),
+  );
   const kind = found?.use.params ?? { kind: inside ? 'INTERIOR' : '<kind>' };
   const there = found && listSets(doc).find((s) => `${s.info.kind}/${s.info.variant}` === found.id);
   return there

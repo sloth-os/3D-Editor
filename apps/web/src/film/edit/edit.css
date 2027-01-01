@@ -287,3 +287,12 @@
     height: 62vh;
   }
 }
+.shot-time {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+.shot-time .btn {
+  justify-content: center;
+  padding-inline: 2px;
+}

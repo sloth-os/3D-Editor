@@ -199,6 +199,11 @@ function drawField(p: ParamFormProps, c: FieldContext): ComponentChildren | unde
       return <ColorList c={c} />;
   }
 
+  // a switch that can also say how much
+  const amount = alts.find((a) => typeOf(a) === 'number');
+  if (alts.length === 2 && amount && alts.some((a) => typeOf(a) === 'boolean'))
+    return row(<SwitchOrAmount c={c} amount={amount} />);
+
   // one thing or another: a point or a name, a number or three
   if (alts.length > 1) return <EitherField p={p} c={c} alts={alts} />;
 
@@ -1090,6 +1095,36 @@ function starts(s: JsonSchema): unknown {
   return { number: u.minimum ?? 0, integer: u.minimum ?? 0, boolean: true, array: [], object: {} }[
     String(typeOf(u))
   ];
+}
+
+/** Off, on, or on with a number. */
+function SwitchOrAmount({ c, amount }: { c: FieldContext; amount: JsonSchema }) {
+  const value = c.value ?? c.raw.default;
+  const on = value === true || typeof value === 'number';
+  return (
+    <div class="with-button">
+      <input
+        type="checkbox"
+        checked={on}
+        aria-label={c.label}
+        title={c.schema.description}
+        data-testid={c.testId}
+        onChange={(e) => c.onChange(e.currentTarget.checked, true)}
+      />
+      {on && (
+        <NumberField
+          value={typeof value === 'number' ? value : NaN}
+          placeholder="As it suits"
+          min={amount.minimum}
+          max={amount.maximum}
+          step={0.05}
+          slider={amount.minimum !== undefined && amount.maximum !== undefined}
+          testId={c.testId && `${c.testId}-amount`}
+          onChange={c.onChange}
+        />
+      )}
+    </div>
+  );
 }
 
 function EitherField({ p, c, alts }: { p: ParamFormProps; c: FieldContext; alts: JsonSchema[] }) {

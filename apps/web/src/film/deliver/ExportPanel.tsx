@@ -30,6 +30,7 @@ import '../edit/edit.css';
 import { filmJobsOf, isMaster } from './jobs';
 import { LocalFilmList } from './LocalFilm';
 import { localFilmsOf } from './local-films';
+import { TextFiles } from './TextFiles';
 import './deliver.css';
 
 /*
@@ -367,6 +368,7 @@ export function ExportPanel({ s }: PanelProps) {
           ))}
         </Panel>
       )}
+      <TextFiles />
       <p class="hint" data-testid="film-export-sum">
         {size.width} × {size.height}, {film.fps} frames a second, {filmTimecode(part, film.fps)} long ({part}{' '}
         frames)

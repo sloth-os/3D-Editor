@@ -13,6 +13,8 @@ import { DopeSheet } from './DopeSheet';
 import { UVEditor } from './UVEditor';
 import { uvModule } from '../stage/hooks';
 import { OperatorHost } from './operators/OperatorHost';
+import { BackgroundCard } from './BackgroundCard';
+import { newFilmModule } from '../film/story/new-film';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
 import { SequenceStrip } from './director/SequenceStrip';
@@ -20,7 +22,17 @@ import { libraryModule, pickProjectFile } from '../library/hook';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
-import { LoadedPanel, chosenSide, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
+import {
+  LoadedPanel,
+  askedBottom,
+  chosenSide,
+  mainShown,
+  opensOn,
+  panelsOf,
+  placeTabs,
+  showMain,
+  showSide,
+} from './panels';
 import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
@@ -377,6 +389,13 @@ export function BottomPane(p: {
   useEffect(() => {
     if (gone) setTab(initial);
   }, [gone, initial]);
+  // (after the tab a workspace opens on)
+  const asked = askedBottom.value;
+  useEffect(() => {
+    if (asked === null) return;
+    askedBottom.value = null;
+    if (offered.some((t) => t.id === asked && (narrow || !t.mobileOnly))) setTab(asked);
+  }, [asked]);
   const panel = narrow && !!current?.panel;
   // 0: NARROW_PANEL_SHARE of the window
   const [panelSize, setPanelSize] = usePersistentSize('bottom-narrow-panel', 0);
@@ -522,6 +541,10 @@ function MainArea({ s, ws }: { s: ProjectSession; ws: Workspace }) {
   const panels = panelsOf(ws, 'main');
   const id = mainShown(ws);
   const def = panels.find((p) => p.id === id);
+  const behind = !!def && !def.viewport;
+  useEffect(() => {
+    s.view.behind.value = behind;
+  }, [s, behind]);
   return (
     <div class="column main-area">
       {panels.length > 0 && (
@@ -546,6 +569,15 @@ function MainArea({ s, ws }: { s: ProjectSession; ws: Workspace }) {
       </div>
     </div>
   );
+}
+
+const hasFilmSteps = () => !!session.peek() && panelsOf('Story', 'right').some((p) => p.id === 'steps');
+
+/** Help: what comes next in a film (film/story/StepsPanel.tsx). */
+function showFilmSteps(): void {
+  if (workspace.peek() !== 'Edit') workspace.value = 'Story';
+  showSide(workspace.peek(), 'steps');
+  if (window.matchMedia?.(NARROW_SCREEN).matches) askedBottom.value = 'steps';
 }
 
 function Editor({ s }: { s: ProjectSession }) {
@@ -650,12 +682,17 @@ function Welcome() {
           <img src="icons/icon.svg" width={32} height={32} alt="" /> 3D Editor
         </h1>
         <div class="tagline">
-          Model, animate and render in the browser — works offline, saves to your browser or WebDAV, and syncs
-          live across devices.
+          Make animated films, models and renders in the browser. It works offline, keeps projects in your
+          browser or on your server, and everybody on a project sees the changes at once.
         </div>
         <div class="actions">
+          {newFilmModule.load && (
+            <button class="btn primary" data-testid="new-film-open" onClick={() => openDialog('new-film')}>
+              <Icon name="film" size={12} /> New Film…
+            </button>
+          )}
           <button
-            class="btn primary"
+            class={newFilmModule.load ? 'btn' : 'btn primary'}
             data-testid="new-project"
             onClick={() => void createProject('Untitled')}
           >
@@ -694,7 +731,10 @@ export function App() {
         <MenuButton label="File" items={FILE_MENU} />
         <MenuButton label="Edit" items={EDIT_MENU} />
         <MenuButton label="Render" items={RENDER_MENU} />
-        <MenuButton label="Help" items={() => HELP_MENU((k) => openDialog(k))} />
+        <MenuButton
+          label="Help"
+          items={() => HELP_MENU((k) => openDialog(k), hasFilmSteps() ? showFilmSteps : undefined)}
+        />
         {s && <WorkspaceSwitch />}
         <div class="spacer" />
         {update && (
@@ -728,6 +768,7 @@ export function App() {
       <PopupMenuHost />
       <CommandPalette />
       <DialogHost />
+      <BackgroundCard />
       <Toasts />
     </div>
   );

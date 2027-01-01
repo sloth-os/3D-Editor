@@ -343,3 +343,35 @@ describe('Pose Mode', () => {
     expect(() => run('object.mode_set', { mode: 'POSE' })).toThrow(/character|armature/i);
   });
 });
+
+describe('the modes that work on a mesh', () => {
+  it('take the mesh under the root of a model, and say which there are of several', () => {
+    run('object.empty_add', { name: 'Root' });
+    const root = ctx.state.activeId!;
+    expect(() => run('object.mode_set', { mode: 'EDIT' })).toThrow(/requires an active mesh/);
+    const part = (name: string, add: string): string => {
+      run(add, {});
+      const id = ctx.state.activeId!;
+      ctx.doc.updateObject(id, { name, parent: root });
+      return id;
+    };
+    const first = part('Lid', 'mesh.primitive_cube_add');
+    const on = (id: string): void => {
+      ctx.state.mode = 'OBJECT';
+      ctx.state.activeId = id;
+      ctx.state.selectedIds = [id];
+    };
+    for (const mode of ['EDIT', 'SCULPT', 'TEXTURE_PAINT']) {
+      on(root);
+      run('object.mode_set', { mode });
+      expect([ctx.state.mode, ctx.state.activeId, ctx.state.selectedIds]).toEqual([mode, first, [first]]);
+    }
+    on(root);
+    const ball = part('Ball', 'mesh.primitive_uv_sphere_add');
+    on(root);
+    expect(() => run('object.mode_set', { mode: 'EDIT' })).toThrow(/2 meshes.*'Ball', 'Lid'/);
+    expect(ctx.state).toMatchObject({ mode: 'OBJECT', activeId: root });
+    run('object.mode_set', { mode: 'TEXTURE_PAINT' });
+    expect(ctx.state.activeId).toBe(ball);
+  });
+});

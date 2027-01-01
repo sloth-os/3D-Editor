@@ -458,6 +458,22 @@ export const SHOT_STATUSES = ['PLANNED', 'BLOCKING', 'ANIMATION', 'LIGHTING', 'E
 /** How far a shot's work is. */
 export type ShotStatus = (typeof SHOT_STATUSES)[number];
 
+/**
+ * Somebody's word that a shot is as it should be (doc/approved.ts): with TIMING its length, speed and joins stay, with
+ * ALL also what it shows.
+ */
+export interface ShotApproval {
+  what: 'TIMING' | 'ALL';
+  by?: string;
+  /** When: ISO 8601. */
+  at: string;
+  note?: string;
+  /** Film frames it had then. */
+  frames: number;
+  /** With ALL, what it showed then, part by part: id, name, and a word for its contents (film/shown.ts). */
+  shown?: [id: string, name: string, contents: string][];
+}
+
 /** What a shot does to one light: off, dimmed or brightened, coloured. */
 export interface ShotLight {
   mute?: boolean;
@@ -517,10 +533,24 @@ export interface ReviewNote {
   text: string;
   /** Film frame of the shot it is about (from the shot's start), null for the whole shot. */
   frame: number | null;
+  /** Whoever decides is content with it. */
   resolved: boolean;
   created_at: string;
   /** What was drawn over the picture (absent: nothing). */
   drawing?: NoteStroke[];
+  /** Whom it is for, in words: a name, "light" (absent: whoever takes it). */
+  for?: string;
+  /** What was said to it since, oldest first (absent: nothing). */
+  answers?: NoteAnswer[];
+  /** Who has done what it asks for, and when: it waits for a look (absent: it is to do). */
+  done?: { by: string; at: string };
+}
+
+/** Something said to a note of a review. */
+export interface NoteAnswer {
+  author: string;
+  text: string;
+  created_at: string;
 }
 
 /** A line of the script heard in a shot (or the part of it heard there). */
@@ -606,6 +636,8 @@ export interface ShotFilmData {
   plan?: ShotPlan | null;
   /** Findings of film.check about it that are meant so (film/accepted.ts); absent: none. */
   accepted?: AcceptedFinding[];
+  /** Who has approved it, and what of it (absent or null: nobody). */
+  approved?: ShotApproval | null;
 }
 
 /** A finding of film.check that is as somebody wants it, until it says something else (film/accepted.ts). */

@@ -23,7 +23,7 @@ import { heldCalls, heldThings, scenesWithout } from './held';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
 import { missingHour } from './scene-set';
-import type { ScriptScene } from './scenes';
+import { isOnlyHeard, type ScriptScene } from './scenes';
 import { isCalled } from './stage-marks';
 import { roleActor } from './stage-shots';
 import { standingCalls, standingThings } from './standing';
@@ -267,7 +267,9 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   }
 
   function cast(): void {
-    const people = script.cast.filter((r) => !isNarratorName(r.name) && !isGroupName(r.name));
+    const people = script.cast.filter(
+      (r) => !isNarratorName(r.name) && !isGroupName(r.name) && !isOnlyHeard(script.scenes, r.name),
+    );
     if (!people.length) return add('cast', 'none', 'The script names nobody who is seen');
     const missing = people.filter((r) => !roleActor(doc, r.name));
     const told = (r: RoleBreakdown) =>
@@ -714,6 +716,8 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   }
 }
 
-/** The step to go on with: the first that is open or half done. */
-export const nextFilmStep = (steps: readonly FilmStep[]): FilmStep | null =>
-  steps.find((s) => s.state === 'open' || s.state === 'partly') ?? null;
+/** The step to go on with: the first open or half done one that there are calls for, else the first at all. */
+export function nextFilmStep(steps: readonly FilmStep[]): FilmStep | null {
+  const missing = steps.filter((s) => s.state === 'open' || s.state === 'partly');
+  return missing.find((s) => s.calls.length > 0) ?? missing[0] ?? null;
+}

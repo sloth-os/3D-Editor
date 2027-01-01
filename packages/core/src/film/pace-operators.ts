@@ -14,6 +14,7 @@ import {
   whereToWait,
   type RippleReport,
 } from './ripple';
+import { keepApproved } from './settled';
 import { filmTimecode, filmTimeline, type FilmShot } from './timeline';
 
 /*
@@ -182,6 +183,7 @@ const shotTime = defineOperator({
           `Scene ${p.scene} cannot get ${by > 0 ? 'longer' : 'shorter'} without cutting into a line or a movement: change its shots one by one (shot, by), or film.trim them`,
           'FAILED',
         );
+      keepApproved(doc, shares.keys(), 'TIMING', 'its length stays');
       keepingMarks(doc, () => {
         for (const [id, n] of shares)
           changes.push({ id, done: changeShot(doc, id, Math.sign(by) * n, null) });

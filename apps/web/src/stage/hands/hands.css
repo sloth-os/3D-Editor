@@ -175,6 +175,10 @@
     height: 38px;
     min-width: 38px;
   }
+  /* with a least width of its own a button would be squeezed below its words */
+  .hand-settings .btn {
+    flex-shrink: 0;
+  }
   .hand-colours .colorfield {
     width: 44px;
     height: 38px;

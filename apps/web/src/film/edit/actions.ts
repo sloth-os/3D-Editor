@@ -298,6 +298,29 @@ export function transitionItems(s: ProjectSession, shot: string): MenuItem[] {
   ];
 }
 
+/** How a shot can end by itself, into its colour. */
+export const ENDINGS = {
+  DISSOLVE: 'Fade into a colour',
+  IRIS: 'A circle closes',
+  WIPE: 'Wiped away',
+} as const;
+
+export function endingItems(s: ProjectSession, shot: string): MenuItem[] {
+  const now = s.doc.getShotFilm(shot).transition_out;
+  const set = (type: string) => () => {
+    if (run('film.transition', { shot, type, end: true }, 'ui'))
+      editStateOf(s).chosen.value = chooseShots([shot]);
+  };
+  return [
+    { label: 'With the cut', checked: () => !now, action: set('CUT') },
+    ...Object.entries(ENDINGS).map(([type, label]) => ({
+      label,
+      checked: () => now?.type === type,
+      action: set(type),
+    })),
+  ];
+}
+
 // ---------------------------------------------------------------- files
 
 export function pickFiles(accept: string, use: (f: File) => void): void {

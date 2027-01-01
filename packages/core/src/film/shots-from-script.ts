@@ -9,6 +9,7 @@ import { freeStripChannel, MAX_STRIPS } from './edit';
 import { clearActing, performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
+import { keepApproved } from './settled';
 import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
 import { comeWithShots, refreshStaging, stageForShots, type StagedPlaces } from './staging';
 import { filmTimeline } from './timeline';
@@ -180,6 +181,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     });
   for (const s of scenes) if (!existing.get(s.number)?.length || o.replace) plans.set(s.number, planOf(s));
   const removed = new Set([...plans.keys()].flatMap((n) => (existing.get(n) ?? []).map((s) => s.id)));
+  if (o.apply) keepApproved(doc, removed, 'TIMING', 'it stays in the film');
   const coming = [...plans.values()].reduce((n, p) => n + p.length, 0);
   const count = getShots(doc).length - removed.size + coming;
   if (count > MAX_SHOTS)

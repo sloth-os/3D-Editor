@@ -37,6 +37,8 @@ export interface PanelDef {
   before?: string;
   /** Its workspaces open on it, or those named do. */
   opens?: boolean | readonly Workspace[];
+  /** Of a main one: it shows what the viewport draws, which goes on under it (else it rests meanwhile). */
+  viewport?: true;
   /** The least height of the bottom area while it shows, in pixels. */
   minHeight?: number;
   load: () => Promise<ComponentType<PanelProps>>;
@@ -93,6 +95,14 @@ export function showSide(workspace: Workspace, id: string): void {
     panelsOf(workspace, 'right').some((p) => p.id === id)
   )
     chosenSide.value = { ...chosenSide.peek(), [workspace]: id };
+}
+
+/** The tab under the viewport that was asked for; the area takes it and forgets it. */
+export const askedBottom = signal<string | null>(null);
+
+/** Brings a tab under the viewport forward; nothing happens in a workspace that has no such tab. */
+export function showBottom(id: string): void {
+  askedBottom.value = id;
 }
 
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */

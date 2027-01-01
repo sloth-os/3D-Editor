@@ -62,6 +62,9 @@ export function lineAt(text: string, at: number): { index: number; from: number;
  */
 export function enter(text: string, from: number, to: number, kind: LineKind, plain = false): ScriptEdit {
   const line = lineAt(text, from);
+  // the bracket that closes how a line is said stays with it
+  if (kind === 'PARENTHETICAL' && from === to && text.slice(from, line.to).trim() === ')')
+    from = to = line.to;
   const one =
     plain ||
     !line.text.trim() ||

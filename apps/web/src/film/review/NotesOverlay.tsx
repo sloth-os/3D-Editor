@@ -1,9 +1,8 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
-import type { NoteStroke } from '@3d-editor/core';
+import { filmNotes, type NoteStroke } from '@3d-editor/core';
 import type { ProjectSession } from '../../project/session';
-import { filmRevisionOf } from '../../project/revisions';
 import { cutOf } from '../../playback/film';
-import { filmNotes, strokePath, thinStroke } from './notes';
+import { strokePath, thinStroke } from './notes';
 import { PEN_WIDTH, reviewOf } from './state';
 import './review.css';
 
@@ -20,8 +19,7 @@ export function NotesOverlay({ s, frame }: { s: ProjectSession; frame: number })
   const r = s.doc.getRender();
   const aspect = r.resolution_x / Math.max(1, r.resolution_y);
   const film = cutOf(s).value.film;
-  const revision = filmRevisionOf(s).value;
-  const notes = useMemo(() => filmNotes(s.doc, film), [s, film, revision]);
+  const notes = useMemo(() => filmNotes(film), [film]);
   const svg = useRef<SVGSVGElement>(null);
   const [line, setLine] = useState<number[] | null>(null);
   const here = notes.filter((n) => n.frame === frame && n.note.drawing?.length);

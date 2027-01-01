@@ -783,10 +783,16 @@ select.select {
   position: absolute;
   pointer-events: none;
   color: #ddd;
-  text-shadow: 0 1px 2px #000;
+  /* read on a light world too */
+  text-shadow:
+    0 0 1px #000,
+    0 0 2px #000,
+    0 1px 3px rgba(0, 0, 0, 0.9);
 }
 /* the text info above the statistics, in one column */
 .viewport-corner {
+  /* over the dark round the picture of a camera */
+  z-index: 1;
   top: 8px;
   left: 50px;
   display: flex;
@@ -1257,7 +1263,56 @@ select.select {
   overflow-wrap: anywhere;
 }
 
+/* ---------- what is made in the background (BackgroundCard.tsx) */
+.background-card {
+  position: fixed;
+  z-index: 880;
+  right: 50%;
+  bottom: 34px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(440px, calc(100vw - 20px));
+  padding: 10px 12px;
+  overflow: hidden;
+  transform: translateX(50%);
+  border: 1px solid #000;
+  border-radius: 8px;
+  background: var(--bg-area);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+}
+.background-card > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.background-card span {
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.background-card time {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.background-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  animation: background-bar 1.8s ease-in-out infinite alternate;
+  background: var(--accent);
+}
+@keyframes background-bar {
+  to {
+    left: 70%;
+  }
+}
 /* ---------- toasts, presence, palette */
+/* A toast comes unasked and may lie over a button: a press goes through it. Info keeps its words. */
 .toasts {
   position: fixed;
   right: 12px;
@@ -1265,11 +1320,11 @@ select.select {
   z-index: 2000;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
   pointer-events: none;
 }
 .toast {
-  pointer-events: auto;
   background: #222;
   border: 1px solid #000;
   border-left: 3px solid var(--accent);
@@ -1283,6 +1338,15 @@ select.select {
 }
 .toast.warning {
   border-left-color: var(--warn);
+}
+@media (max-width: 760px) {
+  /* over the picture, not over the buttons of the panel below it */
+  .toasts {
+    top: 90px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+  }
 }
 .presence {
   display: flex;

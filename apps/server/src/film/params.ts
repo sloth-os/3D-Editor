@@ -50,6 +50,12 @@ export const filmFramesShape = {
   frames: z.array(timeArg).min(1).max(100).optional().describe(`Single moments: each ${TIME}`),
   from: timeArg.optional().describe(`A stretch of the film begins here: ${TIME}`),
   to: timeArg.optional().describe('The stretch ends here'),
+  notes: z
+    .union([z.boolean(), z.enum(['TO_DO', 'DONE'])])
+    .default(false)
+    .describe(
+      'The frames the open notes of the review stand at, with what was drawn on them and the number of each note, whose words come with the pictures; with scenes or shots only theirs. TO_DO: those nobody has done yet; DONE: those that are done and wait for a look',
+    ),
   every: z
     .number()
     .int()
@@ -157,9 +163,15 @@ function frameOf(time: number | string, film: FilmTimeline, what: string): numbe
 /** Which pictures `film_frames` means. */
 export function lookRequest(doc: SceneDoc, a: FilmFramesArgs): FilmLookRequest {
   const film = filmTimeline(doc);
+  if (a.notes && (a.frames || a.from !== undefined || a.to !== undefined))
+    throw new ToolError(
+      'notes picks the frames itself: give it alone, with scenes or with shots.',
+      'INVALID_PARAMS',
+    );
   return {
     scenes: a.scenes,
     shots: a.shots,
+    ...(a.notes ? { notes: a.notes } : {}),
     per_shot: a.per_shot,
     frames: a.frames?.map((t) => frameOf(t, film, 'frames')),
     ...(a.from === undefined && a.to === undefined

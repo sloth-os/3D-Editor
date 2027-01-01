@@ -544,7 +544,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 518 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 520 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -1874,16 +1874,16 @@ An animated film is made with operators (`film.*`, `character.*`, `set.*`, `acti
 with them: know how far it is, see it, hear it, find what there is, bring files in and hand the film
 over. [Making an animated short](agent-guide.md#making-an-animated-short) shows them at work.
 
-| Tool            | Arguments                                                                                                                                                                                               | Returns                                                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                    | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
-| `film_frames`   | `project`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
-| `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                            | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
-| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                                | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
-| `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                          | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
-| `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                          | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
-| `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                             | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
-| `film_publish`  | `export`, `publish` (true), `name`, `version`, `note`                                                                                                                                                   | `published {name, version, note, at}`, `files[]` with download links                                                                                                          |
+| Tool            | Arguments                                                                                                                                                                                                                | Returns                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                                     | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
+| `film_frames`   | `project`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `notes` (false), `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
+| `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                                             | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
+| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                                                 | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
+| `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                                           | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
+| `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                                           | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
+| `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                                              | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
+| `film_publish`  | `export`, `publish` (true), `name`, `version`, `note`                                                                                                                                                                    | `published {name, version, note, at}`, `files[]` with download links                                                                                                          |
 
 A moment is a film frame (a number, counted from 0) or a time as text: `"12.5"` seconds, `"1:04.5"`,
 or the timecode `"00:01:04:12"`.
@@ -1893,15 +1893,19 @@ or the timecode `"00:01:04:12"`.
   sounds over it. `steps` are the steps of making a film, each `done`, `partly`, `open`, `optional`
   or `none` (this film has nothing for it) with what is there and what lacks. `next` is the first
   open one; its `calls` can be sent as they are, together with `batch`. What only the caller can
-  know stands in angle brackets (`"<title>"`). `step` gives the calls of another step. The resource
-  `project://{id}/film` is the same table.
+  know stands in angle brackets (`"<title>"`). `step` gives the calls of another step. Under the
+  table stand the open notes of a review, with their ids. The resource `project://{id}/film` is the
+  same table.
 - **`film_frames`** draws what an export would show, with titles, transitions, looks and burnt-in
   subtitles. Without a choice it is the middle of every shot. As a sheet the pictures are quick
   drafts (`quality`), at most 48 and 24 unless `limit` asks for more, the sheet at most 1,568 pixels
   wide; `contact_sheet: false` gives single pictures 960 pixels wide in `standard` quality, at most
   8, 4 unless asked. The line of a picture says where it is and what it is to show: compare the two.
   No picture is started after 40 seconds: the answer says what `skip` goes on with. `grey: true`
-  shows whether light and dark alone lead the eye.
+  shows whether light and dark alone lead the eye. `notes: true` shows what a review has noted: the
+  frame of every open note with the lines that were drawn on it and its number, and in the line of
+  the picture who says what to whom, what was answered, and the note's id. `notes: "TO_DO"` shows
+  those nobody has done yet, `"DONE"` those that wait for a look.
 - **`film_listen`** mixes the film as an export does. The picture shows the shots, a waveform for
   each bus, the loudness against its target, a spectrogram and the lines where they are said. Of
   each line it says how many decibels it stands `above` everything else: less than 6 is hard to
@@ -1916,6 +1920,8 @@ or the timecode `"00:01:04:12"`.
   operator `film.finding_accept {code, shot | strip, why, says}` (`says`: its message) and told
   again only when it changes; the answer counts such findings as `accepted_as_meant`, and
   `accepted: true` lists them ([film-editing.md](film-editing.md#findings-that-are-meant-so)).
+  `approved_changed` names what has changed in a shot somebody has
+  [approved](film-editing.md#approved-shots).
 - **`film_library`** knows what is ready-made in every department and finds it by plain words: "she
   waves", "thunderstorm", "old man", "a hat", "candle light". `use` is the operator call that brings
   it in. `kind` alone lists a kind.
