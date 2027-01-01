@@ -305,9 +305,11 @@ export function sceneChanges(
       }),
     );
   else for (const b of beats) b.is = 'KEPT';
-  // a long picture has no time for the last ones it tells of
+  // a long picture has no time for the last ones it tells of: as long as it shows something of the others
+  const stays = new Set(parts.flatMap((p) => p.places.map((x) => x.shot)));
   for (const b of beats)
-    if (b.is === 'NEW' && shots.some(({ plan }) => plan && tellsOnly(plan, b.text))) b.is = 'KEPT';
+    if (b.is === 'NEW' && shots.some((s) => stays.has(s.shot.id) && s.plan && tellsOnly(s.plan, b.text)))
+      b.is = 'KEPT';
   gone.push(
     ...laid(
       'BEAT',

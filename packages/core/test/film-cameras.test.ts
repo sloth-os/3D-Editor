@@ -20,6 +20,7 @@ import { crowdIn } from '../src/desk/free-view';
 import { PAN_DEG } from '../src/desk/moves';
 import { filmPace, movingFrames } from '../src/desk/moving';
 import { hiddenBehind } from '../src/desk/stand';
+import { isCalled } from '../src/film/stage-marks';
 import { filmEditor } from './film-script-fixture';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
 
@@ -629,6 +630,23 @@ describe('shots from the script in a set', () => {
     // where something is, is not what it is
     expect(thingNamed(y.doc, 'the hollow behind the lighthouse', y.yard)).toBeNull();
     expect(thingNamed(y.doc, 'the lighthouse by the hollow', y.yard)).toBe(tower);
+    // (also in what somebody calls a thing)
+    expect(isCalled('Firefly on the Rock', 'firefly')).toBe(2);
+    expect(isCalled('Firefly on the Rock', 'rock')).toBe(1);
+  });
+
+  it('takes what was made for the scene, before what shows in all of them', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', {
+      text: 'EXT. YARD - NIGHT\n\nRain.\n\nEXT. MEADOW - NIGHT\n\nA FIREFLY glows.\n',
+    });
+    const lit = (name: string, x: number, scene?: string) =>
+      e.ok('fx.swarm', { count: 1, name, path: [{ frame: 1, at: [x, 0, 1] }], ...(scene ? { scene } : {}) });
+    lit('The First Firefly', 500);
+    lit('Firefly on the Rock', 0, '2');
+    const named = (scene?: string) => e.doc.getObject(thingNamed(e.doc, 'the firefly', null, scene)!)!.name;
+    expect(named('2')).toBe('Firefly on the Rock');
+    expect(named('1')).toBe('The First Firefly');
   });
 
   /** The shots a script gives in the clearing of a small forest, and where their cameras stand at first. */

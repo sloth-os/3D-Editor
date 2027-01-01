@@ -243,6 +243,25 @@ describe('film.conform', () => {
     shots.forEach((x, i) => i && expect(x.frame_start, x.name).toBe(shots[i - 1].frame_end + 1));
   });
 
+  it('shows what a long picture had no time for, once that picture has lost what it showed', () => {
+    const first =
+      'The harbour lies in the dark, and only the lighthouse turns its slow beam over the water and the roofs.';
+    const nets =
+      'Nets hang between the poles, heavy with rain, and the boats pull at their ropes. The lamp goes out.';
+    const e = covered(`EXT. HARBOUR - NIGHT\n\n${first} ${nets}\n`, { style: 'LYRICAL', pace: 0.5 });
+    expect(getShots(e.doc)).toHaveLength(1);
+    expect(planOf(e.doc, '1-010').beats!.map((b) => b.beat)).toEqual([0]);
+    expect(told(e.doc)).toEqual([]);
+    // the picture still shows the harbour: the rest is told as before
+    e.ok('film.script_set', { text: `EXT. HARBOUR - NIGHT\n\n${first.replace('slow', 'pale')} ${nets}\n` });
+    expect(changesOf(e.doc).parts.map((p) => p.is)).toEqual(['REWORDED', 'KEPT', 'KEPT']);
+    e.ok('film.script_set', { text: `EXT. HARBOUR - NIGHT\n\n${nets}\n` });
+    expect(changesOf(e.doc).parts.map((p) => p.is)).toEqual(['GONE', 'NEW', 'NEW']);
+    e.ok('film.conform', { apply: true });
+    expect(told(e.doc)).toEqual([]);
+    expect(changesOf(e.doc).parts.every((p) => p.places.length > 0)).toBe(true);
+  });
+
   it('takes shots nothing is left of out when told to', () => {
     const { doc, ok, reports } = covered(HARBOUR);
     ok('film.script_set', { text: edited(HARBOUR, [ONLY]) });
