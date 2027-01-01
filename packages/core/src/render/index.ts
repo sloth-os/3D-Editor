@@ -67,6 +67,7 @@ import {
   shiningPatches,
   BOUNCE_WAYS,
   skyPatches,
+  steadyBounds,
   PATCH,
   type SkyReturn,
   type BounceLight,
@@ -1133,6 +1134,16 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const moves = asFilm ? movers(doc, opts.span) : () => false;
   const moving = new Set<RenderItem>(draws.flatMap(({ o }) => (moves(o) ? [o] : [])));
   /** Surface colours under an even white light, without the lamps' own glowing parts. */
+  /**
+   * What stands still, for what is kept for the next picture: plants upright, as the marks of `skyCasters` have
+   * them, whatever wind is in them, and always in the same order, for of two faces in one plane the first is seen.
+   */
+  let standing: typeof draws | null = null;
+  const inOrder = () =>
+    (standing ??= draws
+      .filter((d) => !moving.has(d.o))
+      .map((d) => (d.o.upright ? { ...d, o: { ...d.o, worldMatrix: d.o.upright } } : d))
+      .sort((a, b) => (a.o.id < b.o.id ? -1 : a.o.id > b.o.id ? 1 : 0)));
   const coarse =
     (lamp: Vec3 | null, steady = false): CoarsePass =>
     (v, w, h) => {
@@ -1147,8 +1158,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const key = new Float32Array(w * h);
       const normal = new Float32Array(w * h * 3);
       ras.pixels = { width: w, height: h, key, normal, object: null };
-      for (const d of draws)
-        if (!d.wet && !(lamp && d.mats.some(glows)) && !(steady && moving.has(d.o))) drawItem(ras, d);
+      for (const d of steady ? inOrder() : draws)
+        if (!d.wet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
       return { key, normal, color: ras.color };
     };
   const shadowMode = opts.shadows ?? false;
@@ -1323,7 +1334,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const marks = casters.marks.filter((m, i) => m > 0 && !moving.has(draws[i].o)).sort();
     const same = before?.marks.length === marks.length && before.marks.every((m, i) => m === marks[i]);
     const glowing = skyGlows(parts);
-    const drawn = skyPatches(glowing, view, bounds, coarse(null, true), same ? before.seen : null);
+    const around = steadyBounds(bounds);
+    const drawn = skyPatches(glowing, view, around, coarse(null, true), same ? before.seen : null);
     const given = drawn
       ? {
           ...drawn,
@@ -1331,7 +1343,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           walls: new Walls(
             drawn.middles,
             glowing.map((g) => g.toLight),
-            bounds,
+            around,
             (v, size) => {
               const keys = new Float32Array(size * size);
               const seen = ({ o, mesh }: (typeof draws)[number]) =>
