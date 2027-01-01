@@ -1,11 +1,16 @@
 import { signal, type Signal } from '@preact/signals';
 import {
   finalLook,
-  finishFilm,
+  correctionMask,
+  correctionView,
   displayOptions,
+  filmOfLight,
+  finishFilm,
   lookLut,
+  placeCorrections,
   shotLook,
   type DocChanges,
+  type KeptLight,
   type LookSettings,
   type SceneDoc,
 } from '@3d-editor/core';
@@ -81,6 +86,8 @@ export interface ShotLightPicture {
   height: number;
   /** Scene-linear light, premultiplied, four floats a pixel. */
   film: Float32Array;
+  /** What it was made from, with the distances and things that corrections ask for. */
+  light: KeptLight;
 }
 
 /** Draws the light of the places it is asked for, the last one asked for first. */
@@ -132,9 +139,11 @@ export class ShotLightSource {
       )
       .then(
         (p) => {
-          if (wanted.signal.aborted || !p.film) return;
+          if (wanted.signal.aborted || !p.light) return;
+          const { width, height, light } = p;
+          const film = filmOfLight(light, new Float32Array(width * height * 4));
           this.failed.value = '';
-          this.picture.value = { place, width: p.width, height: p.height, film: p.film };
+          this.picture.value = { place, width, height, film, light };
           this.drawing.value = false;
         },
         (e: Error) => {
@@ -157,18 +166,45 @@ export function lookAt(doc: SceneDoc, place: ShotPlace, tried: Partial<LookSetti
   return tried ? { ...own, ...tried } : own;
 }
 
-/** A picture's light finished with a look: display pixels. */
+/** A picture's light finished with a look, with its corrections where the whole light is there: display pixels. */
 export function finished(
   doc: SceneDoc,
-  p: Pick<ShotLightPicture, 'film' | 'width' | 'height'>,
+  p: Pick<ShotLightPicture, 'film' | 'width' | 'height'> & Partial<Pick<ShotLightPicture, 'light' | 'place'>>,
   look: Partial<LookSettings>,
   filmFrame = 1,
 ): Uint8ClampedArray {
+  const { light, place } = p;
   return finishFilm(new Float32Array(p.film), p.width, p.height, look, {
     ...displayOptions(doc),
     lut: lookLut(doc, look as LookSettings),
     filmFrame,
+    ...(light &&
+      place &&
+      look.corrections && {
+        corrected: { light, list: placeCorrections(doc, look, place, place.frame, p.width / p.height) },
+      }),
   });
+}
+
+/** Lays red over a picture where one of its look's corrections is. */
+export function reddened(
+  doc: SceneDoc,
+  p: ShotLightPicture,
+  look: LookSettings,
+  name: string,
+  data: Uint8ClampedArray,
+): void {
+  const c = placeCorrections(doc, look, p.place, p.place.frame, p.width / p.height).find(
+    (x) => x.name === name,
+  );
+  if (!c) return;
+  const mask = correctionMask(c, new Float32Array(p.film), p.light, correctionView(doc, look));
+  for (let i = 0, q = 0; i < mask.length; i++, q += 4) {
+    const m = mask[i] * 0.55;
+    data[q] += (255 - data[q]) * m;
+    data[q + 1] *= 1 - m;
+    data[q + 2] *= 1 - m;
+  }
 }
 
 /** The same light at a fraction of the size, for thumbnails. */

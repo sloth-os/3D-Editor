@@ -22,6 +22,8 @@ export interface RenderBuffers {
   triFace: Uint32Array;
   /** Source mesh vertex for every render vertex. */
   vertexSource: Uint32Array;
+  /** The mesh brought normals of its own (`MeshData.normals`): they hold for both sides of a face. */
+  ownNormals?: boolean;
 }
 
 export function buildRenderBuffers(m: MeshData): RenderBuffers {
@@ -166,6 +168,7 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
   const colors = hasColor ? new Float32Array(count * 4) : null;
   const paintUvs = painted ? new Float32Array(count * 2) : null;
   const vertexSource = new Uint32Array(count);
+  const own = m.normals && m.normals.length === nv * 3 ? m.normals : null;
   const cc = m.colors;
   for (let k = 0; k < count; k++) {
     const f = rvFace[k];
@@ -175,9 +178,14 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
     positions[k * 3] = p[v * 3];
     positions[k * 3 + 1] = p[v * 3 + 1];
     positions[k * 3 + 2] = p[v * 3 + 2];
-    const nx = fanN[r * 3];
-    const ny = fanN[r * 3 + 1];
-    const nz = fanN[r * 3 + 2];
+    let nx = fanN[r * 3];
+    let ny = fanN[r * 3 + 1];
+    let nz = fanN[r * 3 + 2];
+    if (own && (own[v * 3] || own[v * 3 + 1] || own[v * 3 + 2])) {
+      nx = own[v * 3];
+      ny = own[v * 3 + 1];
+      nz = own[v * 3 + 2];
+    }
     const l = Math.hypot(nx, ny, nz) || 1;
     normals[k * 3] = nx / l;
     normals[k * 3 + 1] = ny / l;
@@ -259,6 +267,7 @@ export function buildRenderBuffers(m: MeshData): RenderBuffers {
     groups,
     triFace,
     vertexSource,
+    ...(own ? { ownNormals: true } : {}),
   };
 }
 

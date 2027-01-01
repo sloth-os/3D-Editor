@@ -175,6 +175,7 @@ export function geometryFromMesh(mesh: MeshData): { geometry: THREE.BufferGeomet
   g.setIndex(new THREE.BufferAttribute(rb.indices, 1));
   // (which vertex of the mesh each of these is: what is drawn over it by vertex needs that)
   g.userData.vertexSource = rb.vertexSource;
+  if (rb.ownNormals) g.userData.ownNormals = true;
   for (const grp of rb.groups) g.addGroup(grp.start, grp.count, grp.materialIndex);
   g.computeBoundingSphere();
   g.computeBoundingBox();
@@ -581,6 +582,7 @@ export class SceneObjects {
     const kind: ShadingKind = opts.shading === 'SOLID' || opts.shading === 'WIREFRAME' ? 'SOLID' : 'PBR';
     const hasColors = !!v.mesh.geometry.getAttribute('color');
     const painted = kind === 'PBR' && !!v.mesh.geometry.getAttribute('paintUv');
+    const ownNormals = kind === 'PBR' && v.mesh.geometry.userData.ownNormals === true;
     const slots = o.materials.length ? o.materials : [null];
     const usedSlots = Math.max(
       slots.length,
@@ -596,11 +598,14 @@ export class SceneObjects {
     for (let i = 0; i < usedSlots; i++) {
       const m = slots[i] ?? null;
       const key =
-        slotMaterialKey(m, kind, hasColors, opts.imagesRevision, o.data.color) + (painted ? '|paint' : '');
+        slotMaterialKey(m, kind, hasColors, opts.imagesRevision, o.data.color) +
+        (painted ? '|paint' : '') +
+        (ownNormals ? '|own' : '');
       if (built[i]?.key === key) continue;
       const material = buildMaterial(m, kind, doc, this.textures, {
         objectColor: o.data.color,
         vertexColors: hasColors,
+        ownNormals,
       });
       if (painted) installPaint(material);
       built[i] = this.replaceSlot(built[i], key, material);

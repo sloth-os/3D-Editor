@@ -236,7 +236,10 @@ describe('set.prop', () => {
 
   it('takes the colours of a set, stands on its ground or at a mark and moves with it', () => {
     const { doc, run, fail } = setup();
-    const set = run('set.create', { kind: 'MEADOW', size: 36, params: { farm: false }, location: [5, 0, 1] });
+    const set = run('set.create', {
+      ...{ kind: 'MEADOW', size: 36, params: { farm: false }, location: [5, 0, 1] },
+      leaves: 'STROKES',
+    });
     const record = readSet(doc, set.collection)!;
     const p = run('set.prop', { model: 'crate', set: set.collection, location: [2, -6] });
     const o = doc.getObject(p.object)!;

@@ -703,6 +703,13 @@ renderer makes it; its light is drawn once, and every change of the look is seen
   (parade), the colours round a circle (vectorscope), or how much there is of each value.
 - **Colour wheels** for shadows, middle tones and lights; double click resets one. Below them are
   exposure and colour, film grain, glow, lens and the look-up table as sliders.
+- **Parts of the picture** are [corrections](film-look.md#corrections-with-a-place): a face
+  brighter, everything but the people darker, an area, what is far away, a colour. **Add** lists
+  what the shot offers. Each has a switch; a click on its name opens what it changes. **Show in red
+  where it is** lays red over the picture on top; its area is dragged there, and sized by the point
+  at its corner (arrow keys, with Shift for the size). **Goes with** ties the area to a face; **Set
+  at this frame** lets it move from one frame to another. One marked **Above** is the film's or the
+  scene's: a change goes for this shot alone.
 - **Check the exposure** measures the shot and says what is too dark, too bright or hard to read.
 
 ## Light
@@ -778,6 +785,7 @@ film. What stays different:
 | Beams of lamps and shafts of sun in the air      | Left out                                                |
 | Depth of field, motion blur                      | Sharp                                                   |
 | Lens fringes and bending, sharpening, grain      | Left out                                                |
+| Corrections of parts of the picture              | Left out                                                |
 | Ink lines and the grain of a painted look        | Left out                                                |
 
 The preview of the film (**The film** in the viewport's bar, and the picture of the Look panel) is

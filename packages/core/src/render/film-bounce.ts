@@ -308,6 +308,20 @@ export interface SkyReturn {
 const GLOW_CELL = [0.7, 5];
 
 /**
+ * Bounds in wide steps: what moves at the edge of the scene, as waves do, changes them seldom, and what is worked
+ * out within them for one picture is the same number by number as for the next. The steps go by the largest side,
+ * with `each` by every side of its own: closer about what is flat.
+ */
+export function steadyBounds({ min, max }: Bounds, each = false): Bounds {
+  const sides = min.map((v, k) => Math.max(1e-3, max[k] - v));
+  const steps = sides.map((side) => 2 ** Math.ceil(Math.log2(each ? side : Math.max(...sides))) / 8);
+  return {
+    min: min.map((v, k) => Math.floor(v / steps[k] - 0.1) * steps[k]) as Vec3,
+    max: max.map((v, k) => Math.ceil(v / steps[k] + 0.1) * steps[k]) as Vec3,
+  };
+}
+
+/**
  * The patches of what the sky shines on: every part of it sees through a coarse picture what it lights, a
  * floor through a window too. What lies close together and faces the same way becomes one patch. `same` are
  * the views they were drawn through the last time; for these the answer is null.
@@ -329,6 +343,7 @@ export function skyPatches(
     return { reach, middle };
   });
   for (const g of glows) seen.push(...g.color);
+  seen.push(...bounds.min, ...bounds.max);
   if (same && same.length === seen.length && same.every((v, i) => v === seen[i])) return null;
   const cells = new Map<string, Float64Array>();
   const given = [0, 0, 0];

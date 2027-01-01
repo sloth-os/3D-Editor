@@ -9,15 +9,17 @@ import { applyGrade, applySharpen, planGrade, type GradePlan } from './grade';
 import { displayToBytes, grainRows, planGrain, rowToBytes, type GrainPlan } from './grain';
 import { applyLens, applyVignette, planLens, vignetteTable, type LensPlan } from './lens';
 import type { LookLut } from './lut';
+import { correctLight, correctionBytes, type PlacedCorrection } from './corrections';
 import { completeLook } from './settings';
+import type { KeptLight } from './shot-light';
 
 /*
  * The finish: from the scene-linear film of the renderer (`renderSceneSoftware({ linear: true })`) to the
  * picture on the screen, as a look asks for it. In order:
  *
- *   lens (distortion, colour fringes) → exposure, white balance → bloom, halation, diffusion → vignette →
- *   the scene's view transform → grade (curves, colours, toning, fade, look-up table) → sharpen → grain →
- *   dither, bytes
+ *   corrections with a place → lens (distortion, colour fringes) → exposure, white balance → bloom,
+ *   halation, diffusion → vignette → the scene's view transform → grade (curves, colours, toning, fade,
+ *   look-up table) → sharpen → grain → dither, bytes
  *
  * `planFinish` turns a look into the numbers and tables of each step, null for a step that does nothing;
  * `finishFilm` runs them. A drawing on a graphics card can upload the same tables. Sizes in a look are
@@ -35,6 +37,11 @@ export interface FinishOptions {
   lut?: LookLut | null;
   /** Leaves out the grain. */
   plain?: boolean;
+  /**
+   * The corrections of the look as they lie in this picture, and the light the film came from: its distances and
+   * things. The list a look itself holds names places of a scene, which the finish does not know.
+   */
+  corrected?: { light: KeptLight; list: readonly PlacedCorrection[] };
 }
 
 /** The steps of a finish for a picture of one size; null where a step does nothing. */
@@ -145,6 +152,8 @@ export function finishFilm(
 ): Uint8ClampedArray {
   const plan = planFinish(completeLook(look), width, height, opts);
   const view = opts.view ?? 'STANDARD';
+  const { corrected } = opts;
+  if (corrected) correctLight(film, corrected.light, corrected.list, { exposure: plan.exposure, view });
   if (isPlainFinish(plan)) return filmToRGBA8(film, width, height, plan.exposure, view, null, true);
   const px = finishLight(film, width, height, plan);
   filmToDisplayValues(px, width * height, view);
@@ -160,13 +169,15 @@ export function estimateFinishBytes(
   width: number,
   height: number,
 ): number {
-  const plan = planFinish(completeLook(look), width, height);
+  const whole = completeLook(look);
+  const plan = planFinish(whole, width, height);
   const n = width * height;
   return (
     n * 4 +
     (plan.lens ? n * 16 : 0) +
     glowBufferBytes(plan.glow, width, height) +
-    (plan.sharpen > 0 ? n * 8 : 0)
+    (plan.sharpen > 0 ? n * 8 : 0) +
+    correctionBytes(whole.corrections, width, height)
   );
 }
 
@@ -317,7 +328,8 @@ function gradeColours(
 /**
  * Lays a look over a finished picture, in place: over the edit under an adjustment strip, over a still.
  * `amount` mixes it in (0…1, the grain with it), `filmFrame` moves its grain. The light part of the look
- * works on light worked out from the display values. `opts.lut` is the table `look.lut` names. Alpha stays;
+ * works on light worked out from the display values. `opts.lut` is the table `look.lut` names, `corrections`
+ * are its corrections as they lie in the picture (areas and colours: a finished picture has no things). Alpha stays;
  * drawing and air (toon, outline, shafts) need the scene and do nothing here.
  */
 export function gradePicture(
@@ -325,19 +337,20 @@ export function gradePicture(
   look: Partial<LookSettings> | null,
   amount: number,
   filmFrame: number,
-  opts: Pick<FinishOptions, 'lut' | 'plain'> = {},
+  opts: Pick<FinishOptions, 'lut' | 'plain'> & { corrections?: readonly PlacedCorrection[] } = {},
 ): void {
   const share = amount > 0 ? Math.min(1, amount) : 0;
   if (!share) return;
   const { width, height, data } = image;
   const plan = planFinish(completeLook(look), width, height, { ...opts, filmFrame });
-  if (isPlainFinish(plan) && plan.exposure === 1) return;
-  if (!plan.lens && !plan.glow && !plan.vignette && !(plan.sharpen > 0))
+  const corrections = opts.corrections?.some((c) => c.amount > 0) ? opts.corrections : null;
+  if (isPlainFinish(plan) && plan.exposure === 1 && !corrections) return;
+  if (!corrections && !plan.lens && !plan.glow && !plan.vignette && !(plan.sharpen > 0))
     return gradeColours(data, width, height, plan, share);
   const n = width * height * 4;
   const picture = pooledFloat32('look picture', n);
   let px = picture;
-  if (plan.lens || plan.balance || plan.glow || plan.vignette || plan.exposure !== 1) {
+  if (corrections || plan.lens || plan.balance || plan.glow || plan.vignette || plan.exposure !== 1) {
     const T = byteLight();
     for (let p = 0; p < n; p += 4) {
       picture[p] = T[data[p]];
@@ -345,6 +358,11 @@ export function gradePicture(
       picture[p + 2] = T[data[p + 2]];
       picture[p + 3] = 1;
     }
+    if (corrections)
+      correctLight(picture, { width, height, depth: null, things: null }, corrections, {
+        exposure: plan.exposure,
+        view: 'STANDARD',
+      });
     px = finishLight(picture, width, height, plan);
     const S = lightTable();
     for (let p = 0; p < n; p += 4) {

@@ -4,6 +4,7 @@ import {
   createCube,
   createExportRenderDocument,
   createFCurve,
+  createMesh,
   renderSceneSoftware,
   renderShotLinear,
   renderShotPicture,
@@ -152,6 +153,54 @@ describe('the shade from the sky', () => {
     const f = make();
     for (const at of [1, 2, 3, 4]) f.film(at);
     expect(f.film(5)).toEqual(alone);
+  });
+
+  it('draws the same frame alone and after others, with reeds in the wind and a scene that grows', () => {
+    const make = () => {
+      const f = field([0, -4, 1.2], [0, 0.3, 0.3]);
+      const { doc } = f;
+      const blade = f.box([0, 0, 0], [1, 1, 1], {}, 'Blade');
+      const mesh = createMesh({ ...createCube({ size: 1 }) });
+      mesh.positions = mesh.positions.map((v, i) => (i % 3 === 2 ? (v + 0.5) * 1.6 : v * 0.25));
+      doc.updateObject(blade, { data: doc.addMesh('Blade', mesh), hide_render: true, hide_viewport: true });
+      const feet = [-1.2, -0.7, -0.2, 0.3, 0.8, 1.3].flatMap((x) => [x, 0.4, 0]);
+      doc.addObject({
+        type: 'MESH',
+        name: 'Reeds',
+        data: doc.addMesh('Feet', createMesh({ positions: feet })),
+        custom_props: { sway: 0.8 },
+        particle_systems: [
+          {
+            id: 'scatter',
+            name: 'Scatter',
+            show_viewport: true,
+            show_render: true,
+            settings: {
+              count: 6,
+              emit_from: 'VERT',
+              distribution: 'JITTERED',
+              instance_type: 'OBJECT',
+              instance_object: blade,
+              particle_size: 1,
+              rotation_mode: 'GLOBAL_Z',
+            },
+          },
+        ],
+      });
+      const far = f.box([0, 30, 1], [1, 1, 1], {}, 'Far');
+      doc.setFCurve({
+        ...createFCurve({ target_type: 'object', target_id: far, path: 'location', index: 2 }),
+        keyframes: [
+          { frame: 1, value: 1, interpolation: 'LINEAR' },
+          { frame: 20, value: 2.3, interpolation: 'LINEAR' },
+        ],
+      });
+      return f;
+    };
+    const alone = make().film(17);
+    const f = make();
+    for (const at of [1, 9]) f.film(at);
+    expect(f.film(17)).toEqual(alone);
   });
 
   it('stays where it is while the camera moves', () => {

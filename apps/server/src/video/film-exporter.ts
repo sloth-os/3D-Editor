@@ -87,6 +87,14 @@ const SHEET_SIDE = 400;
 /** Frames planned before other work of the server gets its turn. */
 const PLAN_AT_ONCE = 200;
 
+/** Where the pictures of an export come from (`FilmJobInfo.pictures`). */
+export interface FilmPictureCounts {
+  drawn: number;
+  regraded: number;
+  kept: number;
+  repeated: number;
+}
+
 /** What a film export knows of itself (job status `film`). */
 export interface FilmJobInfo {
   params: FilmExportParams;
@@ -101,10 +109,10 @@ export interface FilmJobInfo {
   duration_s: number;
   shots: number;
   /**
-   * Pictures of shots drawn for it and taken from earlier exports, and frames that show the same as the
-   * frame before them.
+   * Pictures of shots drawn for it, finished with another look from the light of earlier exports, and taken
+   * from these as they are; and frames that show the same as the frame before them.
    */
-  pictures: { drawn: number; kept: number; repeated: number };
+  pictures: FilmPictureCounts;
   /** The mix (null before it is made, and without a sound track). */
   sound: FilmSoundInfo | null;
   /** What the finished file holds, and what to look at. */
@@ -127,10 +135,13 @@ export interface FilmSoundInfo {
 }
 
 export interface FilmEnvironment extends ExportEnvironment {
-  /** The folder of the project's kept pictures and the renderer's version; null keeps none. */
-  pictures: Pick<FilmPictures, 'dir' | 'version'> | null;
-  /** Pictures of shots drawn and taken from the kept ones (metrics). */
-  onPictures?(drawn: number, kept: number): void;
+  /**
+   * The folder of the project's kept pictures, the renderer's version, and the bytes after which an export
+   * keeps only finished pictures, without their light; null keeps none.
+   */
+  pictures: (Pick<FilmPictures, 'dir' | 'version'> & { most: number }) | null;
+  /** Pictures of shots by where they come from (metrics). */
+  onPictures?(n: Pick<FilmPictureCounts, 'drawn' | 'regraded' | 'kept'>): void;
 }
 
 export interface FilmRunInput {
@@ -515,7 +526,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
     };
     const posterAt = params.files.includes('poster') ? plan.poster - plan.from : -1;
     let poster: Promise<void> | null = null;
-    const pictures = { drawn: 0, kept: 0, repeated: plan.frames - runs.length };
+    const pictures = { drawn: 0, regraded: 0, kept: 0, repeated: plan.frames - runs.length };
     const pace = new Pace();
     pace.add(0);
     let written = 0;
@@ -555,11 +566,13 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
         }
       }
       pictures.drawn += img.drawn;
+      pictures.regraded += img.regraded;
       pictures.kept += img.kept;
       timing.keys = (timing.keys ?? 0) + img.key_ms;
       timing.drawing = (timing.drawing ?? 0) + img.draw_ms;
+      timing.grading = (timing.grading ?? 0) + img.grade_ms;
       stored += img.stored;
-      env.onPictures?.(img.drawn, img.kept);
+      env.onPictures?.(img);
       if (img.problem) warn(`pictures could not be kept for the next export: ${img.problem}`);
       input.onFilm({ pictures: { ...pictures } });
       progress(run.plan.shots[0]?.shot ?? null);
@@ -575,7 +588,8 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
         if (!env.pictures) return;
         const room = (await freeDisk(env.pictures.dir)) > MIN_FREE_BYTES;
         if (!room) warn('the disk is nearly full: pictures are not kept for the next export');
-        store = { ...env.pictures, read: params.reuse, write: room };
+        const { dir, version } = env.pictures;
+        store = { dir, version, read: params.reuse, write: room };
       },
       render: (i, t, physics) =>
         t.call<FilmFrameResult>({
@@ -583,13 +597,13 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
           doc,
           frame: plan.from + runs[i].start,
           options: plan.options,
-          ...(store ? { pictures: store } : {}),
+          ...(store ? { pictures: { ...store, light: stored < env.pictures!.most } } : {}),
           ...(physics ? { physics } : {}),
         }),
       write: (i, img) => writeRun(runs[i], img),
     });
     mark('picture');
-    for (const k of ['keys', 'drawing']) timing[k] = Math.round(timing[k] ?? 0);
+    for (const k of ['keys', 'drawing', 'grading']) timing[k] = Math.round(timing[k] ?? 0);
 
     if (!layered.length) input.onStatus('encoding');
     await enc.finish();

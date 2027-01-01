@@ -1,6 +1,7 @@
 import { defaultLook } from '../doc/film-defaults';
-import type { LookSettings } from '../doc/types';
+import type { LookCorrection, LookSettings } from '../doc/types';
 import type { Vec3 } from '../math';
+import { cleanCorrections } from './corrections';
 
 /*
  * The fields of a look (doc/film-types.ts LookSettings) as one table: their part of the picture, their
@@ -16,7 +17,7 @@ export type LookPart = (typeof LOOK_PARTS)[number];
 /** NUMBER; INTEGER; CHANNELS (red, green, blue numbers); COLOR (linear rgb, 0…1); IMAGE (an image id). */
 export type LookFieldKind = 'NUMBER' | 'INTEGER' | 'CHANNELS' | 'COLOR' | 'IMAGE';
 
-export type LookFieldName = Exclude<keyof LookSettings, 'preset'>;
+export type LookFieldName = Exclude<keyof LookSettings, 'preset' | 'corrections'>;
 
 export interface LookField {
   key: LookFieldName;
@@ -326,6 +327,10 @@ export function completeLook(look: Partial<LookSettings> | null | undefined): Lo
     const v = cleanLookValue(f, look[f.key]);
     if (v !== undefined) (out as unknown as Record<string, unknown>)[f.key] = v;
   }
+  if (look.corrections?.length) {
+    const corrections = cleanCorrections(look.corrections);
+    if (corrections.length) out.corrections = corrections;
+  }
   return out;
 }
 
@@ -346,6 +351,7 @@ export function isNeutralField(look: LookSettings, f: LookField): boolean {
 
 /** Whether a look leaves the picture alone in all, or in the given, parts. */
 export function isNeutralLook(look: LookSettings, parts: readonly LookPart[] = LOOK_PARTS): boolean {
+  if (parts === LOOK_PARTS && look.corrections?.some((c) => c.amount > 0)) return false;
   return LOOK_FIELDS.every((f) => !parts.includes(f.part) || isNeutralField(look, f));
 }
 
@@ -379,6 +385,15 @@ export function mixLooks(a: LookSettings, b: LookSettings, t: number): LookSetti
   // a table fades in with the mix, or out when only the first look has one
   if (b.lut) out.lut_amount = a.lut === b.lut ? mixed(a.lut_amount, b.lut_amount, t) : b.lut_amount * t;
   else if (a.lut) Object.assign(out, { lut: a.lut, lut_amount: a.lut_amount * (1 - t) });
+  // corrections come and go with their looks
+  const share = (list: LookCorrection[] | undefined, by: number) =>
+    (list ?? []).map((c) => ({ ...c, amount: c.amount * by }));
+  delete out.corrections;
+  const corrections =
+    JSON.stringify(a.corrections) === JSON.stringify(b.corrections)
+      ? b.corrections
+      : [...share(a.corrections, 1 - t), ...share(b.corrections, t)];
+  if (corrections?.length) out.corrections = corrections;
   return completeLook(out as Partial<LookSettings>);
 }
 

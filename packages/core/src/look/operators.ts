@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import type { LookSettings, ShotData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import { defaultSceneInfo } from '../doc/film-defaults';
-import { findShotIndex, getShots } from '../desk/shots';
+import { getShots } from '../desk/shots';
 import { createExportRenderDocument } from '../export/document';
 import { keepApproved } from '../film/settled';
-import { OperatorError, type OperatorContext } from '../operators/context';
+import type { OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { encodePNG } from '../render/png';
 import { applyGrade, planGrade } from './grade';
@@ -26,15 +25,21 @@ import { checkShotExposure, MATCH_PARTS, matchLook, sampleShot } from './match';
 import type { PictureStats } from './measure';
 import { shotEffort } from './effort';
 import { finalLook } from './picture';
-import { LOOK_PRESETS, lookPreset, presetLook } from './presets';
+import { registerCorrectionOperators } from './correction-operators';
+import { correctionList } from './correction-words';
 import {
-  completeLook,
-  isNeutralField,
-  LOOK_FIELDS,
-  lookFieldOwner,
-  type LookField,
-  type LookFieldName,
-} from './settings';
+  effectiveLook,
+  fail,
+  idParam,
+  listed,
+  placeOf,
+  shotOf,
+  targetParam,
+  TARGETS,
+  type LookPlace,
+} from './places';
+import { LOOK_PRESETS, lookPreset, presetLook } from './presets';
+import { isNeutralField, LOOK_FIELDS, lookFieldOwner, type LookField, type LookFieldName } from './settings';
 import { lookWords } from './words';
 import { registerWorldCloudOperators } from './world-clouds';
 import { registerWorldPictureOperators } from './world-picture';
@@ -45,125 +50,20 @@ import { registerWorldPictureOperators } from './world-picture';
  *   look.apply_preset     a finished look by name, for the film, a script scene or a shot
  *   look.set              single fields of a look, or takes them back
  *   look.describe         what a look is and where each part of it comes from (read-only)
+ *   look.correction_set   a change of the light in one part of the picture (correction-operators.ts)
+ *   look.correction_remove
  *   look.match            makes a shot look like another one
  *   look.exposure_check   how bright shots are, what is black or burnt out, how light the faces are (read-only)
  *   look.lut_import       a .cube look-up table as an image of the project
  *   look.lut_export       a look-up table or a look's grade as .cube text (read-only)
  */
 
-const TARGETS = ['film', 'scene', 'shot'] as const;
-type Target = (typeof TARGETS)[number];
-
-const targetParam = z
-  .enum(TARGETS)
-  .default('film')
-  .describe(
-    "Whose look: 'film' (every shot starts from it), 'scene' (the shots of one script scene) or 'shot' (one shot); " +
-      'the nearest one that says something wins, field by field',
-  );
-const idParam = z
-  .string()
-  .min(1)
-  .max(200)
-  .optional()
-  .describe("Number of the script scene (target 'scene'), or id or name of the shot (target 'shot')");
-
-const fail = (message: string, code: 'INVALID_PARAMS' | 'NOT_FOUND' | 'FAILED' = 'INVALID_PARAMS'): never => {
-  throw new OperatorError(message, code);
-};
-
-const listed = (names: readonly string[], most = 12) =>
-  names.length > most
-    ? `${names.slice(0, most).join(', ')} and ${names.length - most} more`
-    : names.join(', ');
-
-function shotOf(doc: SceneDoc, ref: string): ShotData {
-  const shots = getShots(doc);
-  if (!shots.length)
-    fail('There are no shots yet: add one with desk.shot_add, or set the look of the film', 'FAILED');
-  const i = findShotIndex(shots, ref);
-  if (i < 0) fail(`Shot '${ref}' not found; the shots are ${listed(shots.map((s) => s.name))}`, 'NOT_FOUND');
-  return shots[i];
-}
-
-/** Numbers of the script scenes the film or its shots know. */
-function sceneNumbers(doc: SceneDoc): string[] {
-  const out = new Set(Object.keys(doc.getFilm().scenes));
-  for (const s of getShots(doc)) out.add(doc.getShotFilm(s.id).scene);
-  out.delete('');
-  return [...out];
-}
-
-/** The place a look is kept: what it says itself, and how to write it. */
-interface LookPlace {
-  target: Target;
-  /** Scene number or shot id ('' for the film). */
-  id: string;
-  name: string;
-  own: Partial<LookSettings> | null;
-  write(look: Partial<LookSettings> | null): void;
-}
-
-function placeOf(doc: SceneDoc, target: Target, id: string | undefined): LookPlace {
-  if (target === 'film') {
-    if (id !== undefined) fail("id names a scene or a shot: give target 'scene' or 'shot' with it");
-    const film = doc.getFilm();
-    return {
-      target,
-      id: '',
-      name: 'the film',
-      own: film.look,
-      write: (look) => doc.updateFilm({ look: completeLook(look) }),
-    };
-  }
-  if (id === undefined)
-    return fail(
-      target === 'scene'
-        ? `id is missing: the number of the script scene (${listed(sceneNumbers(doc)) || 'there is none yet'})`
-        : `id is missing: the id or name of the shot (${listed(getShots(doc).map((s) => s.name)) || 'there is none yet'})`,
-    );
-  if (target === 'shot') {
-    const shot = shotOf(doc, id);
-    return {
-      target,
-      id: shot.id,
-      name: `shot ${shot.name}`,
-      own: doc.getShotFilm(shot.id).look,
-      write: (look) => doc.updateShotFilm(shot.id, { look }),
-    };
-  }
-  const known = sceneNumbers(doc);
-  if (!known.includes(id))
-    fail(
-      known.length
-        ? `The film has no script scene '${id}'; its scenes are ${listed(known)}`
-        : `The film has no script scenes yet, so none has the number '${id}': set the look of the film or of a shot`,
-      'NOT_FOUND',
-    );
-  return {
-    target,
-    id,
-    name: `scene ${id}`,
-    own: doc.getFilm().scenes[id]?.look ?? null,
-    write: (look) => {
-      const { scenes } = doc.getFilm();
-      doc.updateFilm({ scenes: { ...scenes, [id]: { ...(scenes[id] ?? defaultSceneInfo()), look } } });
-    },
-  };
-}
-
-/** The look a place ends up with, everything above it included. */
-function effectiveLook(doc: SceneDoc, place: LookPlace): LookSettings {
-  if (place.target === 'shot') return finalLook(doc, place.id);
-  const film = doc.getFilm();
-  return completeLook({ ...film.look, ...(place.target === 'scene' ? film.scenes[place.id]?.look : null) });
-}
-
 /** The scenes and shots below a place that say something of their own about its fields. */
 function ownLooksBelow(doc: SceneDoc, place: LookPlace, keys?: readonly string[]): string[] {
   if (place.target === 'shot') return [];
   const says = (look: Partial<LookSettings> | null | undefined) =>
-    !!look && Object.keys(look).some((k) => k !== 'preset' && (!keys || keys.includes(k)));
+    !!look &&
+    Object.keys(look).some((k) => k !== 'preset' && k !== 'corrections' && (!keys || keys.includes(k)));
   const film = doc.getFilm();
   const out: string[] = [];
   if (place.target === 'film')
@@ -261,7 +161,7 @@ const applyPreset = defineOperator({
   label: 'Apply Look',
   description:
     'Gives the film, a script scene or a shot one of the finished looks: light, lens, grade, grain and drawing at once. ' +
-    'It replaces every field of the look kept there; look.set changes single fields afterwards.',
+    'It replaces every field of the look kept there, not its corrections; look.set changes single fields afterwards.',
   category: 'Look',
   schema: z.object({
     preset: z.enum(presetIds).describe(`The look. ${presetList}`),
@@ -279,7 +179,9 @@ const applyPreset = defineOperator({
     const place = placeOf(ctx.doc, p.target, p.id);
     const preset = lookPreset(p.preset)!;
     const look = presetLook(preset, p.amount);
-    place.write(look);
+    // (corrections belong to what the pictures show, whatever look lies over them)
+    const corrections = place.own?.corrections;
+    place.write(corrections ? { ...look, corrections } : look);
     const below = warnBelow(ctx, place);
     ctx.report('INFO', `${preset.label} for ${place.name}`);
     return {
@@ -310,7 +212,7 @@ const setLook = defineOperator({
       .default([])
       .describe(
         'Fields to take back first: neutral for the film, for a scene or a shot what comes from above; ' +
-          "['all'] takes the whole look back",
+          "['all'] takes the whole look back, its corrections too",
       ),
   }),
   redoable: true,
@@ -412,6 +314,7 @@ const describeLook = defineOperator({
           }
         : null,
       fields: Object.fromEntries(used.map((f) => [f.key, { value: tidy(look[f.key]), from: from(f.key) }])),
+      ...(look.corrections && { corrections: correctionList(doc, place, look.corrections) }),
       render_settings: { exposure: exposure ?? 0, view_transform },
       own_looks_below: ownLooksBelow(doc, place),
       ...(place.target === 'shot' ? { effort: shotEffort(doc, place.id, look) } : {}),
@@ -705,6 +608,7 @@ export function registerLookOperators(reg: OperatorRegistry): void {
   reg.register(exposureCheck);
   reg.register(lutImport);
   reg.register(lutExport);
+  registerCorrectionOperators(reg);
   registerWorldPictureOperators(reg);
   registerWorldCloudOperators(reg);
 }

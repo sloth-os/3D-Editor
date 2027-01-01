@@ -284,9 +284,16 @@ describe.runIf(run)('film export', () => {
     // shot C alone gets a darker look
     doc.updateShotFilm(getShots(doc)[2].id, { look: { exposure: -1 } } as never);
     const changed = await exported(SMALL);
-    // (each of the two processes may draw the held picture before the other has kept it)
-    expect(changed.film!.pictures.drawn).toBeGreaterThan(0);
-    expect(changed.film!.pictures.drawn).toBeLessThanOrEqual(2);
+    // (each of the two processes may finish the held picture before the other has kept it)
+    expect(changed.film!.pictures).toMatchObject({ drawn: 0 });
+    expect(changed.film!.pictures.regraded).toBeGreaterThan(0);
+    expect(changed.film!.pictures.regraded).toBeLessThanOrEqual(2);
+    // lines are drawn with the scene
+    doc.updateShotFilm(getShots(doc)[2].id, { look: { outline: 2 } } as never);
+    const lined = await exported(SMALL);
+    expect(lined.film!.pictures).toMatchObject({ regraded: 0 });
+    expect(lined.film!.pictures.drawn).toBeGreaterThan(0);
+    expect(lined.film!.pictures.drawn).toBeLessThanOrEqual(2);
     // kept pictures can be left aside
     const anew = await exported({ ...SMALL, reuse: false, range: { shots: ['C'] } });
     expect(anew.film).toMatchObject({ from: 28, frames: 10 });

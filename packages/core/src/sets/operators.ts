@@ -19,6 +19,9 @@ import { lightOfScene, ownWorld } from '../film/scene-set';
 import { DRESS_THEMES, applyExtras, skyFor, type SetExtras } from './extras';
 import { SET_LIGHTS, isDark, type SetLight } from './kinds/light';
 import { SEASONS, titleOf } from './planner';
+import { LEAF_SEASONS } from '../paint/leaves';
+import { SWAY_PROP } from '../instancing/sway';
+import { dressPlant, leavesParam, swayOf, tokenOf, usualLeaves } from './leaves';
 import { SET_KINDS, planSet } from './plan';
 import type { SetKindDef } from './kinds/define';
 import { PROP_CATEGORIES, type SetPropDef } from './props/define';
@@ -33,7 +36,7 @@ import {
   pieceOf,
   readSet,
   skyOfSet,
-  tokenMaterial,
+  entryMaterial,
   writeSet,
   type SetRecord,
 } from './write';
@@ -207,6 +210,7 @@ const createSchema = z.object({
     .optional()
     .describe("Key colours '#rrggbb' that every colour is drawn towards, in place of `palette`"),
   wind: windParam,
+  leaves: leavesParam,
   params: freeParams.describe("The kind's own parameters by name (set.catalog {kind} lists them)"),
   name: z
     .string()
@@ -307,6 +311,7 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     age: p.age,
     mist: p.mist,
     palette: p.colors ?? p.palette,
+    leaves: p.leaves ?? usualLeaves(doc),
     params: own,
   });
   const extras: SetExtras =
@@ -542,13 +547,19 @@ const propSchema = z.object({
         'child of the prop; 0: it only glows and lights nothing. Default: its usual strength',
     ),
   name: z.string().trim().min(1).max(80).optional().describe('Name of the object; default: the prop’s'),
+  leaves: leavesParam,
 });
 
 function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
   const { doc } = ctx;
   const def = SET_PROPS.get(p.model)!;
-  const params = checkSetParams(def.id, def.schema, p.params);
   const set = p.set ? findSet(doc, p.set) : null;
+  const way = p.leaves ?? (set ? (set.info.params.leaves ?? 'STROKES') : usualLeaves(doc));
+  const own = checkSetParams(def.id, def.schema, p.params);
+  const season = LEAF_SEASONS.find((s) => s === set?.info.params.season) ?? 'SUMMER';
+  const leafy = way === 'PICTURES' || own.twigs ? dressPlant(def.id, own, undefined, { season }) : null;
+  const params = leafy?.params ?? own;
+  const sway = swayOf(def.id, params);
   if (p.spot && !set)
     throw new OperatorError('`spot` needs `set`, the set it is a mark of', 'INVALID_PARAMS');
   const mark = p.spot ? set!.spots.find((s) => s.kind === 'mark' && s.name === p.spot) : undefined;
@@ -606,9 +617,10 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
   const label = p.name ?? def.name;
   const materials = built.slots.map((token) => {
     const own = p.colors[token];
-    if (own) return doc.addMaterial(tokenMaterial(label, token, own));
-    if (set?.materials[token] && doc.getMaterial(set.materials[token])) return set.materials[token];
-    return sharedMaterial(doc, set ? set.name : 'Prop', token, set?.info.palette[token] ?? palette[token]);
+    const entry = leafy?.tokens[token] ?? token;
+    if (own) return doc.addMaterial(entryMaterial(doc, label, entry, { [token]: own }));
+    if (set?.materials[entry] && doc.getMaterial(set.materials[entry])) return set.materials[entry];
+    return sharedMaterial(doc, set ? set.name : 'Prop', entry, colorOf(token));
   });
   const layer = set ? dressing(doc, set) : undefined;
   const base = set ? place(doc, set.root, at, yaw) : { location: at, rotation: yaw };
@@ -622,6 +634,8 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     rotation_euler: [0, 0, base.rotation],
     scale: [p.scale, p.scale, p.scale],
     ...(layer ? { collection: layer, parent: set!.root } : {}),
+    // (by itself it stands in a light air)
+    ...(sway ? { custom_props: { [SWAY_PROP]: layer ? sway : 0.3 * sway } } : {}),
   });
   const burns = p.light === 0 ? null : propLight(def.id, params, built, colorOf);
   if (p.light && !burns)
@@ -730,7 +744,7 @@ function dressing(doc: SceneDoc, set: SetRecord): string {
 
 /** The material of a colour that props share: found by its name and colour, else made. */
 function sharedMaterial(doc: SceneDoc, prefix: string, token: string, color: string): string {
-  const want = tokenMaterial(prefix, token, color);
+  const want = entryMaterial(doc, prefix, token, { [tokenOf(token)]: color });
   const same = doc
     .listMaterials()
     .find(

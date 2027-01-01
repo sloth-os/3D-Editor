@@ -61,5 +61,7 @@ export function lookWords(from: Partial<LookSettings> | null): string {
   const words = LOOK_FIELDS.filter((f) => !isNeutralField(l, f)).map(
     (f) => say[f.key]?.() ?? `${f.label.toLowerCase()} ${num(l[f.key] as number)}`,
   );
+  const parts = l.corrections?.filter((c) => c.amount > 0).length ?? 0;
+  if (parts) words.push(`${parts} ${parts === 1 ? 'correction' : 'corrections'} of a part of the picture`);
   return words.length ? words.join(', ') : 'neutral: the picture as it is lit';
 }

@@ -32,6 +32,7 @@ import {
   LIGHT_SUN,
   Rasterizer,
   SHADE_DEPTH,
+  leafCut,
   offscreen,
   SHADE_MATERIAL,
   SHADE_SOLID,
@@ -67,6 +68,7 @@ import {
   shiningPatches,
   BOUNCE_WAYS,
   skyPatches,
+  steadyBounds,
   PATCH,
   type SkyReturn,
   type BounceLight,
@@ -91,6 +93,7 @@ import {
   filmShadowSizes,
   lampShadow,
   spotShadow,
+  same,
   sunShadow,
   MAX_SHADOW_LAMPS,
   type FilmDepthPass,
@@ -102,6 +105,7 @@ import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
 import { mirrorField } from './film-mirror';
 import { lampPattern, sunPattern, type LampPattern } from './light-pattern';
+import { breezeOf, parentProps } from '../instancing/sway';
 import { movers } from './movers';
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
@@ -1095,7 +1099,20 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const unlit = unlitBy ? unlitBy(o.object.id) : null;
     // (open water lets the light through)
     const casts = !wet && !o.no_shadow;
-    return { o, mesh, mats, fallback, texSpace, objIndex, itemIndex: n + 1, wet: !!wet, casts, unlit };
+    const breeze = asFilm ? breezeOf(o, parentProps(scene, o), scene.frame / scene.scene.fps) : null;
+    return {
+      o,
+      mesh,
+      mats,
+      fallback,
+      texSpace,
+      objIndex,
+      itemIndex: n + 1,
+      wet: !!wet,
+      casts,
+      unlit,
+      breeze,
+    };
   });
   if (ink) {
     // (more than 255 materials: some share a number, and no line runs between those)
@@ -1122,7 +1139,12 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const drawOpaque = (ras: Rasterizer) => {
     ras.bufferCache = RENDER_BUFFERS;
     ras.worldCache = worldCache;
-    for (const d of draws) drawItem(ras, d);
+    for (const d of draws) {
+      // (leaves move for the camera alone)
+      ras.breeze = ras === r ? d.breeze : null;
+      drawItem(ras, d);
+    }
+    ras.breeze = null;
   };
   const drawAll = (ras: Rasterizer) => {
     drawOpaque(ras);
@@ -1133,6 +1155,16 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   const moves = asFilm ? movers(doc, opts.span) : () => false;
   const moving = new Set<RenderItem>(draws.flatMap(({ o }) => (moves(o) ? [o] : [])));
   /** Surface colours under an even white light, without the lamps' own glowing parts. */
+  /**
+   * What stands still, for what is kept for the next picture: plants upright, as the marks of `skyCasters` have
+   * them, whatever wind is in them, and always in the same order, for of two faces in one plane the first is seen.
+   */
+  let standing: typeof draws | null = null;
+  const inOrder = () =>
+    (standing ??= draws
+      .filter((d) => !moving.has(d.o))
+      .map((d) => (d.o.upright ? { ...d, o: { ...d.o, worldMatrix: d.o.upright } } : d))
+      .sort((a, b) => (a.o.id < b.o.id ? -1 : a.o.id > b.o.id ? 1 : 0)));
   const coarse =
     (lamp: Vec3 | null, steady = false): CoarsePass =>
     (v, w, h) => {
@@ -1147,8 +1179,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const key = new Float32Array(w * h);
       const normal = new Float32Array(w * h * 3);
       ras.pixels = { width: w, height: h, key, normal, object: null };
-      for (const d of draws)
-        if (!d.wet && !(lamp && d.mats.some(glows)) && !(steady && moving.has(d.o))) drawItem(ras, d);
+      for (const d of steady ? inOrder() : draws)
+        if (!d.wet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
       return { key, normal, color: ras.color };
     };
   const shadowMode = opts.shadows ?? false;
@@ -1214,7 +1246,32 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           ras.asLight = true;
           ras.bufferCache = RENDER_BUFFERS;
           ras.worldCache = worldCache;
-          for (const d of casting(v)) drawItem(ras, d);
+          const all = casting(v);
+          // (woods: the sun's map keeps the trees, and what moves is drawn over them)
+          const trees = !lamp && all.some((d) => d.mesh.normals);
+          if (!trees) {
+            for (const d of all) drawItem(ras, d);
+            return ras.depth;
+          }
+          let maps = STILL_SHADE.get(doc);
+          if (!maps) STILL_SHADE.set(doc, (maps = new Map()));
+          const what: unknown[] = [...v.viewProj, v.near, v.far];
+          const rest: typeof draws = [];
+          const still = all.filter((d) => {
+            // (a bush is seen upright, as the light of the sky sees it)
+            const marks =
+              moving.has(d.o) || (d.o.upright && !d.mesh.normals) ? null : shadeMarks(d.mats, d.fallback);
+            if (marks) what.push(d.mesh, ...(d.o.upright ?? d.o.worldMatrix), ...marks);
+            else rest.push(d);
+            return !!marks;
+          });
+          const old = maps.get(role);
+          if (old?.keys.length === w * h && same(old.what, what)) ras.depth.set(old.keys);
+          else {
+            for (const d of still) drawItem(ras, uprightOf(d));
+            maps.set(role, { what, keys: ras.depth.slice() });
+          }
+          for (const d of rest) drawItem(ras, d);
           return ras.depth;
         };
         return Object.assign(draw, {
@@ -1235,6 +1292,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const lamps = lights.casters.filter((c) => c?.kind === 'lamp' && (c.use || shadowMode === true));
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;
+    // (grass that sways at the edge of a wood does not turn all its maps into others)
+    const lit = bounds && draws.some((d) => d.mesh.normals) ? steadyBounds(bounds, true) : bounds;
     const maps = lights.casters.map((c, i) => {
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
       if (c.kind === 'lamp')
@@ -1245,7 +1304,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         return filmMap(spotShadow(c.lamp, c.angle, sizes.spot, lampPass(i), String(i)));
       if (c.kind === 'sun' && opts.filmLight)
         return bounds
-          ? filmMap(sunShadow(c.toLight, c.angularRadius, view, bounds, sizes.sun, lampPass(i), String(i)))
+          ? filmMap(sunShadow(c.toLight, c.angularRadius, view, lit!, sizes.sun, lampPass(i), String(i)))
           : null;
       if (c.kind === 'sun') {
         boxes ??= draws
@@ -1298,8 +1357,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         const cells = Math.ceil((2 * casters.balls[n * 4 + 3]) / texel);
         ras.lodCells = cells <= SKY_LOD_CELLS ? Math.max(8, 2 ** Math.ceil(Math.log2(cells))) : 0;
         const d = draws[n];
-        const at = d.o.upright;
-        drawItem(ras, at ? { ...d, o: { ...d.o, worldMatrix: at } } : d);
+        drawItem(ras, uprightOf(d));
       }
     });
     const amb = r.ambient;
@@ -1323,7 +1381,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const marks = casters.marks.filter((m, i) => m > 0 && !moving.has(draws[i].o)).sort();
     const same = before?.marks.length === marks.length && before.marks.every((m, i) => m === marks[i]);
     const glowing = skyGlows(parts);
-    const drawn = skyPatches(glowing, view, bounds, coarse(null, true), same ? before.seen : null);
+    const around = steadyBounds(bounds);
+    const drawn = skyPatches(glowing, view, around, coarse(null, true), same ? before.seen : null);
     const given = drawn
       ? {
           ...drawn,
@@ -1331,7 +1390,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           walls: new Walls(
             drawn.middles,
             glowing.map((g) => g.toLight),
-            bounds,
+            around,
             (v, size) => {
               const keys = new Float32Array(size * size);
               const seen = ({ o, mesh }: (typeof draws)[number]) =>
@@ -1443,6 +1502,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         for (const e of draws) if (!e.wet) drawItem(ras, e);
         ras.mode = SHADE_MATERIAL;
         ras.depthsFirst = false;
+        ras.depthsDrawn = true;
         ras.skyPlaces = new SkyPlaces(below, w, h, 1, ras.depth, coarseSky);
       }
       for (const e of draws) if (!e.wet) drawItem(ras, e);
@@ -1465,6 +1525,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     drawOpaque(r);
     r.mode = mode;
     r.depthsFirst = false;
+    r.depthsDrawn = true;
     if (skyShade && r.msaa) r.skyPlaces = new SkyPlaces(view, width, height, k, r.depth, coarseSky);
   }
   drawOpaque(r);
@@ -1837,6 +1898,25 @@ const SKY_LOD_LEAST = 1500;
 
 /** The maps of the sky of a document's last picture. */
 const SKY_MAPS = new WeakMap<SceneDoc, SkyMaps>();
+/** A thing that bends in the wind as it stands without. */
+const uprightOf = <T extends { o: RenderItem }>(d: T): T =>
+  d.o.upright ? { ...d, o: { ...d.o, worldMatrix: d.o.upright } } : d;
+
+/** What the sun's maps saw of the things that stand still, and what those were. */
+const STILL_SHADE = new WeakMap<SceneDoc, Map<string, { what: unknown[]; keys: Float32Array }>>();
+
+/** What decides how the materials of a thing stop light; null: more than can be told here. */
+function shadeMarks(mats: readonly (SurfaceMaterial | null)[], fallback: SurfaceMaterial): unknown[] | null {
+  const marks: unknown[] = [mats.length];
+  for (const m of [...mats, fallback]) {
+    marks.push(m?.blend === 2 || (m?.transmission ?? 0) > 0);
+    if (m?.blend !== 1) continue;
+    const cut = leafCut(m);
+    if (!cut) return null;
+    marks.push(cut.mip, cut.a, cut.b, cut.c, cut.d, cut.ox, cut.oy, m.alpha, m.threshold, m.vertexColors);
+  }
+  return marks;
+}
 
 /** The light that came back in a document's last picture. */
 const FIELDS = new WeakMap<SceneDoc, BounceField>();
@@ -2074,7 +2154,13 @@ function filmShadowMapBytes(
   const sizes = filmShadowSizes(film, lamps.length);
   const seen = [...kinds.filter((k) => k === 'SUN' || k === 'SPOT'), ...lamps.slice(0, MAX_SHADOW_LAMPS)];
   if (doc.getWorld().environment === 'SKY') seen.push('SUN');
-  return seen.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
+  const lit = seen.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
+  // (where trees stand, the maps of the sun and of spots are kept once more without what moves)
+  const trees = doc
+    .listObjects()
+    .some((o) => o.type === 'MESH' && !!o.data && !!doc.getMesh(o.data)?.normals);
+  const again = trees ? seen.filter((k) => k === 'SUN' || k === 'SPOT') : [];
+  return lit + again.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
 }
 
 /**

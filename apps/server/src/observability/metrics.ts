@@ -485,7 +485,7 @@ export class ServerMetrics {
     this.filmPictures = new CounterMetric(
       r,
       'film_pictures_total',
-      'Pictures of film shots, drawn or taken from earlier exports',
+      'Pictures of film shots: drawn, regraded from kept light, or kept as they are',
       ['source'],
     );
     this.filmPictureBytes = new GaugeMetric(
