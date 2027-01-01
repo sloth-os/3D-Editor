@@ -97,6 +97,14 @@ export function showSide(workspace: Workspace, id: string): void {
     chosenSide.value = { ...chosenSide.peek(), [workspace]: id };
 }
 
+/** The tab under the viewport that was asked for; the area takes it and forgets it. */
+export const askedBottom = signal<string | null>(null);
+
+/** Brings a tab under the viewport forward; nothing happens in a workspace that has no such tab. */
+export function showBottom(id: string): void {
+  askedBottom.value = id;
+}
+
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */
 export function placeTabs<T extends { id: string; before?: string }>(
   tabs: readonly T[],

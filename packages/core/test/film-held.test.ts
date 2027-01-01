@@ -42,7 +42,7 @@ describe('what the script puts into hands', () => {
   it('is nothing that cannot be held', () => {
     expect(
       things(
-        'EXT. HILL - DAY\n\nANNA takes her time. She puts on her coat, takes a bow and opens the door.\n',
+        'EXT. HILL - DAY\n\nANNA takes her time. She puts on her coat, takes a bow and opens the door. She raises a hand.\n',
       ),
     ).toEqual([]);
   });

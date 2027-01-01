@@ -297,7 +297,8 @@ export const RENDER_MENU = (): MenuItem[] => [
   { label: 'Rendered Shading', op: 'view3d.toggle_shading', params: { type: 'RENDERED' } },
 ];
 
-export const HELP_MENU = (open: (k: 'shortcuts' | 'about') => void): MenuItem[] => [
+export const HELP_MENU = (open: (k: 'shortcuts' | 'about') => void, steps?: () => void): MenuItem[] => [
+  ...(steps ? [{ label: 'Steps of a Film', action: steps }, sep] : []),
   { label: 'Keyboard Shortcuts', action: () => open('shortcuts'), shortcut: 'F1' },
   { label: 'About 3D Editor', action: () => open('about') },
 ];

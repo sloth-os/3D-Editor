@@ -35,7 +35,7 @@ async function endInACircle(page: Page): Promise<void> {
   const ending = page.getByTestId('shot-ending');
   await canvas.click({ position: { x: b.width * 0.5, y: 29 + 30 } });
   const clip = page.getByTestId('bottom-tab-clip');
-  if (await clip.isVisible()) await clip.click();
+  await ((await clip.isVisible()) ? clip : page.getByTestId('right-tab-clip')).click();
   await page.getByText('How it ends').click();
   await ending.selectOption('IRIS');
   await expect(page.getByTestId('shot-ending-center')).toBeVisible();
@@ -48,6 +48,17 @@ test.describe('on a wide screen', () => {
   test('a story becomes a cut that can be judged, changed and handed on', async ({ page }) => {
     test.setTimeout(300_000);
     await makeShots(page);
+
+    // what comes next stands beside it: one step is done by the editor, another leads to its place
+    await expect(page.getByTestId('step-voices')).toContainText('Next');
+    await page.getByTestId('step-make-look').click();
+    await expect(page.getByTestId('operator-window')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('step-make-titles').click();
+    await expect(page.getByTestId('step-titles')).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+    await page.getByTestId('step-music').getByText('The music').click();
+    await expect(page.getByTestId('bottom-tab-mixer')).toHaveClass(/open/);
+    await page.getByTestId('bottom-tab-edit').click();
 
     await page.getByTestId('main-tab-overview').click();
     await page.getByTestId('overview-rhythm').click();
@@ -76,6 +87,10 @@ test.describe('on a phone', () => {
     await makeShots(page);
     expect(await overflow(page)).toBe(0);
     await endInACircle(page);
+    expect(await overflow(page)).toBe(0);
+    await page.getByTestId('menu-button-help').tap();
+    await page.getByText('Steps of a Film').tap();
+    await expect(page.getByTestId('step-voices')).toBeInViewport();
     expect(await overflow(page)).toBe(0);
   });
 });

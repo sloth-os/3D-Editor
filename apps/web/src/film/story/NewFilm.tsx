@@ -8,7 +8,7 @@ import type { ProjectSession } from '../../project/session';
 import { transportOf } from '../../playback/transport';
 import { Modal } from '../../ui/dialogs/Dialogs';
 import { Checkbox, Row, SelectField, TextField } from '../../ui/fields/fields';
-import { showMain } from '../../ui/panels';
+import { showMain, showSide } from '../../ui/panels';
 import { cutOf } from '../../playback/film';
 import { minutesOf } from './script-model';
 import type { NewFilmProps } from './new-film';
@@ -48,6 +48,8 @@ const count = (n: number, one: string, more = `${one}s`): string => `${n || 'no'
 async function make(s: ProjectSession, params: Record<string, unknown>, to: QuickstartStage): Promise<void> {
   const res = await runInBackground(s, 'film.quickstart', { ...params, to });
   if (!res?.ok || session.peek() !== s) return;
+  // what was not made is what comes next
+  if (to !== 'FILM') showSide(to === 'SCRIPT' ? 'Story' : 'Edit', 'steps');
   if (to === 'SCRIPT') return;
   const { seconds, title } = res.result as { seconds: number; title: string };
   run('screen.workspace_set', { name: 'Edit' });

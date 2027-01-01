@@ -216,6 +216,15 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'steps',
+  label: 'Steps',
+  slot: 'right',
+  workspaces: ['Story', 'Edit', 'Deliver'],
+  before: 'director',
+  load: () => import('../film/story/StepsPanel').then((m) => m.StepsPanel),
+});
+
+registerPanel({
   id: 'look',
   label: 'Look',
   slot: 'right',

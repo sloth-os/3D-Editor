@@ -15,7 +15,7 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 
 | Workspace | For                                            | Below the viewport                                             | Right column                                                   | Entering it                          |
 | --------- | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Director (Shots)                                    |                                      |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Steps, Director (Shots)                             |                                      |
 | Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                                       |                                      |
 | Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                           |                                      |
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                                     |                                      |
@@ -24,8 +24,8 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 | Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                             |                                      |
 | FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                                        |                                      |
 | Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                                    | Rendered, the shot's camera and look |
-| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots), Review                             | The film                             |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render)                        | The film                             |
+| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Steps, Director (Shots), Review                      | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render), Steps                 | The film                             |
 | Scripting | The console and the log of what the editor did | every tab, opens on the Console                                | Properties                                                     |                                      |
 
 Three workspaces have pages that stand in place of the viewport, on tabs above it:
@@ -59,6 +59,21 @@ Three workspaces have pages that stand in place of the viewport, on tabs above i
   at. Then the Edit workspace shows the film, and everything in it can be changed by hand.
 - **Make the film…** on the script page does the same with the script that stands there. What the
   project has already stays: a role that has an actor keeps it, a scene with a set keeps that.
+
+### Steps
+
+**Steps**, in the right column of Story, Edit and Deliver, and **Steps of a Film** in the Help menu,
+say how far the film is and what comes next: the script, the people, the places, the shots, the
+voices, the acting, the light and so on, in the order that works, each with what it has and what it
+lacks. What the film has nothing for, such as voices where nobody speaks, is left out.
+
+- **Next** stands at the first step something is missing of.
+- The name of a step opens the place where it is done by hand.
+- **Make it** lets the editor do the step for the whole film, in the background, each operator of it
+  one step of the undo; what is there already stays. Where it has to know something first, such as
+  the title, it opens the form.
+
+An agent is told the same by `film_overview`.
 
 ## What takes long
 
