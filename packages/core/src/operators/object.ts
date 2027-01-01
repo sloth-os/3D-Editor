@@ -30,7 +30,6 @@ import type { OperatorContext } from './context';
 import { EDITOR_MODES, OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
 import { armatureOf } from '../armature/rig';
-import { DESK_PROPS } from '../desk/props';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   activeObject,
