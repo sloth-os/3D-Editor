@@ -118,7 +118,6 @@ registerPanel({
   label: 'Surfaces',
   slot: 'right',
   workspaces: ['Shading'],
-  opens: true,
   load: () => import('../stage/surface/SurfacePanel').then((m) => m.SurfacePanel),
 });
 
