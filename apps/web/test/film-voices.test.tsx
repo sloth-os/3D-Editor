@@ -181,6 +181,35 @@ describe('the studio', () => {
     expect(line.takes[0].seconds).toBeLessThan(2.4);
   });
 
+  it('lays a take onto the line it was spoken for, though the script was written on meanwhile', async () => {
+    const studio = new Studio(s, host);
+    await studio.record();
+    pass(3.2);
+    pass(1.2, 0.2);
+    pass(2);
+    await reviewed(studio);
+    const { speaker, text } = studio.review.value!.line;
+    const before = doc.getScript();
+    const first = before.indexOf('\nANNA\n');
+    run('film.script_set', { text: `${before.slice(0, first)}\nANNA\nWait.\n${before.slice(first)}` });
+    expect(voiceLines(doc).lines[0].text).toBe('Wait.');
+    expect(studio.keep()).toBe(true);
+    const taken = voiceLines(doc).lines.filter((l) => l.takes.length);
+    expect(taken.map((l) => [l.speaker, l.text, l.line])).toEqual([[speaker, text, 2]]);
+    expect(studio.at.value).toBe('1#2');
+
+    // nobody says it any more: the recording is not laid onto what stands in its place
+    await studio.record();
+    pass(3.2);
+    pass(1.2, 0.2);
+    pass(2);
+    await reviewed(studio);
+    run('film.script_set', { text: 'INT. ROOM - DAY\n\nBEN\nNo.\n\nBEN\nReally not.\n' });
+    expect(studio.keep()).toBe(false);
+    expect(studio.trouble.value).toContain(speaker);
+    expect(studio.review.value).not.toBeNull();
+  });
+
   it('stops without a take on Escape while it counts, and after a silence says so', async () => {
     const studio = new Studio(s, host);
     await studio.record();
@@ -325,6 +354,29 @@ describe('the page', () => {
     ]);
     fireEvent.click(screen.getByTestId('voices-remove'));
     expect(screen.queryByTestId('voices-take-1')).toBeNull();
+  });
+
+  it('works by its keys after a click on its tab or a button, not for who came there with Tab', () => {
+    studioOf(s, host);
+    render(
+      <div class="main-area">
+        <button data-testid="tab">Voices</button>
+        <VoicesPage s={s} />
+      </div>,
+    );
+    const words = () => screen.getByTestId('voices-words').textContent;
+    const tab = screen.getByTestId('tab');
+    fireEvent.pointerDown(tab);
+    fireEvent.keyDown(tab, { key: 'ArrowDown' });
+    expect(words()).toContain('It was never on.');
+    const back = screen.getByTestId('voices-prev');
+    fireEvent.pointerDown(back);
+    fireEvent.keyDown(back, { key: 'n' });
+    expect(words()).toContain('The light is gone.');
+    // Space is the page's after a click, the button's for the keyboard
+    expect(fireEvent.keyDown(back, { key: ' ' })).toBe(false);
+    fireEvent.keyDown(back, { key: 'Tab' });
+    expect(fireEvent.keyDown(back, { key: ' ' })).toBe(true);
   });
 
   it('says what to do when nobody speaks in the script', () => {

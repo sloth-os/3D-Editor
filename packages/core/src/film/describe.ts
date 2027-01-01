@@ -3,8 +3,10 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
+import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
+import { filmNotes, noteDrawn, noteState, noteWords } from './notes';
 import { roleActor } from './stage-shots';
 import { titlePlain } from './title-layout';
 import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
@@ -26,6 +28,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
   const object = (id: string | null) => (id ? (doc.getObject(id)?.name ?? null) : null);
   const collection = (id: string | null) => (id ? (doc.getCollection(id)?.name ?? null) : null);
   const wanted = (n: string) => !o.scene || n === o.scene;
+  const notes = filmNotes(film);
 
   const shots = film.shots
     .filter((s) => wanted(s.film.scene))
@@ -37,6 +40,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
         name: s.shot.name,
         scene: s.film.scene || null,
         status: s.film.status,
+        ...(s.film.approved ? { approved: approvalTold(s.film.approved) } : {}),
         film_start: s.start,
         film_end: s.start + s.length - 1,
         timecode: time(s.start),
@@ -69,13 +73,17 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
               ...(s.film.world ? { own_world: Object.keys(s.film.world) } : {}),
               ...(s.film.notes.length
                 ? {
-                    notes: s.film.notes.map(({ id, author, text, frame, resolved }) => ({
-                      id,
-                      author,
-                      text,
-                      frame,
-                      resolved,
-                    })),
+                    notes: notes
+                      .filter((n) => n.shot.id === s.shot.id)
+                      .map(({ number, note: { drawing, created_at: _, answers, done, ...note } }) => ({
+                        ...note,
+                        ...(number === null ? {} : { number }),
+                        ...(drawing?.length ? { drawn: noteDrawn({ drawing }) } : {}),
+                        ...(answers
+                          ? { answers: answers.map((a) => ({ author: a.author, text: a.text })) }
+                          : {}),
+                        ...(done ? { done_by: done.by } : {}),
+                      })),
                   }
                 : {}),
             }),
@@ -191,6 +199,24 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
           .join('; ')}${list.length > STRIPS_TOLD ? `; and ${list.length - STRIPS_TOLD} more` : ''}.`,
       );
   }
+  const open = notes.filter((n) => n.number !== null && shots.some((s) => s.id === n.shot.id));
+  for (const [state, title] of [
+    [
+      'TO_DO',
+      'Notes of the review to do (film.note_answer {shot, note: its id, text, done: true} when one is)',
+    ],
+    [
+      'DONE',
+      'Notes that are done, to be looked at (film.note_set {shot, note: its id, resolved: true} settles one)',
+    ],
+  ] as const) {
+    const list = open.filter((n) => noteState(n.note) === state);
+    if (!list.length) continue;
+    text.push('', `${title}:`);
+    for (const n of list.slice(0, NOTES_TOLD))
+      text.push(`  ${n.frame}  ${time(n.frame)}  ${n.shot.name}  ${noteWords(n)}, id ${n.note.id}`);
+    if (list.length > NOTES_TOLD) text.push(`  and ${list.length - NOTES_TOLD} more`);
+  }
   if (missing.length) {
     text.push('', 'Open:');
     for (const f of missing.slice(0, 20)) text.push(`  ${f.severity} ${f.code}: ${f.message}. ${f.fix}.`);
@@ -243,6 +269,9 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       d.speed ? `speed ${d.speed}` : '',
       d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
       d.ending ? `ends with ${d.ending.type.toLowerCase()}` : '',
+      x.approved
+        ? `${x.approved.what === 'TIMING' ? 'timing approved' : 'approved'}${x.approved.by ? ` by ${x.approved.by}` : ''}`
+        : '',
     ].filter(Boolean);
     const shows = oneLine(d.shows ?? '', SHOWS_TOLD);
     // the plan's words often hold the line already
@@ -271,8 +300,9 @@ interface ShotDetail {
   ending?: { type: string };
 }
 
-/** Strips of a kind, and characters of what a shot shows, that the text tells. */
+/** Strips of a kind, open notes, and characters of what a shot shows, that the text tells. */
 const STRIPS_TOLD = 12;
+const NOTES_TOLD = 40;
 const SHOWS_TOLD = 160;
 
 const titleCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();

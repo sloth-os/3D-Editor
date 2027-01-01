@@ -14,6 +14,7 @@ import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
 import { faultWords } from './perform-stage';
 import type { ScriptScene } from './scenes';
+import { keepApproved, settledInScene } from './settled';
 import { camerasOfScene } from './stage-shots';
 import { facingDeg, sceneCast } from './staging';
 import { swingScene } from './swing';
@@ -177,9 +178,19 @@ const perform = defineOperator({
           return hit!;
         })
       : all;
-    const filmed = scenes.filter((s) => hasShots(doc, s));
-    const without = scenes.filter((s) => !filmed.includes(s)).map((s) => s.number);
-    if (!filmed.length)
+    const shown = scenes.filter((s) => hasShots(doc, s));
+    const without = scenes.filter((s) => !shown.includes(s)).map((s) => s.number);
+    const settled = p.apply ? shown.filter((s) => settledInScene(doc, s.number).length > 0) : [];
+    if (wanted)
+      for (const s of settled)
+        keepApproved(doc, settledInScene(doc, s.number), 'PICTURE', 'its people do what they do');
+    if (settled.length)
+      ctx.report(
+        'INFO',
+        `Approved, the acting of scene ${listed(settled.map((s) => s.number))} stays as it is`,
+      );
+    const filmed = shown.filter((s) => !settled.includes(s));
+    if (!shown.length)
       refuse(
         `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots yet, which say when what happens: ` +
           'film.shots_from_script makes them',
@@ -215,6 +226,7 @@ const perform = defineOperator({
     let acts = 0;
     const missing = new Set<string>();
     const scenesDone = filmed.flatMap((s) => {
+      ctx.progress?.(`scene ${s.number}`);
       const r = performScene(doc, s, { replace: p.replace, who, apply: p.apply });
       if (!r) return [];
       acts += r.acts.length;

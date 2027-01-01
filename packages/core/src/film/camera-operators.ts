@@ -28,6 +28,7 @@ import {
 } from './camera-place';
 import { listed, refuse, shotOf } from './params';
 import { movedTo, stageMarks } from './set-marks';
+import { keepApproved } from './settled';
 import { lookedAt, setCameraSpots } from './stage-shots';
 import { saidOf, thingIn, type Said } from './things';
 
@@ -186,6 +187,7 @@ const camera = defineOperator({
   execute(ctx, p) {
     const { doc } = ctx;
     const s: ShotData = { ...shotOf(doc, p.shot) };
+    keepApproved(doc, [s.id], 'PICTURE', 'its camera stays');
     const words = new ShotWords(doc, s);
     const scene = new DeskScene(doc);
     const frame = Math.round(s.frame_start + p.when * (s.frame_end - s.frame_start));

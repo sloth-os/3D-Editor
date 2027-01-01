@@ -55,6 +55,8 @@ describe('film.quickstart', () => {
     const r = e.ok('film.quickstart', { script, surfaces: true });
     const steps = new Map(r.steps.map((s: { step: string; state: string }) => [s.step, s.state]));
     expect(steps.get('surfaces')).toBe('done');
+    // what was made last is not what somebody works on
+    expect(e.ctx.state).toMatchObject({ selectedIds: [], activeId: null });
     expect(r.made_by.map((c: { operator: string }) => c.operator)).toContain('texture.dress');
   });
 

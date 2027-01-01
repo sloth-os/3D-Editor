@@ -85,7 +85,7 @@ export function filmShadowBytes(kind: 'SUN' | 'SPOT' | 'POINT' | 'AREA', sizes: 
  * What the squares of a map know, five numbers each: the plane over everything in it (at its first texel,
  * per texel across and down), its least and its greatest value.
  */
-interface Squares {
+export interface Squares {
   size: number;
   across: number;
   of: Float64Array;
@@ -116,7 +116,7 @@ const DRAWN = new WeakMap<Float32Array, { what: readonly unknown[]; map: TiledMa
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
-function squaresOf({ width, height, depth: near }: ShadowMap, size: number): Squares {
+export function squaresOf({ width, height, depth: near }: ShadowMap, size: number): Squares {
   const across = Math.ceil(width / size);
   const down = Math.ceil(height / size);
   const of = new Float64Array(across * down * 5);

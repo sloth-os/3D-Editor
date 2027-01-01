@@ -3,6 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { DeskScene } from '../desk/layout';
 import type { FilmSettings, ShotData, StripData, TransitionData } from '../doc/types';
 import type { ExportRenderDocument } from '../export/document';
+import { hashString } from '../export/passes';
 import { estimateFinishBytes, gradePicture, lookMovesWithFilm } from '../look/finish';
 import { lookLut, type LookLut } from '../look/lut';
 import {
@@ -34,6 +35,7 @@ import {
 } from './compose';
 import { titleFace } from './fonts/face';
 import { imageLayer, imageLevels, imagePlaceAt, type ImageLevels } from './image-layer';
+import { drawNotes, filmNotes, noteMeant, type FilmNote, type OpenNotes } from './notes';
 import { slateLayers } from './slate';
 import { placeInPicture } from './stage-shots';
 import {
@@ -73,6 +75,8 @@ export interface FilmFrameOptions {
   strips?: boolean;
   /** Draw the subtitles (default: the film's `burn_subtitles`). */
   subtitles?: boolean;
+  /** Lays what was drawn for open notes of this frame over it, with their numbers (`filmNotes`). */
+  notes?: OpenNotes;
   /** Leaves out motion blur, lens blur and grain: a quick look at a frame. */
   plain?: boolean;
   /**
@@ -117,6 +121,8 @@ interface FilmIndex {
   film: FilmSettings;
   /** Whether a shot's look has noise that moves from frame to frame. */
   moving: Map<string, boolean>;
+  /** The notes of the review, read when a picture asks for them. */
+  notes?: FilmNote[];
 }
 
 const indexes = new WeakMap<SceneDoc, { token: string; index: FilmIndex }>();
@@ -132,6 +138,10 @@ function filmIndex(doc: SceneDoc): FilmIndex {
   if (token !== null) indexes.set(doc, { token, index });
   return index;
 }
+
+/** The open notes that stand at a film frame, of those meant. */
+const openNotesAt = (index: FilmIndex, frame: number, which: OpenNotes): FilmNote[] =>
+  (index.notes ??= filmNotes(index.timeline)).filter((n) => noteMeant(n, which) && n.frame === frame);
 
 function movesWithFilm(doc: SceneDoc, index: FilmIndex, shot: string): boolean {
   let v = index.moving.get(shot);
@@ -192,7 +202,7 @@ const short = (v: number): string => String(Math.round(v * 1000) / 1000);
 function draftFrame(
   doc: SceneDoc,
   frame: number,
-  o: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain'>,
+  o: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain' | 'notes'>,
 ): Draft {
   const index = filmIndex(doc);
   const { timeline: film } = index;
@@ -254,6 +264,9 @@ function draftFrame(
       state = `+${short(x.at)}`;
     key.push(`${strip.id}*${x.share}${state}`);
   }
+  if (o.notes)
+    for (const n of openNotesAt(index, Math.round(frame), o.notes))
+      key.push(`note ${n.number} ${hashString(JSON.stringify(n.note.drawing ?? null))}`);
   return {
     frame,
     key: key.join('|'),
@@ -300,7 +313,7 @@ function titleMoves(doc: SceneDoc, x: StripShow, fps: number): boolean {
 export function filmFramePlan(
   doc: SceneDoc,
   frame: number,
-  opts: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain'> = {},
+  opts: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain' | 'notes'> = {},
 ): FilmFramePlan {
   const { key, shots, strips } = draftFrame(doc, frame, opts);
   return { frame, key, shots, strips };
@@ -310,7 +323,7 @@ export function filmFramePlan(
 export const filmFrameKey = (
   doc: SceneDoc,
   frame: number,
-  opts: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain'> = {},
+  opts: Pick<FilmFrameOptions, 'boards' | 'strips' | 'subtitles' | 'plain' | 'notes'> = {},
 ): string => draftFrame(doc, frame, opts).key;
 
 // ---------------------------------------------------------------------------- drawing
@@ -474,6 +487,8 @@ export function renderFilmFrame(
   // 6 and 7: the bars, and the subtitles over them
   if (rect.x0 || rect.y0) drawBars(out, rect);
   for (const x of plan.subtitles) drawStrip(x);
+  // 8: the notes of a review
+  if (opts.notes) drawNotes(out, openNotesAt(index, Math.round(frame), opts.notes));
   return out;
 
   function drawStrip(x: StripShow): void {

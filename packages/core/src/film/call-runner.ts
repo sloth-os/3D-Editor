@@ -25,8 +25,13 @@ export class CallRunner {
   run(call: FilmCall, must = false): unknown {
     const entry: RunCall = { operator: call.operator, params: call.params, warnings: [] };
     this.log.push(entry);
+    const what = this.reg.get(call.operator)?.label ?? call.operator;
+    const on = ['scene', 'name', 'shot'].map((k) => call.params[k]).find((v) => typeof v === 'string');
+    const about = on ? `${what}: ${call.params.scene === on ? `scene ${on}` : on}` : what;
+    this.ctx.progress?.(about);
     const ctx: OperatorContext = {
       ...this.ctx,
+      ...(this.ctx.progress ? { progress: (more: string) => this.ctx.progress!(`${what}: ${more}`) } : {}),
       report: (level: ReportLevel, message: string) => {
         if (level !== 'INFO') entry.warnings.push(message);
       },

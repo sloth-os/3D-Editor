@@ -3,6 +3,7 @@ import { invert4, normalMatrix4 } from '../math/mat4';
 import type { MeshData } from '../mesh/types';
 import { meshBounds } from '../mesh/types';
 import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
+import { drawDepths, LEFT_OUT, ONE_SIDED } from './quick-depths';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
 import { cloudsBefore, evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
@@ -15,6 +16,7 @@ import {
 } from './env-light';
 import type { RenderView } from './view';
 import type { BounceField } from './film-bounce';
+import type { SkyPlaces, SkyShade } from './film-sky-shade';
 import { mistShare, type GroundMist } from './film-air';
 import {
   FilmShader,
@@ -203,12 +205,19 @@ export const LIGHT_STRIDE = 13;
  */
 const VS = 24;
 const GUARD = 64;
+/** Solid depths reach a hair over the edges of a triangle: no gaps along shared ones. */
+const SOLID_EDGE = -1e-7;
+/** The first pass of a picture stays a hair behind and inside of what is shaded after it. */
+const FIRST_BEHIND = 1 - 1e-6;
+const FIRST_EDGE = 1e-7;
 /**
  * Cached procedural values per output pixel: base rgb, alpha factor, metallic, roughness, emission
  * rgb, bumped normal xyz (NaN until computed), bump height.
  */
 const PROC_VALUES = 13;
 const INV_PI = 1 / Math.PI;
+/** Surfaces smoother than this mirror places, not the light of a part of the sky. */
+const MIRRORS = 0.3;
 /**
  * Soft particles drawn between the see-through triangles (render/sprites.ts): what lies farther than a
  * distance is asked for before a triangle at that distance is drawn over part of the samples.
@@ -313,8 +322,12 @@ export class Rasterizer {
    * otherwise cost each of these tiny, blurred images about as much as the main view.
    */
   lodCells = 0;
+  /** Meshes with more triangles are drawn from their proxy. */
+  lodLeast = LOD_MIN_TRIANGLES;
   /** With `SHADE_DEPTH`: fills triangles the quick way, which knows nothing but how near they are (a lamp's shadows). */
   quickDepths = false;
+  /** Whoever draws has asked already whether a mesh is in the picture. */
+  allInView = false;
   /**
    * With `SHADE_DEPTH`: a first pass over the depths of the solid triangles, for the pass that shades them
    * afterwards to leave out what is hidden. The depths lie a hair behind the surfaces and the triangles are
@@ -327,6 +340,11 @@ export class Rasterizer {
    */
   cullBackFaces = false;
   /**
+   * What light sees: also the backs of materials that show the camera only one side. (A wall left out for a
+   * camera that stands behind it still keeps the sun out.)
+   */
+  asLight = false;
+  /**
    * Shade once per output pixel (`shadingBlock` × `shadingBlock` samples) and triangle, like MSAA:
    * coverage, depth, alpha and the wireframe stay per sample, the shaded colour is shared by the
    * triangle's samples in the pixel (the first one covered is shaded).
@@ -337,6 +355,12 @@ export class Rasterizer {
   /** Light that comes back from lit surfaces (film-bounce.ts), part of the ambient light. */
   bounce: BounceField | null = null;
   private readonly bounceTmp = new Float64Array(3);
+  /** How much of the light of the sky arrives (film-sky-shade.ts); null: all of it everywhere. */
+  skyShade: SkyShade | null = null;
+  /** Where the shade of the picture being drawn is worked out (null: at every pixel). */
+  skyPlaces: SkyPlaces | null = null;
+  /** How much of each colour of the light of the sky arrives at the point being shaded. */
+  private readonly skyShare = new Float64Array(3);
   private readonly patternTmp = new Float64Array(3);
   /** The film camera's shading of skin, hair, cloth and the like, and steps of light (film-shade.ts). */
   film: FilmShader | null = null;
@@ -525,13 +549,66 @@ export class Rasterizer {
     fallback: SurfaceMaterial,
     texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
   ): void {
-    if (!mesh.faces.length || offscreen(this.view, mesh, world)) return;
+    if (!mesh.faces.length || (!this.allInView && offscreen(this.view, mesh, world))) return;
+    if (
+      (this.quickDepths || this.depthsFirst) &&
+      this.mode === SHADE_DEPTH &&
+      this.drawnQuickly(mesh, world, materials, fallback)
+    )
+      return;
     drawing++;
     try {
       this.drawTriangles(`${drawing}:`, mesh, world, materials, fallback, texSpace);
     } finally {
       drawing--;
     }
+  }
+
+  /** The triangles of a mesh, or of its stand-in (`lodCells`). */
+  private buffersOf(mesh: MeshData): RenderBuffers {
+    let rb = this.bufferCache?.get(mesh);
+    if (!rb) {
+      rb = buildRenderBuffers(mesh);
+      this.bufferCache?.set(mesh, rb);
+    }
+    return this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * this.lodLeast
+      ? lodRenderBuffers(rb, this.lodCells)
+      : rb;
+  }
+
+  /** Draws the depths of a solid mesh without more (quick-depths.ts); false where that cannot be done. */
+  private drawnQuickly(
+    mesh: MeshData,
+    world: Mat4,
+    materials: SurfaceMaterial[],
+    fallback: SurfaceMaterial,
+  ): boolean {
+    if (this.wireHalfWidth > 0) return false;
+    const rb = this.buffersOf(mesh);
+    const how: number[] = [];
+    for (const g of rb.groups) {
+      const mat = materials[g.materialIndex] ?? fallback;
+      // (the holes of a cut-out are only known when it is shaded)
+      if (mat.blend === 1 && !this.depthsFirst) return false;
+      const none = mat.blend !== 0 || (mat.transmission ?? 0) > 0;
+      how.push(none ? LEFT_OUT : (mat.cull && !this.asLight) || this.cullBackFaces ? ONE_SIDED : 0);
+    }
+    const drawn = drawDepths(
+      {
+        view: this.view,
+        width: this.width,
+        height: this.height,
+        depth: this.depth,
+        zMin: this.zMin,
+        behind: this.depthsFirst ? FIRST_BEHIND : 1,
+        edge: this.depthsFirst ? FIRST_EDGE : SOLID_EDGE,
+      },
+      rb,
+      world,
+      how,
+    );
+    if (drawn) rasterStats.triangles += rb.indices.length / 3;
+    return drawn;
   }
 
   /** Draws a mesh that is in the picture; `own` names the scratch arrays nobody else uses meanwhile. */
@@ -573,13 +650,7 @@ export class Rasterizer {
     this.curState = procedural
       ? { invWorld: this.invWorld, texMin: this.texMin, texSize: this.texSize }
       : null;
-    let rb = this.bufferCache?.get(mesh);
-    if (!rb) {
-      rb = buildRenderBuffers(mesh);
-      this.bufferCache?.set(mesh, rb);
-    }
-    if (this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * LOD_MIN_TRIANGLES)
-      rb = lodRenderBuffers(rb, this.lodCells);
+    const rb = this.buffersOf(mesh);
     const nv = rb.positions.length / 3;
     const tris = rb.indices.length / 3;
     if (!tris) return;
@@ -754,12 +825,12 @@ export class Rasterizer {
         ? fx * (eye[0] - wp[i0 * 3]) + fy * (eye[1] - wp[i0 * 3 + 1]) + fz * (eye[2] - wp[i0 * 3 + 2])
         : -(fx * fwd[0] + fy * fwd[1] + fz * fwd[2]);
       const back = facing < 0 !== mirrored;
-      if (back && (mat.cull || this.cullBackFaces)) continue;
+      if (back && ((mat.cull && !this.asLight) || this.cullBackFaces)) continue;
       // glass and alpha-blended surfaces cast no shadow
       if (this.mode === SHADE_DEPTH && (mat.blend === 2 || (mat.transmission ?? 0) > 0)) continue;
       // (a cut-out's holes are only known when it is shaded)
       if (this.depthsFirst && mat.blend === 1) continue;
-      if (this.film || this.shadowMaps !== null) {
+      if (this.film || this.shadowMaps !== null || this.skyShade !== null) {
         // the face normal on the viewer's side (shadow lookups: normal offset, receiver plane; the
         // highlights of the film)
         const s = (facing < 0 ? -1 : 1) / (Math.sqrt(fx * fx + fy * fy + fz * fz) || 1);
@@ -1045,10 +1116,9 @@ export class Rasterizer {
     const S = this.scr;
     const X = [S[oa], S[ob], S[oc]];
     const Y = [S[oa + 1], S[ob + 1], S[oc + 1]];
-    const behind = this.depthsFirst ? 1 - 1e-6 : 1;
+    const behind = this.depthsFirst ? FIRST_BEHIND : 1;
     const Z = [S[oa + 2] * behind, S[ob + 2] * behind, S[oc + 2] * behind];
-    // (a hair wider than the triangle leaves no gaps along shared edges)
-    const edge = this.depthsFirst ? 1e-7 : -1e-7;
+    const edge = this.depthsFirst ? FIRST_EDGE : SOLID_EDGE;
     const depth = this.depth;
     const zMin = this.zMin;
     const W = this.width;
@@ -1195,7 +1265,7 @@ export class Rasterizer {
     const pixItem = pix?.item ?? null;
     const triIndex = this.triIndex;
     const itemIndex = this.itemIndex;
-    const shadowed = this.shadowMaps !== null;
+    const shadowed = this.shadowMaps !== null || this.skyShade !== null;
     // top-left fill rule: a sample exactly on an edge shared by two triangles belongs to one of
     // them only (blended surfaces must not be drawn twice along their triangulation diagonals)
     const e0 = a0 > 0 || (a0 === 0 && b0 > 0) ? -1e-7 : 1e-7;
@@ -1960,8 +2030,25 @@ export class Rasterizer {
       g = amb[1] * dg + m.eg;
       b = amb[2] * db + m.eb;
     }
+    const shade = this.skyShade;
+    const back = this.bounceTmp;
+    /** How much of what comes out of the mirror direction of a dull surface is light of the sky that arrives. */
+    let open = 1;
+    if (shade !== null) {
+      const places = this.skyPlaces;
+      // (the places lie on the solid surfaces behind what is blended over them)
+      const sx = this.blendPass ? -1 : this.shadeX;
+      shade.look(px, py, pz, this.faceNx, this.faceNy, this.faceNz, places, sx, this.shadeY);
+      const part = this.skyShare;
+      shade.light(nx, ny, nz, part);
+      if (!sky && !this.env) d.set(amb);
+      r = (r - m.er) * part[0] + m.er;
+      g = (g - m.eg) * part[1] + m.eg;
+      b = (b - m.eb) * part[2] + m.eb;
+      for (let c = 0; c < 3; c++) d[c] *= part[c];
+      if (rough > MIRRORS) open = shade.towards(this.faceNx, this.faceNy, this.faceNz, rx, ry, rz, rough);
+    }
     if (this.bounce) {
-      const back = this.bounceTmp;
       this.bounce.at(px, py, pz, nx, ny, nz, back);
       // (a probe has it in what it mirrors)
       const shine = this.probe ? 0 : 1;
@@ -2002,6 +2089,7 @@ export class Rasterizer {
           (Math.max(f0r, f0g, f0b) * ab[0] + ab[1]) * (this.blendPass ? m.alpha : 1),
         );
       else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
+      if (open < 1) for (let c = 0; c < 3; c++) sp[c] = sp[c] * open + back[c] * (1 - open);
       r += sp[0] * (f0r * ab[0] + ab[1]);
       g += sp[1] * (f0g * ab[0] + ab[1]);
       b += sp[2] * (f0b * ab[0] + ab[1]);
@@ -2013,6 +2101,7 @@ export class Rasterizer {
     } else if (sky) {
       // the sky in the mirror direction, blurred towards the irradiance with roughness
       sampleSkyModel(sky.model, rx, ry, rz, false, sp);
+      if (open < 1) for (let c = 0; c < 3; c++) sp[c] *= open;
       const k = sky.scale;
       const t = rough;
       r += k * (sp[0] + t * (d[0] - sp[0])) * f0r;
@@ -2024,13 +2113,13 @@ export class Rasterizer {
         this.outAB += k * (sp[2] + t * (d[2] - sp[2])) * f0b;
       }
     } else {
-      r += amb[0] * f0r;
-      g += amb[1] * f0g;
-      b += amb[2] * f0b;
+      r += amb[0] * f0r * open;
+      g += amb[1] * f0g * open;
+      b += amb[2] * f0b * open;
       if (track) {
-        this.outAR += amb[0] * f0r;
-        this.outAG += amb[1] * f0g;
-        this.outAB += amb[2] * f0b;
+        this.outAR += amb[0] * f0r * open;
+        this.outAG += amb[1] * f0g * open;
+        this.outAB += amb[2] * f0b * open;
       }
     }
     const maps = this.shadowMaps;
@@ -2310,7 +2399,7 @@ export class Rasterizer {
       const amb = this.ambient;
       const d = this.skyTmp;
       const k = this.sky ? this.sky.scale : 1;
-      for (let c = 0; c < 3; c++) around[c] = this.sky || this.env ? d[c] * k : amb[c];
+      for (let c = 0; c < 3; c++) around[c] = this.sky || this.env || this.skyShade ? d[c] * k : amb[c];
       if (this.bounce) for (let c = 0; c < 3; c++) around[c] += this.bounceTmp[c];
       if (s.coat > 0) {
         const probe = this.probe ?? this.env;
@@ -2321,6 +2410,18 @@ export class Rasterizer {
           sampleSkyModel(this.sky.model, rx, ry, rz, false, mirrored);
           for (let c = 0; c < 3; c++) mirrored[c] *= k;
         } else for (let c = 0; c < 3; c++) mirrored[c] = amb[c];
+        if (this.skyShade !== null && s.coatRoughness > MIRRORS) {
+          const open = this.skyShade.towards(
+            this.faceNx,
+            this.faceNy,
+            this.faceNz,
+            rx,
+            ry,
+            rz,
+            s.coatRoughness,
+          );
+          for (let c = 0; c < 3; c++) mirrored[c] *= open;
+        }
       }
       if (s.strand > 0) {
         // along the surface

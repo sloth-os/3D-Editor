@@ -288,7 +288,11 @@ export class FilmService {
       throw new ToolError(
         unknown.length
           ? `The film has no ${unknown.join(', no ')}.`
-          : 'The film has no shots yet: film.shots_from_script makes them from the script, desk.shot_add adds one.',
+          : req.notes
+            ? req.notes === true
+              ? 'The review has no open notes here (film.note_set writes them).'
+              : `The review has no notes here that are ${req.notes === 'DONE' ? 'done and wait for a look' : 'to do'}; notes: true shows all open ones.`
+            : 'The film has no shots yet: film.shots_from_script makes them from the script, desk.shot_add adds one.',
         'NOT_FOUND',
       );
     const skip = Math.min(req.skip ?? 0, all.length);
@@ -305,6 +309,7 @@ export class FilmService {
       ...filmExportSize(doc.getRender(), { width }),
       quality: req.quality ?? (sheet ? 'draft' : 'standard'),
       boards: req.boards ?? 'MISSING',
+      ...(req.notes ? { notes: req.notes } : {}),
       ...(req.strips === false ? { strips: false, subtitles: false } : {}),
       ...((req.plain ?? sheet) ? { plain: true } : {}),
     };

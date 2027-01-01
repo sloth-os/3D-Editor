@@ -1,6 +1,7 @@
 import { signal, type Signal } from '@preact/signals';
 import {
   linearHex,
+  meshesUnder,
   paintSizeFor,
   type FlatBlend,
   type MeshData,
@@ -75,9 +76,17 @@ export function takeColour(state: PaintState, colour: string): void {
 export const axesOf = (m: ArrayLike<number>): Vec3 =>
   [0, 4, 8].map((k) => Math.sqrt(m[k] ** 2 + m[k + 1] ** 2 + m[k + 2] ** 2) || 1) as Vec3;
 
-/** The mesh that would be painted: the active object's. */
-export function paintedMesh(s: ProjectSession): { object: ObjectData; id: string; mesh: MeshData } | null {
+/** The mesh the hand tools are for: the active one, or the only one under the root of a model. */
+export function activeMesh(s: ProjectSession): ObjectData | null {
   const o = s.state.activeId ? s.doc.getObject(s.state.activeId) : null;
+  if (!o || o.type === 'MESH') return o;
+  const under = meshesUnder(s.doc, o.id);
+  return under.length === 1 ? under[0] : o;
+}
+
+/** The mesh that would be painted. */
+export function paintedMesh(s: ProjectSession): { object: ObjectData; id: string; mesh: MeshData } | null {
+  const o = activeMesh(s);
   const mesh = o?.type === 'MESH' && o.data ? s.doc.getMesh(o.data) : null;
   return o && mesh?.faces.length ? { object: o, id: o.data!, mesh } : null;
 }

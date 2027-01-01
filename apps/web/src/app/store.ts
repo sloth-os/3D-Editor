@@ -21,6 +21,7 @@ export type DialogKind =
   | 'render'
   | 'export-video'
   | 'library'
+  | 'new-film'
   | null;
 export const dialog = signal<DialogKind>(null);
 export const dialogProps = signal<Record<string, unknown>>({});

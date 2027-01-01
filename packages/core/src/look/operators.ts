@@ -4,6 +4,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { defaultSceneInfo } from '../doc/film-defaults';
 import { findShotIndex, getShots } from '../desk/shots';
 import { createExportRenderDocument } from '../export/document';
+import { keepApproved } from '../film/settled';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { encodePNG } from '../render/png';
@@ -601,6 +602,7 @@ const lutImport = defineOperator({
     const { doc } = ctx;
     if (p.id !== undefined && p.target === undefined) fail("id needs target 'scene' or 'shot'");
     const place = p.target ? placeOf(doc, p.target, p.id) : null;
+    if (place?.target === 'shot') keepApproved(doc, [place.id], 'PICTURE', 'its look stays');
     let file: CubeFile;
     try {
       file = parseCube(p.cube);

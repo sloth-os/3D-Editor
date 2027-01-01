@@ -183,3 +183,14 @@
     animation: none;
   }
 }
+.look-checked {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bg-panel);
+  list-style: none;
+}
+.look-checked li + li {
+  margin-top: 4px;
+  color: var(--text-dim);
+}

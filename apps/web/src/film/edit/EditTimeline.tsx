@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { filmCut, filmTimecode, markerFilmFrame, type FilmStrip, type StripData } from '@3d-editor/core';
+import {
+  filmCut,
+  filmNotes,
+  filmTimecode,
+  markerFilmFrame,
+  type FilmStrip,
+  type StripData,
+} from '@3d-editor/core';
 import { importFiles } from '../../io/import-export';
 import { run } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
@@ -24,6 +31,7 @@ import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from '../../ui/t
 import { formatFrame, snapFrame, type TimeCount } from '../../ui/time/time-view';
 import { timeViewOf, useTimeCanvas } from '../../ui/time/use-time-canvas';
 import { previewOf } from '../preview';
+import { approve } from '../review/approval';
 import { thumbsOf } from '../thumbs';
 import {
   addItems,
@@ -36,6 +44,7 @@ import {
   paste,
   remove,
   split,
+  endingItems,
   transitionItems,
 } from './actions';
 import {
@@ -62,7 +71,6 @@ import {
 } from './model';
 import { paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
-import { filmNotes } from '../review/notes';
 import { NOTHING, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
 import { TransportBar } from './TransportBar';
 import './edit.css';
@@ -115,7 +123,7 @@ export function EditTimeline({ s }: PanelProps) {
           return frame === null ? [] : [{ id: k.id, name: k.name, frame, color: k.color }];
         })
         .sort((a, b) => a.frame - b.frame),
-      notes: filmNotes(s.doc, film)
+      notes: filmNotes(film)
         .filter((n) => !n.note.resolved)
         .map((n) => n.frame),
     }),
@@ -778,6 +786,7 @@ export function EditTimeline({ s }: PanelProps) {
           ? [
               { label: 'Split here', shortcut: 'S', action: () => (t.seek(at), split(s)) },
               { label: 'Transition in', submenu: () => transitionItems(s, id) },
+              { label: 'Ends', submenu: () => endingItems(s, id) },
               {
                 label: 'Speed',
                 submenu: [0.25, 0.5, 1, 2, 4].map((v) => ({
@@ -801,7 +810,15 @@ export function EditTimeline({ s }: PanelProps) {
           action: () => run('film.shot', { shot: id, gap: x.gap ? 0 : Math.round(film.fps / 2) }, 'ui'),
         },
         ...(h.on === 'SHOT'
-          ? [{ sep: true as const }, { label: 'Delete', shortcut: 'X', action: () => remove(s) }]
+          ? [
+              {
+                label: 'Approved',
+                checked: () => !!x.film.approved,
+                action: () => void approve([id], x.film.approved ? 'NO' : 'ALL'),
+              },
+              { sep: true as const },
+              { label: 'Delete', shortcut: 'X', action: () => remove(s) },
+            ]
           : []),
       ];
     }

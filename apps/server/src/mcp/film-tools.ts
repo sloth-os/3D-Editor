@@ -141,7 +141,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     'film_frames',
     {
       title: 'Look at the film',
-      description: `Pictures of any frames of the film as it would be exported, with titles, transitions and looks, without an export: the middle of every shot on one labelled sheet by default, or the shots of scenes, single shots, frames, a stretch. With them a line for each: when it is and what the shot is to show, so compare the two. Up to ${MAX_SHEET_LOOKS} pictures on a sheet (quick draft pictures) or ${MAX_SINGLE_LOOKS} single ones in finished quality; when it stops earlier, \`skip\` goes on. Look after every step, and always before you call a shot done.`,
+      description: `Pictures of any frames of the film as it would be exported, with titles, transitions and looks, without an export: the middle of every shot on one labelled sheet by default, or the shots of scenes, single shots, frames, a stretch. With them a line for each: when it is and what the shot is to show, so compare the two. \`notes\` shows what a review has noted, with the lines drawn for it. Up to ${MAX_SHEET_LOOKS} pictures on a sheet (quick draft pictures) or ${MAX_SINGLE_LOOKS} single ones in finished quality; when it stops earlier, \`skip\` goes on. Look after every step, and always before you call a shot done.`,
       annotations: READ_ONLY,
     },
     { project: projectArg, ...filmFramesShape },

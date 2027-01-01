@@ -15,17 +15,17 @@ where it helps, how the viewport looks. Everything else stays where you put it.
 
 | Workspace | For                                            | Below the viewport                                             | Right column                                                   | Entering it                          |
 | --------- | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Director (Shots)                                    |                                      |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Steps, Director (Shots)                             |                                      |
 | Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                                       |                                      |
 | Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                           |                                      |
 | Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                                     |                                      |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                              | **Properties**, Paint                                          | Material Preview                     |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                              | Surfaces, **Properties**, Paint                                | Material Preview                     |
 | Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion, Weights |                                      |
 | Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                             |                                      |
 | FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                                        |                                      |
 | Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                                    | Rendered, the shot's camera and look |
-| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots), Review                             | The film                             |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render)                        | The film                             |
+| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Steps, Director (Shots), Review                      | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render), Steps                 | The film                             |
 | Scripting | The console and the log of what the editor did | every tab, opens on the Console                                | Properties                                                     |                                      |
 
 Three workspaces have pages that stand in place of the viewport, on tabs above it:
@@ -47,6 +47,43 @@ Three workspaces have pages that stand in place of the viewport, on tabs above i
   viewport. They open to about half the screen; drag the edge above them for another height.
 
 `screen.workspace_set {name}` switches from a script or over MCP (`editor_command`).
+
+## A new film
+
+**New Film…**, on the first page and in the File menu, makes a whole film of a story in one go
+(`film.quickstart`): four ready stories, or **My own story**, which begins with an empty script.
+
+- **Make** says how far it goes: the film with places, people, cameras, acting, light and sound; the
+  shots alone; or the script. Style of cutting, look and textures on everything are chosen with it.
+- It is made in a project of its own, in the background; the card at the lower edge says what it is
+  at. Then the Edit workspace shows the film, and everything in it can be changed by hand.
+- **Make the film…** on the script page does the same with the script that stands there. What the
+  project has already stays: a role that has an actor keeps it, a scene with a set keeps that.
+
+### Steps
+
+**Steps**, in the right column of Story, Edit and Deliver, and **Steps of a Film** in the Help menu,
+say how far the film is and what comes next: the script, the people, the places, the shots, the
+voices, the acting, the light and so on, in the order that works, each with what it has and what it
+lacks. What the film has nothing for, such as voices where nobody speaks, is left out.
+
+- **Next** stands at the first step the editor can go on with. One that only you can do, such as a
+  thing in somebody's hand that no library has, keeps no other waiting.
+- The name of a step opens the place where it is done by hand.
+- **Make it** lets the editor do the step for the whole film, in the background, each operator of it
+  one step of the undo; what is there already stays. Where it has to know something first, such as
+  the title, it opens the form.
+
+An agent is told the same by `film_overview`.
+
+## What takes long
+
+Building a place, making shots of a script, acting, light for a whole film, textures for a whole set
+and the like run in the background. The card at the lower edge names the operator and the part it is
+at, and **Stop** gives it up: nothing has changed then. You can go on working meanwhile; what the
+operator made is joined with what you changed, as one step of the undo. One such operator runs at a
+time. The operator window, the panels and the menus all do it this way; a script in the Console
+waits for its operators.
 
 ## Every operator by hand
 
@@ -310,8 +347,8 @@ the bucket takes, and two rows of small pictures. **Lay on** covers a part of th
 brush, in the colour in use and as strongly as the brush: what looks up, the lower edge, hollows,
 edges, patches, or a gradient to the previous colour (`texture.paint_fill`,
 `texture.paint_gradient`). **Bake** writes shade, grime, wear or the light of the scene into the
-painting (`texture.bake`); the page stands still for some seconds while it does. What painting means
-and its operators: [film-textures.md](film-textures.md#painting).
+painting (`texture.bake`), in the background. What painting means and its operators:
+[film-textures.md](film-textures.md#painting).
 
 ## Weight Paint
 
@@ -608,6 +645,11 @@ The panel **Sets** of the Layout workspace.
    one. The viewport then stands where the picture was taken from. Later the same fields and
    **Change the set** build it anew (`set.update`).
 
+The places of a film stand in one scene, often at the same spot. The viewport shows those of the
+shot at the current frame, with its hour and its lamps, and all of them when you work on an object
+of another place, or press **All sets** in its header. A film nobody has looked round in yet is seen
+from its first camera.
+
 **Marks and cameras** lists the spots a set offers, and the viewport shows them: a ring with a
 pointer for a mark, a small camera for a camera spot. **Here** puts the selected character on a
 mark, turned as it faces; **Cursor** sends the 3D cursor there; **Look** looks through a camera at
@@ -616,6 +658,21 @@ the spot, made when the set has none there.
 **Things to put in it** has the props with pictures: a click puts one at the 3D cursor, dragged into
 the viewport it stands where it is dropped. **More** holds the operators for dressing an area,
 paths, the ground and colours as forms.
+
+## Surfaces
+
+The panel **Surfaces** of the Shading workspace says what things are made of
+([film-textures.md](film-textures.md)). **Style** and **Wear** at the top go for all of it.
+
+- **Made of** has the materials of the library with small pictures: wood, walls and roofs, ground,
+  cloth, metal. Choose one and press the button, or click it twice: the chosen object is made of it
+  (`texture.generate`), in true size and without a UV map. With several materials on the object,
+  **In place of** says which one it takes over.
+- **A whole place** gives every material of a set, or of everything, what suits it: boards on
+  floors, plaster on walls, knitting on sweaters (`texture.dress`). The colours stay.
+- **Marks and wear** puts letters, shapes, cracks, stains, moss or snow on a surface
+  (`texture.decal`). Letters, shapes and stains go where you click next (Escape gives it up); what
+  rises from the ground or lies on top goes on the chosen object.
 
 ## Effects and wind
 
@@ -747,7 +804,8 @@ name in the middle, what is said under it, a heading at the edge.
   their length and their shots. A click goes there.
 - What two people type at the same time is merged; the caret stays at its words.
 - **Open…** reads a Fountain file, **Save as file** writes one.
-- **Shots from the script…** makes the shots of the scene the caret is in.
+- **Make the film…** makes everything of it at once ([A new film](#a-new-film)); **Shots from the
+  script…** makes the shots of the scene the caret is in.
 
 ### The scene and its cast
 
@@ -814,9 +872,11 @@ Browsers give the microphone only to pages with a secure address: `https://`, or
 ## The boards
 
 A card for each shot in the order of the film: a picture, what happens, what is said, how long it
-lasts. **Cards from the script** makes them before anything is built. A shot without a camera shows
-its board in the film too, with its lines and its sound: the first cut is made of drawings, and each
-is replaced by its shot when that has a camera.
+lasts. **Cards from the script** makes them before anything is built, each with a sketch of who is
+in it, how large, and how they and the camera move; **Sketch … empty cards** gives one to cards
+without a picture (`film.board`). A shot without a camera shows its board in the film too, with its
+lines and its sound: the first cut is made of drawings, and each is replaced by its shot when that
+has a camera.
 
 - Drag a card to where it belongs, or move it with the arrows. The number is its length in seconds;
   what follows moves along.
@@ -877,6 +937,7 @@ timecode.
 | Move only the cut                    | drag it with Shift: one shot gives the frames to the other                      |                        |
 | Show another part of the action      | drag inside the shot with Ctrl: it stays as long as it is                       |                        |
 | Put a shot elsewhere                 | drag it by its middle                                                           |                        |
+| Let a shot end by itself             | **Ends** in the menu of the right button: a fade, a circle that closes          |                        |
 | Make a transition longer or shorter  | drag an end of its yellow mark                                                  |                        |
 | Make a gap longer or shorter         | drag in the gap                                                                 |                        |
 | Fade the film in and out             | drag the round handles on the first and the last shot                           |                        |
@@ -906,8 +967,14 @@ Anywhere else the finger moves the view, and two fingers zoom.
 
 The panel **Clip** holds every value of what is chosen: text, letters and place of a title, level,
 pan and bus of a sound, camera, speed, hold, gap, transition and status of a shot; a change goes to
-all chosen strips. With nothing chosen it shows the settings of the film: title, picture size, bars,
-frame rate, fades and subtitles.
+all chosen strips. **Time in it** gives a shot time where nobody moves or speaks, or takes it out
+there; its frames alone show more or less of the same. **How it ends** lets a shot go into a colour
+by itself: as a fade, a wipe, or a circle that closes, in the middle or on somebody it follows. With
+nothing chosen it shows the settings of the film: title, picture size, bars, frame rate, fades and
+subtitles. **Approved**, for a shot or several, settles the cut or all of it: from then on whatever
+would change that is refused and says who approved it
+([film-editing.md](film-editing.md#approved-shots)). A tick on the clip shows it, a thin one when
+the cut alone is approved.
 
 ## The mixer
 
@@ -920,7 +987,8 @@ ambience, music.
 - The **meters** show the highest sample of what is heard, up at once and down slowly, yellow from
   −9 dB, red near the end of the scale.
 - Below each strip stands what makes its sounds: speaking the script, steps and touches, the echo of
-  rooms, the sound of places, a score.
+  rooms, the sound of places, a score. **Sounds…** under effects and ambience searches the sounds of
+  that strip, plays them and lays one at the playhead.
 - **The film**: how loud the whole is brought to (web −16 LUFS, television −23 …), its highest peak,
   and how far music goes down while somebody speaks. Below stands what came of it.
 
@@ -933,9 +1001,12 @@ same mix.
 
 **Notes**: write what should change at the frame that shows, or for the whole shot (Ctrl+Enter adds
 it). **Draw on the picture** lays lines over it, in four colours; they show again whenever that
-frame rests. The time of a note goes there; a tick settles it, and settled ones are hidden until
-they are asked for. Open notes stand as dots on the ruler of the edit timeline. Everybody who works
-on the project sees them, on a phone too.
+frame rests. **For whom** takes a name or a department; empty it is for whoever takes it. The time
+of a note goes there and opens it for an answer: **Answer** says something to it, **Done** that what
+it asks for is done. Then it waits for a look of who decides: the tick settles it, **Still to do**
+gives it back. The list shows what is open; above it one chooses what is to do, done, settled or for
+somebody. Open notes stand as dots on the ruler of the edit timeline. Everybody who works on the
+project sees them, on a phone too, and agents do in the pictures they look at.
 
 **Checks** looks through the film for what is missing or wrong (`film.check`): shots without a
 camera, words that stand too short, lines nobody speaks, people out of place. The worst come first.
@@ -944,13 +1015,20 @@ frame: feet that slide, joints that snap, an arm in a body, people like statues.
 listened through: silence, clipping, voices the music covers. What is found so far stands there
 meanwhile. **As meant…** asks why you want something as it is; from then on nobody who works on the
 film is told of it until it changes. What is meant so stands folded at the end of the list, with its
-reason; **Tell it again** there takes that back.
+reason; **Tell it again** there takes that back. When an approved shot looks different because of
+something else, a lamp or a coat, the list says what it is; **Approve it again** takes the shot as
+it is now.
 
 ### The overview
 
 **Overview** in place of the viewport shows a picture of every shot at once, as large as the slider
 says. **Grey** leaves out the colours: does the light alone say where to look? Above it lie the
-colours of the film over its time. A click on a shot goes there; a red number is its open notes.
+colours of the film over its time. A click on a shot goes there; a red number is its open notes, a
+green tick an approval.
+
+**Rhythm** shows how the film is cut (`film.pacing`): a bar for each shot, as high as it is long,
+the mean length as a line over them, and in words which kind of film cuts like that. Below stands
+what an editor would look at again, with the frame it is at; **Do it** changes it.
 
 ## Making the file
 
@@ -969,6 +1047,10 @@ and layers are made by the server only, and browsers do not play a master.
 ([film-export.md](film-export.md#without-a-server)). The page has to stay open, but one can go on
 working: the film shows the project as it was. Download it: it is gone when the page is closed.
 Without a server that exports video the panel says why, and this is its button.
+
+**For other programs** saves the film as the text of a file (`film.export_text`): cut lists (EDL,
+OpenTimelineIO, Final Cut Pro XML) that speak of the film's file or of a file for each shot, shot
+list, breakdown, script, subtitles and credits.
 
 ### Finished films
 
@@ -1273,6 +1355,9 @@ commits it in batches; changes others make to the text meanwhile are merged into
   elsewhere and brought in as files. Nothing takes noise or echo of a room out of a recording, and
   the delay of a microphone is not measured: with **Keep the moment I spoke at**, a wireless one may
   want a frame or two earlier.
+- Only one operator that takes long runs at a time, and a stopped one begins again from the start.
+  When it is done, a large change is taken over in one piece: the page may stand still for a few
+  seconds then.
 - Props are scattered over an area by a form, not with a brush.
 - Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
   people may paint the same mesh, but a stroke is seen by the other one when it ends.

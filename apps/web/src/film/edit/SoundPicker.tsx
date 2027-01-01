@@ -1,5 +1,6 @@
+import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { searchSounds, type SoundGenerator } from '@3d-editor/core';
+import { searchSounds, type SoundBus, type SoundGenerator } from '@3d-editor/core';
 import { toast } from '../../app/store';
 import { importMedia } from '../../io/media';
 import { transportOf } from '../../playback/transport';
@@ -7,16 +8,24 @@ import type { ProjectSession } from '../../project/session';
 import { Icon } from '../../ui/icons';
 import { make, pickFiles } from './actions';
 
-/* Finds a sound by a word, lets it be heard, and lays it into the film at the playhead. */
+/*
+ * Finds a sound by a word, lets it be heard, and lays it into the film at the playhead. With a bus the
+ * list begins with the sounds that go there; a word searches them all.
+ */
 
-export function SoundPicker({ s, onClose }: { s: ProjectSession; onClose: () => void }) {
+export function SoundPicker(p: { s: ProjectSession; bus?: SoundBus; onClose: () => void }) {
+  const { s, bus, onClose } = p;
   const t = transportOf(s);
   const [search, setSearch] = useState('');
   const [heard, setHeard] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const turn = useRef(0);
-  const found = useMemo(() => searchSounds(search), [search]);
+  const found = useMemo(() => {
+    const all = searchSounds(search);
+    const there = all.filter((g) => g.bus === bus);
+    return search || !there.length ? all : there;
+  }, [search, bus]);
   const own = useMemo(() => {
     const words = search.toLowerCase().trim();
     return s.doc.listSounds().filter((x) => !words || x.name.toLowerCase().includes(words));
@@ -111,9 +120,9 @@ export function SoundPicker({ s, onClose }: { s: ProjectSession; onClose: () => 
         {found.map((g) => {
           const head = !search && g.group !== group ? (group = g.group) : null;
           return (
-            <>
-              {head && <h4 key={head}>{head}</h4>}
-              <div key={g.id} class="sound-row" role="listitem">
+            <Fragment key={g.id}>
+              {head && <h4>{head}</h4>}
+              <div class="sound-row" role="listitem">
                 <button
                   type="button"
                   class={`btn icon ${heard === g.id ? 'active' : ''}`}
@@ -134,7 +143,7 @@ export function SoundPicker({ s, onClose }: { s: ProjectSession; onClose: () => 
                   <span>{g.about}</span>
                 </button>
               </div>
-            </>
+            </Fragment>
           );
         })}
         {!found.length && !own.length && <p class="hint">No sound like that. Try another word.</p>}

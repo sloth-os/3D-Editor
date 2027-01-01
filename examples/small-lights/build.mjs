@@ -919,6 +919,15 @@ stage('last firefly', async () => {
   await looks('Grandpa', 'The Last Firefly', sec(3.3));
 });
 
+// --------------------------------------------------------------------------------------------- swing
+
+// Cuts, looks and feelings that came after the acting have changed what the bodies do: what hangs on them follows anew.
+stage('swing', async () => {
+  const { renewed } = await op('anim.follow_through', { outdated: true });
+  for (const x of renewed)
+    tell(`  ${x.object}: bones turn up to ${x.widest_swing} degrees, tips ${x.tip_cm} cm`);
+});
+
 // ------------------------------------------------------------------------------------------ surfaces
 
 // Boards with their grain, rock, oilskin and wool where plain colours were; what salt air does to a tower; and whose
@@ -1266,11 +1275,15 @@ if (!on) throw new Error(`no stage is called ${given['--from']}: ${stages.map(([
 // ---------------------------------------------------------------------------------------- the checks
 
 const film = await op('film.describe', { detail: false });
-const found = await mcp.call('film_check', { project: NAME });
+const found = await mcp.call('film_check', { project: NAME, motion: true });
 for (const f of found.findings) console.log(`${f.severity} ${f.code} ${f.shot ?? ''} ${f.message}`);
-const heard = await mcp.call('film_listen', { project: NAME });
-// (with its picture the answer is { text, images })
-const { loudness } = heard.text ?? heard;
+// (a call waits 40 s and the next one goes on from there; with its picture the answer is { text, images })
+let heard;
+do {
+  const answer = await mcp.call('film_listen', { project: NAME });
+  heard = answer.text ?? answer;
+} while (!heard.loudness);
+const { loudness } = heard;
 console.log(
   `${film.shots.length} shots, ${film.seconds} s; ${found.errors} errors, ${found.warnings} warnings; ` +
     `${loudness.integrated.toFixed(1)} LUFS, true peak ${loudness.true_peak.toFixed(1)} dBTP (${since()} s)`,

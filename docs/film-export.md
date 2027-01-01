@@ -195,9 +195,11 @@ the shot at that frame (meshes, matrices, materials and the bytes of their image
 the camera, the world), at every moment of a motion blur; the look; the size and quality; the
 renderer's version. So it is found by what it shows, not by what was edited. An object that moves in
 another shot, lies in another set or is hidden does not count. An object outside the camera's view
-does, for its shadow may fall into it. Moving grain differs from frame to frame, and a held shot
-with grain is drawn frame by frame; its place in the film does not count, only the place in the
-shot.
+does, for its shadow may fall into it. So does a thing that begins to move at any time of the shot,
+for all of its pictures: what stands still throws a wider shade from the sky than what moves
+([film-look.md](film-look.md#shade-from-the-sky)). Moving grain differs from frame to frame, and a
+held shot with grain is drawn frame by frame; its place in the film does not count, only the place
+in the shot.
 
 | What            | How                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------- |

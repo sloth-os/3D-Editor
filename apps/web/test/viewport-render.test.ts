@@ -17,6 +17,7 @@ import {
   resolveView,
   type CameraData,
   type OperatorContext,
+  listSets,
 } from '@3d-editor/core';
 import { EditorStateSignals, ViewState } from '../src/editor/state';
 import { viewport } from '../src/editor/editor';
@@ -357,6 +358,23 @@ describe('viewport render entry points', () => {
     expect(() => e.renderPixels({ cameraId: cube.id })).toThrow("'Cube' is a MESH object, not a camera");
     expect(() => e.startPathTrace({ cameraId: cube.id })).toThrow("'Cube' is a MESH object, not a camera");
     expect(() => e.renderPixels({ cameraId: 'Nope' })).toThrow("Camera 'Nope' not found");
+  });
+
+  it('draws nothing of its own while a page stands in its place, and the scene as it is afterwards', () => {
+    const s = session();
+    const { e, gl } = engine(s);
+    const turn = (now: number) => (e as unknown as { loop(now: number): void }).loop(now);
+    s.view.behind.value = true;
+    e.requestRender();
+    turn(16);
+    expect(gl.renders).toHaveLength(0);
+    // a picture that is asked for is made all the same
+    e.renderPixels({ frame: 1 });
+    expect(scenePasses(e, gl).length).toBeGreaterThan(0);
+    const before = gl.renders.length;
+    s.view.behind.value = false;
+    turn(32);
+    expect(gl.renders.length).toBeGreaterThan(before);
   });
 
   it('applies the camera lens shift like the path tracer and the server renderers', () => {
@@ -3173,6 +3191,39 @@ describe('animated view changes (Blender smooth view)', () => {
     expect(e.shownPose.distance).toBe(30);
     expect(gizmo.translationSnap).toBe(1);
   });
+});
+
+describe('Frame Selected on the root of a model', () => {
+  it('shows what hangs from it, and of a film set the room between its marks and cameras', () => {
+    const s = session();
+    const { e } = engine(s);
+    const reg = createOperatorRegistry();
+    const run = (id: string, params: unknown) =>
+      expect(
+        reg.run(
+          { doc: s.doc, state: s.state, origin: s.doc.origin, source: 'ui', report: () => {} },
+          id,
+          params as Record<string, unknown>,
+        ).ok,
+      ).toBe(true);
+    run('object.empty_add', { name: 'Model', location: [10, 0, 0] });
+    const root = s.state.activeId!;
+    expect(e.boundsOf([root], true)!.radius).toBe(0);
+    run('mesh.primitive_cube_add', { location: [10, 0, 4] });
+    s.doc.updateObject(s.state.activeId!, { parent: root, location: [0, 0, 4] });
+    e.sync();
+    const whole = e.boundsOf([root], true)!;
+    expect(whole.center.z).toBeCloseTo(2.5, 5);
+    // the desk frames a place as before
+    expect(e.boundsOf([root])!.radius).toBe(0);
+    run('set.create', { kind: 'STAGE' });
+    e.sync();
+    const [at] = listSets(s.doc);
+    const room = e.boundsOf([at.root], true)!;
+    for (const spot of at.spots)
+      expect(room.center.distanceTo(new THREE.Vector3(...spot.at))).toBeLessThan(room.radius + 1e-6);
+    e.dispose();
+  }, 60_000);
 });
 
 describe('RASTER final renders and the heap of the tab', () => {

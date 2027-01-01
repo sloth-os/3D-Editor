@@ -86,8 +86,10 @@ picture: the renderer draws them before the finish (see "Drawn looks" and "Air")
 
 ## Camera and light
 
-All of this happens in pictures of the film by itself. The viewport, desk previews and the path
-tracer do not show it.
+All of this happens in pictures of the film by itself. They come from the software renderer, in the
+browser's film workspaces, in `film_frames`, in the checks and in the export alike. The viewport,
+desk previews and the path tracer do not show it; the path tracer (`engine: "PATHTRACER"`) never
+draws a film, it is there to compare single pictures with.
 
 ### Motion blur
 
@@ -191,10 +193,44 @@ is a lamp. The picture stays in the project as it was given, made smaller when i
 `max_width` (4096 pixels): 2048 × 1024 pixels (some 6 MB) are plenty for light and for a background
 that is out of focus; 4096 × 2048 look clean behind a wide shot.
 
+### Shade from the sky
+
+The light of the sky, of a panorama and of a plain world colour comes from all sides, and what
+stands in its way keeps it off: it is darker under a table, between houses, below trees, under an
+umbrella and where boots stand on a pier. A room by day gets the sky through its windows and doors
+and from nowhere else; glass and other see-through things let it in. Two fields of a look set it,
+with `look.set` or in the group **Light** of the Look panel:
+
+| Field           | Values              | What it does                                                                              |
+| --------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| `sky_shade`     | 0 to 1, default 1   | How much of the sky's light is kept off: 1 as in life, 0 none, the sky is then everywhere |
+| `contact_shade` | 0 to 2, default 0.3 | How far the small shade in folds and where things touch reaches, in metres; 0 is none     |
+
+- A barn is dark by itself when its walls and roof are closed: leave the door open and the light
+  falls in from there. When it is too dark for the story, put a lamp in the door or the window, or
+  open the exposure of the scene (`exposure`), rather than lower `sky_shade`, which lights every
+  corner alike.
+- A room that is still bright has lights of its own that throw no shadows (`use_shadow: false`), or
+  a wall is missing. Walls that are left out of the camera's view (`use_backface_culling`) count as
+  walls for all light.
+- Feet that seem to float: see whether the sole stands above the ground (`film.check` names it),
+  then whether a fill light without shadows is stronger than the key. `contact_shade` above 0.5
+  draws dirty rims.
+- What is smaller than a few centimetres near the camera, and than half a metre some 50 m away,
+  throws no shade from the sky. People, and things that move while the shot runs, throw it up to
+  some 25 m from the camera. Particles throw none, and nor does `visible_shadow: false`.
+- It costs a third to a half more time for a frame, most in meadows and woods; the first frame of a
+  shot costs more, since what stands still is kept for the next ones.
+
 ### Light that comes back
 
-What a lamp or the sun shines on gives some light back in its own colour: a red carpet warms the
-ceiling, a sunlit road fills the shade of the houses. There is nothing to set.
+What a lamp, the sun or the sky shines on gives some light back in its own colour: a red carpet
+warms the ceiling, a sunlit road fills the shade of the houses. Walls stop it. What shines by itself
+lights its surroundings in the same way: a television the face before it, a neon sign the wall,
+embers the hearth, a paper lamp the table, with the mean colour of its picture when it has one. It
+is soft light without shadows; for a sharp one put a lamp there. Things that have a lamp within half
+a metre light nothing themselves, since that lamp does it. There is nothing to set; `sky_shade: 0`
+takes away the light from the sky and from what shines, as it takes away the shade.
 
 ### Reflections
 
@@ -205,8 +241,9 @@ whose window one sees it. The rougher a material (`roughness`), the softer the m
 from about 0.7 on a surface shows only the colour of the light around it. There is nothing to set.
 
 Glass lets through what stands behind it, tinted by its colour, and mirrors what stands before it.
-It does not bend the picture behind it, and a bottle throws no bright spots on the table: only the
-path tracer bends light.
+It throws no shadow: sun, lamps and sky shine through a window as if it were open. It does not bend
+the picture behind it, and a bottle throws no bright spots on the table: only the path tracer bends
+light.
 
 ### Highlights
 
@@ -331,7 +368,8 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 - `renderShotPicture(entry, shot, sceneFrame, options)` draws a shot with its look. `plain` leaves
   the grain and the blur of the camera out; `filmFrame` is what the grain goes by; `range` are the
-  frames of the shot, which the shutter never leaves.
+  frames of the shot, which the shutter never leaves and between which a thing moves or stands still
+  (by itself: those the shot runs over).
 - `decodeRadiance(bytes)` (`io/radiance.ts`) reads `.hdr` files and `encodeRadiance` writes them;
   `decodeOpenEXR` (`io/openexr-read.ts`) and `encodeOpenEXR` (`io/openexr.ts`) do so for `.exr`, and
   `radianceFromOpenEXR` makes the one of the other; `render/panorama.ts` samples a round picture of
@@ -340,9 +378,12 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   them its pictures are the same, byte for byte, as without this chapter.
 - `render/film-blur.ts` spreads the light of every pixel along its way and over its disc, from back
   to front; `render/film-motion.ts` finds the ways; `render/film-shadows.ts` keeps the shadow maps;
-  `render/film-bounce.ts` the light that comes back; `render/film-mirror.ts` follows mirror rays
-  through what a reflection probe near the middle of the picture sees and how far away that is. None
-  of them uses chance or an earlier frame.
+  `render/film-sky-shade.ts` looks from every place into 20 parts of the sky, through a map of what
+  stands nearest in each (`SkyShade`); `render/film-bounce.ts` has the light that comes back from
+  lamps, sky and shining things, `render/film-walls.ts` the walls that stop it;
+  `render/film-mirror.ts` follows mirror rays through what a reflection probe near the middle of the
+  picture sees and how far away that is. None of them uses chance. What stands still while the shot
+  runs (`render/movers.ts`) is kept from frame to frame, and the picture is the same without it.
 - `render/film-shade.ts` holds what skin, coats, cloth, hair and steps of light add to the plain
   shading of the rasterizer, `render/film-ink.ts` lays the lines over the samples of a picture
   (`drawInk`), `render/film-air.ts` follows rays through the air (`addBeams`) and knows the mist on
@@ -383,8 +424,14 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   4.5 % of its height.
 - Up to 24 point and area lights cast shadows, in the order of the document. With more than three,
   and again with more than eight, their maps get smaller.
-- Light that comes back does so once; the rest is estimated. It passes through walls, so a bright
-  room can faintly light the one next to it. Glowing materials light nothing: put a lamp in them.
+- Light that comes back does so once; the rest is estimated. Close to a bright wall, within a hand
+  or two, it is weaker than in life. Walls are known in steps of 13 cm up to 8 m around the camera
+  and of 60 cm up to 40 m: a seam of light can show where a thin tent meets the ground, and people
+  and other moving things do not stop it.
+- The sky is looked at in 20 directions. Measured against the path tracer, the floor under a table
+  in the open gets 38 % of the light beside it instead of 53 %, and in a dim room with one small
+  window what faces the window is a quarter too dark and what faces away from it two to three times
+  too light.
 - Mirrored pictures are small: they are read from six pictures of 64 × 64 pixels, taken from one
   place. What cannot be seen from there is replaced by the sky, in a room by its mean colours; thin
   things far away are missing. A clean mirror that fills the picture needs the path tracer.

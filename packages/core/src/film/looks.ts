@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { tellsLine } from './breakdown';
+import { filmNotes, noteMeant, noteWords, type FilmNote, type OpenNotes } from './notes';
 import { MAX_SHEET_FRAMES, filmSheetFrames, type SheetFrame } from './overview';
 import {
   filmPictureAt,
@@ -28,6 +29,8 @@ export interface FilmPick {
   frames?: readonly number[];
   /** A stretch of the film, a picture at every `every`-th frame (default: 12 pictures). */
   range?: { from: number; to: number; every?: number };
+  /** The frames open notes of the review stand at, of these shots and scenes or of the whole film. */
+  notes?: OpenNotes;
 }
 
 /** A picture to look at. */
@@ -46,6 +49,8 @@ export interface FilmLook extends SheetFrame {
   says: string[];
   /** Titles, subtitles and other layers that lie over it. */
   over: string[];
+  /** With `notes`: the open notes that stand at this frame. */
+  notes?: FilmNote[];
 }
 
 /** Pictures of a stretch without `every`. */
@@ -77,17 +82,27 @@ export function filmLooks(doc: SceneDoc, pick: FilmPick = {}): { looks: FilmLook
     const every = Math.max(1, Math.round(pick.range.every ?? Math.max(1, (to - from) / (STRETCH - 1))));
     for (let f = from; f <= to && frames.length < MAX_SHEET_FRAMES; f += every) frames.push(f);
   }
+  const which = pick.notes;
+  const notes = which
+    ? filmNotes(film).filter((n) => noteMeant(n, which) && (!wanted.size || wanted.has(n.shot.id)))
+    : [];
+  frames.push(...new Set(notes.map((n) => n.frame)));
   const inside = frames.filter((f) => f >= 0 && f < film.length);
   if (inside.length < frames.length)
     unknown.push(...frames.filter((f) => !(f >= 0 && f < film.length)).map((f) => `film frame ${f}`));
   if (inside.length) take(filmSheetFrames(doc, { frames: inside }));
-  if (wanted.size || (!pick.shots && !pick.scenes && !pick.frames && !pick.range))
+  if (!pick.notes && (wanted.size || (!pick.shots && !pick.scenes && !pick.frames && !pick.range)))
     take(
       filmSheetFrames(doc, { per_shot: pick.per_shot ?? 1, ...(wanted.size ? { shots: [...wanted] } : {}) }),
     );
   const strips = filmStrips(doc, film);
   return {
-    looks: [...at.values()].sort((a, b) => a.frame - b.frame).map((f) => lookOf(doc, film, strips, f)),
+    looks: [...at.values()]
+      .sort((a, b) => a.frame - b.frame)
+      .map((f) => {
+        const here = notes.filter((n) => n.frame === f.frame);
+        return { ...lookOf(doc, film, strips, f), ...(here.length ? { notes: here } : {}) };
+      }),
     unknown,
   };
 }
@@ -136,7 +151,8 @@ export function lookLine(x: FilmLook, n: number, again = false): string {
   return (
     `${n}. ${when} (film frame ${x.frame}, ${x.timecode})${x.picture && !again ? `, ${x.picture}` : ''}` +
     `${x.shows && !again ? `: ${x.shows.slice(0, 220)}` : ''}${x.says.map((t) => ` [${speaks(x.shows, t)}]`).join('')}` +
-    `${x.over.map((t) => ` [over it: ${t.slice(0, 80)}]`).join('')}`
+    `${x.over.map((t) => ` [over it: ${t.slice(0, 80)}]`).join('')}` +
+    (x.notes ?? []).map((m) => ` [${noteWords(m)}, id ${m.note.id}]`).join('')
   );
 }
 

@@ -1,5 +1,6 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { filmTimecode, getShots, type FilmShot } from '@3d-editor/core';
+import { filmTimecode, type FilmShot } from '@3d-editor/core';
 import { run } from '../../editor/editor';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import { transportOf } from '../../playback/transport';
@@ -8,8 +9,9 @@ import { Icon } from '../../ui/icons';
 import type { PanelProps } from '../../ui/panels';
 import { openOperator } from '../../ui/operators/state';
 import { ColorStrip, Thumb } from '../review/Overview';
-import { goTo } from '../review/ReviewPanel';
+import { goTo } from '../review/go';
 import { thumbsOf } from '../thumbs';
+import { runTogether } from '../edit/actions';
 import { PlayBar } from '../edit/TransportBar';
 import { DrawBoard } from './DrawBoard';
 import { openScene, storyOf } from './state';
@@ -49,7 +51,12 @@ export function BoardsPage({ s }: PanelProps) {
           class="btn primary"
           disabled={!scenes.length}
           data-testid="boards-plan"
-          onClick={() => run('film.shots_from_script', { cameras: 'NONE' }, 'ui')}
+          onClick={() =>
+            void runTogether(s, [
+              ['film.shots_from_script', { cameras: 'NONE' }],
+              ['film.board', {}],
+            ])
+          }
         >
           Cards from the script
         </button>
@@ -57,11 +64,15 @@ export function BoardsPage({ s }: PanelProps) {
     );
 
   const move = (id: string, to: number): void => {
-    const shots = getShots(s.doc);
-    const from = shots.findIndex((x) => x.id === id);
-    const index = Math.max(0, Math.min(shots.length - 1, to > from ? to - 1 : to));
-    if (index !== from) run('desk.shot_move', { shot: id, index }, 'ui');
+    const from = film.shots.findIndex((x) => x.shot.id === id);
+    if (to < 0 || to > film.shots.length || to === from || to === from + 1) return;
+    const where =
+      to < film.shots.length
+        ? { before: film.shots[to].shot.id }
+        : { after: film.shots[film.shots.length - 1].shot.id };
+    run('film.reorder', { shots: [id], ...where }, 'ui');
   };
+  const bare = film.shots.filter((x) => !x.shot.camera && !x.film.board);
   let scene = '';
   return (
     <div class="column boards" data-testid="boards">
@@ -81,6 +92,17 @@ export function BoardsPage({ s }: PanelProps) {
           onChange={setShow}
         />
         <i class="script-gap" />
+        {bare.length > 0 && (
+          <button
+            type="button"
+            class="btn"
+            title="A drawing of who is in it, how large, and how they and the camera move"
+            data-testid="boards-sketch"
+            onClick={() => run('film.board', { shot: bare.map((x) => x.shot.id) }, 'ui')}
+          >
+            Sketch {bare.length === 1 ? 'the empty card' : `${bare.length} empty cards`}
+          </button>
+        )}
         <button type="button" class="btn" onClick={() => openOperator('film.shots_from_script')}>
           Shots from the script…
         </button>
@@ -92,10 +114,9 @@ export function BoardsPage({ s }: PanelProps) {
           scene = x.film.scene;
           const board = x.film.board ? thumbs.image(x.film.board) : null;
           return (
-            <>
+            <Fragment key={x.shot.id}>
               {info && (
                 <button
-                  key={`scene ${x.shot.id}`}
                   type="button"
                   class="boards-scene"
                   title="Open it in the script"
@@ -105,7 +126,6 @@ export function BoardsPage({ s }: PanelProps) {
                 </button>
               )}
               <Card
-                key={x.shot.id}
                 s={s}
                 x={x}
                 now={x.shot.id === now}
@@ -122,7 +142,7 @@ export function BoardsPage({ s }: PanelProps) {
                 }}
                 onMove={(by) => move(x.shot.id, by > 0 ? i + 2 : i - 1)}
               />
-            </>
+            </Fragment>
           );
         })}
       </div>

@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import type { RunResult } from '@3d-editor/core';
 import { registry } from '../../editor/editor';
+import { backgroundRun, isSlow, runInBackground } from '../../editor/background/run';
 import { canRedoRun, lastRun, redoRun, runOperator, type LastOperator } from '../../editor/runner';
 import { toast } from '../../app/store';
 import type { ProjectSession } from '../../project/session';
@@ -118,7 +119,8 @@ export function OperatorForm(p: OperatorFormProps) {
 
   const uiOnly = def.uiOnly === true;
   // operators of the page say themselves what they lack: their polls need the viewport's services
-  const refused = uiOnly ? null : refusal(s, id);
+  const other = isSlow(id) && !busy ? backgroundRun.value : null;
+  const refused = other ? `${other.label} is still at work` : uiOnly ? null : refusal(s, id);
   const run = outcome?.ok ? outcome.run : null;
   const adjustable = !!run && canRedoRun(s, run);
 
@@ -137,11 +139,16 @@ export function OperatorForm(p: OperatorFormProps) {
         );
       return;
     }
-    const work = () => {
+    const work = async () => {
       const began = performance.now();
       let res: RunResult | null;
       try {
-        res = again && run ? redoRun(s, registry, run, params) : runOperator(s, registry, id, params, 'ui');
+        if (isSlow(id)) {
+          // changed in place, the last run is taken back first: the new one begins from what was before it
+          if (again && run) runOperator(s, registry, 'ed.undo');
+          res = await runInBackground(s, id, params);
+        } else
+          res = again && run ? redoRun(s, registry, run, params) : runOperator(s, registry, id, params, 'ui');
       } catch (err) {
         res = { ok: false, error: err instanceof Error ? err.message : String(err) } as RunResult;
       }
@@ -158,7 +165,7 @@ export function OperatorForm(p: OperatorFormProps) {
     };
     setBusy(true);
     // the button is seen to work before the page stands still for a long one
-    requestAnimationFrame(() => setTimeout(work));
+    requestAnimationFrame(() => setTimeout(() => void work()));
   };
 
   const change = (key: string, value: unknown, final: boolean) => {

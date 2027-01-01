@@ -422,6 +422,10 @@ export interface LookSettings {
   /** −1 cool … 1 warm, and −1 green … 1 magenta. */
   temperature: number;
   tint: number;
+  /** How much of the sky's light the things in its way keep off (0…1; absent: 1). */
+  sky_shade?: number;
+  /** How far the small shade in folds and where things touch reaches, in metres (0: none; absent: 0.3). */
+  contact_shade?: number;
 
   // lens (scene-linear)
   /** Glow of bright areas: its strength (0…1), the brightness it starts at and its reach (share of the height). */
@@ -483,6 +487,22 @@ export const SHOT_STATUSES = ['PLANNED', 'BLOCKING', 'ANIMATION', 'LIGHTING', 'E
 /** How far a shot's work is. */
 export type ShotStatus = (typeof SHOT_STATUSES)[number];
 
+/**
+ * Somebody's word that a shot is as it should be (doc/approved.ts): with TIMING its length, speed and joins stay, with
+ * ALL also what it shows.
+ */
+export interface ShotApproval {
+  what: 'TIMING' | 'ALL';
+  by?: string;
+  /** When: ISO 8601. */
+  at: string;
+  note?: string;
+  /** Film frames it had then. */
+  frames: number;
+  /** With ALL, what it showed then, part by part: id, name, and a word for its contents (film/shown.ts). */
+  shown?: [id: string, name: string, contents: string][];
+}
+
 /** What a shot does to one light: off, dimmed or brightened, coloured. */
 export interface ShotLight {
   mute?: boolean;
@@ -542,10 +562,24 @@ export interface ReviewNote {
   text: string;
   /** Film frame of the shot it is about (from the shot's start), null for the whole shot. */
   frame: number | null;
+  /** Whoever decides is content with it. */
   resolved: boolean;
   created_at: string;
   /** What was drawn over the picture (absent: nothing). */
   drawing?: NoteStroke[];
+  /** Whom it is for, in words: a name, "light" (absent: whoever takes it). */
+  for?: string;
+  /** What was said to it since, oldest first (absent: nothing). */
+  answers?: NoteAnswer[];
+  /** Who has done what it asks for, and when: it waits for a look (absent: it is to do). */
+  done?: { by: string; at: string };
+}
+
+/** Something said to a note of a review. */
+export interface NoteAnswer {
+  author: string;
+  text: string;
+  created_at: string;
 }
 
 /** A line of the script heard in a shot (or the part of it heard there). */
@@ -631,6 +665,8 @@ export interface ShotFilmData {
   plan?: ShotPlan | null;
   /** Findings of film.check about it that are meant so (film/accepted.ts); absent: none. */
   accepted?: AcceptedFinding[];
+  /** Who has approved it, and what of it (absent or null: nobody). */
+  approved?: ShotApproval | null;
 }
 
 /** A finding of film.check that is as somebody wants it, until it says something else (film/accepted.ts). */

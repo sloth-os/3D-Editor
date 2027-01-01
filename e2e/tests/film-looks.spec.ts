@@ -166,6 +166,9 @@ for (const [title, viewport] of [
       });
       await page.getByTestId('look-preset-storybook').click();
       await fits(page, 'look-panel');
+      // (how much of the sky's light is kept off, and how far the small shade reaches)
+      await expect(page.getByTestId('look-sky_shade')).toBeVisible();
+      await expect(page.getByTestId('look-contact_shade')).toBeVisible();
 
       // fire where she is
       await open(page, 'FX', 'effects');

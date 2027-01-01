@@ -30,6 +30,7 @@ import { assetDragOver, dropAsset } from './assets/drop';
 import { fps, slowFrameCompiled, slowFrameMs } from '../telemetry/perf';
 import type { ToolId } from '../editor/state';
 import { followedShot, shotPin } from '../viewport/follow-shots';
+import { hasSets } from '../viewport/stage-shot';
 import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
@@ -290,6 +291,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
         {shadingBtn('MATERIAL', 'matPreview', 'Material Preview')}
         {shadingBtn('RENDERED', 'rendered', 'Rendered')}
       </div>
+      {finishModule.load && !filming && <EverySetButton s={s} />}
       {finishModule.load && shading === 'RENDERED' && !filming && (
         <button
           class={`btn ${s.view.filmLook.value ? 'active' : ''}`}
@@ -302,6 +304,28 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Shows the places of all shots at once, in a film with more than one (viewport/stage-shot.ts). */
+function EverySetButton({ s }: { s: ProjectSession }) {
+  void sceneRevisionOf(s).value;
+  if (!hasSets(s.doc)) return null;
+  const all = s.view.everySet.value;
+  return (
+    <button
+      class={`btn ${all ? 'active' : ''}`}
+      title={
+        all
+          ? 'Every place of the film at once. Press to see the place of the shot at this frame alone'
+          : 'The place of the shot at this frame. Press to see every place of the film at once'
+      }
+      aria-pressed={all}
+      data-testid="toggle-every-set"
+      onClick={() => (s.view.everySet.value = !all)}
+    >
+      All sets
+    </button>
   );
 }
 

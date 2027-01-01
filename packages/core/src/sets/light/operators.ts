@@ -8,6 +8,7 @@ import { createExportRenderDocument } from '../../export/document';
 import { filmBreakdown } from '../../film/breakdown';
 import { hourOfHeading, missingHour } from '../../film/scene-set';
 import { asList, colorParam, listed, refs, refuse, rgb, sceneNumberParam, shotOf } from '../../film/params';
+import { keepApproved, settledInScene } from '../../film/settled';
 import { pollObjectMode, setSelection } from '../../operators/helpers';
 import type { OperatorContext } from '../../operators/context';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
@@ -32,6 +33,8 @@ const DEG = Math.PI / 180;
 const RIG_IDS = Object.keys(LIGHT_RIGS) as [string, ...string[]];
 const TIME_IDS = Object.keys(TIMES_OF_DAY) as [string, ...string[]];
 const r2 = (v: number): number => Math.round(v * 100) / 100;
+const keepLight = (doc: SceneDoc, shots: Iterable<string>): void =>
+  keepApproved(doc, shots, 'PICTURE', 'its light stays');
 
 const intensityParam = z.number().min(0).max(20).describe('Factor of the strength of all its lamps');
 const warmthParam = z.number().min(-1).max(1).describe('−1 cooler (blue) … 1 warmer (orange)');
@@ -201,6 +204,10 @@ const addOp = defineOperator({
     const { doc } = ctx;
     const actor = requireActor(doc, p.subject);
     const shots = p.shot ? asList(p.shot).map((s) => shotOf(doc, s)) : [];
+    keepLight(
+      doc,
+      shots.map((s) => s.id),
+    );
     const scenes = (p.scene ?? []).map((n) => sceneOf(doc, n));
     const first = shots[0] ?? scenes.flatMap((n) => shotsOf(doc, n))[0];
     const camera = p.camera ? cameraNamed(doc, p.camera) : (first?.camera ?? doc.getScene().camera ?? null);
@@ -276,6 +283,7 @@ const updateOp = defineOperator({
       figure_only: p.figure_only === undefined ? was.info.figure_only : p.figure_only,
       follow: p.follow ?? was.info.follow,
     };
+    keepLight(doc, [...was.info.shots, ...info.shots]);
     const first =
       getShots(doc).find((s) => info.shots.includes(s.id)) ?? info.scenes.flatMap((n) => shotsOf(doc, n))[0];
     const frame = p.frame ?? (first ? middleOf(first) : ctx.state.frame);
@@ -325,6 +333,10 @@ const removeOp = defineOperator({
       );
     if (p.shot) within([], new Set([shotOf(doc, p.shot).id]));
     const list = rigs.filter((r) => p.all || gone.has(r.root));
+    keepLight(
+      doc,
+      list.flatMap((r) => r.info.shots),
+    );
     removeRigs(doc, list);
     // the light laid for a scene goes with its rigs
     const bare = new Set(
@@ -421,14 +433,23 @@ const autoOp = defineOperator({
     if (!shots.length)
       refuse('There are no shots with cameras yet: desk.shot_add or film.cover makes them', 'POLL_FAILED');
     const inShots = [...new Set(shots.map((s) => doc.getShotFilm(s.id).scene).filter((n) => n !== ''))];
-    const numbers = p.scene?.map((n) => (inShots.includes(n) ? n : sceneOf(doc, n))) ?? inShots;
-    if (!numbers.length)
+    if (!inShots.length && !p.scene)
       refuse('No shot belongs to a scene of the film: film.shot {shot, scene} says which', 'POLL_FAILED');
+    const settled = inShots.filter((n) => settledInScene(doc, n).length > 0);
+    for (const n of p.scene ?? []) keepLight(doc, settledInScene(doc, n));
+    if (!p.scene && settled.length)
+      ctx.report('INFO', `Approved, the light of scene ${listed(settled)} stays as it is`);
+    const numbers =
+      p.scene?.map((n) => (inShots.includes(n) ? n : sceneOf(doc, n))) ??
+      inShots.filter((n) => !settled.includes(n));
     const hours = p.hours ? hoursBefore(doc, numbers) : [];
     const entry = createExportRenderDocument(doc);
     const scenes: ReturnType<typeof tell>[] = [];
     for (const n of numbers) {
-      const lit = lightScene(entry, new DeskScene(doc), n, p);
+      const lit = lightScene(entry, new DeskScene(doc), n, {
+        ...p,
+        onProgress: (done, of) => ctx.progress?.(`scene ${n}, shot ${done} of ${of}`),
+      });
       if (lit) scenes.push(tell(lit));
       else ctx.report('WARNING', `Scene ${n} has no shots with cameras: there is nothing to light it for`);
     }
@@ -543,8 +564,12 @@ const shotLightOp = defineOperator({
       return next;
     };
     const targets: string[] = [];
-    for (const ref of p.shot ? asList(p.shot) : []) {
-      const s = shotOf(doc, ref);
+    const shots = (p.shot ? asList(p.shot) : []).map((ref) => shotOf(doc, ref));
+    keepLight(
+      doc,
+      shots.map((s) => s.id),
+    );
+    for (const s of shots) {
       doc.updateShotFilm(s.id, { lights: change(doc.getShotFilm(s.id).lights) });
       targets.push(s.name);
     }
@@ -722,6 +747,11 @@ function timeOfDay(ctx: OperatorContext, p: z.output<typeof timeSchema>) {
         ...(p.params ? { params: p.params } : {}),
       };
   if (target === 'project') return ofProject(ctx, hour, p.set);
+  if (target === 'shot')
+    keepLight(
+      doc,
+      ids.map((ref) => shotOf(doc, ref).id),
+    );
 
   const done = ids.map((ref) => {
     const shot = target === 'shot' ? shotOf(doc, ref) : null;

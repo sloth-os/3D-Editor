@@ -30,6 +30,8 @@ export function defaultLook(): LookSettings {
     exposure: 0,
     temperature: 0,
     tint: 0,
+    sky_shade: 1,
+    contact_shade: 0.3,
     bloom: 0,
     bloom_threshold: 1,
     bloom_radius: 0.08,

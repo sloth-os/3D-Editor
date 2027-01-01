@@ -246,13 +246,22 @@
 .script-proposals li.on {
   background: #dbe6fb;
 }
-@media (max-width: 760px) {
+/* by the room the page has, which the columns beside it narrow as much as a phone does */
+.script {
+  container: script / inline-size;
+}
+.script-scroll {
+  container: page / inline-size;
+}
+@container script (max-width: 640px) {
   .script-scenes {
     display: none;
   }
   .script-scroll {
     padding: 10px 6px 30vh;
   }
+}
+@container page (max-width: 660px) {
   .script-sheet {
     font-size: 14px;
   }
@@ -601,4 +610,119 @@
 }
 .role .btn {
   grid-column: 3;
+}
+/* a new film (NewFilm.tsx) */
+.new-film {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.new-film-stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.new-film-stories label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  cursor: pointer;
+}
+.new-film-stories label.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.new-film-stories label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.new-film-stories input {
+  position: absolute;
+  opacity: 0;
+}
+.new-film-stories small,
+.new-film-stories span {
+  color: var(--text-dim);
+}
+
+/* what the film has, and what comes next */
+.steps-wait {
+  margin: 0;
+  padding: 10px;
+  color: var(--text-dim);
+}
+.film-steps {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.film-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-left: 2px solid transparent;
+}
+.film-steps li.next {
+  border-left-color: var(--accent);
+  background: rgba(255, 255, 255, 0.04);
+}
+.film-steps li > span {
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  height: 18px;
+  border: 1px solid #6a6a6a;
+  border-radius: 50%;
+}
+.film-steps li.optional > span {
+  border-style: dashed;
+}
+.film-steps li.partly > span {
+  background: linear-gradient(90deg, #6a6a6a 50%, transparent 50%);
+}
+.film-steps li.done > span {
+  border-color: var(--ok);
+  color: #8fd480;
+}
+.film-steps li > div {
+  flex: 1;
+  min-width: 0;
+}
+.film-steps .step-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.film-steps .step-name:hover {
+  text-decoration: underline;
+}
+.film-steps .step-name b {
+  margin-left: 8px;
+  color: #8ab4f0;
+  font-size: 11px;
+}
+.film-steps p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+@media (max-width: 760px) {
+  .film-steps .step-name {
+    min-height: 32px;
+  }
+  .film-steps .btn {
+    min-height: 38px;
+  }
 }

@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { FilmLamp } from './film-shadows';
 import { lampReach } from './film-shadows';
+import type { Walls } from './film-walls';
 import { patternAt, type LampPattern } from './light-pattern';
 import { cornersOf, orthoView, perspectiveView, type Bounds, type RenderView } from './view';
 
@@ -14,8 +15,9 @@ import { cornersOf, orthoView, perspectiveView, type Bounds, type RenderView } f
  * corners that are asked for, as the mean light and the direction it comes from; between the corners it is
  * blended. The lattice does not move with the camera, so neither does the light.
  *
- * Patches light through walls: only what is in front of a patch gets its light, but nothing between them
- * takes it away. One bounce is followed, and the further ones guessed from the colours.
+ * Walls (film-walls.ts) stop it: every corner looks around once, in `BOUNCE_WAYS` directions, and a patch that lies
+ * farther away than the wall met there gives it nothing. Corners behind the face that is lit do not count.
+ * One bounce is followed, and the further ones guessed from the colours.
  */
 
 /** Pixels of a side of the coarse picture of a sun, of a spot light, of a side of a lamp. */
@@ -31,7 +33,12 @@ export const BOUNCE_CELLS_DRAFT = 5;
 /** Last part of a step of the lattice that fades into the next. */
 const FADE = 0.3;
 /** Numbers of a patch: place, normal, colour (intensity straight ahead), softening of the distance. */
-const PATCH = 10;
+export const PATCH = 10;
+/** Directions a corner looks around in: squares along an edge of each side of a cube. */
+const SQUARES = 6;
+export const BOUNCE_WAYS = 6 * SQUARES * SQUARES;
+/** Corners kept from picture to picture at most. */
+const KEPT_CORNERS = 60000;
 
 /** What a light sees: nearness keys (render depth keys), normals, and surface colours × cover. */
 export interface CoarsePicture {
@@ -142,9 +149,9 @@ class Patches {
       }
   }
 
-  /** The patches, brighter by what the later bounces add in a scene of these colours. */
-  done(): Float64Array {
-    const mean = this.given > 0 ? this.bright / this.given : 0;
+  /** The patches, brighter by what the later bounces add in a scene of these colours (`later`). */
+  done(later: boolean): Float64Array {
+    const mean = later && this.given > 0 ? this.bright / this.given : 0;
     const more = 1 + 0.6 * mean;
     const out = Float64Array.from(this.data);
     for (let o = 0; o < out.length; o += PATCH) for (let k = 6; k < 9; k++) out[o + k] *= more;
@@ -162,6 +169,7 @@ export function bouncePatches(
   bounds: Bounds,
   exposure: number,
   pass: (lamp: Vec3 | null) => CoarsePass,
+  later = true,
 ): Float64Array {
   const out = new Patches();
   const lamps = lights.filter((l) => l.kind === 'point' || l.kind === 'area').length;
@@ -277,10 +285,247 @@ export function bouncePatches(
       );
     }
   }
-  return out.done();
+  return out.done(later);
 }
 
-/** The light of the patches at any place and for any face. */
+/** A part of the sky as a light: `color` is what it lays on a face turned to it. */
+export interface SkyGlow {
+  toLight: Vec3;
+  color: Vec3;
+}
+
+/** Pixels of a side of the picture a part of the sky sees, and how far around the camera: near by, and wide. */
+const GLOW_VIEW = 64;
+const GLOW_REACH = [8, 64];
+/** What `skyPatches` finds: the patches, the views they were drawn through, and the mean colour of what is lit. */
+export interface SkyReturn {
+  patches: Float64Array;
+  seen: number[];
+  middles: Vec3[];
+  colour: Vec3;
+}
+/** Edge of the cells whose light becomes one patch (metres), near by and wide. */
+const GLOW_CELL = [0.7, 5];
+
+/**
+ * The patches of what the sky shines on: every part of it sees through a coarse picture what it lights, a
+ * floor through a window too. What lies close together and faces the same way becomes one patch. `same` are
+ * the views they were drawn through the last time; for these the answer is null.
+ */
+export function skyPatches(
+  glows: readonly SkyGlow[],
+  camera: RenderView,
+  bounds: Bounds,
+  pass: CoarsePass,
+  same: readonly number[] | null,
+): SkyReturn | null {
+  const seen: number[] = [];
+  const views = GLOW_REACH.map((reach) => {
+    const step = reach / 4;
+    const middle = [0, 1, 2].map(
+      (k) => Math.round((camera.eye[k] + camera.forward[k] * reach * 0.4) / step) * step,
+    ) as Vec3;
+    seen.push(...middle);
+    return { reach, middle };
+  });
+  for (const g of glows) seen.push(...g.color);
+  if (same && same.length === seen.length && same.every((v, i) => v === seen[i])) return null;
+  const cells = new Map<string, Float64Array>();
+  const given = [0, 0, 0];
+  const back = [0, 0, 0];
+  const ball = (q: readonly number[], v: { reach: number; middle: Vec3 }) =>
+    Math.hypot(q[0] - v.middle[0], q[1] - v.middle[1], q[2] - v.middle[2]) < v.reach;
+  views.forEach((v, far) => {
+    const cell = GLOW_CELL[far];
+    const texel = (2 * v.reach) / GLOW_VIEW;
+    for (const g of glows) {
+      if (!(Math.max(...g.color) > 0)) continue;
+      const F = turned(g.toLight, -1);
+      const depths = cornersOf(bounds).map((c) => c[0] * F[0] + c[1] * F[1] + c[2] * F[2]);
+      const away = v.middle[0] * F[0] + v.middle[1] * F[1] + v.middle[2] * F[2];
+      const view = orthoView(v.middle, F, upFor(F), {
+        left: -v.reach,
+        right: v.reach,
+        bottom: -v.reach,
+        top: v.reach,
+        near: Math.min(...depths) - away - 1,
+        far: Math.max(...depths) - away + 1,
+      });
+      const p = pass(view, GLOW_VIEW, GLOW_VIEW);
+      const { right: R, up: U, eye: E } = view;
+      for (let y = 0, i = 0; y < GLOW_VIEW; y++)
+        for (let x = 0; x < GLOW_VIEW; x++, i++) {
+          const k = p.key[i];
+          if (!(k > 0)) continue;
+          const z = view.far - (k * (view.far - view.near)) / 2;
+          const a = (x + 0.5 - GLOW_VIEW / 2) * texel;
+          const b = (GLOW_VIEW / 2 - y - 0.5) * texel;
+          const q = [0, 1, 2].map((j) => E[j] + F[j] * z + R[j] * a + U[j] * b);
+          if (!ball(q, v) || (far && ball(q, views[0]))) continue;
+          const n = [p.normal[i * 3], p.normal[i * 3 + 1], p.normal[i * 3 + 2]];
+          const m = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
+          const axis = m[0] > m[1] && m[0] > m[2] ? 0 : m[1] > m[2] ? 1 : 2;
+          const side = axis * 2 + (n[axis] < 0 ? 1 : 0);
+          const key = `${far}|${Math.floor(q[0] / cell)}|${Math.floor(q[1] / cell)}|${Math.floor(q[2] / cell)}|${side}`;
+          let s = cells.get(key);
+          if (!s) cells.set(key, (s = new Float64Array(12)));
+          const w = (g.color[0] + g.color[1] + g.color[2]) / 3;
+          s[0] += w * texel * texel;
+          for (let j = 0; j < 3; j++) {
+            s[1 + j] += q[j] * w * texel * texel;
+            given[j] += g.color[j];
+            back[j] += g.color[j] * Math.min(1, p.color[i * 3 + j]);
+            s[4 + j] += n[j] * w;
+            s[7 + j] += (Math.min(1, p.color[i * 3 + j]) * g.color[j] * texel * texel) / Math.PI;
+          }
+          s[10] += (q[0] ** 2 + q[1] ** 2 + q[2] ** 2) * w * texel * texel;
+          s[11] += texel * texel;
+        }
+    }
+  });
+  const out: number[] = [];
+  for (const s of cells.values()) {
+    const l = Math.hypot(s[4], s[5], s[6]);
+    if (!(l > 1e-9)) continue;
+    const at = [s[1] / s[0], s[2] / s[0], s[3] / s[0]];
+    const spread = Math.max(0, s[10] / s[0] - at[0] ** 2 - at[1] ** 2 - at[2] ** 2);
+    out.push(...at, s[4] / l, s[5] / l, s[6] / l, s[7], s[8], s[9], spread + texelArea(s[11]));
+  }
+  const colour = given.map((g, j) => (g > 0 ? back[j] / g : 0)) as Vec3;
+  return { patches: Float64Array.from(out), seen, middles: views.map((v) => v.middle), colour };
+}
+
+/** A part of a mesh that shines by itself: triangles of world positions and what they send out. */
+export interface Shining {
+  positions: ArrayLike<number>;
+  indices: ArrayLike<number>;
+  from: number;
+  to: number;
+  /** −1 when the triangles look the other way round (a mirrored thing). */
+  turn: 1 | -1;
+  radiance: Vec3;
+}
+
+/** Cells of a shining thing along its longest edge that become a patch, and how small they may be (metres). */
+const SHINING_CELLS = 4;
+const SHINING_LEAST = 0.15;
+/** Most patches of shining things in a picture. */
+const SHINING_MOST = 400;
+
+/**
+ * The patches of what shines by itself: screens, neon, embers, paper lamps. The triangles of a thing that lie
+ * close together and look the same way become one.
+ */
+export function shiningPatches(things: readonly Shining[], eye: Readonly<Vec3>): Float64Array {
+  const found: { seen: number; patch: number[] }[] = [];
+  for (const t of things) {
+    const { positions: P, indices: I } = t;
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = t.from; i < t.to; i++)
+      for (let k = 0; k < 3; k++) {
+        const v = P[I[i] * 3 + k];
+        if (v < min[k]) min[k] = v;
+        if (v > max[k]) max[k] = v;
+      }
+    const cell = Math.max(SHINING_LEAST, max[0] - min[0], max[1] - min[1], max[2] - min[2]) / SHINING_CELLS;
+    const cells = new Map<number, Float64Array>();
+    for (let i = t.from; i + 2 < t.to; i += 3) {
+      const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3];
+      const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]];
+      const v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]];
+      const h = t.turn / 2;
+      const n = [
+        (u[1] * v[2] - u[2] * v[1]) * h,
+        (u[2] * v[0] - u[0] * v[2]) * h,
+        (u[0] * v[1] - u[1] * v[0]) * h,
+      ];
+      const area = Math.hypot(n[0], n[1], n[2]);
+      if (!(area > 0)) continue;
+      const m = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
+      const axis = m[0] > m[1] && m[0] > m[2] ? 0 : m[1] > m[2] ? 1 : 2;
+      let key = axis * 2 + (n[axis] < 0 ? 1 : 0);
+      const q = [0, 1, 2].map((k) => (P[a + k] + P[b + k] + P[c + k]) / 3);
+      for (let k = 0; k < 3; k++) key = key * 8 + Math.floor((q[k] - min[k]) / cell);
+      let s = cells.get(key);
+      if (!s) cells.set(key, (s = new Float64Array(8)));
+      for (let k = 0; k < 3; k++) {
+        s[k] += q[k] * area;
+        s[3 + k] += n[k];
+        // (the corners' mean square is that of the triangle for what follows)
+        s[7] += ((P[a + k] ** 2 + P[b + k] ** 2 + P[c + k] ** 2) / 3) * area;
+      }
+      s[6] += area;
+    }
+    for (const s of cells.values()) {
+      const l = Math.hypot(s[3], s[4], s[5]);
+      if (!(l > 1e-9)) continue;
+      const at = [s[0] / s[6], s[1] / s[6], s[2] / s[6]];
+      const spread = Math.max(0, s[7] / s[6] - at[0] ** 2 - at[1] ** 2 - at[2] ** 2);
+      const away = (at[0] - eye[0]) ** 2 + (at[1] - eye[1]) ** 2 + (at[2] - eye[2]) ** 2;
+      found.push({
+        seen: (Math.max(...t.radiance) * l) / (1 + away),
+        patch: [...at, s[3] / l, s[4] / l, s[5] / l, ...t.radiance.map((v) => v * l), spread / 2],
+      });
+    }
+  }
+  if (found.length > SHINING_MOST) {
+    found.sort((a, b) => b.seen - a.seen);
+    found.length = SHINING_MOST;
+  }
+  return Float64Array.from(found.flatMap((f) => f.patch));
+}
+
+/** What keeps the light of a patch finite close to it, by the area its light came through. */
+const texelArea = (area: number) => Math.min(1, area / 12) / Math.PI;
+
+/** What a corner of the lattice counts for a face it stands `h` cells before. */
+const before = (h: number): number => (h > 0.35 ? 1 : h < -0.35 ? 0.01 : 0.01 + (h + 0.35) * (0.99 / 0.7));
+
+/** The square of the cube around a corner a direction goes through. */
+function wayOf(x: number, y: number, z: number): number {
+  const ax = x < 0 ? -x : x;
+  const ay = y < 0 ? -y : y;
+  const az = z < 0 ? -z : z;
+  let side: number;
+  let u: number;
+  let v: number;
+  if (ax >= ay && ax >= az) {
+    side = x < 0 ? 1 : 0;
+    u = y / ax;
+    v = z / ax;
+  } else if (ay >= az) {
+    side = y < 0 ? 3 : 2;
+    u = x / ay;
+    v = z / ay;
+  } else {
+    side = z < 0 ? 5 : 4;
+    u = x / az;
+    v = y / az;
+  }
+  const i = Math.min(SQUARES - 1, ((u + 1) * 0.5 * SQUARES) | 0);
+  const j = Math.min(SQUARES - 1, ((v + 1) * 0.5 * SQUARES) | 0);
+  return (side * SQUARES + j) * SQUARES + i;
+}
+
+const WAY_DIRECTIONS = (() => {
+  const out = new Float64Array(BOUNCE_WAYS * 3);
+  for (let w = 0; w < BOUNCE_WAYS; w++) {
+    const side = Math.floor(w / (SQUARES * SQUARES));
+    const u = (((w % SQUARES) + 0.5) / SQUARES) * 2 - 1;
+    const v = (((Math.floor(w / SQUARES) % SQUARES) + 0.5) / SQUARES) * 2 - 1;
+    const s = side & 1 ? -1 : 1;
+    const d = side < 2 ? [s, u, v] : side < 4 ? [u, s, v] : [u, v, s];
+    const l = Math.hypot(d[0], d[1], d[2]);
+    for (let k = 0; k < 3; k++) out[w * 3 + k] = d[k] / l;
+  }
+  return out;
+})();
+
+/**
+ * The light of the patches at any place and for any face. `under`: a field whose light is added, the one of the sky,
+ * which stays from picture to picture while lamps flicker and people walk.
+ */
 export class BounceField {
   /** Places worked out so far (for tests). */
   count = 0;
@@ -297,12 +542,46 @@ export class BounceField {
     { x: 0, y: 0, z: 0, step: -999, light: new Float64Array(96) },
   ];
   private readonly sum = new Float64Array(12);
+  /** How far each patch reaches around its middle. */
+  private readonly wide: Float64Array;
 
   constructor(
     private readonly patches: Float64Array,
-    private readonly eye: Vec3,
+    private eye: Vec3,
     private readonly cells = BOUNCE_CELLS,
-  ) {}
+    private readonly walls: Walls | null = null,
+    readonly colour: Readonly<Vec3> = [0, 0, 0],
+    private readonly under: BounceField | null = null,
+  ) {
+    this.wide = new Float64Array(patches.length / PATCH);
+    for (let p = 0; p < this.wide.length; p++) this.wide[p] = Math.sqrt(patches[p * PATCH + 9]);
+  }
+
+  /**
+   * The field of a picture, by the one of the last picture when the same light comes back from the same places:
+   * the lattice stands in the world, so what was worked out for one camera holds for the next.
+   */
+  static from(
+    last: BounceField | undefined,
+    patches: Float64Array,
+    eye: Vec3,
+    cells: number,
+    walls: Walls | null,
+    colour: Readonly<Vec3>,
+  ): BounceField {
+    if (
+      !last ||
+      last.walls !== walls ||
+      last.cells !== cells ||
+      last.count > KEPT_CORNERS ||
+      last.patches.length !== patches.length ||
+      last.colour.some((v, i) => v !== colour[i]) ||
+      last.patches.some((v, i) => v !== patches[i])
+    )
+      return new BounceField(patches, eye, cells, walls, colour);
+    last.eye = eye;
+    return last;
+  }
 
   /** Light arriving at (x, y, z) on a face with the unit normal n, as the radiance of an even surround. */
   at(x: number, y: number, z: number, nx: number, ny: number, nz: number, out: Float64Array): void {
@@ -313,8 +592,8 @@ export class BounceField {
     const S = this.sum;
     S.fill(0);
     const t = (f - step + FADE) / FADE;
-    this.add(step, x, y, z, t > 0 ? 1 - t : 1);
-    if (t > 0) this.add(step + 1, x, y, z, t);
+    this.add(step, x, y, z, nx, ny, nz, t > 0 ? 1 - t : 1);
+    if (t > 0) this.add(step + 1, x, y, z, nx, ny, nz, t);
     for (let c = 0; c < 3; c++) {
       const o = c * 4;
       const v = (0.25 * S[o] + 0.5 * (S[o + 1] * nx + S[o + 2] * ny + S[o + 3] * nz)) / Math.PI;
@@ -322,7 +601,16 @@ export class BounceField {
     }
   }
 
-  private add(step: number, x: number, y: number, z: number, weight: number): void {
+  private add(
+    step: number,
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    weight: number,
+  ): void {
     const size = 2 ** step / this.cells;
     const gx = x / size;
     const gy = y / size;
@@ -344,28 +632,30 @@ export class BounceField {
     const fx = gx - ix;
     const fy = gy - iy;
     const fz = gz - iz;
-    const a = weight * (1 - fz);
-    const b = weight * fz;
-    const w0 = (1 - fx) * (1 - fy) * a;
-    const w1 = fx * (1 - fy) * a;
-    const w2 = (1 - fx) * fy * a;
-    const w3 = fx * fy * a;
-    const w4 = (1 - fx) * (1 - fy) * b;
-    const w5 = fx * (1 - fy) * b;
-    const w6 = (1 - fx) * fy * b;
-    const w7 = fx * fy * b;
+    // how far the corners stand before the face, in cells: those behind it see something else
+    const h = -(fx * nx + fy * ny + fz * nz);
+    const w0 = (1 - fx) * (1 - fy) * (1 - fz) * before(h);
+    const w1 = fx * (1 - fy) * (1 - fz) * before(h + nx);
+    const w2 = (1 - fx) * fy * (1 - fz) * before(h + ny);
+    const w3 = fx * fy * (1 - fz) * before(h + nx + ny);
+    const w4 = (1 - fx) * (1 - fy) * fz * before(h + nz);
+    const w5 = fx * (1 - fy) * fz * before(h + nx + nz);
+    const w6 = (1 - fx) * fy * fz * before(h + ny + nz);
+    const w7 = fx * fy * fz * before(h + nx + ny + nz);
+    weight /= w0 + w1 + w2 + w3 + w4 + w5 + w6 + w7;
     const S = this.sum;
     const L = c.light;
     for (let j = 0, o = 0; j < 12; j++, o += 8)
       S[j] +=
-        w0 * L[o] +
-        w1 * L[o + 1] +
-        w2 * L[o + 2] +
-        w3 * L[o + 3] +
-        w4 * L[o + 4] +
-        w5 * L[o + 5] +
-        w6 * L[o + 6] +
-        w7 * L[o + 7];
+        weight *
+        (w0 * L[o] +
+          w1 * L[o + 1] +
+          w2 * L[o + 2] +
+          w3 * L[o + 3] +
+          w4 * L[o + 4] +
+          w5 * L[o + 5] +
+          w6 * L[o + 6] +
+          w7 * L[o + 7]);
   }
 
   /** Where the light at a corner of the lattice is kept, worked out when it is not there yet. */
@@ -389,7 +679,12 @@ export class BounceField {
     }
     this.slots[s] = n;
     this.keys.set([ix, iy, iz, step], n * 4);
-    this.gather(ix * size, iy * size, iz * size, size, n * 12);
+    const ways = this.walls?.ways(ix, iy, iz, step, this.cells, BOUNCE_WAYS) ?? null;
+    this.gather(ix * size, iy * size, iz * size, size, n * 12, ways);
+    if (this.under) {
+      const o = this.under.place(ix, iy, iz, step, size);
+      for (let j = 0; j < 12; j++) this.light[n * 12 + j] += this.under.light[o + j];
+    }
     return n * 12;
   }
 
@@ -415,10 +710,11 @@ export class BounceField {
   }
 
   /** The light of all patches at a point. */
-  private gather(x: number, y: number, z: number, size: number, to: number): void {
+  private gather(x: number, y: number, z: number, size: number, to: number, ways: Float32Array | null): void {
     const P = this.patches;
     const soft = 0.5 * size * size;
     const S = new Float64Array(12);
+    const { walls } = this;
     for (let o = 0; o < P.length; o += PATCH) {
       const dx = P[o] - x;
       const dy = P[o + 1] - y;
@@ -432,6 +728,15 @@ export class BounceField {
       const ux = dx / l;
       const uy = dy / l;
       const uz = dz / l;
+      if (walls && ways) {
+        const w = wayOf(ux, uy, uz);
+        let far = ways[w];
+        if (far < 0) {
+          const W = WAY_DIRECTIONS;
+          far = ways[w] = Math.fround(walls.way(x, y, z, W[w * 3], W[w * 3 + 1], W[w * 3 + 2]));
+        }
+        if (l - this.wide[o / PATCH] > far) continue;
+      }
       for (let c = 0; c < 3; c++) {
         const v = e * P[o + 6 + c];
         const k = c * 4;
@@ -439,6 +744,19 @@ export class BounceField {
         S[k + 1] += v * ux;
         S[k + 2] += v * uy;
         S[k + 3] += v * uz;
+      }
+    }
+    if (walls && ways) {
+      // what comes back more than once comes from all sides: the more, the more of them are walls
+      let shut = 0;
+      for (let w = 0; w < BOUNCE_WAYS; w++) {
+        const W = WAY_DIRECTIONS;
+        if (ways[w] < 0) ways[w] = Math.fround(walls.way(x, y, z, W[w * 3], W[w * 3 + 1], W[w * 3 + 2]));
+        if (ways[w] < Infinity) shut++;
+      }
+      for (let c = 0; c < 3; c++) {
+        const k = (Math.min(0.85, 0.25 + 0.75 * this.colour[c]) * shut) / BOUNCE_WAYS;
+        S[c * 4] *= 1 / (1 - k);
       }
     }
     this.light.set(S, to);

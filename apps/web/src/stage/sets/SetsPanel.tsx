@@ -14,10 +14,11 @@ import {
   type Vec3,
 } from '@3d-editor/core';
 import { viewport } from '../../editor/editor';
-import { run, runResult } from '../act';
+import { run, runLong, runResult } from '../act';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { clonePose } from '../../viewport/navigation';
+import { showSet } from '../../viewport/stage-shot';
 import { Checkbox, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { OperatorPanel, type OperatorGroup } from '../../ui/operators/OperatorPanel';
 import { jsonSchemaOf } from '../../ui/operators/schemas';
@@ -133,13 +134,13 @@ function Wizard({
   const variant = kind.variants[draft.variant];
   const basics = { ...kind.basics, ...variant?.basics };
   const defaults = variant?.params ?? {};
-  const build = () => {
+  const build = async () => {
     if (set) {
       const { kind: _, light: __, ...rest } = draft;
-      run('set.update', { set: set.root, ...rest });
+      await runLong(s, 'set.update', { set: set.root, ...rest });
       return;
     }
-    const r = runResult('set.create', { ...made, ...(scene ? { scene } : {}) });
+    const r = await runLong(s, 'set.create', { ...made, ...(scene ? { scene } : {}) });
     const root = r?.ok ? (r.result as { root?: string }).root : undefined;
     if (!root) return;
     standBefore(s, root);
@@ -201,7 +202,7 @@ function Wizard({
             data-testid="sets-build"
             disabled={!!set && !differs}
             title={set ? 'What somebody moved, deleted or coloured by hand stays so' : undefined}
-            onClick={build}
+            onClick={() => void build()}
           >
             {set ? 'Change the set' : 'Build it'}
           </button>
@@ -488,6 +489,7 @@ function standBefore(s: ProjectSession, root: string): void {
   const spot = readSet(s.doc, root)?.spots.find((x) => x.kind === 'camera' && x.look);
   if (!e || !spot?.look) return;
   s.view.cameraView.value = false;
+  showSet(s, root);
   const [dx, dy, dz] = [0, 1, 2].map((a) => spot.at[a] - spot.look![a]);
   const distance = Math.hypot(dx, dy, dz);
   if (distance < 0.1) return;

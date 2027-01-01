@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
-import { SceneDoc, filmTimeline, getShots } from '@3d-editor/core';
+import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
+import { prefs } from '../src/app/prefs';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
@@ -113,16 +114,38 @@ describe('the boards', () => {
   it('makes cards from the script, orders them and sets their length', () => {
     run('film.script_set', { text: SCRIPT }, 'ui');
     const ui = render(<BoardsPage s={s} />);
+    s.undo.clear();
     act(() => ui.getByTestId('boards-plan').click());
     const names = () => getShots(s.doc).map((x) => x.name);
     const before = names();
     expect(before.length).toBeGreaterThan(1);
     expect(getShots(s.doc).every((x) => !x.camera)).toBe(true);
     expect(ui.getAllByTestId('board')).toHaveLength(before.length);
+    // each has a sketch of what happens, in the same step of the undo
+    expect(filmTimeline(s.doc).shots.every((x) => s.doc.getImage(x.film.board ?? ''))).toBe(true);
+    expect(s.undo.undoStack).toHaveLength(1);
+    expect(ui.queryByTestId('boards-sketch')).toBeNull();
     act(() => ui.getAllByLabelText('Later')[0].click());
     expect(names().slice(0, 2)).toEqual([before[1], before[0]]);
     act(() => ui.getAllByLabelText('Earlier')[1].click());
     expect(names()).toEqual(before);
+  });
+
+  it('sketches the cards that are empty, and leaves the others', () => {
+    for (const name of ['A', 'B']) run('desk.shot_add', { name, frame_start: 1, frame_end: 24 }, 'ui');
+    setShots(
+      s.doc,
+      getShots(s.doc).map((x) => ({ ...x, camera: null })),
+    );
+    run('film.board', { shot: 'A' }, 'ui');
+    const board = (i: number) => filmTimeline(s.doc).shots[i].film.board;
+    const drawn = board(0);
+    expect(drawn).toBeTruthy();
+    const ui = render(<BoardsPage s={s} />);
+    act(() => ui.getByTestId('boards-sketch').click());
+    expect(board(1)).toBeTruthy();
+    expect(board(0)).toBe(drawn);
+    expect(ui.queryByTestId('boards-sketch')).toBeNull();
   });
 
   it('keeps a drawing with its image as one step of the undo', () => {
@@ -146,6 +169,24 @@ describe('the boards', () => {
 });
 
 describe('the mixer', () => {
+  it('finds sounds for a strip and lays one at the playhead', async () => {
+    run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 96 }, 'ui');
+    const ui = render(<Mixer s={s} />);
+    expect(ui.queryByTestId('mixer-music-sounds')).toBeNull();
+    act(() => ui.getByTestId('mixer-ambience-sounds').click());
+    const shown = () =>
+      [...ui.getByTestId('sound-picker').querySelectorAll('[data-testid^="sound-"]')].map((e) =>
+        e.getAttribute('data-testid')!,
+      );
+    expect(shown()).toContain('sound-ambience.rain');
+    expect(shown()).not.toContain('sound-sfx.bell');
+    await act(() => void fireEvent.input(ui.getByTestId('sound-search'), { target: { value: 'bell' } }));
+    expect(shown()).toContain('sound-sfx.bell');
+    act(() => ui.getByTestId('sound-sfx.bell').click());
+    expect(filmStrips(s.doc, filmTimeline(s.doc)).map((x) => x.strip.type)).toEqual(['SOUND']);
+    expect(ui.queryByTestId('sound-picker')).toBeNull();
+  });
+
   it('sets levels in the film, and keeps solo to the one who listens', () => {
     const ui = render(<Mixer s={s} />);
     const fader = ui.getByTestId('mixer-fader-music') as HTMLInputElement;
@@ -179,6 +220,74 @@ describe('notes', () => {
     act(() => transportOf(s).seek(0));
     act(() => ui.getAllByTestId('note-go')[0].click());
     expect(transportOf(s).frame.value).toBe(30);
+  });
+});
+
+describe('the round of a note', () => {
+  it('is for somebody, answered, done by one and settled by another', () => {
+    for (const [i, name] of ['A', 'B'].entries())
+      run('desk.shot_add', { name, frame_start: 1 + i * 24, frame_end: 24 + i * 24 }, 'ui');
+    const was = prefs.peek();
+    const as = (userName: string) => act(() => void (prefs.value = { ...was, userName }));
+    const ui = render(<ReviewPanel s={s} />);
+    const type = (id: string, value: string) =>
+      act(() => void fireEvent.input(ui.getByTestId(id), { target: { value } }));
+    const press = (id: string) => act(() => ui.getByTestId(id).click());
+    const [a] = getShots(s.doc);
+    const note = (i = 0) => s.doc.getShotFilm(a!.id).notes[i]!;
+
+    as('Ana');
+    type('note-text', 'Too dark at the door');
+    type('note-for', 'light');
+    act(() => void fireEvent.blur(ui.getByTestId('note-for')));
+    press('note-send');
+    type('note-text', 'Slower');
+    type('note-for', '');
+    act(() => void fireEvent.blur(ui.getByTestId('note-for')));
+    press('note-send');
+    expect(s.doc.getShotFilm(a!.id).notes.map((n) => n.for)).toEqual(['light', undefined]);
+    expect(ui.getAllByTestId('note')[0]!.textContent).toContain('A, Ana for light');
+    const shown = () => ui.getByTestId('notes-shown') as HTMLSelectElement;
+    const options = () => [...shown().options].map((o) => o.text);
+    expect(options()).toEqual(['Open (2)', 'To do (2)', 'For light (1)', 'All (2)']);
+    act(() => void fireEvent.change(shown(), { target: { value: 'for light' } }));
+    expect(ui.getAllByTestId('note')).toHaveLength(1);
+
+    // who takes it asks, and says that it is done
+    as('Ben');
+    act(() => ui.getAllByTestId('note-go')[0]!.click());
+    type('note-answer', 'Only the door?');
+    press('note-say');
+    expect((ui.getByTestId('note-answer') as HTMLInputElement).value).toBe('');
+    type('note-answer', 'The lamp is brighter now');
+    press('note-done');
+    expect(note()).toMatchObject({
+      done: { by: 'Ben' },
+      answers: [{ author: 'Ben', text: 'Only the door?' }, { text: 'The lamp is brighter now' }],
+    });
+    expect(ui.getAllByTestId('note-said').map((x) => x.textContent)).toEqual([
+      'Ben Only the door?',
+      'Ben The lamp is brighter now',
+    ]);
+    expect(ui.getByTestId('note-is-done').textContent).toContain('Done by Ben');
+    expect(options()).toEqual(['Open (2)', 'To do (1)', 'Done, to look at (1)', 'For light (1)', 'All (2)']);
+
+    // who wrote it wants more, then is content
+    as('Ana');
+    type('note-answer', 'The frame too');
+    press('note-again');
+    expect(note()).not.toHaveProperty('done');
+    press('note-done');
+    expect(note().answers).toHaveLength(3);
+    act(() => within(ui.getAllByTestId('note')[0]!).getByTestId('note-resolved').click());
+    expect(note()).toMatchObject({ resolved: true });
+    // the last one for the light is gone: all that are open show
+    act(() => void (reviewOf(s).note.value = null));
+    expect(shown().value).toBe('OPEN');
+    expect(ui.getAllByTestId('note').map((x) => x.textContent)).toEqual([expect.stringContaining('Slower')]);
+    act(() => void fireEvent.change(shown(), { target: { value: 'SETTLED' } }));
+    expect(ui.getAllByTestId('note')[0]!.getAttribute('data-state')).toBe('SETTLED');
+    act(() => void (prefs.value = was));
   });
 });
 
@@ -242,6 +351,38 @@ describe('what the checks find', () => {
     // one step back: accepted again
     act(() => void s.undo.undo());
     expect(tab()).toContain('Checks (1)');
+  });
+
+  it('that an approved shot has changed goes when it is approved again', () => {
+    look();
+    cleanup();
+    const shot = getShots(s.doc)[0]!;
+    run('film.approve', { shots: [shot.name], what: 'TIMING', by: 'Ana' }, 'ui');
+    const { checked } = reviewOf(s);
+    checked.value = {
+      heard: true,
+      revision: revisionOfPictures(s),
+      findings: [
+        {
+          code: 'approved_changed',
+          severity: 'warning',
+          shot: shot.id,
+          strip: null,
+          frame: 0,
+          message: `Shot ${shot.name}, approved by Ana, is no longer as it was: it had 20 frames and has 24`,
+          fix: 'Look at it: approve it again with film.approve when it is fine so, or take the change back',
+        },
+        ...checked.value!.findings,
+      ],
+    };
+    const ui = render(<ReviewPanel s={s} />);
+    const finding = ui.getAllByTestId('finding')[0]!;
+    expect(finding.textContent).toContain('approve it again with “Approve Shots” when it is fine so');
+    act(() => within(finding).getByTestId('approve-again').click());
+    expect(s.doc.getShotFilm(shot.id).approved).toMatchObject({ what: 'TIMING', frames: 24 });
+    expect(ui.queryByTestId('approve-again')).toBeNull();
+    expect(ui.getByTestId('review-tab').textContent).toContain('Checks (2)');
+    expect(ui.queryByText('The film was changed since.')).toBeNull();
   });
 
   it('asks why, and goes back on Escape', () => {

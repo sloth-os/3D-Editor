@@ -9,6 +9,7 @@ import { suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
 import { listed, refuse, sceneNumberParam } from './params';
+import { keepApproved, settledInScene } from './settled';
 import { isSeat, type StageMark } from './stage-marks';
 import type { GivenPlace } from './stage-plan';
 import { roleActor, thingNamed } from './stage-shots';
@@ -194,6 +195,8 @@ const stage = defineOperator({
         'NOT_FOUND',
       );
     const scene = found!;
+    if (p.apply)
+      keepApproved(doc, settledInScene(doc, scene.number), 'PICTURE', 'its people stay at their places');
     const film = doc.getFilm();
     if (p.clear) {
       const had = film.scenes[scene.number]?.staging?.places.map((x) => x.who) ?? [];

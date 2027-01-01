@@ -253,6 +253,7 @@ const modeIs = (m: string) => () => session.value?.state.mode === m;
 
 export const FILE_MENU = (): MenuItem[] => [
   { label: 'New', op: 'wm.read_homefile', shortcut: 'Ctrl N' },
+  { label: 'New Film…', op: 'wm.new_film' },
   { label: 'New (Empty)', op: 'wm.read_homefile', params: { empty: true } },
   { label: 'Open…', op: 'wm.open_mainfile', shortcut: 'Ctrl O' },
   { label: 'Open File…', op: 'wm.open_file' },
@@ -296,7 +297,8 @@ export const RENDER_MENU = (): MenuItem[] => [
   { label: 'Rendered Shading', op: 'view3d.toggle_shading', params: { type: 'RENDERED' } },
 ];
 
-export const HELP_MENU = (open: (k: 'shortcuts' | 'about') => void): MenuItem[] => [
+export const HELP_MENU = (open: (k: 'shortcuts' | 'about') => void, steps?: () => void): MenuItem[] => [
+  ...(steps ? [{ label: 'Steps of a Film', action: steps }, sep] : []),
   { label: 'Keyboard Shortcuts', action: () => open('shortcuts'), shortcut: 'F1' },
   { label: 'About 3D Editor', action: () => open('about') },
 ];

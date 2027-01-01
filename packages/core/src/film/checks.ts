@@ -7,16 +7,19 @@ import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { markAccepted } from './accepted';
+import { sinceApproval } from './approve';
 import { filmBreakdown, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
+import { isOnlyHeard } from './scenes';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import type { FilmHeardCode } from './listen';
 import { motionSteps, type FilmMotionCode } from './motion-findings';
 import type { FilmSeenCode } from './seen';
+import { listed } from './params';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
 import { outdatedActing, scenesWithoutActing } from './perform';
 import { faultWords } from './perform-stage';
@@ -92,6 +95,7 @@ export const FILM_ISSUE_SEVERITY = {
   no_credits: 'info',
   length_off: 'info',
   notes_open: 'info',
+  approved_changed: 'warning',
 } as const satisfies Record<string, FilmSeverity>;
 export type FilmIssueCode = keyof typeof FILM_ISSUE_SEVERITY;
 
@@ -226,6 +230,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkWhole();
 
   const inScope = scope();
+  checkApproved();
   const found = markAccepted(doc, out.filter(inScope));
   return sortFindings(o.accepted ? found : found.filter((f) => !f.accepted));
 
@@ -281,7 +286,13 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         filmCall('film.shots_from_script', {}),
       );
     const uncast = script.cast
-      .filter((r) => !isNarratorName(r.name) && !isGroupName(r.name) && !roleActor(doc, r.name))
+      .filter(
+        (r) =>
+          !isNarratorName(r.name) &&
+          !isGroupName(r.name) &&
+          !isOnlyHeard(script.scenes, r.name) &&
+          !roleActor(doc, r.name),
+      )
       .map((r) => r.name);
     if (uncast.length)
       add(
@@ -393,8 +404,11 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         if (!n.resolved)
           add(
             'notes_open',
-            `Shot ${s.name}, note${n.author ? ` of ${n.author}` : ''}: ${quoted(n.text, 120)}`,
-            'Settle it, then film.note_set {"resolved": true}',
+            `Shot ${s.name}, note${n.author ? ` of ${n.author}` : ''}${n.for ? ` for ${n.for}` : ''}: ${quoted(n.text, 120)}` +
+              (n.done ? `; done${n.done.by ? ` by ${n.done.by}` : ''}` : ''),
+            n.done
+              ? 'Look whether it is good, then film.note_set {"resolved": true}'
+              : 'Do what it asks for, then film.note_answer {"done": true}',
             { shot: s.id, frame: f.start + (n.frame ?? 0) },
           );
     });
@@ -412,6 +426,32 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           .join(', ')} of ${film.shots.length} shots`,
         'Set the status with film.shot as the work goes on',
       );
+  }
+
+  /** Approved shots that are other than they were; only those asked for, each is looked through. */
+  function checkApproved(): void {
+    for (const [id, a] of doc.approvedShots()) {
+      const shot = all.find((s) => s.id === id);
+      const at = film.shots.find((s) => s.shot.id === id);
+      const where = { shot: id, frame: at?.start ?? null };
+      if (!shot || !inScope({ ...where, code: 'approved_changed' } as FilmFinding)) continue;
+      const since = sinceApproval(doc, shot, a, at?.length ?? 0);
+      if (!since) continue;
+      const list = (n: string[]) => listed(n, 6);
+      const told = [
+        since.frames && `it had ${since.frames[0]} frames and has ${since.frames[1]}`,
+        since.changed.length && `changed: ${list(since.changed)}`,
+        since.gone.length && `gone: ${list(since.gone)}`,
+        since.fresh.length && `new: ${list(since.fresh)}`,
+      ].filter(Boolean);
+      add(
+        'approved_changed',
+        `Shot ${shot.name}, approved${a.by ? ` by ${a.by}` : ''} on ${a.at.slice(0, 10)}, is no longer as it ` +
+          `was: ${told.join('; ')}`,
+        'Look at it: approve it again with film.approve when it is fine so, or take the change back',
+        where,
+      );
+    }
   }
 
   /** The call that gives a scene a place, when its heading says which. */

@@ -45,13 +45,11 @@
 .review-pen.active {
   box-shadow: 0 0 0 2px var(--accent-hi);
 }
-.review-more {
-  margin: 6px 10px 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #9cc0ff;
-  cursor: pointer;
+.review-pick {
+  padding: 8px 10px;
+}
+.review-pick .select {
+  max-width: 100%;
 }
 .review-notes,
 .review-found ul {
@@ -124,10 +122,49 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.review-draw .textfield {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.note-answers {
+  margin: 5px 0 0;
+  padding: 0 0 0 8px;
+  border-left: 2px solid rgba(255, 255, 255, 0.14);
+  list-style: none;
+}
+.note-answers li {
+  display: block;
+  padding: 1px 0;
+  border: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.note-answers b {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.note-done {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: #8fdc9c;
+}
+.note-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.note-answer input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
 .review-change {
   display: flex;
   gap: 14px;
-  margin-top: 5px;
+  margin-top: 7px;
 }
 .review-change button {
   padding: 0;
@@ -295,6 +332,24 @@
   width: 100%;
   height: 100%;
 }
+/* its picture is still being drawn */
+.overview-picture.waiting {
+  animation: overview-waiting 1.6s ease-in-out infinite alternate;
+}
+@keyframes overview-waiting {
+  to {
+    background: #2b2d31;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-picture.waiting {
+    animation: none;
+  }
+}
+.overview-bar em {
+  font-style: normal;
+  opacity: 0.8;
+}
 .overview-shot:hover .overview-picture {
   box-shadow: 0 0 0 1px var(--text-dim);
 }
@@ -328,7 +383,79 @@
   font-weight: 600;
   text-align: center;
 }
+.overview-words i.done {
+  background: #8fdc9c;
+}
+.overview-words em {
+  display: inline-flex;
+  color: #8fdc9c;
+}
+.overview-words em.part {
+  opacity: 0.55;
+}
 .overview-words span {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+/* the rhythm of the cut (Rhythm.tsx) */
+.rhythm {
+  flex: none;
+  margin: 10px 12px 2px;
+}
+.rhythm p {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+}
+.rhythm p b {
+  color: var(--text);
+}
+.rhythm-bars {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.rhythm-bars button {
+  position: absolute;
+  bottom: 0;
+  min-width: 2px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--bg-area);
+  border-radius: 2px 2px 0 0;
+  background: #47658a;
+  cursor: pointer;
+}
+.rhythm-bars button.hint {
+  background: #a9843a;
+}
+.rhythm-bars button:hover,
+.rhythm-bars button.now {
+  filter: brightness(1.35);
+}
+.rhythm-bars svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rhythm-bars polyline {
+  fill: none;
+  stroke: #f3f6fb;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.75;
+}
+.rhythm ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rhythm li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+.rhythm li span {
+  flex: 1;
 }

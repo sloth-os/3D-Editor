@@ -886,12 +886,60 @@ from the lowest channel up; the bars of the film's shape cover them, subtitles c
 the default) or of the scene (`SCENE`), and answers with the shot and the timecode it stands at;
 with `marker` it changes one. `film.marker_remove {marker}` takes one or several away.
 
-`film.note_set {shot, note?, text, author?, frame?, resolved?, drawing?}` writes a note of a review
-to a shot, on one of its film frames (0 = its first) or on all of it; with `note` (its id) it
-changes one, and `resolved: true` closes it. `drawing` lays lines over the picture of its frame: up
-to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the picture from its upper
-left corner. `film.note_remove {shot, notes?}` deletes the notes named, or without `notes` those
-that are resolved.
+`film.note_set {shot, note?, text, author?, for?, frame?, resolved?, drawing?}` writes a note of a
+review to a shot, on one of its film frames (0 = its first) or on all of it; with `note` (its id) it
+changes one. `for` says whom it is for, in words: a name, `light`. `drawing` lays lines over the
+picture of its frame: up to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the
+picture from its upper left corner. `film.note_remove {shot, notes?}` deletes the notes named, or
+without `notes` those that are settled.
+
+A note goes round between who decides and who works:
+
+| A note is | By                                     | Then                                                                 |
+| --------- | -------------------------------------- | -------------------------------------------------------------------- |
+| to do     | `film.note_set` writes it              | `film.note_answer {shot, note, text, author}` asks back              |
+| done      | `film.note_answer {…, done: true}`     | it waits for a look; `done: false` with a text says what still lacks |
+| settled   | `film.note_set {note, resolved: true}` | `resolved: false` opens it again, to do once more                    |
+
+`noteState(note)` says which (`TO_DO`, `DONE`, `SETTLED`). Another text or drawing makes a note that
+was done one to do. It holds up to 50 answers.
+
+`filmNotes(timeline)` gives all of them in the order of the film, the open ones numbered;
+`film.describe` lists these, those to do before those that are done, with their answers and where on
+the picture something was drawn (`drawn {lines, box, where}`). `renderFilmFrame` with `notes: true`
+lays the lines and numbers of the open notes over the frame they stand at, and
+`filmLooks(doc, {notes: true})` picks these frames; `TO_DO` and `DONE` in place of `true` mean those
+alone.
+
+### Approved shots
+
+A shot that is as it should be is approved, and stays so while the work goes on around it.
+`film.approve {shots | scene, what?, by?, note?}` keeps who says so and when; without shots or scene
+it is every shot of the film. `what` is `ALL`, or `TIMING` while only the cut is settled and light
+and surfaces are still to come.
+
+```json
+{ "op": "film.approve", "params": { "shots": ["2-030", "2-040"], "by": "Ana" } }
+```
+
+Two things happen then:
+
+- **Whatever is told to change the shot refuses** and says who approved it: with `TIMING` its
+  frames, speed, hold, gap, transitions and its place among the others that are approved; with `ALL`
+  also its camera, its staging and acting, its own light, hour, sets and look. Nothing is written
+  then, also not into the other shots of the same call. What goes through a whole scene or film
+  (`film.perform`, `light_rig.auto`, `desk.shot_solve`, each without naming it) leaves approved
+  shots as they are and says so. Shots before it may get longer: it comes later then, and is the
+  same.
+- **What changes it from outside is told.** A lamp, a wall, a coat or the look of the whole film
+  belong to other shots too, so they can be changed; `film.check` then finds `approved_changed` and
+  names what is another one in the picture: "changed: Window light, the look; gone: Lantern; new:
+  Crate". Approve the shot again when it is fine so, or take the change back.
+
+What a shot shows is looked at in five moments of it, from its first frame to its last: the camera,
+the look, the sky, every person, every set, every other lamp and thing. Names make no difference,
+nor does what happens in other shots. Sounds, titles and notes are not part of an approval.
+`remove: true` takes it back.
 
 ## Checks
 
@@ -954,6 +1002,7 @@ timecode and a line of text, as the operator answers them.
 | `no_title`, `no_credits` | info     | No title strip at the start, none after the last shot                            |
 | `length_off`             | info     | The film is much longer or shorter than the script reads                         |
 | `notes_open`             | info     | Notes of a review are not resolved                                               |
+| `approved_changed`       | warning  | Something has changed an [approved shot](#approved-shots) from outside           |
 
 `motion: true` also watches the people of every shot, frame by frame, as the shot shows them: what
 no still picture tells. It is off unless asked for, because it takes about a second for 4 s of film;

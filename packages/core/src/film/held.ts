@@ -11,7 +11,7 @@ import { filmCall, type FilmCall } from './calls';
 import { filmLibrary } from './library';
 import { goesWith, IN_HAND_M, isPutInHand, inTheirHands } from './perform-hands';
 import type { ScriptScene } from './scenes';
-import { headNoun } from './script-words';
+import { bodyPart, headNoun } from './script-words';
 import { stageMarks } from './set-marks';
 import { isCalled, isSeat, mainMark, markCalled, scriptedStart, type StageMark } from './stage-marks';
 
@@ -48,7 +48,7 @@ export function heldThings(scenes: readonly ScriptScene[]): HeldThing[] {
       for (const phrase of with_ ? [...named, with_] : named) {
         const what = phrase.replace(NO_DETERMINER, '').trim();
         const noun = headNoun(what).toLowerCase();
-        if (noun.length < 3 || NOTHING.test(noun) || cast.has(noun.toUpperCase())) continue;
+        if (noun.length < 3 || NOTHING.test(noun) || bodyPart(noun) || cast.has(noun.toUpperCase())) continue;
         const own = what.split(/\s+(?:of|with|by|at|on|in|from|behind|under)\s+/i)[0].toLowerCase();
         const had = out.get(noun);
         if (!had) out.set(noun, { what: own, noun, scenes: [s.number], who: b.by });
