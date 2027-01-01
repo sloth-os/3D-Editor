@@ -1,12 +1,14 @@
 import { CHARACTER_PART_PROP } from '../character/parts';
 import { dressActor } from '../character/character';
-import { FILM_FACE_PROP } from '../character/face-curves';
+import { filmShape } from '../character/blueprint';
+import { FILM_FACE_PROP, refreshFace } from '../character/face-curves';
+import { feetSlide, refitHips, travels } from '../character/refit';
 import { readCharacterSpec } from '../character/spec';
-import { isActor } from '../desk/characters';
+import { isActor, refreshAttached } from '../desk/characters';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { collectRecordRefs } from '../desk/units/refs';
 import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { ConstraintData, DatablockKind, ObjectData, PoseBone } from '../doc/types';
+import type { ConstraintData, DatablockKind, DriverData, ObjectData, PoseBone } from '../doc/types';
 import { SCENES_PROP } from '../eval/shot-scene';
 import { decompose4, invert4, multiply4 } from '../math/mat4';
 import { OperatorError } from '../operators/context';
@@ -163,18 +165,22 @@ export function updateThing(
 
   return doc.transact(() => {
     const before = isActor(doc, root) ? partsOf(doc, root) : null;
+    let dressed = false;
+    const had = doc.listObjects().flatMap((x) => (x.data ? [x.data] : []));
     // a film character with other bones: its poses and holds are measured again
     if (isActor(doc, root)) {
       const next = asset.getObject(thing.id)!.custom_props;
       const spec = readCharacterSpec(next);
-      if (spec && next[FILM_CHARACTER_PROP] !== o.custom_props[FILM_CHARACTER_PROP])
+      if (spec && next[FILM_CHARACTER_PROP] !== o.custom_props[FILM_CHARACTER_PROP]) {
         warnings.push(...dressActor(doc, root, spec, false).warnings);
-      else if (!spec && o.custom_props[FILM_CHARACTER_PROP] !== undefined)
+        dressed = true;
+      } else if (!spec && readCharacterSpec(o.custom_props))
         throw new OperatorError(
-          `'${thing.name}' is no film character, and '${o.name}' is one`,
+          `'${o.name}' is one of the film's own characters and '${thing.name}' is a ${next[FILM_CHARACTER_PROP] ? 'figure from another program' : 'mannequin'}: it cannot take its place. Bring it in beside, and give it the role`,
           'INVALID_PARAMS',
         );
     }
+    const legs = legsOf(doc, root);
     const h = new Holdings(doc);
     const there = new Holdings(asset);
     const objects = pairs(doc, h, there, thing, root, key);
@@ -241,6 +247,11 @@ export function updateThing(
       if (replaceBlock(doc, k, here, fields)) changed.push(uses.get(here) ?? String(now.name));
     }
 
+    // a figure from another program has what its face and its limbs do as drivers
+    for (const d of asset.listDrivers()) {
+      const driver = withIds(d, to) as DriverData;
+      if (driver.target_id !== root || !doc.getFCurve(fcurveKey(driver))) doc.setDriver(driver);
+    }
     // what the thing moves by itself: a wheel, a flame; what the film does with it stays
     if (!isActor(doc, root))
       for (const c of asset.listFCurves()) {
@@ -263,6 +274,14 @@ export function updateThing(
           if (!mine.has(r.id)) gone.delete(r.id);
     const removed = [...gone].map((id) => doc.getObject(id)!.name);
     doc.removeObjects(gone);
+    // (removing an object leaves what moved its shape or its light)
+    for (const id of new Set(had))
+      if (!BLOCK_KINDS.some((k) => doc.has(k, id))) {
+        for (const c of doc.listFCurves(id)) doc.removeFCurve(fcurveKey(c));
+        for (const d of doc.listDrivers(id)) doc.removeDriver(fcurveKey(d));
+      }
+
+    if (before && !dressed) warnings.push(...refit(doc, root, legs));
 
     // (a figure has its new parts from its spec: what became of them is seen by comparing)
     if (before) {
@@ -295,6 +314,37 @@ export function updateThing(
       warnings,
     };
   });
+}
+
+/** How long a figure's legs are, from the hips to the ankles; 0: it has none. */
+function legsOf(doc: SceneDoc, actor: string): number {
+  const bones = doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones ?? [];
+  const at = (name: string) => bones.find((b) => b.name === name)?.head[2];
+  return Math.max(0, (at('hips') ?? 0) - (at('foot.L') ?? 0));
+}
+
+/** Measures the acting of a figure again whose bones were put in the place of others. */
+function refit(doc: SceneDoc, actor: string, legs: number): string[] {
+  const warnings: string[] = [];
+  const o = doc.getObject(actor)!;
+  const now = legsOf(doc, actor);
+  const k = legs > 1e-3 && now > 1e-3 ? now / legs : 1;
+  if (Math.abs(k - 1) > 1e-4) {
+    refitHips(doc, { id: actor }, k);
+    if (Math.abs(k - 1) > 0.02 && travels(doc, actor)) warnings.push(feetSlide(o.name, k));
+  }
+  const film = o.custom_props[FILM_CHARACTER_PROP];
+  const shape = typeof film === 'string' ? filmShape(film) : null;
+  if (shape)
+    warnings.push(
+      ...refreshFace(
+        doc,
+        { id: actor, name: o.name, height: Number(o.custom_props[DESK_PROPS.heightM]) },
+        shape.skeleton.face,
+      ),
+    );
+  refreshAttached(doc, actor);
+  return warnings;
 }
 
 /** The objects of a figure with the data and the surfaces they are made of. */

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ObjectData } from '../src/doc/types';
 import { hiddenAt } from '../src/fx/hiding';
+import { exportScene } from '../src';
+import { importGLTF } from '../src/io/gltf-import';
 import { originOf } from '../src/library';
-import { apart, box, drawn, filmEditor, idOf, key, lent, type FilmEditor } from './library-fixture';
+import { foreignFigure } from './model-fixture';
+import { apart, box, drawn, family, filmEditor, idOf, key, lent, type FilmEditor } from './library-fixture';
 
 /* What is easily lost or misplaced when things move between projects (docs/library.md). */
 
@@ -313,4 +316,65 @@ describe('effects that are more than one object', () => {
     expect(one.said).toContain("'Rope' was tied to 'Q'");
     expect(tied(['Rope']).ends).toEqual([]);
   }, 60_000);
+});
+
+describe('a figure from another program', () => {
+  const anna = (height?: number) => {
+    const file = exportScene(foreignFigure().there.doc, 'glb', {});
+    const a = filmEditor();
+    const { objects } = importGLTF(a.doc, file.data, { rigs: true });
+    const model = objects.find((id) => a.doc.getObject(id)!.type === 'ARMATURE')!;
+    a.ok('character.from_model', { model, name: 'Anna', location: [0, 0, 0], ...(height ? { height } : {}) });
+    return a;
+  };
+  const acts = (e: FilmEditor) => {
+    e.ok('desk.actor_move', { actor: 'Anna', points: [[3, 1, 0]], frame_start: 10 });
+    e.ok('character.expression', { character: 'Anna', expression: 'joy', frame: 30 });
+  };
+  const all = (e: FilmEditor, frame: number) => drawn(e.doc, family(e.doc, idOf(e.doc, 'Anna')), frame);
+
+  it('comes as it is, and a changed one takes its place and acts as it did', () => {
+    const studio = anna();
+    const film = filmEditor();
+    film.ok('library.append', { data: lent(studio.doc), things: ['Anna'], keep_place: true });
+    expect(apart(all(film, 1), all(studio, 1))).toBeLessThan(1e-5);
+    acts(film);
+
+    // as tall as another one, and in red
+    const next = anna(1.4);
+    const skin = next.doc.listMaterials()[0];
+    next.doc.updateMaterial(skin.id, { base_color: [1, 0, 0] } as never);
+    const r = film.ok('library.update', { object: 'Anna', data: lent(next.doc), thing: 'Anna' });
+    expect(r.added).toEqual([]);
+    expect(r.removed).toEqual([]);
+    expect(r.warnings.join()).toMatch(/legs are \d+% longer/);
+    acts(next);
+    // (the walk is as long as before: compared where both stand)
+    const same = film.doc.listFCurves(idOf(film.doc, 'Anna')).length;
+    expect(same).toBe(next.doc.listFCurves(idOf(next.doc, 'Anna')).length);
+    expect(film.doc.listMaterials().filter((m) => m.base_color.join() === '1,0,0')).toHaveLength(1);
+    const tall = (e: FilmEditor) => {
+      const y = [...all(e, 1).values()].flatMap((v) => v.filter((_, i) => i % 3 === 2));
+      return y.reduce((a, b) => Math.max(a, b));
+    };
+    expect(tall(film)).toBeCloseTo(tall(next), 2);
+  }, 120_000);
+
+  it('gives way to one of the film’s own people, and does not take the place of one', () => {
+    const film = anna();
+    acts(film);
+    const own = filmEditor();
+    own.ok('character.create', { preset: 'mila', name: 'Anna' });
+    expect(() => own.ok('library.update', { object: 'Anna', data: lent(film.doc), thing: 'Anna' })).toThrow(
+      /own characters and 'Anna' is a figure from another program/,
+    );
+    film.ok('library.update', { object: 'Anna', data: lent(own.doc), thing: 'Anna' });
+    // nothing is left of the face it had
+    const there = new Set([
+      ...film.doc.listObjects().flatMap((o) => [o.id, o.data]),
+      ...film.doc.listMaterials().map((m) => m.id),
+    ]);
+    const animated = [...film.doc.listFCurves(), ...film.doc.listDrivers()];
+    expect(animated.filter((c) => !there.has(c.target_id))).toEqual([]);
+  }, 120_000);
 });

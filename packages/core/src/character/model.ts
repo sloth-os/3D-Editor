@@ -63,7 +63,7 @@ import {
 } from './model-rig';
 import { modelShape } from './model-shape';
 import { CHARACTER_PART_PROP } from './parts';
-import { refitHips, travels } from './refit';
+import { feetSlide, refitHips, travels } from './refit';
 import { FINGERS, fingerBone, type CharacterSkeleton } from './skeleton';
 
 /*
@@ -556,11 +556,7 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         const k = legs > 1e-3 ? (sk.marks.hipZ - sk.marks.ankleZ) / legs : 1;
         doc.updateArmature(meta.armature, { bones: all });
         refitHips(doc, meta, k);
-        if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id))
-          warnings.push(
-            `${meta.name}'s legs are ${Math.round(Math.abs(k - 1) * 100)}% ${k > 1 ? 'longer' : 'shorter'} than when its ` +
-              'walks were made, so its feet slide a little: make them again with desk.actor_move',
-          );
+        if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id)) warnings.push(feetSlide(meta.name, k));
         const obj = doc.getObject(meta.id)!;
         doc.updateObject(meta.id, {
           pose: { ...obj.pose, bones: still({ ...obj.pose.bones }) },

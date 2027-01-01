@@ -83,10 +83,12 @@ of the set's root, with the project, the item and which saving of the item it wa
 A character that was changed in the library, or in the film it is from, is brought up to date where
 it plays with `library.update`: its shape, rig, clothes, hair and surfaces become those of the new
 version, while its place, its acting, its looks and what it holds stay as they are in this film. The
-same goes for props and other objects. What somebody changed here on the thing itself is replaced:
-the answer lists the parts, those of a figure included: `changed`, `added`, `removed`. A duplicate
-made here is brought up to date by itself, without touching the first one. Sets are not updated,
-since every film dresses them for itself.
+same goes for a figure from another program ([film-characters.md](film-characters.md)), which takes
+the place of such a figure but not of one of the film's own characters, and for props and other
+objects. What somebody changed here on the thing itself is replaced: the answer lists the parts,
+those of a figure included: `changed`, `added`, `removed`. A duplicate made here is brought up to
+date by itself, without touching the first one. Sets are not updated, since every film dresses them
+for itself.
 
 Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
 a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than

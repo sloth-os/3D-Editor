@@ -40,3 +40,8 @@ export const travels = (doc: SceneDoc, id: string): boolean =>
     const v = c.keyframes.map((k) => k.value);
     return Math.max(...v) - Math.min(...v) > 0.05;
   });
+
+/** What is said when the legs of somebody who walks got `k` times as long. */
+export const feetSlide = (name: string, k: number): string =>
+  `${name}'s legs are ${Math.round(Math.abs(k - 1) * 100)}% ${k > 1 ? 'longer' : 'shorter'} than when its walks were ` +
+  'made, so its feet slide a little: make them again with desk.actor_move';
