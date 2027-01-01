@@ -57,6 +57,7 @@ Layout on WebDAV (and in the server's `DATA_DIR` for `SYNC_PERSISTENCE=disk`):
 ```
 <base>/projects/<project-id>/project.json     name, timestamps, stats, thumbnail
 <base>/projects/<project-id>/document.ybin    Yjs document state
+<base>/projects/<project-id>/history/…         earlier versions of it (see Versions)
 <base>/library/<item-id>/…                    the library: a card, a project file and a picture
 ```
 
@@ -373,6 +374,94 @@ name when someone renames the project. Browsers get that name from the server af
 with it (`GET /api/projects/<id>`), or from WebDAV (they read `project.json` once: before a sync
 that can write it, or after a sync that leaves the document without a name); until then they show
 `Untitled`.
+
+## Versions
+
+Undo belongs to the tab or the agent that made the changes, and ends with it. What a project was an
+hour ago, or before somebody else replaced a scene, is kept by the server: a **state** of the whole
+project, every time there is a reason for one.
+
+| Reason (`why`)                           | When                                                                                                                                                                                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`                                   | After 15 minutes of work since the last one; and what was there before the first change of people after the project was opened                                                                                                                                |
+| `before an agent's work`                 | At the first change of an agent's session, unless a state is younger than five minutes                                                                                                                                                                        |
+| `before <operator>`                      | Before an operator that deletes or replaces much: the list is `CAREFUL_OPERATORS` in `packages/core/src/history/careful.ts` (shots from the script, breakdowns, deleting a person, a set or more than five objects …). Once in a minute for the same operator |
+| `approved <shots>`                       | At every approval ([film-editing.md](film-editing.md))                                                                                                                                                                                                        |
+| `exported`, `published <name> <version>` | At a film export; publishing it keeps that very state                                                                                                                                                                                                         |
+| `before restore`, `before taking back`   | Before something goes back                                                                                                                                                                                                                                    |
+| `named`                                  | Somebody asked for it                                                                                                                                                                                                                                         |
+
+Each says when, who had worked since the one before, and how many shots, seconds and objects it has.
+When nothing has changed since the last state, none is added: that one gets the name.
+
+**How long.** All of the last two hours stay, then one an hour for a day, one a day for 30 days and
+one a week after that. What was named, approved or published stays until somebody removes it.
+`HISTORY_MB` (1024) is the most one project's states may take; above it the oldest passing ones go
+first, and a state that does not fit beside those that stay is not kept. The server logs what it
+lets go (`older states of a project let go`). `HISTORY=off` keeps none.
+
+**Where.** Beside the document, on every kind of storage:
+
+```
+<base>/projects/<project-id>/history/index.json                  a line for each state
+<base>/projects/<project-id>/history/20261228T140500Z-<id>.gz    a state: its line, and the document
+```
+
+A file holds the whole document, or what changed since a whole one that is kept too (usually some
+hundred kilobytes for a film of 80 MB). Several servers may write at once: a file is written first,
+its line after it with `If-Match`, and a file whose line another server wrote over gets it back when
+the versions are listed. A server without storage keeps them in its memory, at most 128 MB for a
+project, until nobody has the project open. Deleting a project deletes them; a desk state that is
+imported is another project and begins without.
+
+Work does not wait for any of this. What a state holds is read from the document at once; packing
+and storing come after it, and when storage is full or away the server logs it
+(`keeping a state of a project failed`, metric `history_states_total{what="failed"}`) and saves the
+document as ever. For a film of 79 MB reading took 3 to 10 ms, and about 160 ms for the first whole
+state, which cannot be read in parts while others write: as long as each saving of the document
+takes.
+
+### Going back
+
+| Way              | What happens                                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare          | Says in words which shots look, sound or last otherwise, which are gone or new, which people and sets are gone, and whether the script changed, against the project as it is or another state                                                                                                              |
+| Open beside      | Makes a project of the state ("Small Lights, 28 Dec 14:05"), which can be deleted without a trace                                                                                                                                                                                                          |
+| Take things back | People with their acting, sets, props, effects, as they were. One that is there still is replaced in its place                                                                                                                                                                                             |
+| Take shots back  | The entry and its place in the film, camera, film settings, the keys of everybody in its frames, strips and markers. At the seams the curves are held, so the shots beside it stay as they are; when it lasted longer or shorter, what follows moves. With things as well: only what these do in the shots |
+| Restore          | The whole project as it was                                                                                                                                                                                                                                                                                |
+
+Each is the difference to the project as it is, written as one change: everybody who is connected
+sees it, and one undo of whoever did it takes it back. Taking back and restoring keep a state
+before. The answer says what was replaced and what is still otherwise. Nothing is taken into a shot
+that is approved, and a restore that would change one is refused until it is told that the approval
+goes (`approved: true`).
+
+Agents have [`project_history`](mcp.md#earlier-versions), and `film_frames {state}` draws a film as
+it was; in the browser it is _File → Versions…_. Both use the same service
+(`apps/server/src/history`), as do the routes:
+
+| Route                                                        | What it does                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------- |
+| `GET /api/projects/:id/history?limit=&query=`                | `{states, total}`, newest first                         |
+| `POST …/history {name, who?}`                                | Keeps the project as it is                              |
+| `PATCH …/history/:state {name}`, `DELETE …/history/:state`   | Names a state (`null`: takes the name away); removes it |
+| `GET …/history/:state/compare?with=`                         | What is otherwise now, or in the state `with`           |
+| `POST …/history/:state/open {name?}`                         | A project of it: 201 `{id, name, state}`                |
+| `POST …/history/:state/restore {approved?, who?, patch?}`    | Goes back to it                                         |
+| `POST …/history/:state/take {things?, shots?, who?, patch?}` | Takes some of it back                                   |
+| `GET /api/projects/:id/film/sheet?state=`                    | A sheet of pictures of the film as it was               |
+
+`:state` is an id, a name or `last`. With `patch: true` the server changes nothing and answers with
+the change (core `readPatch`), which the browser writes into its own document, so that its own undo
+knows it.
+
+**File → Versions…** lists the states by day, with why, who and how much there was; those that stay
+are bold. Choose one to see what is otherwise now, a row for each shot, person and thing, with _Look_
+(the shot then and now) and _Take Back_; the field below takes anything else back by its name.
+_Restore All of It_, _Open Beside_, _Rename_ and _Remove_ are above them, and the field over the list
+keeps the project as it is under a name. It needs an editor server, which the window asks about the
+project as this browser shows it. On a phone the list and the chosen state show one at a time.
 
 ## Real-time sync
 

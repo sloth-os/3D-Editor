@@ -1,3 +1,4 @@
+import { defaultSceneInfo } from '../doc/film-defaults';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskAngle, DeskFraming, DeskMove, ShotData } from '../doc/types';
 import { DeskScene } from '../desk/layout';
@@ -6,9 +7,11 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { giveTime, partWay, planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
+import { savedCameras } from './other-cuts';
 import { clearActing, performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
+import { captionName } from './script-changes';
 import { keepApproved } from './settled';
 import { camerasOfScene, framingOfThing, shotsOfPlan, thingHasCome } from './stage-shots';
 import { comeWithShots, refreshStaging, stageForShots, type StagedPlaces } from './staging';
@@ -104,7 +107,7 @@ export function removeFilmShots(doc: SceneDoc, ids: ReadonlySet<string>): { shot
   const all = getShots(doc);
   const gone = all.filter((s) => ids.has(s.id));
   const kept = all.filter((s) => !ids.has(s.id));
-  const used = new Set(kept.map((s) => s.camera));
+  const used = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
   setShots(doc, kept);
   doc.removeObjects([...new Set(gone.map((s) => s.camera).filter((c): c is string => !!c && !used.has(c)))]);
   let strips = 0;
@@ -148,37 +151,53 @@ function sceneStart(
   return others.length ? Math.max(...others.map((s) => s.frame_end)) + free.before + 1 : first;
 }
 
+/** The scenes with these numbers, in the order of the script. */
+export function scenesAsked(all: readonly ScriptScene[], numbers: readonly string[]): ScriptScene[] {
+  const wanted = new Set(numbers.map((n) => n.trim().toUpperCase()));
+  const missing = [...wanted].filter((n) => !all.some((s) => s.number.toUpperCase() === n));
+  if (missing.length)
+    throw new OperatorError(
+      `The script has no scene ${missing.join(', ')}; its scenes are ${all.map((s) => s.number).join(', ')}`,
+      'NOT_FOUND',
+    );
+  return all.filter((s) => wanted.has(s.number.toUpperCase()));
+}
+
+/** How a scene of the script is covered: its shots as they would be made now. */
+export function coverageOf(
+  now: DeskScene,
+  all: readonly ScriptScene[],
+  s: ScriptScene,
+  o: { style: CoverageStyle; pace: number },
+  known?: SceneTakes,
+): CoverageShot[] {
+  const set = now.doc.getFilm().scenes[s.number]?.set ?? null;
+  return planCoverage(s, {
+    style: o.style,
+    pace: o.pace,
+    before: all[s.index - 1] ?? null,
+    last: s.index === all.length - 1,
+    sizeOf: (thing) => framingOfThing(now, thing, set, s.number),
+    ...known,
+  });
+}
+
 /** Plans, makes and stages the shots of the script. Throws OperatorError with what to do instead. */
 export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions): ShotsFromScriptResult {
   const { doc } = ctx;
   const all = filmBreakdown(doc).scenes;
   if (!all.length)
     throw new OperatorError('The film has no script yet: write one with film.script_set', 'POLL_FAILED');
-  const wanted = o.scenes?.length ? new Set(o.scenes.map((n) => n.trim().toUpperCase())) : null;
-  const scenes = all.filter((s) =>
-    wanted ? wanted.has(s.number.toUpperCase()) : s.heading || s.parts.length,
-  );
-  const missing = [...(wanted ?? [])].filter((n) => !all.some((s) => s.number.toUpperCase() === n));
-  if (missing.length)
-    throw new OperatorError(
-      `The script has no scene ${missing.join(', ')}; its scenes are ${all.map((s) => s.number).join(', ')}`,
-      'NOT_FOUND',
-    );
+  const scenes = o.scenes?.length
+    ? scenesAsked(all, o.scenes)
+    : all.filter((s) => s.heading || s.parts.length);
   const scene = doc.getScene();
   const fps = scene.fps > 0 ? scene.fps : 24;
   const existing = byScene(doc, getShots(doc));
 
   const plans = new Map<string, CoverageShot[]>();
   const now = new DeskScene(doc);
-  const planOf = (s: ScriptScene, known?: SceneTakes): CoverageShot[] =>
-    planCoverage(s, {
-      style: o.style,
-      pace: o.pace,
-      before: all[s.index - 1] ?? null,
-      last: s.index === all.length - 1,
-      sizeOf: (thing) => framingOfThing(now, thing, doc.getFilm().scenes[s.number]?.set ?? null, s.number),
-      ...known,
-    });
+  const planOf = (s: ScriptScene, known?: SceneTakes): CoverageShot[] => coverageOf(now, all, s, o, known);
   for (const s of scenes) if (!existing.get(s.number)?.length || o.replace) plans.set(s.number, planOf(s));
   const removed = new Set([...plans.keys()].flatMap((n) => (existing.get(n) ?? []).map((s) => s.id)));
   if (o.apply) keepApproved(doc, removed, 'TIMING', 'it stays in the film');
@@ -281,6 +300,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     }
   };
   put();
+  rememberCoverage(doc, [...plans.keys()], o);
   // a film whose script fades out at its end does
   const last = all[all.length - 1];
   if (plans.has(last.number) && /\bFADE|BLACK|ABBLENDE/i.test(last.ending) && !doc.getFilm().fade_out)
@@ -368,13 +388,31 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   };
 }
 
+/** Keeps how scenes were covered: what is new in them later is covered in the same way (film.conform). */
+function rememberCoverage(
+  doc: SceneDoc,
+  numbers: readonly string[],
+  { style, pace }: Pick<ShotsFromScriptOptions, 'style' | 'pace'>,
+): void {
+  const scenes = { ...doc.getFilm().scenes };
+  const covered = style === 'CLASSIC' && pace === 1 ? undefined : { style, pace };
+  let some = false;
+  for (const n of numbers) {
+    const { covered: was, ...info } = scenes[n] ?? defaultSceneInfo();
+    if (was?.style === covered?.style && was?.pace === covered?.pace) continue;
+    scenes[n] = { ...info, ...(covered ? { covered } : {}) };
+    some = true;
+  }
+  if (some) doc.updateFilm({ scenes });
+}
+
 /** So often shots are given the time that their people need. */
 const ROUNDS = 4;
 /** … and in the first of these the scene is cut anew by it: how fast somebody goes depends on the time they have. */
 const ANEW = 2;
 /** Shorter than this nobody misses anything (s), and the most a sentence is given. */
-const MISSED_S = 0.15;
-const GIVEN_S = 4;
+export const MISSED_S = 0.15;
+export const GIVEN_S = 4;
 
 /** What going through a scene has told of it: seconds by the place of its sentences (CoverageOptions). */
 interface SceneTakes {
@@ -436,7 +474,7 @@ function takeTheirTime(
 
 const round = (v: number): number => Math.round(v * 100) / 100;
 
-function reportOf(
+export function reportOf(
   s: ShotData,
   plan: ReturnType<SceneDoc['getShotFilm']>['plan'],
   fps: number,
@@ -466,17 +504,22 @@ function reportOf(
   };
 }
 
-/** A text the script wants on the picture, on its shot. */
-function addCaption(doc: SceneDoc, shot: string, text: string, fps: number): void {
+/** A text the script wants on the picture, on its shot, so many film frames after its first one. */
+export function addCaption(
+  doc: SceneDoc,
+  shot: string,
+  text: string,
+  fps: number,
+  start = Math.round(0.4 * fps),
+): void {
   if (doc.listStrips().length >= MAX_STRIPS) return;
   const film = filmTimeline(doc);
   const on = film.shots.find((s) => s.shot.id === shot);
   if (!on) return;
-  const start = Math.round(0.4 * fps);
   const title = presetTitle('CAPTION', text, { frame: filmFrameShape(doc), fps });
   doc.addStrip({
     type: 'TITLE',
-    name: `Caption: ${text.slice(0, 40)}`,
+    name: captionName(text),
     shot,
     frame_start: start,
     channel: freeStripChannel(doc, 'TITLE', { start: on.start + start, length: title.frame_length }, film),

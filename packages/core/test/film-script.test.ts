@@ -60,6 +60,28 @@ describe('the scenes of a script', () => {
     expect(objectOf('He looks at her.')).toBe('');
   });
 
+  it('may begin with somebody who speaks, before any heading', () => {
+    const [first, room] = scenes('ANNA\nHello?\n\nINT. ROOM - DAY\n\nBEN sits.\n');
+    expect(first).toMatchObject({ heading: '', characters: ['ANNA'] });
+    expect(first.lines).toMatchObject([{ speaker: 'ANNA', text: 'Hello?', off: false }]);
+    expect(room).toMatchObject({ number: '1', lines: [], characters: ['BEN'] });
+  });
+
+  it('has every text on the picture, also where several stand together', () => {
+    const texts = (action: string) =>
+      scenes(`EXT. YARD - DAY\n\n${action}`)[0].beats.map((b) => [b.text, b.super]);
+    expect(texts('ANNA waves.\nSUPER: London\nSUPER: Autumn\n\nBEN sits.')).toEqual([
+      ['ANNA waves.', 'London'],
+      ['SUPER: Autumn', 'Autumn'],
+      ['BEN sits.', ''],
+    ]);
+    expect(texts('SUPER: London\n\nSUPER: Autumn\n\nBEN sits.')).toEqual([
+      ['SUPER: London', 'London'],
+      ['SUPER: Autumn', 'Autumn'],
+      ['BEN sits.', ''],
+    ]);
+  });
+
   it('keeps how somebody is brought in: the age, who they are, what they wear', () => {
     const who = (action: string) =>
       Object.fromEntries(

@@ -44,7 +44,15 @@ export interface ScriptLine {
 }
 
 /** The parts of a scene in the order of the script. */
-export type ScenePart = { type: 'BEAT'; beat: ScriptBeat } | { type: 'LINE'; line: ScriptLine };
+export type ScenePart =
+  | {
+      type: 'BEAT';
+      beat: ScriptBeat;
+      /** Where its paragraph stands in the script. */
+      from: number;
+      to: number;
+    }
+  | { type: 'LINE'; line: ScriptLine };
 
 export const DAYTIMES = ['DAWN', 'DAY', 'DUSK', 'NIGHT'] as const;
 export type Daytime = (typeof DAYTIMES)[number];
@@ -335,7 +343,7 @@ export function scenesOf(script: FountainScript, timing: ScriptTiming, book: Nam
         pageRows += rows(e.text, 60) + 1;
         for (const beat of beats) {
           s.beats.push(beat);
-          s.parts.push({ type: 'BEAT', beat });
+          s.parts.push({ type: 'BEAT', beat, from: e.from ?? 0, to: e.to ?? 0 });
           seen(s, [beat.by, ...beat.others]);
         }
         break;
@@ -353,10 +361,13 @@ export function scenesOf(script: FountainScript, timing: ScriptTiming, book: Nam
         break;
       case 'DIALOGUE':
       case 'LYRICS': {
-        if (!cue) break;
+        // (a scene that opens here has nobody to speak yet)
+        const said = cue as FountainElement | null;
+        if (!said) break;
         const s: ScriptScene = scene ?? open(null);
-        const speaker = (cue as FountainElement).text.toUpperCase();
-        const extensions = (cue as FountainElement).extensions ?? [];
+        cue = said;
+        const speaker = said.text.toUpperCase();
+        const extensions = said.extensions ?? [];
         const text = fountainPlain(e.text)
           .replace(/\s*\n\s*/g, ' ')
           .trim();
@@ -370,7 +381,7 @@ export function scenesOf(script: FountainScript, timing: ScriptTiming, book: Nam
           parenthetical,
           extensions,
           off: extensions.some((x) => OFF.test(x)) || isNarratorName(speaker),
-          dual: !!(cue as FountainElement).dual && !!before,
+          dual: !!said.dual && !!before,
           lyrics: e.type === 'LYRICS',
           seconds:
             timing.spoken?.(speaker, text, parenthetical) ?? speechSeconds(text, timing.rate?.(speaker)),

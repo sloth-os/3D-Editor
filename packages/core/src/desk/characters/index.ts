@@ -8,6 +8,7 @@ import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases
 import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
+import type { Manner } from '../../clips/act/walks';
 import { actorPosition, moveActor, turnActor, yawOf, type MoveResult } from './locomotion';
 import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from './types';
 
@@ -33,6 +34,17 @@ export { BUILT_KINDS, defaultHeight as defaultActorHeight } from './kinds';
 export { actorPosition } from './locomotion';
 export { OPENPOSE18_KEYPOINTS, QUADRUPED_KEYPOINTS } from './keypoints';
 export type { ActorCut } from './cut';
+export {
+  joinMixes,
+  postureNumbers,
+  styledGait,
+  WALK_STYLE_DEFS,
+  WALK_STYLES,
+  type StyleMix,
+  type WalkStyle,
+  type WalkStyleDef,
+} from './gait-styles';
+export { habitOf, mixOf, walkMix, type Habit, type Styles } from './habit';
 export { isGesture } from './layers';
 export { MAX_ACTOR_HEIGHT, MIN_ACTOR_HEIGHT } from './actor';
 
@@ -131,7 +143,7 @@ export function moveAlongPath(
     gait?: string;
     face_path?: boolean;
     end_pose?: string;
-  },
+  } & Manner,
 ): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> {
   const r = moveActor(doc, actorId, points, o);
   refreshAttached(doc, actorId);

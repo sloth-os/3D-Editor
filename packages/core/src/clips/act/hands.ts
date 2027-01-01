@@ -40,6 +40,9 @@ export interface HandReachOptions extends ReachFor {
 const CARRIES: Vec3 = [0.1, 0.6, -0.36];
 /** How far what is taken is lifted off first (arm lengths). */
 const LIFTS_OFF = 0.17;
+/** An arm that goes across the body to this far (arm lengths) keeps its elbow low, and the chest turns with it (°). */
+const ACROSS = 0.4;
+const TURNS_ALONG = 32;
 /** An arm goes no further than this (arm lengths). */
 const STRETCHED = 0.97;
 
@@ -183,7 +186,10 @@ export function plainReach(
     life: 0,
   };
   const look = o.look ?? 0.7;
+  /** How much of an arm goes across the body, 0 to 1. */
+  const across = (to: Vec3): number => Math.max(0, Math.min(1, -to[0] / ACROSS));
   for (const { c, to } of aims) {
+    const elbow = 34 - 28 * across(to);
     const [t0, t1] = [at(c.from), at(c.to)];
     const lead = Math.max(0, t0 - come / fps);
     const w = come / fps;
@@ -203,16 +209,16 @@ export function plainReach(
         : mid(0.5, 0.05, 0.08);
     const after: ArmKey[] = o.takes
       ? [
-          { t: t1 + (0.28 * go) / fps, to: lifted, elbow: 34, palm, bend: 0 },
+          { t: t1 + (0.28 * go) / fps, to: lifted, elbow, palm, bend: 0 },
           { t: t1 + (0.66 * go) / fps, to: half, elbow: 30, palm, bend: 0 },
         ]
       : [{ t: t1 + (0.5 * go) / fps, to: mid(0.42, 0.03, 0), elbow: 30, bend: 6 }];
     const keys: ArmKey[] = [
       { t: lead, to: 'hang', bend: 0 },
       // up first and then out, the elbow ahead of the hand
-      { t: lead + 0.45 * w, to: mid(0.4, 0.05, 0.06), elbow: 34, bend: 12 },
-      { t: t0, to, elbow: 34, palm, bend: 0 },
-      { t: Math.max(t0 + 1 / fps, t1), to, elbow: 34, palm, bend: 0 },
+      { t: lead + 0.45 * w, to: mid(0.4, 0.05, 0.06), elbow, bend: 12 },
+      { t: t0, to, elbow, palm, bend: 0 },
+      { t: Math.max(t0 + 1 / fps, t1), to, elbow, palm, bend: 0 },
       ...after,
       { t: t1 + go / fps, to: ends, bend: 0 },
     ];
@@ -230,6 +236,8 @@ export function plainReach(
       ];
     }
   }
+  // (x is out on the left side)
+  const along = aims.reduce((n, { c, to }) => n - sideSign(c.hand) * TURNS_ALONG * across(to), 0);
   if (look > 0) {
     // the eyes are there before the hand
     let [turn, nod] = [0, 0];
@@ -249,9 +257,17 @@ export function plainReach(
     ].filter((k, i, all) => !i || k.t > all[i - 1].t);
     clip.chest = [
       { t: 0, turn: 0, lean: 0 },
-      { t: t0, turn: 0.22 * turn, lean: 3 },
-      { t: Math.max(t1, t0 + 0.05), turn: 0.2 * turn, lean: 3 },
+      { t: t0, turn: 0.22 * turn + along, lean: 3 },
+      { t: Math.max(t1, t0 + 0.05), turn: 0.2 * turn + along, lean: 3 },
       { t: seconds, turn: 0, lean: 0 },
+    ];
+  } else if (along) {
+    const [t0, t1] = [at(first), at(last)];
+    clip.chest = [
+      { t: 0, turn: 0 },
+      { t: t0, turn: along },
+      { t: Math.max(t1, t0 + 0.05), turn: along },
+      { t: seconds, turn: 0 },
     ];
   }
   applyClip(doc, f.meta.id, clip, {

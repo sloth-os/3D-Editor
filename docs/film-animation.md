@@ -185,6 +185,101 @@ dog to cow, deer, bear and horse: `stand_idle`, `graze`, `sniff`, `wag`, `shake_
 | She starts up               | `action.apply {actor: "Lena", clip: "jump_up", frame: 140}`                                       |
 | He waves while he walks off | `desk.actor_move`, then `action.apply {actor: "Tom", clip: "wave"}`: only the upper body          |
 
+## Walks and stances
+
+How somebody goes and stands tells who they are and how they feel. A manner is a **style**, or a mix
+of up to three (`["old", "sad"]`), with an amount: 0.5 is a hint, 1 is plain to see, 1.5 overdone.
+
+| Style    | What one sees                                                                            |
+| -------- | ---------------------------------------------------------------------------------------- |
+| `old`    | Short steps on bent knees, the back round, the head forward, feet wide and hardly lifted |
+| `child`  | Quick and springy, arms flying out, the head bobbing along                               |
+| `tired`  | Drags along: the weight falls onto each leg, arms dangle, the head hangs forward         |
+| `sad`    | Slow, folded in on itself: face to the ground, arms that hardly swing                    |
+| `proud`  | Chest out, chin up, long unhurried steps                                                 |
+| `angry`  | Hard long steps, the head down between raised shoulders, bent arms that punch            |
+| `happy`  | A spring in every step, chin up, loose swinging arms                                     |
+| `sneaky` | High careful steps on the toes with bent knees, hands held before the chest              |
+| `limp`   | The right leg hurts: quickly off it, the body dipping over it                            |
+| `drunk`  | Goes in waves: feet anywhere, the body swaying after them, arms out for balance          |
+| `heavy`  | Rolls from one wide-set foot to the other, leaning back against the weight in front      |
+| `march`  | In step: knees up, straight arms, back and head like a post                              |
+| `skip`   | A hop on every step: one knee up, the body off the ground                                |
+| `light`  | One foot before the other on the balls of the feet, narrow and upright like a dancer     |
+| `cold`   | Small quick steps, arms wrapped round the body, chin in the collar                       |
+| `afraid` | Small steps ready to run back, drawn back and down, hands up before the chest            |
+
+It comes from three places, each over the one before:
+
+1. **Habit.** A film character has one (`habit` of its [spec](film-characters.md#habit)): an elder
+   walks like an old man and a child like a child in every scene, without a word about it.
+2. **Mood and stance.** What [`character.stance`](#stances) or a scene that is
+   [acted](film-editing.md#acting-the-script) gives them from a frame on.
+3. **The walk itself.** `style` and `style_amount` of `desk.actor_move` and `anim.drive`.
+   `style_amount: 0` is the plain walk, without the habit too.
+
+Without a speed the style says how fast they go: an old man takes twice as long for the same way as
+an angry one. With `speed_mps` or `frame_end` the steps fit that. Feet stand where they are put with
+every style, on slopes, round bends, setting off and stopping. Two people with the same style do not
+step alike: what is uneven comes from the name. Running takes the styles too; `skip` is a walk.
+Mannequins of the desk have no habit and walk plainly unless a style is given. Animals have none.
+
+```json
+{
+  "op": "desk.actor_move",
+  "params": {
+    "actor": "Grandpa",
+    "points": [[0, -6, 0]],
+    "frame_start": 1,
+    "style": "sad",
+    "style_amount": 0.8
+  }
+}
+```
+
+**A clip as a gait.** `gait` of both operators also takes the name of a clip or of a figure here
+that walks: a walk recorded with `mocap.import`, say. One round of it, from a landing of the left
+foot to the next, is read as the numbers of a gait, and the steps are laid along the path: longer or
+shorter by the speed, round bends and uphill, whoever goes. The body goes as in the clip; fingers do
+not. A take of a walk on a treadmill will do. What takes no steps ahead is refused, and a `style`
+beside it.
+
+```json
+{
+  "op": "desk.actor_move",
+  "params": { "actor": "Mira", "points": [[2, -4, 0]], "frame_start": 1, "gait": "take 7" }
+}
+```
+
+### Stances
+
+`character.stance` is how somebody stands and sits from a frame on: the same styles without steps,
+in shoulders, back, head, hanging arms and knees; on a chair they slump, sit upright or on its edge.
+
+| Parameter   | Default  | Meaning                                                                                           |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `character` |          | Who, a film character or a mannequin                                                              |
+| `mood`      |          | A feeling in the words of `character.expression`: `sad`, `proud`, `fear` …; some stay in the face |
+| `style`     |          | Instead of a mood: a style, or up to three                                                        |
+| `amount`    | 1        | 0: a plain stance, without the habit                                                              |
+| `frame`     | current  | Frame it begins at                                                                                |
+| `blend`     | a second | Frames it takes to come in                                                                        |
+| `until`     | it stays | Frame from which they stand by their habit again                                                  |
+
+- It lies under what they do: gestures, looks, breathing and speech that are there stay, and what is
+  applied later goes over it. Hands that have hold of something stay where they are.
+- Walks that are there keep the manner they were made in; the answer names them (`walks`). Give
+  `desk.actor_move` the style and make them again. A walk made later ends in the stance that holds
+  by then, so nobody straightens up where it stops.
+- The feet stay where they are; the knees give (`knees_give_cm`).
+- Waiting has the manner too: an old man shifts his weight seldom and slowly, a child cannot stand
+  still, somebody cold does not rest. Two side by side do not sway together.
+
+For parts of the program: `habitOf(meta)`, `walkMix(meta, style, amount)`,
+`gaitNamed(doc, actor, gait)`, `setStance`, `stancesOf` and `postureNumbers`; each style is plain
+data in `desk/characters/gait-styles.ts`, as factors on and additions to the numbers of the plain
+walk.
+
 ## Hands that reach
 
 `anim.reach` brings a hand to a thing, a point or somebody while the figure goes on with what it

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
 import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
 import { prefs } from '../src/app/prefs';
-import { session as sessionSignal } from '../src/app/store';
+import { session as sessionSignal, toasts } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
 import { ReviewPanel } from '../src/film/review/ReviewPanel';
@@ -107,6 +107,60 @@ describe('the scene and the cast', () => {
       fireEvent.change(mood);
     });
     expect(s.doc.getFilm().scenes['1'].mood).toBe('windy');
+  });
+});
+
+describe('a scene that is rewritten', () => {
+  const marks = (ui: ReturnType<typeof render>) =>
+    ([...ui.getByTestId('script-page').querySelectorAll('[data-change]')] as HTMLElement[]).map((l) => [
+      l.textContent,
+      l.dataset.change,
+      l.title,
+    ]);
+  const LATER = SCRIPT.replace('Not yet.', 'Not yet. Wait for the wind.\n\nANNA\nHow long?');
+
+  beforeEach(() => {
+    run('film.script_set', { text: SCRIPT }, 'ui');
+    run('film.shots_from_script', { cameras: 'NONE', stage: 'NONE' }, 'ui');
+  });
+
+  it('has its changes marked on the page once nobody types', async () => {
+    const ui = render(<ScriptPage s={s} />);
+    expect(marks(ui)).toEqual([]);
+    expect(ui.queryByTestId('script-rewritten')).toBeNull();
+    act(() => void run('film.script_set', { text: LATER }, 'ui'));
+    expect(marks(ui)).toEqual([]);
+    await vi.waitFor(() => expect(marks(ui)).toHaveLength(2));
+    expect(marks(ui)).toEqual([
+      ['Not yet. Wait for the wind.', 'other', 'The shots have “Not yet.”'],
+      ['How long?', 'other', 'No shot has this yet'],
+    ]);
+    expect(ui.getByTestId('script-rewritten').textContent).toContain('rewritten');
+    // and no more once the shots have them
+    act(() => void run('film.conform', { scene: '1', apply: true }, 'ui'));
+    await vi.waitFor(() => expect(marks(ui)).toEqual([]));
+    expect(ui.queryByTestId('script-rewritten')).toBeNull();
+  });
+
+  it('is listed in the panel, which says what it does and fits the shots in one step', async () => {
+    const ui = render(<ScenePanel s={s} />);
+    expect(ui.queryByTestId('scene-rewritten')).toBeNull();
+    act(() => void run('film.script_set', { text: LATER }, 'ui'));
+    const rows = () => [...ui.getByTestId('scene-rewritten').children].map((l) => l.textContent);
+    expect(rows()).toEqual(['Other wordsBEN Not yet. Wait for the wind.Not yet.', 'NewANNA How long?']);
+    act(() => ui.getByTestId('rewritten-look').click());
+    await vi.waitFor(() => expect(rows()[1]).toMatch(/How long\?(gets|comes|goes)/));
+    const names = () => getShots(s.doc).map((x) => x.name);
+    const before = names();
+    s.undo.clear();
+    act(() => ui.getByTestId('rewritten-then').click());
+    act(() => ui.getByTestId('rewritten-fit').click());
+    await vi.waitFor(() => expect(ui.queryByTestId('scene-rewritten')).toBeNull());
+    expect(names().length).toBeGreaterThanOrEqual(before.length);
+    expect(toasts.value.map((t) => t.message).join()).toMatch(/Scene 1: .*(longer|shorter|as long as)/);
+    act(() => void s.undo.undo());
+    expect(names()).toEqual(before);
+    expect(rows()).toHaveLength(2);
   });
 });
 

@@ -1,7 +1,9 @@
 import type { OperatorRegistry } from '../operators/registry';
 import { registerApproveOperators } from './approve-operators';
 import { registerCameraOperators } from './camera-operators';
+import { registerConform } from './conform-operator';
 import { registerCutOperators } from './cut-operators';
+import { registerOtherCutsOperators } from './other-cuts-operators';
 import { registerEditOperators } from './edit-operators';
 import { registerFindingOperators } from './finding-operators';
 import { registerFontOperators } from './font-operators';
@@ -26,10 +28,12 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerSwingOperators(reg);
   registerEditOperators(reg);
   registerCutOperators(reg);
+  registerOtherCutsOperators(reg);
   registerPaceOperators(reg);
   registerFontOperators(reg);
   registerMediaOperators(reg);
   registerBoardOperators(reg);
   registerInterchange(reg);
   registerQuickstart(reg);
+  registerConform(reg);
 }

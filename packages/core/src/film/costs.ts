@@ -16,6 +16,7 @@ import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
 import { FOCUS_STEP } from './camera-place';
 import { COVERAGE_STYLES, planCoverage, type CoverageStyle } from './coverage';
+import { rewrittenScenes } from './script-changes';
 import { sceneCast } from './staging';
 
 /*
@@ -110,6 +111,14 @@ const shotsFromScriptCost: Estimator = (ctx, p) => {
   );
 };
 
+/** New shots are of the coverage its scenes have now: at the most all of them. */
+const conformCost: Estimator = (ctx, p) => {
+  if (p.apply !== true) return null;
+  const scene = p.scene ?? rewrittenScenes(ctx.doc, filmBreakdown(ctx.doc).scenes).map((r) => r.scene.number);
+  if (Array.isArray(scene) && !scene.length) return null;
+  return shotsFromScriptCost(ctx, { style: p.style, pace: p.pace, scene });
+};
+
 /** Channels of somebody who acts: the places, turns and scales of the bones and of the root, looks and the face. */
 const ACTOR_CHANNELS = 60 + 12;
 /** Keys a frame of somebody who runs all through a scene has, all channels together: nothing else writes more. */
@@ -157,6 +166,9 @@ const performCost: Estimator = (ctx, p) => {
   return e && { ...e, bytes: e.bytes + bytes + scene };
 };
 
+/** A camera that goes through marks has at most a key at every other frame, and reads its people at every frame. */
+const MARKED_KEYS = 0.5;
+
 /** One camera: the keys of its move and of its focus, and the frames of the shot read for them. */
 const cameraCost: Estimator = (ctx, p) => {
   const shot = getShots(ctx.doc).find((s) => s.id === p.shot || s.name === p.shot);
@@ -164,11 +176,15 @@ const cameraCost: Estimator = (ctx, p) => {
   const frames = shot.frame_end - shot.frame_start + 1;
   const move = (p.move === undefined ? shot.move : p.move) as DeskMove | null;
   const focus = Math.ceil(frames / FOCUS_STEP) + 1;
-  const keys = cameraMoveKeys(move, frames).keys + focus;
+  const marked = p.marks !== undefined;
+  const keys = marked
+    ? CAMERA_CHANNELS * Math.ceil(frames * MARKED_KEYS)
+    : cameraMoveKeys(move, frames).keys + focus;
   const e = keyframeEstimate(newKeyframesWrites(keys, CAMERA_CHANNELS, 'the length of the shot'))!;
   return {
     ...e,
-    bytes: e.bytes + frameSamplingBytes(ctx.doc, FRAMES_PER_SHOT + focus) + setRayBytes(ctx.doc),
+    bytes:
+      e.bytes + frameSamplingBytes(ctx.doc, marked ? frames : FRAMES_PER_SHOT + focus) + setRayBytes(ctx.doc),
   };
 };
 
@@ -209,6 +225,7 @@ const READS = 'reads the document, changes nothing';
 export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
+    'film.conform': conformCost,
     'film.stage': stageCost,
     'film.camera': cameraCost,
     'film.perform': performCost,
@@ -258,6 +275,10 @@ export const FILM_COSTS: OperatorCosts = {
       match: 'film.quickstart',
       reason: 'calls other operators one after the other, each asked for its own cost before it runs',
     },
+    { match: 'film.cuts', reason: READS },
+    { match: 'film.cut_save', reason: 'copies the shots, strips and markers there are, at most 20 times' },
+    { match: 'film.cut_use', reason: 'puts shots, strips and markers in the place of others' },
+    { match: 'film.cut_remove', reason: 'takes a cut out' },
     { match: 'film.shot_split', reason: 'adds one shot' },
     { match: 'film.strip_remove', reason: 'takes strips out' },
     { match: 'film.title', reason: 'adds one strip with a short text' },

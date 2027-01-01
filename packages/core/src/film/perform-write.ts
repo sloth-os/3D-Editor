@@ -1,16 +1,28 @@
 import { applyPose, cutActor, faceTo, lookAt, refreshAttached } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
+import { firstTurnTime } from '../desk/characters/gait';
 import { handsOnHead, steadyHead } from '../desk/characters/attach';
 import { carriedBeside, hangingOf, hasHandle } from '../desk/characters/handles';
 import { moveActor } from '../desk/characters/locomotion';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
+import { readBy } from '../eval/reads';
 import { insertKeyframe } from '../anim/fcurve';
 import { curveValue, cutCurve, withKeysAt } from '../anim/keys';
-import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
+import {
+  bearingOf,
+  expressFace,
+  idleFace,
+  lipsyncStrip,
+  lipsyncText,
+  lookFace,
+} from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
+import { setStanceEvents, STANCE_LIMIT, stanceEvents, type StanceEvent } from '../clips/act/posture';
+import type { StyleMix } from '../desk/characters/gait-styles';
+import { habitOf } from '../desk/characters/habit';
 import { openDoor } from '../clips/act/door';
 import { actTogether } from '../clips/act/together';
 import type { ReachFor } from '../clips/act/goals';
@@ -18,7 +30,7 @@ import { applyClipAt, reachWithHand } from '../clips/act/hands';
 import type { HumanClip } from '../clips/act/types';
 import { animalClip, libraryClip } from '../clips/library';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
-import type { Act, ActType, BodyStance, Performer } from './perform-stage';
+import { flat, wrap, yawTo, type Act, type ActType, type BodyStance, type Performer } from './perform-stage';
 import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
@@ -36,8 +48,13 @@ import { roleActor } from './stage-shots';
 const IDLE_S = 0.8;
 /** How much heads and backs sway by themselves, while the clip of doing nothing moves the body (1 = alone). */
 const SWAY = 0.3;
+/** So soon after the picture begins a feeling is there from its first frame on (s). */
+const AT_ONCE_S = 0.6;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
+/** So far round (degrees) a head follows what goes behind somebody, and frames at 24 fps in which it looks away. */
+const FOLLOWS_DEG = 125;
+const TURNS_BACK = 11;
 /** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
 const REACHES_S = 0.5;
 const COMES_UP_S = 0.55;
@@ -69,6 +86,8 @@ export const DOOR_DEG = 82;
 const DOOR_SWINGS_S = 1.4;
 /** So long after somebody has arrived a hand sets off (s). */
 const ARRIVES_S = 0.15;
+/** Who is late for a walk goes so much faster, and is there later for the rest of it. */
+const CATCHES_UP = 1.25;
 
 /** Somebody's body as far as it is written. */
 class BodyRun {
@@ -85,6 +104,8 @@ class BodyRun {
   /** They are here since a cut: what they do then begins with it. */
   sudden = true;
   round: number;
+  /** They cannot stand still. */
+  readonly restless: boolean;
   /** A pose they were given to begin in lasts until they do something. */
   waits: boolean;
 
@@ -95,6 +116,7 @@ class BodyRun {
   ) {
     this.person = isHumanoidKind(meta.kind);
     this.stance = p.stance;
+    this.restless = (habitOf(meta).stance.child ?? 0) >= 0.5;
     this.seat = p.floor === null || p.stance === 'lie' ? undefined : p.at[2] - p.floor;
     this.free = this.hands = p.frame ?? span.from;
     this.round = seedOf(p.who);
@@ -114,6 +136,9 @@ export class PerformWriter {
     private readonly span: SceneSpan,
     private readonly spoken: SpokenLine,
     private readonly faults: ActingFault[],
+    /** The scene, and what its mood gives every body. */
+    private readonly number: string,
+    private readonly mood: StyleMix = {},
   ) {
     this.k = times.fps / 24;
   }
@@ -149,6 +174,7 @@ export class PerformWriter {
    */
   bodies(cast: readonly { p: Performer; meta: ActorMeta }[], acts: readonly Act[]): void {
     this.acts = acts;
+    for (const { p, meta } of cast) if (isHumanoidKind(meta.kind)) this.carry(p, acts);
     const runs = new Map(cast.map(({ p, meta }) => [p.who, new BodyRun(p, meta, this.span)]));
     for (const run of runs.values()) this.enter(run.p, run.person);
     for (const a of acts) {
@@ -167,6 +193,34 @@ export class PerformWriter {
     }
   }
 
+  /**
+   * How they carry themselves through the scene, as the script says they feel: whatever poses them from here on goes
+   * over it. Who was given a stance by hand that counts in the scene keeps it.
+   */
+  private carry(p: Performer, acts: readonly Act[]): void {
+    const { doc, span, times } = this;
+    const had = stanceEvents(doc.getObject(p.actor));
+    const others = had.filter((e) => e.scene === undefined || e.scene !== this.number);
+    const hand = others.filter((e) => e.scene === undefined && e.frame <= span.to);
+    const holds = hand.some((e) => e.frame >= span.from) || Object.keys(hand.at(-1)?.mix ?? {}).length > 0;
+    const until = span.to + 1;
+    const fresh: StanceEvent[] = [];
+    if (!holds) {
+      const { mood } = this;
+      if (Object.keys(mood).length)
+        fresh.push({ frame: span.from, mix: mood, blend: 0, until, scene: this.number });
+      for (const a of acts) {
+        if (a.type !== 'CARRY' || a.who !== p.who) continue;
+        // what they feel as the picture begins they have felt before
+        const first = a.from <= (p.frame ?? span.from) + AT_ONCE_S * times.fps;
+        const frame = first ? span.from : Math.round(a.from);
+        const blend = first ? 0 : Math.round(times.fps);
+        fresh.push({ frame, mix: a.styles, blend, until, scene: this.number });
+      }
+    }
+    setStanceEvents(doc, p.actor, [...others, ...fresh].slice(-STANCE_LIMIT));
+  }
+
   /** Fills the time up to a frame with breathing and shifting weight. */
   private idle(r: BodyRun, to: number): void {
     const { doc, span, times } = this;
@@ -174,9 +228,11 @@ export class PerformWriter {
     while (r.person && r.shown && to - r.free >= (r.sudden ? 2 : IDLE_S * times.fps)) {
       const clip = idleClip(r.stance, r.round++);
       if (!clip) return;
+      // a child does not stand in one way for long
+      const until = r.restless ? Math.min(to, r.free + Math.round((3 + (r.round % 3)) * times.fps)) : to;
       const { frames } = applyClip(doc, p.actor, clip, {
         frame: r.free,
-        until: to,
+        until,
         face: false,
         ...(r.sudden ? { blend_in: 0 } : {}),
         ...(r.stance === 'sit' && r.seat ? { seat: r.seat } : {}),
@@ -184,7 +240,7 @@ export class PerformWriter {
       if (r.sudden && p.floor !== null && r.free === (p.frame ?? span.from)) this.restAt(p, r.free);
       r.sudden = false;
       // one that does not go round is over sooner
-      r.free = clip.loop ? to : Math.max(r.free + 1, frames[1]);
+      r.free = clip.loop ? until : Math.max(r.free + 1, frames[1]);
     }
   }
 
@@ -201,14 +257,14 @@ export class PerformWriter {
       r.waits = false;
       switch (a.type) {
         case 'WALK': {
+          const to = from > a.from ? Math.max(a.to, from + Math.round((a.to - a.from) / CATCHES_UP)) : a.to;
+          const sets = person && !a.backwards ? this.turnsFirst(p, a.points, from, to) : from;
           const w = moveActor(doc, id, a.points, {
-            frame_start: from,
-            frame_end: Math.max(
-              from + 4,
-              this.turnsThen(a) ? a.to - this.hurry(id, a.points, from, a.to) : a.to,
-            ),
+            frame_start: sets,
+            frame_end: Math.max(sets + 4, this.turnsThen(a) ? to - this.hurry(id, a.points, sets, to) : to),
             gait: person && !a.backwards ? a.gait : 'auto',
             end_pose: 'stand',
+            ...(a.style ? { style: a.style } : {}),
             ...(a.backwards ? { face_path: false } : {}),
           });
           refreshAttached(doc, id);
@@ -258,6 +314,25 @@ export class PerformWriter {
       r.sudden = false;
       r.hands = r.free;
     });
+  }
+
+  /**
+   * Turns somebody into a short way step by step before they set off; the answer: the frame they do. A walk gives its
+   * first turn a third of its time at most, in which nobody gets half round.
+   */
+  private turnsFirst(p: Performer, points: readonly Vec3[], from: number, to: number): number {
+    const { fps } = this.times;
+    const m = new FrameState(this.doc, from).world(p.actor)!;
+    const at: Vec3 = [m[12], m[13], m[14]];
+    const first = points.find((q) => flat(q, at) > 0.05);
+    if (!first) return from;
+    const yaw = yawTo(at, first);
+    const seconds = firstTurnTime('humanoid', p.height, Math.abs(wrap(yaw - Math.atan2(m[1], m[0]))));
+    const total = (to - from) / fps;
+    if (seconds <= total / 3) return from;
+    const sets = from + Math.round(Math.min(seconds, 0.6 * total) * fps);
+    this.turn(p.actor, yaw, from, sets);
+    return sets;
   }
 
   /** Whether somebody turns to something where a walk ends. */
@@ -649,7 +724,13 @@ export class PerformWriter {
       const lets = a.to < times.end && (!next || next.from - a.to > 14 * k);
       const first = a.from <= begins + 1;
       const from = first ? Math.min(a.from, p.frame ?? span.from) - Math.round(LOOKED * k) : a.from;
-      this.tried(p, a, () => this.look(p, a, from, lets ? Math.max(a.to, a.from + 4) : null, first));
+      const to = lets ? Math.max(a.to, a.from + 4) : null;
+      const until = to ?? Math.min(next?.from ?? times.end, times.end);
+      this.tried(p, a, () => {
+        this.glances(p, a, from, until).forEach(([f, t], n) =>
+          this.look(p, a, f, t < until ? t : to, first && !n),
+        );
+      });
     });
     if (!p.face) return;
     steadyHead(doc, p.actor, held);
@@ -678,6 +759,42 @@ export class PerformWriter {
           else lipsyncText(doc, p.actor, a.text, a.from, { seconds: (a.to - a.from) / times.fps });
         });
     idleFace(doc, p.actor, { from: p.frame ?? span.from, to: span.to, sway: SWAY });
+  }
+
+  /**
+   * The times of a look at which a head can follow it. What passes behind somebody's back they lose on one side and
+   * find again on the other: a head that stayed on it would be round the other way from one frame to the next.
+   */
+  private glances(p: Performer, a: ActOfType<'LOOK'>, from: number, until: number): [number, number][] {
+    const { doc, k } = this;
+    const to = a.target;
+    const id = to.type === 'WHO' ? roleActor(doc, to.who) : to.type === 'OBJECT' ? to.id : null;
+    // (a place on something that goes along is before them as they sit there)
+    if (to.type === 'POINT' ? p.aboard : !id) return [[from, until]];
+    const bones = id ? doc.getArmature(doc.getObject(id)?.data ?? '')?.bones : undefined;
+    const head = bones?.some((b) => b.name === 'head') ? { bone: 'head' } : {};
+    const target = to.type === 'POINT' ? { at: to.at } : { id: id!, ...head };
+    const within = readBy(doc, id ? [p.actor, id] : [p.actor]);
+    const step = Math.max(1, Math.round(3 * k));
+    const ways: { f: number; way: number }[] = [];
+    for (let f = Math.max(from, this.span.from); f <= until; f += step) {
+      const way = bearingOf(new FrameState(doc, f, null, { within }), p.actor, target);
+      if (way !== null) ways.push({ f, way });
+    }
+    const out: [number, number][] = [];
+    let begin = from;
+    for (let i = 1; i < ways.length; i++) {
+      if (Math.abs(ways[i].way - ways[i - 1].way) < 180) continue;
+      let [lost, found] = [i - 1, i];
+      while (lost > 0 && Math.abs(ways[lost].way) > FOLLOWS_DEG) lost--;
+      while (found < ways.length && Math.abs(ways[found].way) > FOLLOWS_DEG) found++;
+      const ends = Math.min(ways[lost].f, ways[i].f - Math.round(TURNS_BACK * k));
+      if (ends - begin >= TURNS_BACK * k) out.push([begin, ends]);
+      begin = ways[found]?.f ?? Infinity;
+      i = Math.max(i, found);
+    }
+    if (until - begin >= TURNS_BACK * k || !ways.length) out.push([begin, until]);
+    return out;
   }
 
   private look(p: Performer, a: ActOfType<'LOOK'>, from: number, to: number | null, already: boolean): void {

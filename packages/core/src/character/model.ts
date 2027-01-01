@@ -18,7 +18,7 @@ import type {
   PoseBone,
   ShapeKeyData,
 } from '../doc/types';
-import { decompose4, invert4, multiply4 } from '../math/mat4';
+import { compose4, decompose4, identity4, invert4, multiply4 } from '../math/mat4';
 import type { Mat4, Vec3 } from '../math/types';
 import { normalize3, transformDirection3, transformPoint3 } from '../math/vec3';
 import { decodeFloat32, encodeFloat32 } from '../mesh/shape-keys';
@@ -50,6 +50,7 @@ import {
   type ShapedMesh,
 } from './model-face';
 import { writeModelRecord } from './model-record';
+import type { CharacterHabit } from './habit-spec';
 import {
   MODEL_NEEDS,
   fingerPoints,
@@ -88,6 +89,7 @@ export interface ModelOptions {
   location?: Vec3;
   facing_deg?: number;
   pose?: string;
+  habit?: CharacterHabit;
 }
 
 export interface ModelCharacter extends CharacterObjects {
@@ -125,7 +127,7 @@ export function modelFigures(doc: SceneDoc): ModelFigure[] {
     const skins = o.type === 'ARMATURE' && !o.custom_props?.[DESK_PROPS.role] ? meshes.get(o.id) : 0;
     const bones = skins && o.data ? doc.getArmature(o.data)?.bones : null;
     if (!skins || !bones) return [];
-    const slots = modelSlots([...bonesIn(bones).values()]);
+    const slots = modelSlots([...bonesIn(bones, identity4()).values()]);
     const lacks = MODEL_NEEDS.filter((s) => !slots.has(s));
     return [{ id: o.id, name: o.name, meshes: skins, bones: bones.length, lacks }];
   });
@@ -199,8 +201,22 @@ function modelArmature(doc: SceneDoc, ref: string): ObjectData {
   return found;
 }
 
-/** The bones of an armature with their frames (armature space). */
-function bonesIn(bones: readonly BoneData[]): Map<string, ModelBone> {
+/** What a transform is without what it stretches or mirrors: the same place, heading and mean size. */
+function evenly(m: Mat4): { even: Mat4; size: number } {
+  const { location, rotation, scale } = decompose4(m);
+  const s = scale.map(Math.abs);
+  const size = Math.min(...s) > 1e-9 ? (s[0] + s[1] + s[2]) / 3 : 0;
+  return { even: compose4(location, rotation, [size, size, size]), size };
+}
+
+/** Slots with left and right exchanged: on a mirrored figure what is called left is its right side. */
+const swapped = <T>(slots: Iterable<readonly [string, T]>): Map<string, T> =>
+  new Map(
+    [...slots].map(([slot, x]) => [slot.replace(/\.[LR]$/, (S) => (S === '.L' ? '.R' : '.L')), x] as const),
+  );
+
+/** The bones of an armature with their frames, in the space `to` takes them to. */
+function bonesIn(bones: readonly BoneData[], to: Mat4): Map<string, ModelBone> {
   const by = new Map(bones.map((b) => [b.name, b]));
   return new Map(
     bones.map((b) => {
@@ -212,9 +228,9 @@ function bonesIn(bones: readonly BoneData[]): Map<string, ModelBone> {
         {
           name: b.name,
           parent: b.parent,
-          head: [...head] as Vec3,
-          tail: [...b.tail] as Vec3,
-          z: [m[8], m[9], m[10]] as Vec3,
+          head: transformPoint3(to, head),
+          tail: transformPoint3(to, b.tail),
+          z: normalize3(transformDirection3(to, [m[8], m[9], m[10]])),
         },
       ];
     }),
@@ -355,16 +371,22 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
   const warnings: string[] = [];
   const data = doc.getArmature(arm.data!)!;
   const world = doc.worldMatrix(arm.id);
-  const { scale } = decompose4(world);
-  const size = (Math.abs(scale[0]) + Math.abs(scale[1]) + Math.abs(scale[2])) / 3;
-  if (determinant(world) <= 0 || scale.some((s) => Math.abs(Math.abs(s) - size) > 0.01 * size))
+  const { even, size } = evenly(world);
+  if (!(size > 0))
     throw new OperatorError(
-      `'${arm.name}' is scaled unevenly or mirrored: give it one scale on all axes first (object.transform_apply)`,
+      `'${arm.name}' has the scale 0 on an axis: give it its size back first (scale 1, or what the file has)`,
+      'INVALID_PARAMS',
+    );
+  const mirrored = determinant(world) < 0;
+  if (!data.bones.length)
+    throw new OperatorError(
+      `The skeleton '${arm.name}' has no bones: import the figure again with 'rigs: true', or bind it to a rig first`,
       'INVALID_PARAMS',
     );
 
   // ---- what its bones are
-  const bones = bonesIn(data.bones);
+  const back = invert4(even);
+  const bones = bonesIn(data.bones, multiply4(back, world));
   for (const [slot, bone] of Object.entries(o.bones ?? {})) {
     if (!SLOTS.includes(slot))
       throw new OperatorError(
@@ -378,21 +400,24 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         'INVALID_PARAMS',
       );
   }
-  const slots = modelSlots([...bones.values()], o.bones);
+  const slots = mirrored
+    ? swapped(modelSlots([...bones.values()], Object.fromEntries(swapped(Object.entries(o.bones ?? {})))))
+    : modelSlots([...bones.values()], o.bones);
   const lacks = MODEL_NEEDS.filter((s) => !slots.has(s));
   if (lacks.length)
     throw new OperatorError(
       `It is not clear which bones of '${arm.name}' are its ${lacks.join(', ')}: name them with 'bones', e.g. ` +
-        `{"${lacks[0]}": "<bone>"}. Its bones are ${[...bones.keys()].slice(0, 80).join(', ')}`,
+        `{"${lacks[0]}": "<bone>"}. An animal, or a thing with joints, has none of them and is no character: it is ` +
+        `moved by its own clips and by keys on its bones. Its bones are ${[...bones.keys()].slice(0, 80).join(', ')}`,
       'INVALID_PARAMS',
     );
-  const pieces = piecesOf(doc, arm, invert4(world));
+  const pieces = piecesOf(doc, arm, back);
   if (!pieces.length)
     throw new OperatorError(
       `No mesh hangs on the skeleton '${arm.name}': a model needs one to be seen`,
       'INVALID_PARAMS',
     );
-  const hung = hungOn(doc, arm, pieces, invert4(world));
+  const hung = hungOn(doc, arm, pieces, back);
   const raw: ModelRig = {
     bones,
     slots,
@@ -443,7 +468,7 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
     const stood = standModel(raw, k);
     const lay = layOutModel(stood.rig);
     const own = modelBones(stood.rig, lay, faced);
-    const weights = stood.rig.skins.map((s) => filmWeights(s.positions, s.groups, own));
+    const weights = stood.rig.skins.map((s) => filmWeights(s.positions, s.groups, own, stood.rig));
     const bind = bindOf(lay, own);
     const skins = stood.rig.skins.map((s, i) => straighten(s.positions, weights[i], bind));
     const joint = (name: string) =>
@@ -538,7 +563,12 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         [DESK_PROPS.kind]: body.kind,
         [DESK_PROPS.heightM]: body.height,
         [DESK_PROPS.color]: colourOf(doc, pieces),
-        [FILM_CHARACTER_PROP]: writeModelRecord({ of: arm.name, body, face: channels }),
+        [FILM_CHARACTER_PROP]: writeModelRecord({
+          of: arm.name,
+          body,
+          face: channels,
+          habit: o.habit,
+        }),
         ...(swings.length ? { [FOLLOW_PROP]: JSON.stringify(swings) } : {}),
       };
     };
@@ -564,7 +594,7 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         });
       } else becomeActor(doc, arm, all);
       if (!meta) {
-        const where = standing(world, m.matrix);
+        const where = standing(even, m.matrix);
         const bp = characterBlueprint(shape);
         const posed = posedBones(body.kind, doc.getArmature(doc.getObject(arm.id)!.data!)!, bp, pose!);
         doc.updateObject(arm.id, {
@@ -616,8 +646,8 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
       const names = new Set<string>();
       pieces.forEach((p, i) => {
         const to = placed[i];
-        const mirrored = determinant(to) < 0;
-        const base = mirrored ? outside(p.mesh) : p.mesh;
+        const flipped = determinant(to) < 0;
+        const base = flipped ? outside(p.mesh) : p.mesh;
         const mesh: MeshData = { ...base, positions: Array.from(through(to, p.mesh.positions)) };
         const keys = keysFor(p, i, mesh.positions);
         let id = p.object.data!;

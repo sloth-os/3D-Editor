@@ -98,6 +98,10 @@ export interface ScriptedThing {
   word: string;
 }
 
+/** What a name says after what something is: the rest of 'House with Bakery', 'Firefly on the Rock'. */
+const MORE_OF_IT =
+  / (?:with|of|behind|around|for|on|in|at|by|under|near|beside|before|from|over|above|below|next to|in front of) /i;
+
 /**
  * How well a piece of a set, by its label, is what the script calls by a noun: 2 when that is what it is
  * ('lamp': 'Street Lamp 3'), 1 when it only has to do with it ('bakery': 'House with Bakery'), 0 not at all.
@@ -113,7 +117,7 @@ export function isCalled(label: string, word: string): 0 | 1 | 2 {
     const one = plainWord(name);
     return [name, one, singular(name), ...(KINDS[one] ?? [])].some((w) => asked.includes(w));
   };
-  const [head, ...rest] = label.split(/ (?:with|of|behind|around|for) /i).map(names);
+  const [head, ...rest] = label.split(MORE_OF_IT).map(names);
   if (head.length && same(head[head.length - 1])) return 2;
   return [...head.slice(0, -1), ...rest.flat()].some(same) ? 1 : 0;
 }

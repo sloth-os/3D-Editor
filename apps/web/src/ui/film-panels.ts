@@ -13,6 +13,7 @@
  *   });
  */
 import { newFilmModule } from '../film/story/new-film';
+import { versionsModule } from '../history/hook';
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
@@ -52,6 +53,7 @@ libraryModule.load = () =>
     libraryModule.drop = m.dropItem;
     return m;
   });
+versionsModule.load = () => import('../history/VersionsDialog').then((m) => m.VersionsDialog);
 // a file dropped beside the areas that take files themselves comes in too, instead of the browser
 // leaving the editor to show it
 window.addEventListener('dragover', (e) => {

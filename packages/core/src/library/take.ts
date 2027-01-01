@@ -1,3 +1,4 @@
+import { FILM_STANCE_PROP } from '../clips/act/posture';
 import { FILM_FACE_PROP } from '../character/face-curves';
 import { LOOK_POINT_PROP } from '../character/face-actions';
 import { applyPose, isActor } from '../desk/characters';
@@ -405,6 +406,7 @@ function objectOf(
   delete props[SCENES_PROP];
   if (acts) {
     delete props[FILM_FACE_PROP];
+    delete props[FILM_STANCE_PROP];
     delete props[DESK_PROPS.inWater];
   }
   rigProp(t, props);

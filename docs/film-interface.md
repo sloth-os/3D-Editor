@@ -606,11 +606,14 @@ under **Whom** as "not an actor yet". Choose it there or in the scene:
 | Stands          | Where somebody new stands: where it is, a free mark of the set, or the 3D cursor            |
 | Bones not found | Only when their names say nothing: which of its bones is the hips, the left thigh and so on |
 
-**Make it an actor** gives it the film's skeleton (`character.from_model`; [what that
-does](film-characters.md#characters-from-other-programs)). From then on it walks, acts and talks
-like everybody else. The Creator shows it with what its face can do and what it lacks. How it looks
-is changed on its materials and meshes; **Play it by one of the film's own** opens the tiles and
-dials for somebody else in its place.
+**Make it an actor** gives it the film's skeleton (`character.from_model`;
+[what that does](film-characters.md#characters-from-other-programs)). From then on it walks, acts
+and talks like everybody else. The Creator shows it with what its face can do and what it lacks. How
+it looks is changed on its materials and meshes; **Play it by one of the film's own** opens the
+tiles and dials for somebody else in its place.
+
+When somebody else deletes a figure while its card is open, the card gives way to a new character,
+and a picture still to be drawn of it is left out.
 
 ## The face
 
@@ -807,6 +810,21 @@ name in the middle, what is said under it, a heading at the edge.
 - **Make the film…** makes everything of it at once ([A new film](#a-new-film)); **Shots from the
   script…** makes the shots of the scene the caret is in.
 
+### What the shots do not have yet
+
+When a scene has shots, the page marks what was written since, as the revised pages of a screenplay
+do: an asterisk in the right margin beside each line and each paragraph that is new, reads otherwise
+or stands elsewhere, and a dash where something is gone. Rest the pointer on a line to read what the
+shots still have. The list of scenes says which ones were rewritten.
+
+The panel **Scene** lists the same changes under **Rewritten since its shots**; a click on one goes
+to its words, or to its shot when it is gone. **What it does to them** tells for each change what
+becomes of the shots, and changes nothing. **Fit the shots** does it
+([A scene that is rewritten](film-editing.md#a-scene-that-is-rewritten)): shots whose lines stay
+keep their camera, light and acting. With **Then speak and act it** the new lines are spoken, the
+scene is acted and its subtitles are laid again, as far as the film has them; with **Take out shots
+nothing is left of** those go too. All of it is one step of the undo.
+
 ### The scene and its cast
 
 The panel **Scene** beside the script says what the chosen scene needs to become film: its set (or
@@ -957,6 +975,9 @@ timecode.
   flat colours, looks over the edit and markers at the playhead. **Sound…** searches the sounds the
   editor can make and plays them before one is laid in; **Sound file…**, or a file dropped on the
   timeline, imports one.
+- The button with the name of the cut (**Main**) lists the [other cuts](film-editing.md#other-cuts)
+  over the same scene. **New Cut from This One…** puts this one aside and goes on with a copy; a
+  click on another name brings that one into the film. **Remove** takes one away.
 - The right button, or a finger held down, opens the menu of what is there: transitions, speed,
   holds, mute, lock, level points.
 - Each drag is one operator ([film-editing.md](film-editing.md)) and one undo step when it is
@@ -1348,7 +1369,8 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 ## Limits
 
-- The script page has no revisions or coloured pages: **Save as file** keeps a draft.
+- The script page marks what its shots do not have yet, but has no revisions or coloured pages of
+  its own: **Save as file** keeps a draft.
 - Boards are drawn on one layer. Cards are dragged with a mouse; on a touch screen the arrows move
   them.
 - The microphone records lines of the script, one microphone at a time. Other sounds are recorded

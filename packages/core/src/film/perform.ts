@@ -1,3 +1,6 @@
+import { setStanceEvents, stanceEvents } from '../clips/act/posture';
+import { habitOf } from '../desk/characters/habit';
+import { bodyOfScene } from './manner';
 import { isActor } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
@@ -82,7 +85,11 @@ export interface PerformedScene {
 }
 
 /** The parts of an earlier performance whose keys nobody has touched since. */
-function untouched(doc: SceneDoc, acting: SceneActing | undefined, span: SceneSpan): Set<string> {
+export function untouchedActing(
+  doc: SceneDoc,
+  acting: SceneActing | undefined,
+  span: SceneSpan,
+): Set<string> {
   const parts = acting?.parts ?? [];
   return new Set(parts.filter((p) => doneInSpan(doc, p.object, span) === p.mark).map((p) => p.object));
 }
@@ -130,7 +137,7 @@ function performOnGround(
     faults: [],
   };
   const info = doc.getFilm().scenes[scene.number];
-  const ours = untouched(doc, info?.acting, span);
+  const ours = untouchedActing(doc, info?.acting, span);
   /** Whether what an object does in the scene may be written anew; else why not. */
   const kept = (id: string): string | null => {
     if (o.replace || ours.has(id) || doneInSpan(doc, id, span) === null) return null;
@@ -161,12 +168,14 @@ function performOnGround(
     if (asked) out.cast.push({ who, actor });
     people.push({ ...performerOf(doc, desk, who, meta, times, place), ...(aboard && { aboard }) });
   }
+  const mood = bodyOfScene(info?.mood ?? '');
   const plan = planPerformance({
     scene,
     times,
     people,
     ...placeOf(doc, desk, scene, info?.set ?? null, times, ours, sails),
     sun: sunOfScene(doc, scene.number),
+    mood,
     clip: (who, verb, rest, stance) => clipFor(isHumanoidKind(metas.get(who)!.kind), verb, rest, stance),
     door: (id, who, from, how) =>
       doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
@@ -205,7 +214,7 @@ function performOnGround(
     for (const id of ids) dropUnused(doc, id);
     const restore = workInScene(doc, ids, span);
     const spoken = (line: number) => heard.get(line)?.strip ?? null;
-    const writer = new PerformWriter(doc, times, span, spoken, out.faults);
+    const writer = new PerformWriter(doc, times, span, spoken, out.faults, scene.number, mood);
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
     writer.bodies(
@@ -257,11 +266,20 @@ export function clearActing(doc: SceneDoc, number: string): string[] {
   const { acting } = doc.getFilm().scenes[number] ?? {};
   const span = acting && sceneSpan(doc, number);
   if (!span) return [];
-  const ours = untouched(doc, acting, span);
+  const ours = untouchedActing(doc, acting, span);
   if (!ours.size) return [];
   doc.transact(() => {
     clearSceneFollow(doc, number);
-    for (const id of ours) clearSpan(doc, id, span);
+    for (const id of ours) {
+      clearSpan(doc, id, span);
+      const o = doc.getObject(id);
+      if (o)
+        setStanceEvents(
+          doc,
+          id,
+          stanceEvents(o).filter((e) => e.scene !== number),
+        );
+    }
     for (const id of ours) dropUnused(doc, id);
     const parts = acting.parts.filter((p) => !ours.has(p.object));
     const touches = acting.touches?.filter((t) => !ours.has(t.object));
@@ -285,6 +303,7 @@ function performerOf(
   return {
     ...stageBody(doc, desk, who, meta.id, times.start),
     face: !!meta.film,
+    habit: habitOf(meta).walk,
     at: place ? [...place.at] : [m[12], m[13], m[14]],
     yaw: place?.yaw ?? Math.atan2(-m[4], m[5]),
     floor: place?.floor ?? null,

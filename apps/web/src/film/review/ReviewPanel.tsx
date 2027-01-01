@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
-import { filmNotes, filmTimecode, markAccepted, type FilmFinding } from '@3d-editor/core';
+import { filmNotes, filmTimecode, markAccepted, type FilmCall, type FilmFinding } from '@3d-editor/core';
 import { prefs } from '../../app/prefs';
+import { isSlow, runInBackground } from '../../editor/background/run';
 import { registry, run } from '../../editor/editor';
 import { operatorWords } from '../../editor/words';
 import { filmRevisionOf, revisionOfPictures } from '../../project/revisions';
@@ -103,6 +104,14 @@ function approveAgain(s: PanelProps['s'], f: FilmFinding): void {
     findings: was.findings.filter((x) => x !== f && !(x.code === f.code && x.shot === f.shot)),
     ...(fresh ? { revision: revisionOfPictures(s) } : {}),
   };
+}
+
+/** Does what mends a finding, and looks again. */
+async function mend(s: PanelProps['s'], { operator, params }: FilmCall): Promise<void> {
+  const done = isSlow(operator)
+    ? (await runInBackground(s, operator, params))?.ok
+    : run(operator, params, 'ui');
+  if (done) await look(s);
 }
 
 async function look(s: PanelProps['s']): Promise<void> {
@@ -241,9 +250,7 @@ function Finding({ s, f }: PanelProps & { f: FilmFinding }) {
               type="button"
               class="btn"
               title={`${f.call.operator} ${JSON.stringify(f.call.params)}`}
-              onClick={() => {
-                if (run(f.call!.operator, f.call!.params, 'ui')) void look(s);
-              }}
+              onClick={() => void mend(s, f.call!)}
             >
               Do it
             </button>

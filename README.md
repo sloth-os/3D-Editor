@@ -93,14 +93,15 @@ editor can be improved from real usage.
   scenes, roles and lines; storyboards; a camera plan with everybody on their marks; 27 ready
   characters, people and creatures, and any other from a few numbers, with faces, hands, hair and
   clothes; figures from Mixamo, VRoid or Ready Player Me that act like them; 14 kinds of places in
-  60 variants with hours, weather and light that sets itself; 87 ready movements, motion capture
-  from BVH and FBX files, and `film.perform`, which acts what the script says with voices, moving
-  lips, and hair and coats that swing; fire, rain, snow, clouds, sea, cloth, ropes, swarms, crowds,
-  lightning and things that break; motion blur, focus, soft shadows, reflections, beams of light,
-  ink lines and 22 finished looks; spoken lines, a score and sound effects made without any
-  recording, or lines recorded from people, and a mix at the right loudness; an edit timeline that
-  plays the film with its sound; the rhythm of the cut in numbers, and cut lists for other programs;
-  checks that say what is wrong and what mends it. See [docs/film.md](docs/film.md).
+  60 variants with hours, weather and light that sets itself; 87 ready movements, 16 ways to walk
+  and stand, motion capture from BVH and FBX files, and `film.perform`, which acts what the script
+  says with voices, moving lips, and hair and coats that swing; fire, rain, snow, clouds, sea,
+  cloth, ropes, swarms, crowds, lightning and things that break; motion blur, focus, soft shadows,
+  reflections, beams of light, ink lines and 22 finished looks; spoken lines, a score and sound
+  effects made without any recording, or lines recorded from people, and a mix at the right
+  loudness; an edit timeline that plays the film with its sound; the rhythm of the cut in numbers,
+  and cut lists for other programs; checks that say what is wrong and what mends it. See
+  [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
   subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
   between exports, so a changed title or a new mix takes seconds. For editing, grading and
@@ -132,8 +133,9 @@ editor can be improved from real usage.
   browser), with CRDT merge-saving so concurrent devices never overwrite each other.
 - **Real-time collaboration** – every change syncs to all devices with the project open (Yjs
   CRDT over WebSockets, plus BroadcastChannel between tabs); presence avatars, remote selections,
-  "follow" another user's view; per-user undo.
-- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 58 tools to manage projects, inspect
+  "follow" another user's view; per-user undo. The server keeps earlier versions of a project:
+  compare, restore, or take single things back.
+- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 59 tools to manage projects, inspect
   scenes (`get_scene`, `get_object` and `get_mesh_data` report evaluated values and evaluation
   problems, `get_instances` where scattered instances are), run any operator (`run_operator`, or
   `batch` for many in one undo step), edit meshes, set materials, modifiers, keyframes and scene
@@ -244,6 +246,8 @@ npm run dev            # terminal 2, http://localhost:5173
 | `FFMPEG_PATH`                                      | `ffmpeg`                                                                                            | The ffmpeg program of video exports: a name on the `PATH` or a file path. Without it the server has no video export                                                                                                                                                                                                                                                   |
 | `EXPORT_DIR`                                       | `<DATA_DIR>/exports`                                                                                | Where video exports are written                                                                                                                                                                                                                                                                                                                                       |
 | `EXPORT_MAX_MB`, `EXPORT_TTL_HOURS`                | `20480`, `168`                                                                                      | Disk space all video exports may take, in MB, and how many hours finished exports are kept                                                                                                                                                                                                                                                                            |
+| `HISTORY`                                          | `true`                                                                                              | `false` (or `off`) keeps no earlier versions of projects (docs/storage-and-sync.md "Versions")                                                                                                                                                                                                                                                                        |
+| `HISTORY_MB`                                       | `1024`                                                                                              | Most megabytes of earlier versions kept of each project; the oldest unnamed ones go first                                                                                                                                                                                                                                                                             |
 | `EXPORT_MAX_QUEUED`                                | `8`                                                                                                 | Video exports that may wait to start; more are refused with code `QUEUE_FULL`                                                                                                                                                                                                                                                                                         |
 | `FILM_CACHE_MB`                                    | `20480`                                                                                             | Disk space the pictures of films kept between [film exports](docs/film-export.md#pictures-that-are-kept) may take, in MB; those used longest ago are deleted first, `0` keeps none                                                                                                                                                                                    |
 | `STORE_PROVIDERS`                                  | `builtin,khronos,polyhaven,sketchfab,polypizza` (and `catalog` with catalog URLs)                   | Model store providers, in search order                                                                                                                                                                                                                                                                                                                                |

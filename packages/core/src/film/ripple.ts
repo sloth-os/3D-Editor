@@ -1,3 +1,4 @@
+import { changeSavedCuts, savedCameraMarks } from './other-cuts';
 import { evaluateFCurve, keyframeHandle } from '../anim/fcurve';
 import { keyIndexAt, mapKeyTimes, SAME_KEY_FRAMES, settleHandles } from '../anim/keys';
 import { stripMark } from '../audio/picture/design';
@@ -11,7 +12,9 @@ import type { FCurve, FilmSceneInfo, ObjectData, ShotData, ShotFilmData, StripDa
 import { frameInput } from '../eval/frame-input';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
-import { placedByProgram, markCamera } from './camera-mark';
+import { OperatorError } from '../operators/context';
+import { cameraMark, markCamera, marksStand, movedMarks, placedByProgram } from './camera-mark';
+import { layMarksAgain } from './camera-marks';
 import { followsAction } from './cut';
 import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
@@ -104,8 +107,16 @@ function linesIn(doc: SceneDoc, film: FilmTimeline, shot: ShotData): ShotStillne
   return out;
 }
 
-/** Looks at a shot for the places where it can get longer or shorter without anybody seeing it. */
-export function shotStillness(doc: SceneDoc, shot: ShotData, film = filmTimeline(doc)): ShotStillness {
+/**
+ * Looks at a shot for the places where it can get longer or shorter without anybody seeing it. What those of `but` do
+ * counts for nothing: it is to be made anew.
+ */
+export function shotStillness(
+  doc: SceneDoc,
+  shot: ShotData,
+  film = filmTimeline(doc),
+  but: ReadonlySet<string> = new Set(),
+): ShotStillness {
   const [from, to] = [shot.frame_start, shot.frame_end];
   const n = to - from + 1;
   const byBody = new Map<string, Float64Array>();
@@ -164,7 +175,7 @@ export function shotStillness(doc: SceneDoc, shot: ShotData, film = filmTimeline
     const camera = id === shot.camera;
     const all = !clips.has(id) && (camera ? !follows && a.some((v) => v > 0.05) : movesThrough(a));
     if (all) through.set(id, doc.getObject(id)?.name ?? id);
-    else if (!camera) for (let i = 0; i < n; i++) moves[i] = Math.max(moves[i], a[i]);
+    else if (!camera && !but.has(id)) for (let i = 0; i < n; i++) moves[i] = Math.max(moves[i], a[i]);
   }
   // a camera that goes with somebody does as they do
   if (follows && shot.camera && [...through.keys()].some((id) => doc.getObject(id)?.type === 'ARMATURE'))
@@ -242,6 +253,44 @@ export function whereToWait(s: ShotStillness): { after: number; still: boolean }
   return after < 0 ? null : { after: s.from + after, still: false };
 }
 
+/**
+ * The frame time goes in after within a stretch of a shot, whatever is said there: the first one in which nothing moves
+ * (`last`: the last one), else the one with the least movement.
+ */
+export function whereStill(s: ShotStillness, from: number, to: number, last = false): number {
+  const a = Math.max(0, Math.min(from, s.to - 1) - s.from);
+  const b = Math.max(a, Math.min(to, s.to - 1) - s.from);
+  let best = last ? b : a;
+  for (let i = best; i >= a && i <= b; i += last ? -1 : 1) {
+    if (s.moves[i] < 1) return s.from + i;
+    if (s.moves[i] < s.moves[best]) best = i;
+  }
+  return s.from + best;
+}
+
+/**
+ * Up to `by` frames to take out of a stretch of a shot in which nothing moves, from its end, whatever is said there but
+ * the lines of `others`.
+ */
+export function stillFrames(
+  s: ShotStillness,
+  from: number,
+  to: number,
+  by: number,
+  others: readonly { from: number; to: number }[] = [],
+): FrameRange[] {
+  const out: FrameRange[] = [];
+  let left = Math.min(by, s.to - s.from + 1 - LEAST);
+  for (let f = Math.min(to, s.to); f >= Math.max(from, s.from) && left > 0; f--) {
+    if (s.moves[f - s.from] >= 1 || others.some((l) => f >= l.from && f < l.to)) continue;
+    const next = out[0];
+    if (next && next.from === f + 1) next.from--;
+    else out.unshift({ from: f, to: f });
+    left--;
+  }
+  return out;
+}
+
 /** The frames to take out of a shot so that it is `by` shorter; `moving`: some of them had movement. */
 export function whatToCut(
   s: ShotStillness,
@@ -303,8 +352,11 @@ function movedEvent(e: FaceEvent, map: ReturnType<typeof frameMap>): FaceEvent |
       const cues = e.cues.map(([f, v, s]): [number, number, number] => [f + by, v, s]);
       return { ...e, frame, end: e.end + by, cues };
     }
-    case 'idle':
-      return map.end(e.end) > frame ? { ...e, frame, end: map.end(e.end) } : null;
+    case 'idle': {
+      const cut = e.cut && ([map.start(e.cut[0]), map.end(e.cut[1])] as [number, number]);
+      if (map.end(e.end) <= frame || (cut && cut[1] < cut[0])) return null;
+      return { ...e, frame, end: map.end(e.end), ...(cut ? { cut } : {}) };
+    }
     case 'expression': {
       if (e.hold === null) return { ...e, frame };
       const held = map.end(e.frame + e.in + e.hold) - map.start(e.frame + e.in);
@@ -380,6 +432,11 @@ function movedShotFilm(
     });
   if (plan)
     patch.plan = { ...plan, lines: place(plan.lines), ...(plan.beats ? { beats: place(plan.beats) } : {}) };
+  if (film.camera_marks)
+    patch.camera_marks = movedMarks(
+      film.camera_marks,
+      (f) => map.start(was.frame_start + f) - now.frame_start,
+    );
   if (film.notes.some((x) => x.frame !== null))
     patch.notes = film.notes.map((x) =>
       x.frame === null
@@ -390,6 +447,17 @@ function movedShotFilm(
           },
     );
   return patch;
+}
+
+/** Lays the marks of a shot's camera at the frames they have now; false: that cannot be done any more. */
+function laidAnew(doc: SceneDoc, s: ShotData): boolean {
+  try {
+    layMarksAgain(doc, s, { words: false });
+    return true;
+  } catch (e) {
+    if (e instanceof OperatorError) return false;
+    throw e;
+  }
 }
 
 /** The places and the acting of a scene after the edit. */
@@ -462,14 +530,26 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
   const placed = getShots(doc)
     .filter((s) => placedByProgram(doc, s))
     .map((s) => s.id);
+  /** Cameras that stand as their marks laid them, with the frames of their shots. */
+  const marked = new Map(
+    getShots(doc).flatMap((s) => (marksStand(doc, s) ? [[s.id, s.frame_end - s.frame_start] as const] : [])),
+  );
   const designed = new Set(
     (info.sound_design?.strips ?? []).filter((d) => {
       const s = doc.getStrip(d.strip);
       return s && stripMark(s) === d.mark;
     }),
   );
+  const aside = savedCameraMarks(doc);
   const out = change();
-  for (const s of getShots(doc)) if (placed.includes(s.id)) markCamera(doc, s);
+  for (const s of getShots(doc)) {
+    if (placed.includes(s.id)) markCamera(doc, s);
+    const { camera_marks } = doc.getShotFilm(s.id);
+    if (!camera_marks || !marked.has(s.id)) continue;
+    // it follows its people through the time that was put in or taken out; else it only came to other frames
+    if (marked.get(s.id) !== s.frame_end - s.frame_start && laidAnew(doc, s)) continue;
+    doc.updateShotFilm(s.id, { camera_marks: { ...camera_marks, made: cameraMark(doc, s.camera) ?? '' } });
+  }
   markActing(doc, outdated, (number, parts) => {
     const span = sceneSpan(doc, number);
     const kept = mine.get(number);
@@ -488,6 +568,7 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       },
     });
   }
+  aside();
   return out;
 }
 
@@ -559,6 +640,7 @@ export function rippleFilm(
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);
   const markers = moveMarkers(doc, before, after, map);
+  changeSavedCuts(doc, (film) => void rippleFilm(film, edit));
   return {
     film: after.length - before.length,
     shots: after.shots
@@ -663,6 +745,18 @@ function spreadCurves(
 /** Scene frames of a film frame within a shot. */
 const inShot = (s: FilmShot, frame: number): number => s.shot.frame_start + (frame - s.start) * s.speed;
 
+/**
+ * After shots came into the cut: what lies on the film by itself goes on with its moment, and what lies under the whole
+ * scene lies under them too. `before`: the film as it was. Gives the names of music that was made for it.
+ */
+export function followCut(doc: SceneDoc, before: FilmTimeline): string[] {
+  const after = layFilm(filmCut(doc));
+  const same = { start: (f: number) => f, end: (f: number) => f };
+  const { music } = moveStrips(doc, before, after, same);
+  moveMarkers(doc, before, after, same);
+  return music;
+}
+
 /** Moves the strips: those about an action with it, others keep their distance from what they belong to. */
 function moveStrips(
   doc: SceneDoc,
@@ -671,6 +765,13 @@ function moveStrips(
   map: ReturnType<typeof frameMap>,
 ): { moved: number; sounds: string[]; music: string[] } {
   const now = new Map(after.shots.map((s) => [s.shot.id, s]));
+  const old = new Map(before.shots.map((s) => [s.shot.id, s]));
+  /** The places of the old film that shots have come into, each as a stretch without length. */
+  const came = after.shots.flatMap((s, i) => {
+    if (old.has(s.shot.id)) return [];
+    const next = after.shots.slice(i + 1).find((x) => old.has(x.shot.id));
+    return [{ start: next ? old.get(next.shot.id)!.start : before.length, length: 0 }];
+  });
   /** Where a film frame of the old film is in the new one. */
   const goes = (frame: number): number => {
     const s = before.shots.findLast((x) => x.start <= frame) ?? before.shots[0];
@@ -700,7 +801,7 @@ function moveStrips(
     }
     const begins = (t?.start ?? 0) + (patch.frame_start ?? strip.frame_start);
     const last = start + length;
-    const across = changed.filter((s) => start < s.start + s.length && last > s.start);
+    const across = [...changed, ...came].filter((s) => start < s.start + s.length && last > s.start);
     if (across.length && Number.isFinite(length)) {
       const beds =
         strip.loop ||

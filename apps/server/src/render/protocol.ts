@@ -13,6 +13,7 @@ import type {
   Vec4Tuple,
   ViewTransform,
 } from '@3d-editor/core';
+import type { HistoryAnswer, HistoryWork } from '../history/work';
 import type { FilmAnswers, FilmQuestion, FilmTopic } from '../film/ask';
 import type {
   FilmFrameRequest,
@@ -206,6 +207,10 @@ export type WorkerRequest =
   | { type: 'film-ask'; id: number; doc: DocRef; question: FilmQuestion }
   /** Things of a project for the library and project files (core library/work.ts). */
   | { type: 'library'; id: number; doc: DocRef; work: LibraryWork }
+  /** Works on a kept state of a project and the project as it is (history/work.ts). */
+  | { type: 'history'; id: number; doc: DocRef; work: HistoryWork }
+  /** Works on kept states alone: opens one, or compares two. */
+  | { type: 'history-state'; id: number; work: HistoryWork }
   /** Opens a project file (core library/work.ts). */
   | { type: 'project-open'; id: number; file: Uint8Array }
   /** Exports the document (glTF, OBJ, STL, PLY) off the event loop. */
@@ -287,6 +292,7 @@ export type WorkerResult =
   | FilmSoundResult
   | FilmAnswers[FilmTopic]
   | LibraryWorkAnswer
+  | HistoryAnswer
   | RawFrame
   | { ok: true };
 

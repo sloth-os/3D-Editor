@@ -291,7 +291,10 @@ and makes them. The plan is a function of the script and the parameters alone.
   close one. Who does something together is seen together. What somebody looks at follows the look:
   a small thing close, a building or something far away with the eyes of who looks. What happens to
   a thing somebody holds, close to somebody (`past her face`) or between two is seen with them. A
-  thing in capitals gets an insert, as large as the thing is.
+  thing in capitals gets an insert, as large as the thing is. Of "something scratches at the door"
+  the picture shows the door.
+- A word of the script finds the thing that bears it in its name: 'Firefly on the Rock' is a
+  firefly. Of several the one that was made for this scene alone comes first, then one of its set.
 - After a run of tight shots the scene opens again; a scene ends on its last reaction.
 - No two shots after another look the same: the size changes by at least a third, or the camera
   turns by at least 30°. All cameras of a scene stay on one side of the line between its two main
@@ -300,12 +303,15 @@ and makes them. The plan is a function of the script and the parameters alone.
   away that people are dots in it (less than a twentieth of its height) has no side of it.
 - Nobody is seen before the script has them come in; then the picture is cut to them. When one gives
   another something, throws it to them or takes it from them, both are in the picture.
+- A `SUPER:` lies on the picture of the sentence it stands with, one that stands first on the
+  picture that opens the scene. Several after one another go to one picture each; what is left over
+  at the end shares the last one, one under the other.
 - A shot lasts as long as what it shows needs: its line with a breath before and after, its action,
-  and at least the time an eye needs for its size (about 1 s for a face, 2 for a figure, 3 for a
-  place). Where characters play the roles and there is a place to play in, the action is walked
-  through first ([Acting the script](#acting-the-script)) and the scene cut by the time it takes: a
-  shot is not over before a thrown ball is caught, somebody sits, or is most of the way there.
-  `apply: false` tells the lengths by the words alone.
+  a title to be read, and at least the time an eye needs for its size (about 1 s for a face, 2 for a
+  figure, 3 for a place). Where characters play the roles and there is a place to play in, the
+  action is walked through first ([Acting the script](#acting-the-script)) and the scene cut by the
+  time it takes: a shot is not over before a thrown ball is caught, somebody sits, or is most of the
+  way there. `apply: false` tells the lengths by the words alone.
 
 | Style      | Cutting                                                            |
 | ---------- | ------------------------------------------------------------------ |
@@ -354,6 +360,9 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   [library](director-desk.md#camera-moves) are made to be read at a glance. Here a push-in comes
   nearer by a seventh of the way in a shot of up to five seconds and by a third in one of twelve; a
   camera turns, pans, tilts, slides and rises at a pace the eye goes along with.
+- It does not set off with the cut and stop at the next one: in a shot of more than three seconds it
+  rests for half a second before and after a move. A push-in waits for the line it goes in on, the
+  last one of whom the shot is of, and holds once that is said.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
@@ -378,6 +387,62 @@ that go, what `film.perform` had them do is taken back with them, but for what w
 The plan is kept in the shot (`shot_film` → `plan`): `purpose`, `who`, `what`, `text`, and `lines`
 with the frames they are heard at. Subtitles, checks and the description of the film read it.
 
+## A scene that is rewritten
+
+Scripts change while a film is made. The shots keep which lines and which action they show, in the
+words the script had then. `film.conform` lays them beside the script of today and brings the scene
+up to date: a shot whose lines stay keeps its camera, its light, its sounds and whatever else was
+done to it by hand. Without `apply` it only tells what changed and what it would do.
+
+| Parameter | Default       | What it does                                                                                       |
+| --------- | ------------- | -------------------------------------------------------------------------------------------------- |
+| `scene`   | the rewritten | A scene number, or a list of them                                                                  |
+| `apply`   | false         | true does what the answer tells                                                                    |
+| `style`   | as it was cut | How new shots are planned, as in [`film.shots_from_script`](#shots-from-the-script)                |
+| `pace`    | as it was cut | 2 cuts new action twice as fast                                                                    |
+| `remove`  | false         | Takes shots of which nothing is left out of the film                                               |
+| `finish`  | false         | Also runs the calls of `next`: speaks the new lines, has the scene acted, lays the subtitles again |
+
+Lines and sentences of the action are found by their words, and a line also by who says it at its
+place. Each of them is one of these:
+
+| `is`       | What it is                          | What becomes of it                                                                                                                                               |
+| ---------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KEPT`     | Word for word the same              | Nothing                                                                                                                                                          |
+| `REWORDED` | Other words in its place            | Its shot gets the time the new words need, or gives back what they leave where nothing moves. The voice, the subtitles and the mouth of the old words go         |
+| `NEW`      | No shot has it                      | It goes into the shot before or after it, if that shows who speaks or acts and does not get too long, else it gets shots of its own between them                 |
+| `GONE`     | The script does not have it anymore | Its voice, subtitles and mouth go, and its time where nothing else moves. A shot of which nothing is left is named in `left_over`; it goes only with `remove`    |
+| `MOVED`    | The same words elsewhere            | It is only told: [`film.reorder`](#the-time-of-the-film) puts its shot where it belongs now, or `film.shots_from_script {"replace": true}` covers the scene anew |
+
+- New shots are covered like the rest of the scene and fitted to their neighbours: their camera
+  stays on the same side of the line, nobody is seen twice in a row at nearly the same size, and
+  where both neighbours have the same light, hour or look of their own, they have it too. They are
+  named between them (`4-025`).
+- A long take that shows everybody takes new lines in, however long it gets. One that does not show
+  who speaks is parted there, and the new shot goes between its halves. A camera with
+  [marks of its own](#several-pictures-in-one-shot) is not parted: the answer names it in
+  `not_done`, for you to give it a mark or to part it where you want it.
+- A silent picture of somebody who listens takes the line they are given there.
+- Everybody who was in the scene keeps their place and their poses in every shot there was, also
+  when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where).
+- A `SUPER:` counts like a sentence: its title gets the new words, comes onto the picture it stands
+  with in the script, or goes. One you laid over another picture stays there. A film whose titles
+  were all taken out gets none.
+- Time goes in and out as with [`film.shot_time`](#the-time-of-the-film): what comes after moves
+  along and stays as it was. A camera that moves all through a shot does so over its new length.
+- [Approved shots](#approved-shots) keep their length: what is new goes beside them, and what cannot
+  is named in `not_done`.
+- A line that a person recorded keeps its take, and its time, until there is another one; the answer
+  says so.
+
+```json
+{ "op": "film.conform", "params": { "scene": 4 } }
+```
+
+`next` in the answer has the calls that finish the scene: `sound.speak_script` for the lines that
+have no voice, `film.perform` (what was acted by hand stays), `film.subtitles` if the film has some.
+`film.check` tells `line_without_shot` for lines nobody hears and `scene_rewritten` for the rest.
+
 ## Acting the script
 
 `film.perform` has the characters of a scene do and say what the script says, on the frames its
@@ -401,7 +466,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `crosses the square`, `walks across the yard`                                                            | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                                                                                                                                                           |
 | `stops`, `pauses`, `stays`                                                                               | They stand where the way has brought them, and breathe                                                                                                                                                                                                                                                                       |
 | `comes in`, `leaves`, `runs out into the yard`                                                           | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                                                                                                             |
-| `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it. It must have its way before: keys, or an effect                                                                                                                                                                                                            |
+| `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it, and on past the cut; `steps out and follows it` is one way without a stop. It must have its way before: keys, or an effect                                                                                                                                 |
 | `steps back from the fire`, `paces`                                                                      | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                                                                                                                                                            |
 | `sits down on the bench beside her`                                                                      | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                                                                                                                                               |
 | `kneels`, `lies down`, `gets up`                                                                         | The movement from one to the other. Who has to walk or to pick something up gets up first                                                                                                                                                                                                                                    |
@@ -420,6 +485,38 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `smiles`, `in tears`, `(angry)`                                                                          | An expression, from there until the shot is over or another feeling comes                                                                                                                                                                                                                                                    |
 | `waves`, `laughs`, `points at the tower` …                                                               | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                                                                                                                                                         |
 
+**In what manner.** How they go comes from the verb, from what is said beside it and in brackets
+before a line, from how they feel, and from who they are. The
+[styles](film-animation.md#walks-and-stances) of all of these come together in the walk, and the
+last three in how they stand, sit, talk and wait.
+
+| The script says                                                                     | They go                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------- |
+| `trudges`, `slogs`, `shambles`, `dragging his feet`                                 | tired                                 |
+| `plods`, `lumbers`, `waddles`, `heavily`, `with a heavy bag`                        | heavy                                 |
+| `limps`, `hobbles`, `with a bad leg`, `(limping)`                                   | limping; who hobbles is old too       |
+| `shuffles`, `totters`, `stiffly`, `stooped`, `with a stick`                         | old                                   |
+| `marches`, `like a soldier`                                                         | marching                              |
+| `storms out`, `stomps to the door`                                                  | angry                                 |
+| `strides`, `struts`, `swaggers`, `saunters`, `chin up`, `head held high`            | proud, the last but one only a little |
+| `sneaks`, `creeps`, `prowls`, `slinks`, `tiptoes`, `stealthily`; `quietly` (a hint) | sneaky                                |
+| `skips`, `prances`, `bounces`, `with a spring in her step`                          | skipping; happy                       |
+| `staggers`, `lurches`, `stumbles`, `drunk`, `unsteadily`                            | drunk                                 |
+| `lightly`, `gracefully`, `nimbly`                                                   | light                                 |
+| `shivering`, `freezing`                                                             | cold, standing too after `shivers`    |
+| `flees`, `scurries`; `cowers`, `trembles`                                           | afraid                                |
+| `head down`, `with slumped shoulders`                                               | sad                                   |
+
+- **Feelings** go into the body as they go into the face: sad, angry, proud, tired, afraid, happy.
+  From the word on, over about a second, until another one or the end of the scene.
+- **The scene's mood** (`film.scene {"mood": "sad and quiet"}`) gives everybody in it a little of
+  it.
+- **Habit:** Grandpa walks like Grandpa. By habit and feeling they also go slower or faster than the
+  verb has it, and the scene is given the time.
+- **By hand wins:** a `character.stance` that holds in the scene is kept in place of what the script
+  says of feelings; a walk with a `style` of your own is a change by hand like any other, left alone
+  unless `replace` is true.
+
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
 them a moment later. Everybody looks up when somebody comes in or does something, and looks at a
@@ -429,10 +526,11 @@ with the first word. They start at a bang. In between they breathe, blink, shift
 a figure has no face, the face is left out.
 
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
-begins when they are done with the one before. Nobody runs because a shot is short. Where the
-picture is cut as they set off, only the end of a long way is walked. When something still comes a
-second late or more, the answer names it in `late`, with the shot it is in: make that shot longer,
-or the shots anew with `film.shots_from_script {"scene": "2", "replace": true}`.
+begins when they are done with the one before. Nobody runs because a shot is short, and nobody
+sprints to make up for lost time: who sets off late is there late. Where the picture is cut as they
+set off, only the end of a long way is walked. When something still comes a second late or more, the
+answer names it in `late`, with the shot it is in: make that shot longer, or the shots anew with
+`film.shots_from_script {"scene": "2", "replace": true}`.
 
 **What it cannot act.** The answer says so in `not_acted`, with the sentence and why: a thing nobody
 has made, a verb the library has no movement for, something that should move or change by itself and
@@ -522,7 +620,9 @@ It answers what the picture then shows at the first and at the last frame of the
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
 before them (`hidden_by`). A warning says when the camera stands in something, or when something
 right before the lens covers the picture. As much of the move is made as the shot has time and room
-for, unless `amount` says how much.
+for, unless `amount` says how much, with a rest before and after it, as in the shots from the
+script. To hold for longer, or to set off at a certain word, give the camera
+[marks](#several-pictures-in-one-shot).
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a
@@ -531,6 +631,66 @@ place of the set it starts there.
 A camera placed so counts as placed by hand: `film.perform` and `film.shots_from_script` leave it
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
 cameras of a scene anew.
+
+### Several pictures in one shot
+
+An operator gets marks: hold on the two of them, push in on "You knew?", go to the hand on the
+table, turn with Otto when he walks to the window. `marks` says them, two to twelve, from the
+picture the shot begins with:
+
+```json
+{
+  "op": "film.camera",
+  "params": {
+    "shot": "4-030",
+    "marks": [
+      { "who": "Mila", "framing": "medium", "side_deg": 35, "lens_mm": 40, "focus": "Mila" },
+      { "on": "You knew", "framing": "close_up", "travel": 2.5 },
+      { "on": "lays the key", "look": "Key" },
+      { "time": 9, "look": "Otto", "then": "TURN" },
+      { "time": 12, "lands": true, "who": "Otto", "framing": "medium_close", "side_deg": -40 }
+    ]
+  }
+}
+```
+
+| Field of a mark                                                  | What it is                                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `time`                                                           | When the camera sets off for it: seconds of the film from the beginning of the shot                                        |
+| `on`                                                             | Or the words at which it does: of a line heard in the shot, or of an action in it                                          |
+| `lands`                                                          | `true`: the camera is there at that moment, and sets off before                                                            |
+| `travel`                                                         | Seconds on the way; without it as long as an operator would take for the way, the turn and the zoom                        |
+| `who`, `framing`, `distance`, `side_deg`, `height`, `spot`, `at` | Where the camera is then, as above                                                                                         |
+| `look`, `x`, `y`, `lens_mm`, `focus`                             | What it looks at, where that lies in the picture, the lens, what is sharp, as above                                        |
+| `path`                                                           | `ARC` goes round whom both marks are on, `STRAIGHT` does not; without it whichever is free, round them for more than 25°   |
+| `then`                                                           | Once it is there: `STAY` stands still, `TURN` turns with whom it looks at (so without it), `FOLLOW` goes along beside them |
+
+What a mark does not say stays as it was at the mark before.
+`{"on": "You knew", "framing": "close_up"}` goes closer to the same person from the same side;
+`{"time": 4, "look": "Otto"}` turns where the camera stands; `{"time": 4, "focus": "Otto"}` only
+pulls the focus; `{"time": 4, "lens_mm": 85}` zooms. Once a mark has a focus, the focus goes to whom
+a later mark looks at.
+
+- The camera sets off gently and comes to rest gently, and it waits at a mark until the next one
+  calls. Where the next one calls before it is there, it goes through the mark without stopping.
+- Marks without `time` and `on` are spread over the time between the others, or over the shot, with
+  half a second of rest at both ends when the shot is longer than three seconds.
+- Whom it looks at stays where they are in the picture while it moves: the aim is blended in the
+  picture, not in the room. Small stirs of a body do not move the camera.
+- `move: "handheld"` lets the whole shot breathe, `aboard` ties all of its marks to a boat or a
+  cart, `f_stop` is that of the whole shot. Any other move is a mark of its own.
+
+The answer tells for each mark when the camera sets off and when it is there, whom the picture shows
+then, how large, and what hides them; warnings say where the way goes through a wall or through
+somebody, and where it is faster than anybody can follow. The keys it writes are as few as show the
+same picture, so the curves can be changed by hand in the Graph Editor.
+
+The marks are kept with the shot. Trims, splits and `film.shot_time` move them along. `film.perform`
+lays them anew where the people are now. Where somebody has moved since, or words come at another
+time, `film.check` says `marks_outdated`, and `{shot, marks: "AGAIN"}` lays them by what is there
+now. A camera that somebody has changed by hand is left alone by all of them, until it is asked to
+go through its marks `AGAIN`. One call with a new place, `{shot, who: "Otto"}`, replaces them by a
+camera with one picture.
 
 ### Plants before the lens
 
@@ -620,7 +780,8 @@ tied to the shot stay with the action. The answer says by how many frames the en
 (`counted_in`: film frames, which are not scene frames at another `speed` than 1), and a warning
 when the shot now shows scene frames another shot shows too. The scene's places and acting stay
 good: a trim or a split does not make them outdated, and a scene that begins earlier than its places
-were keyed has them keyed before its new beginning.
+were keyed has them keyed before its new beginning. A line that goes on over a split is known to
+both halves, each with the words that are heard in it, and so is a sentence of the action.
 
 `scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.
@@ -909,6 +1070,45 @@ the look, the sky, every person, every set, every other lamp and thing. Names ma
 nor does what happens in other shots. Sounds, titles and notes are not part of an approval.
 `remove: true` takes it back.
 
+### Other cuts
+
+Another order, a shorter version, an ending that somebody doubts: a cut is put aside under a name,
+and another one tried over the same scene.
+
+| Operator          | Parameters            | What it does                                                    |
+| ----------------- | --------------------- | --------------------------------------------------------------- |
+| `film.cut_save`   | `name`, `replace?`    | Puts a copy of the cut aside                                    |
+| `film.cut_use`    | `name`, `present_as?` | Makes a cut the one in the film; the present one is put aside   |
+| `film.cut_remove` | `name`                | Removes a cut that was put aside                                |
+| `film.cuts`       |                       | The cut in the film and those put aside, with shots and seconds |
+
+```json
+{ "op": "film.cut_save", "params": { "name": "Short" } }
+{ "op": "film.cut_use", "params": { "name": "Short" } }
+{ "op": "desk.shot_remove", "params": { "shots": ["2-030"] } }
+{ "op": "film.cut_use", "params": { "name": "Main" } }
+```
+
+The cut in the film is called `Main` until `present_as` gives it another name. Nothing is written
+over: using a cut puts the present one aside first, under its own name.
+
+- **A cut holds** the shots, their speed, holds, gaps, transitions, looks, plans and notes, the
+  strips (sounds, titles, subtitles), and the markers. Approvals belong to the cut they were given
+  in: they go aside and come back with it.
+- **All cuts share** the scene: cameras, people, acting, lamps, sets, sounds, script, and the
+  settings of the film. A camera that is moved in one cut is moved in all, and one that a cut put
+  aside sees through stays when its shot leaves the film.
+- **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
+  aside as well: their shots show the same acting as before. An approved shot that gets another
+  length by it is not approved any more. Other changes of scene time
+  (`desk.brief_update`) move the cut in the film alone.
+- At most 20 cuts are put aside. Each takes about 100 KB in the project for a film of 34 shots, and
+  they go along when it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps
+  those put aside since.
+
+What is made, looked at and exported is the cut in the film. In the browser the cuts are a menu over
+the edit timeline ([film-interface.md](film-interface.md#the-edit-timeline)).
+
 ## Checks
 
 `film.check {scene?, shots?, min_severity?, continuity?, motion?, accepted?}` (`filmChecks(doc)`)
@@ -926,6 +1126,8 @@ timecode and a line of text, as the operator answers them.
 | `no_script`              | info     | The film has shots but no script                                                 |
 | `no_shots`               | warning  | The film has a script but no shots                                               |
 | `scene_without_shots`    | warning  | No shot belongs to a scene                                                       |
+| `line_without_shot`      | warning  | Nobody hears a line that was written after its scene got shots: none has it      |
+| `scene_rewritten`        | warning  | A scene's script has changed otherwise since its shots were made                 |
 | `scene_number_twice`     | warning  | Two scenes have the same number                                                  |
 | `role_not_cast`          | info     | A character has no actor                                                         |
 | `no_scene`               | info     | A shot belongs to no scene                                                       |
@@ -943,6 +1145,7 @@ timecode and a line of text, as the operator answers them.
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
+| `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |

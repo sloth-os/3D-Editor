@@ -1,6 +1,8 @@
 import type { Vec3 } from '../math/types';
 import type { ScriptBeat } from './beats';
 import { moodOf, type ScriptDeed } from './deeds';
+import type { StyleMix } from '../desk/characters/gait-styles';
+import { bodyOfMood, mannerInWords, mannerOfDeed, stayingManner } from './manner';
 import { deedShares, DOOR, getsUp, GOES, goesSomewhere, paceOf, worksDoor } from './going';
 import { PerformHands } from './perform-hands';
 import type { ActTime } from './perform-moves';
@@ -148,7 +150,9 @@ class Performance extends PerformHands {
         if (done && !k) this.s.leave(b.text, time.from, done);
       });
       // when it really begins: its first act by whoever it is about
-      const acts = this.s.acts.slice(before).filter((a) => a.who === first.b.who && a.type !== 'LOOK');
+      const acts = this.s.acts
+        .slice(before)
+        .filter((a) => a.who === first.b.who && a.type !== 'LOOK' && a.type !== 'CARRY');
       const began = acts.length ? Math.min(...acts.map((a) => a.from)) : Math.max(time.from, 0);
       if (acts.length && (engaged > planned || at > planned)) this.s.delay(b.text, planned, began);
       this.order = Math.max(this.order, began);
@@ -219,6 +223,9 @@ class Performance extends PerformHands {
     this.s.now = from;
     const { verb } = d;
     const at = { ...t, from };
+    p.manner = mannerOfDeed(d);
+    const stays = stayingManner(d);
+    if (stays) this.carry(p, stays, from, b.text, verb);
     const drops = DROPS.test(verb) ? this.goals.seatFor(p, d, b, true) : null;
     if (drops) return this.settle(p, 'sit', drops, at, b.text);
     const stance = this.stanceOf(p, d);
@@ -430,11 +437,20 @@ class Performance extends PerformHands {
     text: string,
   ): void {
     p.mood = mood.expression;
+    const styles = bodyOfMood(mood);
+    if (Object.keys(styles).length) this.carry(p, styles, from, text, mood.expression);
     if (!p.b.face) return;
     // a face does not change back while the picture shows it
     const shot = shotAt(this.o.times, from);
     const until = Math.max(to + this.frames(0.8), from + this.frames(2), shot ? shot.end + 1 : 0);
     this.s.acts.push({ type: 'FACE', who: p.b.who, from, to: until, text, ...mood });
+  }
+
+  /** From here on they carry themselves as they feel. */
+  private carry(p: Player, styles: StyleMix, from: number, text: string, feels: string): void {
+    if (!p.b.person) return;
+    p.feels = styles;
+    this.s.acts.push({ type: 'CARRY', who: p.b.who, from, to: from + this.frames(1), text, styles, feels });
   }
 
   // --------------------------------------------------------------------------------------- lines
@@ -447,6 +463,8 @@ class Performance extends PerformHands {
     for (const x of [p, ...this.s.others(p)]) this.keepsSight(x, t.from - 5);
     this.gaze.speaks(p, listener, l, t.from, t.to);
     if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
+    const manner = l.parenthetical ? mannerInWords(l.parenthetical) : {};
+    if (Object.keys(manner).length) this.carry(p, manner, t.from - 2, l.text, l.parenthetical);
     if (p.b.face)
       this.s.acts.push({ type: 'SPEAK', who: p.b.who, from: t.from, to: t.to, text: l.text, line: l.index });
     if (t.to - t.from > this.frames(HANDS_S)) {

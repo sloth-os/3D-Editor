@@ -4,6 +4,7 @@ import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3
 import { SIDES, eulerOf, rotEuler, sideSign, vadd, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import { humanRotations } from '../../desk/characters/poses';
+import { postureNumbers, type PostureNumbers, type StyleMix } from '../../desk/characters/gait-styles';
 import { HAND_SHAPES, anglesToRotations, type HandShape } from '../../character/hand-shape';
 import {
   DEG,
@@ -21,6 +22,7 @@ import {
   type ArmAim,
   type Place,
 } from './body';
+import { hangsBeside } from './hang';
 import { betweenVec, beyondNumber, beyondVec, knotsOf, spanAt, valueAt, type Knot, type Span } from './track';
 import {
   HAND_PLACES,
@@ -53,6 +55,10 @@ export interface PerformOptions {
   base?: (t: number, frame?: number) => BodyPose;
   /** Leave hips and legs to `base`. */
   upper?: boolean;
+  /** How the figure carries itself at a second of the clip (styles of desk/characters/gait-styles.ts). */
+  posture?: (t: number) => StyleMix;
+  /** How they carry themselves in the pose underneath, which says it again after its last key. */
+  underneath?: (t: number) => StyleMix;
   /** A shift of the small life, so that two bodies do not breathe together. */
   phase?: number;
 }
@@ -189,6 +195,8 @@ export class Performance {
   /** On a seat higher than the shins: metres the feet hang over the floor; and how much one sits at a second. */
   private hang = 0;
   private sat: Num = [];
+  /** How the figure carries itself while its arms are posed. */
+  private carries: PostureNumbers | null = null;
 
   constructor(
     readonly body: ActBody,
@@ -345,6 +353,38 @@ export class Performance {
     };
   }
 
+  /** What a change of their stance adds to back and head of the pose underneath. */
+  private changeAt(t: number): PostureNumbers | null {
+    const { posture, underneath } = this.opts;
+    if (!posture || !underneath) return null;
+    const was = underneath(t);
+    if (posture(t) === was) return null;
+    const [now, before] = [this.postureAt(t), this.postureAt(t, undefined, was)];
+    const some = now ?? before;
+    if (!some) return null;
+    const out = { ...some };
+    for (const n of Object.keys(out) as (keyof PostureNumbers)[])
+      out[n] = (now?.[n] ?? 0) - (before?.[n] ?? 0);
+    return out;
+  }
+
+  /** What the figure's own way to carry itself adds at a second. */
+  private postureAt(t: number, z?: number, mix?: StyleMix): PostureNumbers | null {
+    if (!this.opts.posture) return null;
+    const c = this.clip;
+    const lies = [c.from, c.to ?? c.from].map((s) => (s === 'lie' ? 0 : 1));
+    const k = lies[0] + (lies[1] - lies[0]) * smooth(t / c.seconds);
+    if (k <= 0) return null;
+    // on a seat, on the knees or on the ground the legs have nothing of it
+    const height = z ?? this.num(this.hips.z, t, 1);
+    const low = c.hips ? 1 - smooth((height - 0.8) / 0.14) : 0;
+    const p = postureNumbers(mix ?? this.opts.posture(t), low);
+    if (!p) return null;
+    for (const n of ['drop', 'width', 'toeOut'] as const) p[n] *= 1 - low;
+    if (k < 1) for (const n of Object.keys(p) as (keyof PostureNumbers)[]) p[n] *= k;
+    return p;
+  }
+
   // ---------------------------------------------------------------- legs
 
   /** The hips' offset (character space) and rotation at a second. */
@@ -352,7 +392,8 @@ export class Performance {
     const l = this.life(t);
     const L = this.body.legLen;
     const g = this.strength;
-    const height = z ?? this.num(this.hips.z, t, 1);
+    const own = this.postureAt(t, z);
+    const height = (z ?? this.num(this.hips.z, t, 1)) - (own?.drop ?? 0);
     return {
       at: [
         (this.num(this.hips.x, t) + 0.005 * l.k * l.slow) * L,
@@ -360,7 +401,7 @@ export class Performance {
         (height - 1) * L,
       ],
       rot: [
-        rad(g * this.num(this.hips.pitch, t)),
+        rad(g * this.num(this.hips.pitch, t) - (own?.tuck ?? 0)),
         rad(g * this.num(this.hips.turn, t) + 0.5 * l.k * l.sway),
         rad(-g * this.num(this.hips.roll, t) - 0.35 * l.k * l.slow),
       ],
@@ -436,10 +477,11 @@ export class Performance {
     const hangs = this.hang ? clamp(this.num(this.sat, t), 0, 1) : 0;
     const step = hangs ? null : this.stepAt(S, t);
     const on = step?.t ?? t;
-    const [x, y] = [this.num(k.x, on) * L, this.num(k.y, on) * L];
+    const own = this.opts.posture ? this.postureAt(t) : null;
+    const [x, y] = [(this.num(k.x, on) + 0.1 * (own?.width ?? 0)) * L, this.num(k.y, on) * L];
     const z = (this.num(k.z, t) + (step?.up ?? 0)) * L + hangs * this.hang;
     const heel = this.num(k.heel, t) + 16 * hangs * Math.min(1, this.hang / (0.12 * L));
-    const yaw = rad(s * this.num(k.turn, on));
+    const yaw = rad(s * (this.num(k.turn, on) + 0.6 * (own?.toeOut ?? 0)));
     const Rz = rotZ(yaw);
     const R = multiply4(Rz, rotEuler([rad(heel), 0, 0]));
     // the toes stay flat under a heel that lifts, and stretch once the back of the foot lies down
@@ -545,6 +587,11 @@ export class Performance {
       side: -g * this.num(this.chest.side, t) + 0.5 * l.k * l.slow,
       chestTwist: g * this.num(this.chest.turn, t) - 0.7 * l.k * l.sway,
     }).rot;
+    const own = base ? this.changeAt(t) : this.postureAt(t);
+    if (own) {
+      r.spine[0] += rad(0.6 * own.lean + 0.15 * own.curl + 0.5 * own.tuck);
+      r.chest[0] += rad(0.4 * own.lean + 0.85 * own.curl);
+    }
     for (const bone of ['spine', 'chest'] as const) {
       const from = base ? (base.rot[bone] ?? this.neutral[bone]) : this.neutral[bone];
       rot[bone] = this.clip.chest || !base ? vadd(from, r[bone]) : from;
@@ -561,10 +608,11 @@ export class Performance {
     const b = this.body;
     const l = this.life(t);
     const g = this.strength;
+    const carried = base ? this.changeAt(t) : this.postureAt(t);
     const own = multiply4(
       rotEuler([0, 0, rad(g * this.num(this.head.turn, t) + 0.5 * l.k * l.sway)]),
       multiply4(
-        rotEuler([rad(g * this.num(this.head.nod, t) + 0.4 * l.k * l.breath), 0, 0]),
+        rotEuler([rad(g * this.num(this.head.nod, t) + 0.4 * l.k * l.breath + (carried?.chin ?? 0)), 0, 0]),
         rotEuler([0, rad(g * this.num(this.head.tilt, t) + 0.4 * l.k * l.slow), 0]),
       ),
     );
@@ -579,7 +627,7 @@ export class Performance {
       rad(clamp(e[1] / DEG, -42, 42)),
       rad(clamp(e[2] / DEG, -80, 80)),
     ];
-    const poke = rad(this.num(this.head.poke, t) + 10 * b.stoop);
+    const poke = rad(this.num(this.head.poke, t) + 10 * b.stoop + (carried?.poke ?? 0));
     const share = rotEuler([0.4 * held[0] + poke, 0.4 * held[1], 0.4 * held[2]]);
     rot.neck = this.turnTo('neck', posed, multiply4(chest, share));
     placeBone(b, posed, 'neck', rot.neck);
@@ -616,7 +664,14 @@ export class Performance {
         flat: 0,
       };
     }
-    return this.placeAim(S, b.places.get(`hang.${S}`)!, { t: 0 }, posed);
+    const aim = this.placeAim(S, b.places.get(`hang.${S}`)!, { t: 0 }, posed);
+    const own = this.carries;
+    if (!own) return aim;
+    // the arms hang as the figure carries them: bent, before the body, away from it
+    const by = turnDir(rotZ(Math.atan2(deltaOf(b, posed, 'chest')[1], deltaOf(b, posed, 'chest')[0])), [
+      ...sideways(S, hangsBeside(own)),
+    ] as Vec3);
+    return { ...aim, wrist: vadd(aim.wrist, vscale(by, b.armLen)) };
   }
 
   private placeAim(S: Side, p: Place, k: ArmKey, posed: ReadonlyMap<string, Mat4>): ArmAim {
@@ -711,11 +766,17 @@ export class Performance {
       // the wrist stands back from the place by the hand that gets there
       const goal = aim.wrist;
       const rot: Record<string, Vec3> = {};
+      let best = { wrist: goal, miss: goal, far: Infinity };
+      let step = 0.7;
       for (let i = 0; i < 9; i++) {
         solveArm(b, posed, S, aim, rot);
         const hand = posed.get(`hand.${S}`)!;
-        const reach = transformPoint3(hand, [0, touch * b.handLen, 0]);
-        aim = { ...aim, wrist: vadd(aim.wrist, vscale(vsub(goal, reach), 0.7)) };
+        const miss = vsub(goal, transformPoint3(hand, [0, touch * b.handLen, 0]));
+        const far = length3(miss);
+        // a wrist that gives (`flat`) can throw the hand to and fro about its place: then by half the way
+        if (far > best.far) step /= 2;
+        else best = { wrist: aim.wrist, miss, far };
+        aim = { ...aim, wrist: vadd(best.wrist, vscale(best.miss, step)) };
       }
       aim.mark = { at: goal, touch, share: 1 };
     }
@@ -735,16 +796,19 @@ export class Performance {
     const thumb = this.num(k.thumb, t);
     const s = spanAt(k.at, t, this.loop) as Span<ArmKey> | null;
     // the shoulder goes up with an arm that lifts
-    const up = this.num(this.shoulders[S], t);
+    const own = this.postureAt(t);
+    // (the arm of a pose underneath hangs as it was carried there)
+    this.carries = was ? null : own;
+    const up = this.num(this.shoulders[S], t) + (own?.shrug ?? 0);
     const shoulder = (raise: number) => {
-      rot[`shoulder.${S}`] = [rad(raise), 0, 0];
+      rot[`shoulder.${S}`] = [rad(raise), 0, rad(-sideSign(S) * (own?.round ?? 0))];
       placeBone(b, posed, `shoulder.${S}`, rot[`shoulder.${S}`]);
     };
     const breath = 0.8 * this.life(t).k * this.life(t).breath;
     shoulder(up + breath);
     const root = () => headOf(frameUnder(b, posed, `upper_arm.${S}`));
     const aimNow = (): ArmAim => {
-      if (!s) return { ...this.restAim(S, posed, was), bend, thumb };
+      if (!s) return { ...this.restAim(S, posed, was), bend: bend + (this.carries?.wrist ?? 0), thumb };
       const at = (x: Knot<ArmKey>) => this.armAim(S, x.v, posed, was, bend, thumb);
       if (s.b === s.c || s.u <= 0) return at(s.b);
       const [B, C] = [at(s.b), at(s.c)];

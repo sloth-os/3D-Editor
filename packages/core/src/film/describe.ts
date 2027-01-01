@@ -5,11 +5,12 @@ import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
 import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
+import { marksStand } from './camera-mark';
 import { filmChecks } from './checks';
 import { filmNotes, noteDrawn, noteState, noteWords } from './notes';
 import { roleActor } from './stage-shots';
 import { titlePlain } from './title-layout';
-import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
+import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame, type FilmShot } from './timeline';
 
 /*
  * The whole film told in words and in data: for an agent, or a person who opens a project somebody else
@@ -17,6 +18,17 @@ import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timel
  */
 
 const round = (v: number): number => Math.round(v * 100) / 100;
+
+/** The marks of a shot's camera as a director said them, with when it sets off for each and when it is there. */
+function marksTold(s: FilmShot, fps: number) {
+  const { marks } = s.film.camera_marks!;
+  const seconds = (f: number): number => round(f / fps / s.speed);
+  return marks.map(({ from, to, saw: _, ...words }) => ({
+    leaves_s: seconds(from),
+    there_s: seconds(to),
+    ...words,
+  }));
+}
 
 /** The film as data (scenes, shots with their film time, strips, sounds, what is missing) and as text. */
 export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolean; checks?: boolean } = {}) {
@@ -55,6 +67,12 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
               angle: s.shot.angle,
               height: s.shot.height,
               move: s.shot.move,
+              ...(s.film.camera_marks
+                ? {
+                    camera_marks: marksTold(s, fps),
+                    ...(marksStand(doc, s.shot) ? {} : { camera_changed_by_hand: true }),
+                  }
+                : {}),
               subjects: s.shot.subjects.map((id) => object(id)),
               who: plan?.who ?? [],
               shows: plan?.text ?? s.shot.notes,

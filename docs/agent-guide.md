@@ -715,11 +715,12 @@ costs](film-effects.md#what-it-costs-and-what-to-use-when). Put them into the sc
 scene, `fx.dissolve` lets somebody vanish, and `texture.dress` gives a whole set its boards and
 bricks in one call.
 
-You can go back at any step. When the script of a scene changes,
-`film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes
-alone; after that `film.perform` and `sound.score` make theirs anew too. What was changed by hand is
-left as it is unless `replace` says otherwise, and `film_check` says when the acting no longer fits
-the shots.
+You can go back at any step. When the script of a scene changes, `film.conform {scene}` tells what
+that asks of its shots, and with `apply: true` does it: shots whose lines stay keep their cameras
+and all that was done to them, new lines get shots, and `finish: true` has them spoken and acted
+too. `film.shots_from_script {scene, replace: true}` forgets the shots of a scene and covers it
+anew. Neither touches the other scenes. What was changed by hand is left as it is unless `replace`
+says otherwise, and `film_check` says when the acting no longer fits the shots.
 
 ### A film in twenty calls
 
@@ -826,6 +827,16 @@ already. It lists the library, and with `project` what another project offers.
 
 [library.md](library.md) says what comes along with each kind of thing.
 
+### When something good was lost
+
+A project remembers what it was: the server keeps a state before your first change, before every
+operator that replaces much, and whenever you ask for it. Keep one under a name before a bold step:
+`project_history {project, do: "save", name: "Before the storm"}`. When shots turn out worse than
+they were, `{do: "compare", state}` says what is otherwise, `film_frames {state}` shows the film as
+it was, and `{do: "take", state, shots: ["2-040"]}` or `things: ["Mila"]` brings that back and
+leaves the rest of your work alone. `{do: "restore"}` goes back to all of it. Do not build again
+from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
+
 ### Looking
 
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
@@ -841,6 +852,11 @@ already. It lists the library, and with `project` what another project offers.
   `film.camera {shot, who: "Tove", framing: "close_up", side_deg: 30, lens_mm: 85, focus: "Tove"}`
   puts it before a face, `{shot, at, look, x: 0.33}` to a point with somebody on a third. It answers
   what is seen, so most of it is right before you draw it.
+- **One shot can hold several pictures.** In `film.camera {shot, marks: [...]}` the first mark is
+  the picture it begins with; `{on: "the cellar", framing: "close_up"}` then pushes in when the word
+  falls, and `{on: "goes to the door", look: "Karl"}` turns with Karl. Use it where a cut would
+  break something: a confession, somebody who gets up and goes, a discovery. A camera that waits and
+  then moves for a reason looks like a person held it; one that drifts from cut to cut does not.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
 - What the director wants as it is, such as a line crossed on purpose, accept:
@@ -859,6 +875,10 @@ about, look at the same frames again, and then say what you did with
 do what it asks for, answer it without `done` and go on with the next. A note `for` somebody else is
 theirs.
 
+To try another order or a shorter version, put the cut aside first: `film.cut_save {name}`, then
+`film.cut_use {name}` and change that one; `film.cut_use {name: "Main"}` brings the first one back
+([film-editing.md](film-editing.md#other-cuts)).
+
 A shot the director has approved (`film.approve`) stays as it is. An operator that would change it
 refuses and says who approved it: work on something else, or ask; do not take an approval back that
 is not yours. When you change a lamp, a set or a character that other shots show too,
@@ -873,7 +893,7 @@ a shot is done.
 | Somebody does not do what the script says | `film.perform` tells it in `not_acted`: the library has no such movement, or the set has no such thing. Use another verb, make the thing, or add the movement with `action.apply` |
 | Rain or fireflies in every scene          | An effect without `scene` belongs to all of them: `fx.update {effect, scene}`                                                                                                     |
 | A thing of one scene stands in another    | `film.scene {number, only: [...]}` keeps it to its scene                                                                                                                          |
-| The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. Without `replace` it keeps what was changed by hand                                                                        |
+| The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. `film.conform` fits a rewritten script into the shots there are                                                            |
 | Faces too dark at night                   | Light them, not the scene: `light_rig.auto` again after a change, or `light_rig.add {rig, subject, shot}` for one person                                                          |
 | The music stops before the film does      | Titles and credits came later: call `sound.score` again, it replaces the old one                                                                                                  |
 | A line cannot be understood               | `film_listen` says how far it stands above the rest; `film.strip_update {gain_db}` of the line, or less music there                                                               |

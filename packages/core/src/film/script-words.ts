@@ -55,7 +55,8 @@ const VERBS: Readonly<Record<Exclude<ActKind, 'STATE' | 'WAIT'>, string>> = {
     'drift follow chase approach step stagger limp dash sprint skip hop tiptoe sneak creep slide roll gallop trot ' +
     'sail soar descend ascend head move circle dance travel pass paddle row skate trudge stride wade plod scurry ' +
     'scamper dart bolt speed glide spin tumble land dive slip balance pace shuffle back hike pedal steer reverse sink ' +
-    'bounce charge dodge hover jog join lunge meet plunge retreat roam scramble stomp strut stumble swerve wobble',
+    'bounce charge dodge hover jog join lunge meet plunge retreat roam scramble stomp strut stumble swerve wobble ' +
+    'saunter amble hobble swagger totter lumber slog slink prowl waddle prance shamble lurch',
   ENTER: 'enter arrive appear emerge return',
   EXIT: 'exit leave depart disappear vanish flee escape',
   HANDLE:
@@ -216,6 +217,7 @@ const LIVELY = new Set(
   (
     'walk run climb jump leap crawl march rush hurry wander stroll swim chase stagger limp dash sprint skip hop ' +
     'tiptoe sneak creep trot gallop dance paddle row skate trudge stride wade plod scurry scamper dart shuffle hike ' +
+    'saunter amble hobble swagger totter lumber slog slink prowl waddle prance shamble lurch ' +
     'pedal ride steer take pick grab lift put place set push pull throw catch give offer pour drink eat cook cut write ' +
     'draw paint type wipe wash fold tie build fix hammer unwrap unlock lock knock carry drag dig plant wrap pack ' +
     'reach feed brush mix stir bake sew load unload tug polish clean bring fetch squeeze toss scoop dip unfold untie ' +
@@ -542,6 +544,32 @@ export function verbObject(sentence: string, verb: ScriptVerb): string {
   )
     ? ''
     : text;
+}
+
+/** Words that say that somebody or something is there, and not who or what. */
+const WHOEVER = /^(?:(?:some|any|every|no)(?:thing|body|one)|no one)\b/i;
+/** Where that is, when it can be seen: 'in the yard' is all of the place. */
+const SEEN_THERE =
+  /^(?:at|on|under|beneath|behind|beside|near|by|above|below|against|over|from|through|inside|beyond)$/i;
+
+/**
+ * What a picture can show of something the script does not name: 'Something scratches at the door' the door, 'Someone
+ * laughs outside' nothing (''). Null when the sentence says who or what it is about.
+ */
+export function shownOfWhoever(sentence: string, subject: string): string | null {
+  if (!WHOEVER.test(subject)) return null;
+  const words = scriptWords(sentence);
+  for (let i = 1; i < words.length - 1; i++) {
+    if (
+      !SEEN_THERE.test(words[i].word) ||
+      !/^(?:the|an?|his|her|its|their|our|my|your)$/i.test(words[i + 1].word)
+    )
+      continue;
+    const what = verbObject(sentence, { at: i, base: '', kind: 'STATE' });
+    const noun = headNoun(what).toLowerCase();
+    if (noun && !isSurrounding(noun) && !NO_THING.test(noun)) return what;
+  }
+  return '';
 }
 
 /** What stands or lies where it is, whatever its verb: a road climbs, a tower rises over the roofs. */

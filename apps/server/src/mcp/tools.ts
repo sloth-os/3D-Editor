@@ -77,6 +77,7 @@ import { registerFilmResource, registerFilmTools } from './film-tools';
 import { firstSentence, operatorSignature, searchOperators } from './operator-search';
 import { registerVideoTools } from './video-tools';
 import { registerStoreTools } from './store-tools';
+import { registerHistoryTools } from './history-tools';
 import { registerLibraryTools } from './library-tools';
 import { registerBriefTools } from './brief-tools';
 import { registerStateTools } from './state-tools';
@@ -3387,6 +3388,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
   registerFilmTools(tool, ctx);
   registerStoreTools(tool, ctx);
   registerLibraryTools(tool, ctx);
+  registerHistoryTools(tool, ctx);
   registerBriefTools(tool, ctx);
   registerStateTools(tool, ctx);
 }

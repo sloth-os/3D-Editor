@@ -1,3 +1,5 @@
+import { idleOf } from '../../desk/characters/gait-styles';
+import { stancesOf } from './posture';
 import type { Mat4, Vec3 } from '../../math/types';
 import { length3, normalize3, transformDirection3 } from '../../math/vec3';
 import type { ActionChannel, ActionData, FCurve, Keyframe, ObjectData } from '../../doc/types';
@@ -55,6 +57,8 @@ export interface ApplyClipOptions {
   hold?: number;
   /** Metres the clip carries the figure, for clips that travel. */
   travel?: number;
+  /** Seconds into a clip that goes round at which it begins (standing about: by the name, no two are in step). */
+  start?: number;
 }
 
 export interface AppliedClip {
@@ -496,7 +500,9 @@ export function applyClip(
   const body = actBody(meta, arm);
   const o = doc.getObject(meta.id)!;
   const fps = doc.getScene().fps;
-  const speed = opts.speed ?? 1;
+  const stances = stancesOf(doc, meta);
+  const about = clip.group === 'idle' && stances ? idleOf(stances(opts.frame)) : null;
+  const speed = (opts.speed ?? 1) * (about?.pace ?? 1);
   const warnings: string[] = [];
   const from = opts.frame;
   const one = Math.max(2, Math.round((clip.seconds * fps) / speed));
@@ -574,13 +580,23 @@ export function applyClip(
   if (opts.layer === 'lower') def = { ...def, ...NO_UPPER };
   const gesture = returns(clip) || (layer === 'upper' && !clip.loop);
   const phase = seedOf(meta.name);
+  const waits = clip.group === 'idle' && !!clip.loop && !clip.hits && !clip.contacts && !clip.face;
+  const start = clip.loop
+    ? (opts.start ?? (waits ? clip.seconds * ((phase * 7.3 + 0.113 * from) % 1) : 0))
+    : 0;
+  // (what is underneath stays as its last key has it)
+  const lastUnder = stances ? lastBodyKey(doc, meta.id) : 0;
   const make = (c: HumanClip, based: boolean) =>
     new Performance(body, c, {
       seat: opts.seat,
-      strength: opts.strength,
+      strength: (opts.strength ?? 1) * (about?.size ?? 1),
+      ...(stances ? { posture: (t: number) => stances(from + (strip ? 0 : frameOf(t - start))) } : {}),
       upper: layer === 'upper',
       phase,
-      ...(based ? { base: (t: number) => under.at(from + frameOf(t)) } : {}),
+      ...(based ? { base: (t: number) => under.at(from + frameOf(t - start)) } : {}),
+      ...(based && stances
+        ? { underneath: (t: number) => stances(Math.min(lastUnder, from + frameOf(t - start))) }
+        : {}),
     });
   const strip = opts.as === 'strip';
   const based = !strip && (gesture || layer === 'upper' || !legs || clip.group !== 'idle');
@@ -598,7 +614,7 @@ export function applyClip(
   const times = Array.from({ length: total + 1 }, (_v, i) =>
     Math.min(
       clip.loop ? Infinity : clip.seconds,
-      ((i <= holdFrame ? i : Math.max(holdFrame, i - held)) * k) / fps,
+      ((i <= holdFrame ? i : Math.max(holdFrame, i - held)) * k) / fps + start,
     ),
   );
   const poses = perf.sample(times, 1 / fps);
@@ -647,7 +663,7 @@ export function applyClip(
       poses.length > cycle
         ? poses.slice(0, cycle + 1)
         : perf.sample(
-            Array.from({ length: cycle + 1 }, (_v, i) => (i * k) / fps),
+            Array.from({ length: cycle + 1 }, (_v, i) => (i * k) / fps + start),
             1 / fps,
           );
     const channels: ActionChannel[] = [];
@@ -847,6 +863,17 @@ function onTheHead(
     }
   }
   return spans;
+}
+
+/** The last frame at which a key or a strip moves the body of a figure. */
+export function lastBodyKey(doc: SceneDoc, id: string): number {
+  let last = -Infinity;
+  for (const c of doc.listFCurves(id))
+    if (c.target_type === 'object' && /^pose\.bones\["(?:hips|spine|chest|thigh|upper_arm)/.test(c.path))
+      last = Math.max(last, c.keyframes.at(-1)?.frame ?? -Infinity);
+  for (const t of doc.getObject(id)?.nla_tracks ?? [])
+    for (const s of t.strips) last = Math.max(last, s.frame_end);
+  return last;
 }
 
 /** Frames of a clip at a frame rate. */

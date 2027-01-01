@@ -19,7 +19,11 @@ import type { VoiceLine } from './lines';
 const plain = (t: string): string => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
 /** The subtitles of a line: theirs by their words, near where it is heard. */
-function subtitlesOf(doc: SceneDoc, l: VoiceLine, at: { start: number; length: number }) {
+export function subtitlesOf(
+  doc: SceneDoc,
+  l: Pick<VoiceLine, 'speaker' | 'text'>,
+  at: { start: number; length: number },
+) {
   const film = filmTimeline(doc);
   const near = film.fps;
   const text = ` ${plain(l.text)} `;

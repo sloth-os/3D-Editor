@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { habitSchema } from './habit-spec';
 import {
   HUMANOID_DEFAULT_HEIGHTS,
   type HumanoidKind,
@@ -263,6 +264,7 @@ export const characterSpecSchema = z.object({
     .describe(
       'What the character wears, one item for each part of the body (an empty list: nothing, barefoot)',
     ),
+  habit: habitSchema.optional(),
   detail: z
     .number()
     .int()
@@ -594,7 +596,7 @@ function definedOf<T extends object>(o: T): Partial<T> {
 /** `changes` over `base`: single fields replace, the build, hair, face and eyes field by field, clothes as a whole. */
 export function mergeCharacterSpec(base: CharacterSpec, changes: CharacterSpec): CharacterSpec {
   const merged: CharacterSpec = { ...base, ...definedOf(changes) };
-  for (const key of ['build', 'coat', 'hair', 'face', 'eyes'] as const)
+  for (const key of ['build', 'coat', 'hair', 'face', 'eyes', 'habit'] as const)
     if (base[key] && changes[key])
       Object.assign(merged, { [key]: { ...base[key], ...definedOf(changes[key]) } });
   return merged;

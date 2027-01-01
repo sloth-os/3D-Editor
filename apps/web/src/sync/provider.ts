@@ -298,6 +298,14 @@ export class SyncProvider {
     this.send(encodeJsonFrame(MSG_CONTROL, { kind: 'ping', t }));
   }
 
+  /**
+   * Asks the server to keep the project as it is, before changes that follow (docs/storage-and-sync.md "Versions").
+   * What is written after this reaches the server after it.
+   */
+  keep(why: string): void {
+    if (this.sentState) this.send(encodeJsonFrame(MSG_CONTROL, { kind: 'keep', why }));
+  }
+
   private scheduleReconnect(): void {
     if (this.destroyed || this.reconnectTimer) return;
     const delay = Math.min(30_000, 500 * 2 ** Math.min(this.retries++, 6)) * (0.75 + Math.random() * 0.5);

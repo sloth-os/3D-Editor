@@ -66,9 +66,10 @@ const build: Estimator = (ctx, p) => {
   };
 };
 
-/** Heap a model takes while it is read, laid straight and written (measured: 1,150 to 1,920 a vertex), and its shapes. */
+/** Heap a model takes while it is read, laid straight and written (measured: 1,150 to 1,920 a vertex). */
 const MODEL_PER_VERTEX = 3_000;
-const MODEL_PER_SHAPED_VERTEX = 120;
+/** And for every vertex of every shape it came with (measured: 41 with a hundred shapes of 200,000 vertices). */
+const MODEL_PER_SHAPED_VERTEX = 64;
 /** What the shapes of a face add: fifty at the most, on a mesh that may have had one (bytes a vertex). */
 const MODEL_SHAPES = 50 * 12;
 

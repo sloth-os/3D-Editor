@@ -63,7 +63,8 @@ import {
   pairPoints,
   type LineOfAction,
 } from '../desk/line';
-import { freeView, shotPace } from '../desk/free-view';
+import { freeView } from '../desk/free-view';
+import { movingFrames, shotPace } from '../desk/moving';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -95,6 +96,8 @@ import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/check
 import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { whileStill } from '../eval/still';
+import { movingMarks } from '../film/camera-mark';
+import { savedCameras } from '../film/other-cuts';
 import { keepApproved } from '../film/settled';
 import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
@@ -330,6 +333,7 @@ function poseShot(
     frame_end: shot.frame_end,
     amount: room?.amount,
     lift: room?.lift,
+    moving: movingFrames(ctx.doc, { ...shot, move }),
     seed: shot.id,
     subjects: shot.subjects,
     start: pose ?? undefined,
@@ -2653,14 +2657,22 @@ function shotUpdate(ctx: OperatorContext, p: ShotUpdateParams) {
   let solve: SolvedShot | null = null;
   // the shot's keys follow it to its new range (a solve then replaces them there); the other shots
   // on the camera keep their views
-  if (saved.camera && saved.camera === old.camera && rangeChanged)
-    retimeCameraRange(
+  if (saved.camera && saved.camera === old.camera && rangeChanged) {
+    const pace = (saved.frame_end - saved.frame_start) / Math.max(1, old.frame_end - old.frame_start);
+    movingMarks(
       doc,
-      saved.camera,
-      [old.frame_start, old.frame_end],
-      [saved.frame_start, saved.frame_end],
-      cameraHolds(stored, saved.camera, saved.frame_start, saved.frame_end, saved.id),
+      saved,
+      (f) => f * pace,
+      () =>
+        retimeCameraRange(
+          doc,
+          saved.camera!,
+          [old.frame_start, old.frame_end],
+          [saved.frame_start, saved.frame_end],
+          cameraHolds(stored, saved.camera!, saved.frame_start, saved.frame_end, saved.id),
+        ),
     );
+  }
   if (resolve) {
     const how = { enforce_line: true, fit_plan: true, keep_lens: false, ...filmSolve(doc) };
     solve = solveShotCameras(ctx, [saved.id], how)[0] ?? null;
@@ -2681,7 +2693,7 @@ function shotRemove(ctx: OperatorContext, p: { shots: string[]; delete_cameras: 
   setShots(doc, kept);
   const deleted: string[] = [];
   if (p.delete_cameras) {
-    const still = new Set(kept.map((s) => s.camera).filter((c): c is string => !!c));
+    const still = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
     for (const s of removed)
       if (s.camera && !still.has(s.camera) && !deleted.includes(s.camera)) deleted.push(s.camera);
     doc.removeObjects(deleted);
@@ -2779,6 +2791,10 @@ function cameraMove(
     frame_start: start,
     frame_end: end,
     amount: p.amount,
+    moving:
+      shot && start === shot.frame_start && end === shot.frame_end
+        ? movingFrames(doc, { ...shot, move: p.move })
+        : undefined,
     seed: shot?.id ?? camera,
     subjects,
     scene: desk,
@@ -2976,7 +2992,7 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
       id: 'desk.shot_remove',
       label: 'Remove Shots',
       description:
-        'Remove shots from the cut; with delete_cameras their cameras too (a camera another shot uses stays). ' +
+        'Remove shots from the cut; with delete_cameras their cameras too (one that another shot or a cut put aside uses stays). ' +
         'Returns the removed shots.',
       category: 'Desk',
       poll: pollObjectMode,

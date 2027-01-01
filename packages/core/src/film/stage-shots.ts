@@ -8,6 +8,7 @@ import { defaultTransition } from '../doc/film-defaults';
 import { lyingInShots, tieCamera } from '../desk/aboard';
 import { jumpCut } from '../desk/checks';
 import { freeAmount, outsideIn } from '../desk/free-view';
+import { movingFrames } from '../desk/moving';
 import {
   boxCenter,
   DeskScene,
@@ -52,7 +53,7 @@ import {
   shotSamples,
 } from '../desk/solver';
 import { SceneEvaluator } from '../eval/evaluate';
-import { keptFrom } from '../eval/shot-scene';
+import { keptFrom, ownScenes } from '../eval/shot-scene';
 import { whileStill } from '../eval/still';
 import { effectBody } from '../fx/seen';
 import { swarmBox, swarmOf, type SwarmData } from '../fx/swarm';
@@ -111,9 +112,9 @@ const WHERE_IT_IS =
 /**
  * The object the script means by a thing: 'the PAPER BOAT' is 'Paper Boat', 'Boat.002' or a landmark
  * labelled 'paper boat'. `set`: the set of its scene: an object of it is preferred, and those of other sets
- * do not show there. `scene`: the script scene: what is kept to others is not there. What is only named after
- * its set (the walls of a living room) is not what is called so: that is the place. `fits`: what alone will do.
- * Null when none fits.
+ * do not show there. `scene`: the script scene: what was made for it is preferred, what is kept to others is not
+ * there. What is only named after its set (the walls of a living room) is not what is called so: that is the place.
+ * `fits`: what alone will do. Null when none fits.
  */
 export function thingNamed(
   doc: SceneDoc,
@@ -162,7 +163,8 @@ export function thingNamed(
       (has.size - told.length) * 0.5 -
       (is ? 0 : 3) -
       (o.parent ? 1 : 0) +
-      (own && own === set ? 1 : 0);
+      (own && own === set ? 1 : 0) +
+      (scene !== undefined && ownScenes(o)?.includes(scene) ? 1 : 0);
     if ((!best || score > best.score) && (!fits || fits(o.id))) best = { id: o.id, score };
   }
   return best?.id ?? null;
@@ -300,6 +302,7 @@ export function shotsOfPlan(
         frame: Math.round(b.at * fps),
         length: Math.max(1, Math.round(b.length * fps)),
       })),
+      ...(p.caption ? { caption: p.caption } : {}),
     },
     shot: {
       id: s.ids?.[i] ?? newShotId(),
@@ -839,6 +842,7 @@ function placeView(
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     amount,
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: s.subjects,
     start: pose,
@@ -971,6 +975,7 @@ function startAt(ctx: OperatorContext, scene: DeskScene, s: ShotData, start: Cam
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     amount: freeAmount(scene, s, start, sees),
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: s.subjects,
     start,
@@ -1064,6 +1069,7 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: [],
     start: up ?? outlook(...seen),

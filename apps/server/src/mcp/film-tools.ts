@@ -147,8 +147,9 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     { project: projectArg, ...filmFramesShape },
     async ({ project, ...a }, extra) => {
       const p = await ctx.agent.project(project);
+      const of = a.state ? { id: p.id, scene: (await ctx.history.scene(p.id, a.state)).scene } : p;
       const seen = await working(extra, 'Drawing the film', (call) =>
-        ctx.film.look(p, lookRequest(p.scene, a), call),
+        ctx.film.look(of, lookRequest(of.scene, a), call),
       );
       const n = seen.looks.length;
       const head = [

@@ -16,9 +16,11 @@ import {
   type ShotData,
   type Vec3,
 } from '../src';
-import { crowdIn, filmPace } from '../src/desk/free-view';
+import { crowdIn } from '../src/desk/free-view';
 import { PAN_DEG } from '../src/desk/moves';
+import { filmPace, movingFrames } from '../src/desk/moving';
 import { hiddenBehind } from '../src/desk/stand';
+import { isCalled } from '../src/film/stage-marks';
 import { filmEditor } from './film-script-fixture';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
 
@@ -104,6 +106,80 @@ describe('the pace of a film’s camera moves', () => {
     const shot = getShots(doc)[0];
     const at = (f: number) => new DeskScene(doc).camera(shot.camera!, f)!.position;
     expect(share(at(1), at(48)) / long).toBeCloseTo(1, 1);
+  });
+});
+
+describe('the rests of a film’s camera', () => {
+  const push = { framing: 'medium', angle: 'front', subjects: ['Anna'], move: 'push_in' };
+  const line = (speaker: string, frame: number, length: number, n: number) => ({
+    ...{ line: n, speaker, text: 'You knew?', skip: 0 },
+    ...{ frame, length },
+  });
+  /** A shot of ten seconds, what is said in it, and its camera placed again. */
+  function said(y: Yard, lines: ReturnType<typeof line>[], o: Record<string, unknown> = {}) {
+    const { shot } = film(y, { ...push, frame_end: 240, ...o });
+    y.doc.updateShotFilm(shot.id, {
+      plan: { purpose: 'SINGLE', who: ['ANNA'], what: '', text: '', lines },
+    });
+    y.ok('desk.shot_solve', { shots: [shot.id] });
+    const now = getShots(y.doc).find((s) => s.id === shot.id)!;
+    const scene = new DeskScene(y.doc);
+    return { shot: now, near: (f: number) => apart(scene.camera(now.camera!, f)!.position, [0, 0, 1.4]) };
+  }
+
+  it('keeps it still for half a second before and after its move', () => {
+    const { near } = said(yard(), []);
+    expect(near(13)).toBeCloseTo(near(1), 6);
+    expect(near(228)).toBeCloseTo(near(240), 6);
+    expect(near(40)).toBeLessThan(near(1) - 0.01);
+    expect(near(200)).toBeGreaterThan(near(240) + 0.01);
+    // it does not overshoot
+    const way = Array.from({ length: 240 }, (_, i) => near(i + 1));
+    expect(way.every((d, i) => !i || d <= way[i - 1] + 1e-6)).toBe(true);
+  });
+
+  it('pushes in as the line begins that it goes in on, and holds once it is said', () => {
+    const lines = [line('ANNA', 5, 40, 0), line('BEN', 60, 20, 1), line('ANNA', 96, 60, 2)];
+    const { near } = said(yard(), [...lines, line('BEN', 170, 30, 3)]);
+    expect(near(96)).toBeCloseTo(near(1), 6);
+    expect(near(110)).toBeLessThan(near(1) - 0.005);
+    expect(near(157)).toBeCloseTo(near(240), 6);
+    // a short word leaves it a second and a half, and one at the very end is not waited for
+    const short = said(yard(), [line('ANNA', 50, 6, 0)]);
+    expect(short.near(60)).toBeGreaterThan(short.near(87) + 0.01);
+    const late = said(yard(), [line('ANNA', 210, 24, 0)]);
+    expect(late.near(200)).toBeLessThan(late.near(1) - 0.05);
+  });
+
+  it('leaves short shots, moves that go along, and a desk that is no film as they were', () => {
+    const y = yard();
+    const range = { frame_start: 1, frame_end: 240 };
+    expect(movingFrames(y.doc, { ...range, move: 'pan_left' })).toEqual([13, 228]);
+    expect(movingFrames(y.doc, { ...range, move: 'pan_left', frame_end: 72 })).toBeUndefined();
+    for (const move of ['tracking_follow', 'handheld', 'whip_pan', 'rack_focus', null] as const)
+      expect(movingFrames(y.doc, { ...range, move }), String(move)).toBeUndefined();
+    const { doc, ok } = filmEditor();
+    expect(movingFrames(doc, { ...range, move: 'pan_left' })).toBeUndefined();
+    ok('desk.actor_add', { kind: 'woman', name: 'Anna' });
+    ok('desk.shot_add', { name: 'A', ...range, ...push });
+    const at = (f: number) => new DeskScene(doc).camera(getShots(doc)[0].camera!, f)!.position;
+    expect(apart(at(13), at(1))).toBeGreaterThan(0.001);
+  });
+
+  it('rests in every move that goes from one picture to another', () => {
+    for (const move of ['orbit_left', 'crane_up', 'tilt_down', 'dolly_right', 'dolly_zoom'] as const) {
+      const y = yard();
+      const { shot } = film(y, { ...push, move, frame_end: 240 });
+      const scene = new DeskScene(y.doc);
+      const at = (f: number) => {
+        const v = scene.camera(shot.camera!, f)!;
+        return [...v.position, ...v.forward, v.lens / 50];
+      };
+      const moved = (a: number, b: number) => Math.hypot(...at(a).map((v, i) => v - at(b)[i]));
+      expect(moved(1, 13), move).toBeLessThan(1e-4);
+      expect(moved(228, 240), move).toBeLessThan(1e-4);
+      expect(moved(13, 228), move).toBeGreaterThan(0.02);
+    }
   });
 });
 
@@ -554,6 +630,23 @@ describe('shots from the script in a set', () => {
     // where something is, is not what it is
     expect(thingNamed(y.doc, 'the hollow behind the lighthouse', y.yard)).toBeNull();
     expect(thingNamed(y.doc, 'the lighthouse by the hollow', y.yard)).toBe(tower);
+    // (also in what somebody calls a thing)
+    expect(isCalled('Firefly on the Rock', 'firefly')).toBe(2);
+    expect(isCalled('Firefly on the Rock', 'rock')).toBe(1);
+  });
+
+  it('takes what was made for the scene, before what shows in all of them', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', {
+      text: 'EXT. YARD - NIGHT\n\nRain.\n\nEXT. MEADOW - NIGHT\n\nA FIREFLY glows.\n',
+    });
+    const lit = (name: string, x: number, scene?: string) =>
+      e.ok('fx.swarm', { count: 1, name, path: [{ frame: 1, at: [x, 0, 1] }], ...(scene ? { scene } : {}) });
+    lit('The First Firefly', 500);
+    lit('Firefly on the Rock', 0, '2');
+    const named = (scene?: string) => e.doc.getObject(thingNamed(e.doc, 'the firefly', null, scene)!)!.name;
+    expect(named('2')).toBe('Firefly on the Rock');
+    expect(named('1')).toBe('The First Firefly');
   });
 
   /** The shots a script gives in the clearing of a small forest, and where their cameras stand at first. */

@@ -1,13 +1,15 @@
 import { z } from 'zod';
+import type { StyleMix } from '../desk/characters/gait-styles';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { getShots } from '../desk/shots';
-import type { OperatorContext } from '../operators/context';
+import { OperatorError, type OperatorContext } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
 import { clearSceneFollow } from '../clips/follow-track';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
-import { placedByProgram } from './camera-mark';
+import { marksStand, placedByProgram } from './camera-mark';
+import { layMarksAgain } from './camera-marks';
 import { asList, listed, refs, refuse, sceneNumberParam } from './params';
 import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
@@ -32,14 +34,21 @@ const STANCE_WORDS = {
   lie: 'lies down',
 } as const;
 
+/** 'old 0.7, sad 0.5'. */
+const stylesInShort = (mix: StyleMix): string =>
+  Object.entries(mix)
+    .map(([s, a]) => `${s} ${round(a)}`)
+    .join(', ');
+
 /** What somebody does in a few words, for a caller who cannot see it. */
 function inWords(a: Act): string {
   switch (a.type) {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
+      const manner = a.style ? `, ${stylesInShort(a.style)}` : '';
       const speed = a.speed;
       if (a.backwards) return `steps back ${round(a.length)} m to ${point(a.points[a.points.length - 1])}`;
-      return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s)`;
+      return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s${manner})`;
     }
     case 'CUT':
       return a.shown
@@ -63,6 +72,8 @@ function inWords(a: Act): string {
       return `looks at ${a.target.type === 'WHO' ? a.target.who : a.target.what}`;
     case 'FACE':
       return `${a.expression} (${round(a.amount)})`;
+    case 'CARRY':
+      return `stands and sits ${stylesInShort(a.styles)} from here on`;
     case 'SPEAK':
       return 'speaks';
   }
@@ -95,7 +106,9 @@ const hasShots = (doc: SceneDoc, s: ScriptScene): boolean =>
 function filmAgain(ctx: OperatorContext, s: ScriptScene, how: 'AUTO' | 'AGAIN' | 'KEEP') {
   const { doc } = ctx;
   const mine = getShots(doc).filter((x) => x.enabled && doc.getShotFilm(x.id).scene === s.number);
-  const planned = mine.filter((x) => x.camera && doc.getShotFilm(x.id).plan);
+  // a camera with marks goes through them again, where its people are now
+  const marked = mine.filter((x) => x.camera && doc.getShotFilm(x.id).camera_marks?.marks.length);
+  const planned = mine.filter((x) => x.camera && doc.getShotFilm(x.id).plan && !marked.includes(x));
   const free =
     how === 'KEEP' ? [] : how === 'AGAIN' ? planned : planned.filter((x) => placedByProgram(doc, x));
   const done = free.length
@@ -106,6 +119,17 @@ function filmAgain(ctx: OperatorContext, s: ScriptScene, how: 'AUTO' | 'AGAIN' |
       ).solved
     : [];
   const placed = new Set(done.map((x) => x.id));
+  const approved = doc.approvedShots();
+  for (const x of how === 'KEEP' ? [] : marked) {
+    if (approved.has(x.id) || (how === 'AUTO' && !marksStand(doc, x))) continue;
+    try {
+      for (const why of layMarksAgain(doc, x).warnings) ctx.report('WARNING', `Shot ${x.name}: ${why}`);
+      placed.add(x.id);
+    } catch (e) {
+      if (!(e instanceof OperatorError)) throw e;
+      ctx.report('WARNING', `The camera of shot ${x.name} stays as it is: ${e.message}`);
+    }
+  }
   return {
     placed: mine.filter((x) => placed.has(x.id)).map((x) => x.name),
     kept: mine.filter((x) => x.camera && !placed.has(x.id)).map((x) => x.name),

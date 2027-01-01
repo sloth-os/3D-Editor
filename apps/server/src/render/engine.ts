@@ -52,6 +52,7 @@ import {
   type FilmSoundRequest,
   type FilmSoundResult,
 } from './film';
+import { historyWork, type HistoryAnswer, type HistoryWork } from '../history/work';
 import type {
   APNGInit,
   AutoViewResult,
@@ -236,6 +237,11 @@ export class RenderEngine {
   /** Work for the library on the project of `ref` (core library/work.ts). */
   library(ref: DocRef, work: LibraryWork): LibraryWorkAnswer {
     return libraryWork(this.document(ref).doc, work);
+  }
+
+  /** Work on a kept state of the project of `ref` (history/work.ts). */
+  async history(ref: DocRef | null, work: HistoryWork): Promise<HistoryAnswer> {
+    return historyWork(ref && this.document(ref).doc, work);
   }
 
   private evictDocuments(): void {

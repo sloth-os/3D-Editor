@@ -8,6 +8,7 @@ import type {
   ReportLevel,
   RunResult,
 } from '@3d-editor/core';
+import { keepBefore } from '../history/keep-before';
 import type { ProjectSession } from '../project/session';
 import { telemetry } from '../telemetry/telemetry';
 import { session as openSession, toast } from '../app/store';
@@ -261,6 +262,7 @@ export function runOperator(
   const before = selectionSnapshot(session);
   const depthBefore = session.undo.undoStack.length;
   session.undo.stopCapturing();
+  keepBefore(session, id, params);
   session.currentOperator = id;
   const res = perform(ctx);
   session.currentOperator = null;

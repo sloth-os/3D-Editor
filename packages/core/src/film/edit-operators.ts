@@ -24,7 +24,7 @@ import {
   sceneNumberParam,
   shotOf,
 } from './params';
-import { scriptLinePlaces } from './script-lines';
+import { scriptLinePlaces, unheardLines } from './script-lines';
 import { makeSubtitles, SUBTITLE_RULES, type SpokenLine } from './subtitles';
 import {
   filmShotAt,
@@ -881,13 +881,19 @@ const subtitlesOp = defineOperator({
           'FAILED',
         );
     } else {
-      const places = scriptLinePlaces(doc, film).filter((l) => p.scene === undefined || l.scene === p.scene);
+      const { scenes } = filmBreakdown(doc);
+      const places = scriptLinePlaces(doc, film, scenes).filter(
+        (l) => p.scene === undefined || l.scene === p.scene,
+      );
+      const unheard = unheardLines(places, scenes, film, (n) => p.scene === undefined || n === p.scene);
       if (!places.length)
         refuse(
-          'No line of the script is heard in the film: write one with film.script_set and give its scenes shots',
+          unheard ??
+            'No line of the script is heard in the film: write one with film.script_set and give its scenes shots',
           'FAILED',
         );
       guessed = places.filter((l) => !l.planned).length;
+      if (unheard) ctx.report('WARNING', unheard);
       for (const l of places)
         lines.push({
           start: l.start,

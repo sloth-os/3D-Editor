@@ -77,7 +77,12 @@ export interface IdleEvent {
   darts: number;
   /** Depth of the breath, 1 = usual. */
   breath: number;
+  /** Only these frames of it are left: the rest of the stretch belongs to others now. */
+  cut?: [from: number, to: number];
 }
+
+/** The frames an idle is seen in. */
+export const idleRange = (e: IdleEvent): [from: number, to: number] => e.cut ?? [e.frame, e.end];
 
 export type FaceEvent = ExpressionEvent | KeyEvent | BlinkEvent | SpeechEvent | IdleEvent;
 
@@ -138,6 +143,19 @@ class Line {
     this.aim.length = n;
     this.push(t, now);
     return now;
+  }
+
+  /** The same line between two frames alone: where it is cut on its way, it has every frame of the way. */
+  within(from: number, to: number): Line {
+    const out = new Line(this.rest);
+    if (!this.t.length) return out;
+    const inside = this.t.filter((t) => t > from && t < to);
+    const [first, last] = [inside[0] ?? to, inside.at(-1) ?? to];
+    const ways = (a: number, b: number) =>
+      this.at(a) === this.at(b) ? [a] : Array.from({ length: Math.ceil(b - a) }, (_, i) => a + i);
+    for (const t of new Set([...ways(from, first), ...inside, ...ways(last, to), to]))
+      out.push(t, this.at(t));
+    return out;
   }
 
   /** The value at `t` is `v`, reached over `blend` frames, and stays so for as long as what was aimed at would have. */
@@ -308,8 +326,21 @@ interface IdleLines {
   breath: Line;
 }
 
-/** What a stretch of idling comes to: irregular, and the same for the same seed. */
+/** What is left of a stretch of idling. */
 function idleLines(e: IdleEvent): IdleLines {
+  const all = wholeIdle(e);
+  if (!e.cut) return all;
+  const [from, to] = e.cut;
+  return {
+    blinks: all.blinks.filter((b) => b.frame >= from && b.frame <= to),
+    x: all.x.within(from, to),
+    y: all.y.within(from, to),
+    breath: all.breath.within(from, to),
+  };
+}
+
+/** What a stretch of idling comes to: irregular, and the same for the same seed. */
+function wholeIdle(e: IdleEvent): IdleLines {
   const out: IdleLines = { blinks: [], x: new Line(), y: new Line(), breath: new Line() };
   const { fps, seed } = e;
   let k = 0;
@@ -398,7 +429,7 @@ export const BREATH = 'breath';
 export class FaceTimeline {
   private readonly lines = new Map<string, Line>();
   private readonly speech: { e: SpeechEvent; from: number; to: number; lines: SpeechLines }[] = [];
-  private readonly idle: { e: IdleEvent; lines: IdleLines }[] = [];
+  private readonly idle: { from: number; to: number; lines: IdleLines }[] = [];
   private readonly blinks: BlinkEvent[] = [];
 
   constructor(events: readonly FaceEvent[]) {
@@ -447,12 +478,14 @@ export class FaceTimeline {
         }
         case 'idle': {
           const lines = idleLines(e);
-          this.idle.push({ e, lines });
+          const [from, to] = idleRange(e);
+          this.idle.push({ from, to, lines });
           this.blinks.push(...lines.blinks);
           break;
         }
       }
     this.blinks.sort((a, b) => a.frame - b.frame);
+    this.idle.sort((a, b) => a.from - b.from);
   }
 
   /** The value of a control ('smile.L', 'jawOpen'). */
@@ -465,8 +498,8 @@ export class FaceTimeline {
       return Math.min(1, v);
     }
     if (control === 'eyesX' || control === 'eyesY') {
-      for (const { e, lines } of this.idle)
-        if (t >= e.frame && t <= e.end) v += (control === 'eyesX' ? lines.x : lines.y).at(t);
+      for (const { from, to, lines } of this.idle)
+        if (t >= from && t <= to) v += (control === 'eyesX' ? lines.x : lines.y).at(t);
       return Math.min(1, Math.max(-1, v));
     }
     if (c.mouth || control === 'sneer' || control === 'browRaise')
@@ -523,12 +556,21 @@ export class FaceTimeline {
   breath(): { t: number[]; v: number[] } {
     const t: number[] = [];
     const v: number[] = [];
-    for (const { lines } of this.idle)
-      lines.breath.t.forEach((x, i) => {
-        if (t.length && x <= t[t.length - 1]) return;
-        t.push(x);
-        v.push(lines.breath.v[i]);
-      });
+    const add = (x: number, y: number) => {
+      if (t.length && x <= t[t.length - 1]) return;
+      t.push(x);
+      v.push(y);
+    };
+    /** At rest beside a stretch that was cut in the middle of a breath. */
+    const rest = (x: number) => v.length > 0 && v[v.length - 1] !== 0 && add(x, 0);
+    for (const { lines } of this.idle) {
+      const { breath } = lines;
+      if (!breath.t.length) continue;
+      if (t.length && breath.t[0] > t[t.length - 1] + 1) rest(t[t.length - 1] + 1);
+      if (breath.v[0] !== 0) add(breath.t[0] - 1, 0);
+      breath.t.forEach((x, i) => add(x, breath.v[i]));
+    }
+    if (t.length) rest(t[t.length - 1] + 1);
     return { t, v };
   }
 
@@ -617,6 +659,8 @@ export function eventEnd(e: FaceEvent): number {
       return e.frame;
     case 'blink':
       return e.frame + e.shut + e.open;
+    case 'idle':
+      return idleRange(e)[1];
     default:
       return e.end;
   }
@@ -662,7 +706,8 @@ export function readFaceEvent(x: unknown): FaceEvent | null {
         e.fps > 0 &&
         num(e.blinks) &&
         num(e.darts) &&
-        num(e.breath)
+        num(e.breath) &&
+        (e.cut === undefined || (Array.isArray(e.cut) && num(e.cut[0]) && num(e.cut[1])))
         ? (x as IdleEvent)
         : null;
     default:

@@ -50,6 +50,13 @@ function acted(e: FilmEditor, says: string, at: number[]): void {
   e.ok('film.perform', { scene: '1' });
 }
 
+/** The scenes have shots made from the script when it is changed. */
+function rewritten(e: FilmEditor, change: (text: string) => string): void {
+  e.ok('film.script_set', { text: SCRIPT });
+  e.ok('film.shots_from_script', { cameras: 'NONE' });
+  e.ok('film.script_set', { text: change(SCRIPT) });
+}
+
 /** Pip has a scarf and is in the three shots. */
 function sways(e: FilmEditor): void {
   e.ok('film.script_set', { text: SCRIPT });
@@ -65,6 +72,8 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('film.script_set', { text: SCRIPT });
   },
   scene_without_shots: (e) => e.ok('film.script_set', { text: SCRIPT }),
+  line_without_shot: (e) => rewritten(e, (text) => `${text}\nPIP\nOr is there?\n`),
+  scene_rewritten: (e) => rewritten(e, (text) => text.replace('Waves.', 'Waves as high as houses.')),
   scene_number_twice: (e) => e.ok('film.script_set', { text: SCRIPT.replace('#2#', '#1#') }),
   role_not_cast: (e) => e.ok('film.script_set', { text: SCRIPT }),
   no_scene: (e) => e.ok('film.script_set', { text: SCRIPT }),
@@ -112,6 +121,14 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
         frame_end: s.frame_end + 40,
       })),
     );
+  },
+  marks_outdated: (e) => {
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    e.ok('film.camera', {
+      shot: 'A',
+      marks: [{ who: 'Pip', framing: 'full' }, { framing: 'close_up' }],
+    });
+    e.doc.updateObject(e.doc.listObjects().find((o) => o.name === 'Pip')!.id, { location: [2, 1, 0] });
   },
   acting_outdated: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
