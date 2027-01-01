@@ -282,8 +282,10 @@ class AnimatedStore {
   /** With the pictures its moving ones show at this frame (doc/moving.ts). */
   private moving(type: AnimTargetType, block: Block): Block {
     const fps = () => this.doc.getScene().fps;
-    if (type === 'material') return materialAt(this.doc, block as unknown as MaterialData, this.frame, fps) as unknown as Block;
-    if (type === 'light') return lightAt(this.doc, block as unknown as LightData, this.frame, fps) as unknown as Block;
+    if (type === 'material')
+      return materialAt(this.doc, block as unknown as MaterialData, this.frame, fps) as unknown as Block;
+    if (type === 'light')
+      return lightAt(this.doc, block as unknown as LightData, this.frame, fps) as unknown as Block;
     return block;
   }
 

@@ -55,7 +55,21 @@ async function film(name: string, frames: number, rate: string, codec: string[])
   const [input, out] = [path.join(scratch, 'raw'), path.join(scratch, name)];
   await writeFile(input, raw);
   await execFileP(ffmpeg, [
-    ...['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-r', rate, '-i', input],
+    ...[
+      '-loglevel',
+      'error',
+      '-y',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-s',
+      `${W}x${H}`,
+      '-r',
+      rate,
+      '-i',
+      input,
+    ],
     ...['-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=48000', '-shortest', ...codec, out],
   ]);
   return new Uint8Array(await readFile(out));
@@ -113,10 +127,15 @@ describe.skipIf(!run)('moving pictures', { timeout: 120_000 }, () => {
 
   it('a film of 29.97 pictures a second comes in over MCP with its sound, and shows the picture of its time', async () => {
     const bytes = await film('a.mp4', 90, '30000/1001', MP4);
-    const got = await tool('media_import', { data_base64: Buffer.from(bytes).toString('base64'), name: 'Waves' });
+    const got = await tool('media_import', {
+      data_base64: Buffer.from(bytes).toString('base64'),
+      name: 'Waves',
+    });
     expect(got).toMatchObject({
       kind: 'movie',
-      movies: [{ name: 'Waves', frames: 90, width: W, height: H, alpha: false, codec: 'h264', with_sound: true }],
+      movies: [
+        { name: 'Waves', frames: 90, width: W, height: H, alpha: false, codec: 'h264', with_sound: true },
+      ],
     });
     expect(got.movies[0].fps).toBeCloseTo(30000 / 1001, 6);
     const { items } = await op('film.media');
@@ -124,10 +143,17 @@ describe.skipIf(!run)('moving pictures', { timeout: 120_000 }, () => {
       ['MOVIE', 'Waves'],
       ['SOUND', 'Waves'],
     ]);
-    const laid = await op('film.strip_add', { type: 'CLIP', movie: 'Waves', frame_start: 0, with_sound: true });
+    const laid = await op('film.strip_add', {
+      type: 'CLIP',
+      movie: 'Waves',
+      frame_start: 0,
+      with_sound: true,
+    });
     expect(laid).toMatchObject({ type: 'CLIP', sound: { type: 'SOUND' } });
     for (const f of [0, 1, 13, 47, 60])
-      expect(numberOf(await seen(f)), `film frame ${f}`).toBe(Math.floor((f / 24) * (30000 / 1001) + 1e-4) % 24);
+      expect(numberOf(await seen(f)), `film frame ${f}`).toBe(
+        Math.floor((f / 24) * (30000 / 1001) + 1e-4) % 24,
+      );
     await op('film.strip_remove', { strip: [laid.strip, laid.sound.strip] });
   });
 
@@ -152,17 +178,36 @@ describe.skipIf(!run)('moving pictures', { timeout: 120_000 }, () => {
   it('clear parts stay clear: a GIF and a MOV of ProRes 4444', async () => {
     const out = path.join(scratch, 'clear.mov');
     await execFileP(ffmpeg, [
-      ...['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=red@0.5:s=64x36:r=25:d=0.4,format=yuva444p10le'],
+      ...[
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=red@0.5:s=64x36:r=25:d=0.4,format=yuva444p10le',
+      ],
       ...['-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', out],
     ]);
     const r = await send('name=Clear', new Uint8Array(await readFile(out)));
     expect(r.body).toMatchObject({ movies: [{ alpha: true, frames: 10, fps: 25, type: 'PNG' }] });
-    const p = await fetch(`${server.url}/api/projects/${project}/movies/${r.body.movies[0].files}/000000.png`);
+    const p = await fetch(
+      `${server.url}/api/projects/${project}/movies/${r.body.movies[0].files}/000000.png`,
+    );
     const im = decodeImage(new Uint8Array(await p.arrayBuffer()))!;
     expect(Math.abs(im.data[3] - 128)).toBeLessThan(4);
     expect(im.data[0]).toBeGreaterThan(200);
     const gif = path.join(scratch, 'a.gif');
-    await execFileP(ffmpeg, ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=64x36:r=10:d=1', gif]);
+    await execFileP(ffmpeg, [
+      '-loglevel',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=s=64x36:r=10:d=1',
+      gif,
+    ]);
     const g = await send('name=Gif', new Uint8Array(await readFile(gif)));
     expect(g.body).toMatchObject({ movies: [{ frames: 10, fps: 10 }] });
   });
@@ -215,17 +260,23 @@ describe.skipIf(!run)('moving pictures', { timeout: 120_000 }, () => {
     expect(await bad('', text.encode('#EXTM3U\n/etc/passwd\n'))).toContain('no moving picture');
     const mp4 = await film('c.mp4', 12, '24', MP4);
     expect(await bad('', mp4.slice(0, 200))).toMatch(/no picture|cannot be read/);
-    expect(await bad('', await zip('none.zip', { 'a.txt': text.encode('a') }))).toContain('no numbered pictures');
-    expect(await bad('', await zip('lie.zip', { 'a.1.png': text.encode('no'), 'a.2.png': flat(1) }))).toContain(
-      'a.1.png is no PNG',
+    expect(await bad('', await zip('none.zip', { 'a.txt': text.encode('a') }))).toContain(
+      'no numbered pictures',
     );
-    expect(await bad('', await zip('size.zip', { 'a.1.png': flat(1), 'a.2.png': flat(1, 32, 18) }))).toContain(
-      'one size',
+    expect(
+      await bad('', await zip('lie.zip', { 'a.1.png': text.encode('no'), 'a.2.png': flat(1) })),
+    ).toContain('a.1.png is no PNG');
+    expect(
+      await bad('', await zip('size.zip', { 'a.1.png': flat(1), 'a.2.png': flat(1, 32, 18) })),
+    ).toContain('one size');
+    expect(await bad('as=SHOTS', await zip('who.zip', { 'x.1.png': flat(1) }))).toContain(
+      'No shot of the film',
     );
-    expect(await bad('as=SHOTS', await zip('who.zip', { 'x.1.png': flat(1) }))).toContain('No shot of the film');
     expect(await bad('as=SHOTS', mp4)).toContain('ZIP archive');
     expect(await bad('fps=0', mp4).catch((e: Error) => e.message)).toBeTruthy();
     expect((await readdir(path.join(server.dataDir, 'movies'))).filter((n) => n.startsWith('.'))).toEqual([]);
-    expect(await failing(tool('media_import', { kind: 'movie', text: 'abc' }))).toContain('no moving picture');
+    expect(await failing(tool('media_import', { kind: 'movie', text: 'abc' }))).toContain(
+      'no moving picture',
+    );
   });
 });

@@ -115,7 +115,8 @@ export async function drawWithMovies<T>(files: PictureFiles, draw: () => T | Pro
       if (!(e instanceof PictureAway)) throw e;
       const times = (fetched.get(e.file) ?? 0) + 1;
       // (thrown out again and again: together they are more than is kept)
-      if (times > 3) throw new Error('The moving pictures of this frame are too large for the browser', { cause: e });
+      if (times > 3)
+        throw new Error('The moving pictures of this frame are too large for the browser', { cause: e });
       fetched.set(e.file, times);
       await files.fetch(e.file);
     }

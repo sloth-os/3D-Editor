@@ -189,8 +189,9 @@ exclamation mark, when the shot was changed after they went out; **Clip** says w
 
 The page plays small copies, at most 640 pixels wide; exact frames and the finished film take the
 full pictures. A frame that shows several shots at once cannot be drawn by the viewport, which has
-one camera: the film's renderer draws it beside, and the viewport says so until it is there.
-**Preview** draws a whole stretch ahead and plays it smoothly.
+one camera: the film's renderer draws it beside, and the viewport says so until it is there. The
+same goes for finished pictures in light, which the look of the shot goes over; while they play,
+their small copies show without it. **Preview** draws a whole stretch ahead and plays it smoothly.
 
 ## The media browser
 
@@ -1506,7 +1507,8 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - Films and numbered pictures need the editor's server: a page without one refuses them and says so.
   Offline, pictures that were not shown before are grey cards.
 - The viewport shows films on things of the scene. Another shot on a screen is drawn by the film's
-  renderer only: in **Exact frame**, in the preview and in the finished film.
+  renderer only: in **Exact frame**, in the preview and in the finished film. In the viewport that
+  screen is a plain grey blue.
 - A setting that takes values of several quite different shapes is a text field for JSON; it says
   when what is typed cannot be read yet.
 - The Dope Sheet moves, scales and deletes keys. Values and handles are the Graph Editor's.

@@ -4,7 +4,8 @@ import type { FilmEditor } from './film-script-fixture';
 /** The colour of picture `n` of a made moving picture: its number can be read from it. */
 export const pictureColour = (n: number): [number, number, number] => [(n % 16) * 16, (n >> 4) * 16, 200];
 /** The number of the picture a pixel was taken from. */
-export const pictureNumber = (c: readonly number[]): number => Math.round(c[0] / 16) + Math.round(c[1] / 16) * 16;
+export const pictureNumber = (c: readonly number[]): number =>
+  Math.round(c[0] / 16) + Math.round(c[1] / 16) * 16;
 
 /** A moving picture of flat colours, made when they are asked for. */
 export function addMovie(

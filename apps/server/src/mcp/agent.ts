@@ -41,7 +41,13 @@ export type ErrorCode = OperatorError['code'];
  * (MOVIES_FULL).
  */
 export type ServiceErrorCode =
-  'UNAVAILABLE' | 'FFMPEG_UNAVAILABLE' | 'NEEDS_KEY' | 'NOT_DOWNLOADABLE' | 'QUEUE_FULL' | 'UPSTREAM' | 'MOVIES_FULL';
+  | 'UNAVAILABLE'
+  | 'FFMPEG_UNAVAILABLE'
+  | 'NEEDS_KEY'
+  | 'NOT_DOWNLOADABLE'
+  | 'QUEUE_FULL'
+  | 'UPSTREAM'
+  | 'MOVIES_FULL';
 
 /** The code of a {@link ToolError}: an operator failure's kind or a service's. */
 export type ToolErrorCode = ErrorCode | ServiceErrorCode;

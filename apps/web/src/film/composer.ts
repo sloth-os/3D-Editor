@@ -49,6 +49,13 @@ const same = (a: Drawn, v: FilmView, revision: number): boolean =>
 export const showsInside = (plan: Pick<FilmFramePlan, 'inside'>): boolean =>
   !!plan.inside?.some((s) => s.source === 'SHOT');
 
+/** Whether the look of a shot goes over the light of its finished pictures: the page has not their light. */
+const inLight = (doc: SceneDoc, plan: FilmFramePlan): boolean =>
+  plan.shots.some((s) => {
+    const plate = s.source === 'PLATE' ? doc.getShotFilm(s.shot).plate : null;
+    return plate?.look === 'APPLY' && !!doc.getMovie(plate.movie)?.light;
+  });
+
 /** What a composer needs beside the document for moving pictures and for shots inside of others. */
 export interface ComposerParts {
   /** The page's moving pictures (movies/page-files.ts). */
@@ -110,11 +117,13 @@ export class FilmComposer {
     const movies = this.parts?.movies;
     // (a picture that came draws the same frame anew)
     const came = doc.hasMovies() && movies ? ` ${movies.revision.peek()}` : '';
-    if (showsInside(plan) && this.parts) {
-      const key = `inside ${o.width}x${o.height} ${o.film} ${o.revision}${came} ${plan.key}`;
-      return { image: this.parts.inside.get(key, frame, o.width, o.height), whole: true, wants: null };
-    }
-    this.parts?.inside.leave();
+    const several = showsInside(plan);
+    if (this.parts && (several || (!o.playing && inLight(doc, plan)))) {
+      const key = `inside ${o.width}x${o.height} ${o.film} ${o.revision} ${plan.key}`;
+      const image = this.parts.inside.get(key, frame, o.width, o.height);
+      // (finished pictures have small copies to show meanwhile, which lack the look of the shot)
+      if (image || several) return { image, whole: true, wants: null };
+    } else this.parts?.inside.leave();
     if (!whole) {
       this.sides.FROM = this.sides.TO = null;
       // the same titles over another frame of the shot

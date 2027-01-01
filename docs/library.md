@@ -112,6 +112,11 @@ and `POST /api/projects/file`, up to 256 MB; a whole project it gives has no pic
 is read with care: no entry but these is looked at, sizes are checked before anything is unpacked,
 and a file of a later version is refused with a word on why.
 
+The pictures of [moving pictures](film-editing.md#moving-pictures) are not in the file: they stay on
+the server, and a project or a thing that is opened on the same server shows them. On another server
+grey cards stand in their place, and `film.check` names them (`movie_missing`), until the films are
+brought in there again.
+
 ## The library
 
 An item of the library is a project file with one thing, and a card that says what it is. The

@@ -252,7 +252,7 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       </div>
       {inside.drawing.value && !exact && (
         <div class="film-hint" data-testid="film-inside">
-          Drawing the shots that show at once…
+          Drawing this frame with the film’s renderer…
         </div>
       )}
       {t.player.blocked.value && playing && (

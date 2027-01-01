@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { base64Encode, encodePNG, filmTimeline, getShots, type FilmFinding } from '@3d-editor/core';
 import { session as sessionSignal, toasts } from '../src/app/store';
-import { runResult } from '../src/editor/editor';
+import { registry, runResult } from '../src/editor/editor';
 import { FilmComposer } from '../src/film/composer';
 import { serveFrames } from '../src/film/frames/engine';
 import type { Answer } from '../src/playback/doc-thread';
@@ -15,7 +15,9 @@ import { pageMoviesOf } from '../src/film/movies/page-files';
 import { PictureAway, PictureFiles, drawWithMovies } from '../src/film/movies/picture-files';
 import { PlatePanel } from '../src/film/movies/PlatePanel';
 import { bringMovies, gifMoves, importMovies, sortMovies } from '../src/io/movies';
+import { registerLibraryUi } from '../src/library/ui-operators';
 import type { ProjectSession } from '../src/project/session';
+import { TextureCache, movieKey } from '../src/viewport/materials';
 import { filmSession } from './film-session';
 
 /* Moving pictures in the browser (docs/film-interface.md, "Moving pictures"). */
@@ -185,6 +187,26 @@ describe('the picture of the film', () => {
     expect([...got.image!.data.slice(i, i + 3)]).toEqual(colour(4));
   });
 
+  it('has the workers put the look over finished pictures in light, and shows small copies until then', () => {
+    const movie = addMovie(24);
+    s.doc.updateMovie(movie, { light: true });
+    ok('film.shot', { shot: '1-010', plate: { movie, look: 'APPLY' } });
+    s.doc.movieFiles = (_m, n, file) => (file === 'LIGHT' ? null : png(n));
+    const drawn = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+    const get = vi.fn((): typeof drawn | null => null);
+    const c = new FilmComposer(s.doc, {
+      movies: { revision: { peek: () => 0 }, missed: false },
+      inside: { get, leave: vi.fn() } as never,
+    });
+    const i = (18 * 64 + 32) * 4;
+    expect([...c.compose(at(4), options()).image!.data.slice(i, i + 3)]).toEqual(colour(4));
+    get.mockReturnValue(drawn);
+    expect(c.compose(at(4), options()).image).toBe(drawn);
+    get.mockClear();
+    c.compose(at(4), options({ playing: true }));
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it('has the workers draw a frame that shows another shot, which playing ahead keeps too', async () => {
     ok('film.strip_add', { type: 'CLIP', source_shot: '1-020', frame_start: 0, scale: 0.5 });
     const image = { width: 2, height: 2, data: new Uint8ClampedArray(16) };
@@ -206,6 +228,32 @@ describe('the picture of the film', () => {
     expect(frames.drawing.value).toBe(false);
     c.compose(at(30), options());
     expect(frames.drawing.value).toBe(false);
+  });
+});
+
+describe('a moving picture on a surface', () => {
+  it('has its material built anew when its picture came, and shows the one before until then', async () => {
+    const material = (image: string) =>
+      ({ textures: { emission: { image, moving: { movie: 'm', end: 'HOLD' } } } }) as never;
+    const here = new Set<string>();
+    const doc = {
+      getImageBytes: (id: string) => (here.has(id) ? png(1) : null),
+      getImage: () => ({ mime: 'image/png' }),
+    } as never;
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1 }));
+    const loaded = vi.fn();
+    const textures = new TextureCache(loaded);
+    const key = (n: number) => movieKey(doc, material(`movie:m:${n}`), textures.movingRevision);
+    const away = key(1);
+    expect(textures.get(doc, 'movie:m:1', true)).toBeNull();
+    here.add('movie:m:1');
+    const came = key(1);
+    expect(came).not.toBe(away);
+    const first = textures.get(doc, 'movie:m:1', true);
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalled());
+    expect(key(1)).not.toBe(came);
+    expect(textures.get(doc, 'movie:m:2', true)).toBe(first);
+    expect(movieKey(doc, { textures: {} } as never, 3)).toBe('');
   });
 });
 
@@ -309,6 +357,18 @@ describe('bringing moving pictures in', () => {
     await vi.waitFor(() => expect(toasts.value.at(-1)?.message).toContain('1 shot shows finished pictures'));
     // a finished shot is no clip
     expect(s.doc.listStrips()).toEqual([]);
+  });
+});
+
+describe('a project saved as a file', () => {
+  it('says that the pictures of its films are not in it', () => {
+    if (!registry.has('wm.save_copy')) registerLibraryUi(registry);
+    const saved = () => toasts.value.filter((t) => t.level === 'warning').length;
+    expect(runResult('wm.save_copy', {}, 'ui')?.ok).toBe(true);
+    expect(saved()).toBe(0);
+    addMovie();
+    runResult('wm.save_copy', {}, 'ui');
+    expect(toasts.value.some((t) => t.message.includes('are not in the file'))).toBe(true);
   });
 });
 

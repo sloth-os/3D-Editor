@@ -29,9 +29,13 @@ describe('MovieStore', () => {
     expect(b).toEqual(a);
     expect(c.files).not.toBe(a.files);
     expect(await s.bytes()).toBe(6);
-    expect((await readdir(path.dirname(s.file(a.files, '000000.jpg')!))).sort()).toEqual(['000000.jpg', 'movie.json']);
+    expect((await readdir(path.dirname(s.file(a.files, '000000.jpg')!))).sort()).toEqual([
+      '000000.jpg',
+      'movie.json',
+    ]);
     expect((await readdir(root)).filter((n) => n.startsWith('.'))).toEqual([]);
-    for (const name of ['movie.json', '../000000.jpg', '000000.jpg/..', '0.jpg']) expect(s.file(a.files, name)).toBeNull();
+    for (const name of ['movie.json', '../000000.jpg', '000000.jpg/..', '0.jpg'])
+      expect(s.file(a.files, name)).toBeNull();
     expect(s.file('../../etc', '000000.jpg')).toBeNull();
   });
 
@@ -81,17 +85,26 @@ describe('what ffmpeg says of a film', () => {
       sound: true,
     });
     expect(
-      parseFilmFacts(said('vp9 (Profile 0), yuv420p(tv), 640x360, 25 fps, 25 tbr, 1k tbn\n  Metadata:\n   alpha_mode : 1')),
+      parseFilmFacts(
+        said('vp9 (Profile 0), yuv420p(tv), 640x360, 25 fps, 25 tbr, 1k tbn\n  Metadata:\n   alpha_mode : 1'),
+      ),
     ).toMatchObject({ alpha: true, decoder: 'libvpx-vp9', sound: false });
-    expect(parseFilmFacts(said('prores (4444), yuva444p12le(bt709), 64x36, 24 fps, 24 tbr'))?.alpha).toBe(true);
+    expect(parseFilmFacts(said('prores (4444), yuva444p12le(bt709), 64x36, 24 fps, 24 tbr'))?.alpha).toBe(
+      true,
+    );
     // pictures of uneven lengths are taken as often as the shortest asks for
     expect(parseFilmFacts(said('gif, bgra, 64x36, 9.5 fps, 20 tbr, 100 tbn'))?.fps).toBe(20);
     expect(parseFilmFacts('x: Invalid data found when processing input')).toBeNull();
   });
   it('rates written with two digits are the known ones', () => {
-    expect([23.98, 29.97, 59.94, 25, 24, 12.5].map(exactRate)).toEqual(
-      [24000 / 1001, 30000 / 1001, 60000 / 1001, 25, 24, 12.5],
-    );
+    expect([23.98, 29.97, 59.94, 25, 24, 12.5].map(exactRate)).toEqual([
+      24000 / 1001,
+      30000 / 1001,
+      60000 / 1001,
+      25,
+      24,
+      12.5,
+    ]);
   });
   it('files are known by their first bytes, not by their names', () => {
     const b = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));

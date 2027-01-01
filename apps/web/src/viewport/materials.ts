@@ -86,9 +86,13 @@ export type ShadingKind = 'SOLID' | 'PBR';
 const MOVING_KEPT = 16;
 const movieRow = (imageId: string, srgb: boolean): string =>
   `${imageId.slice(0, imageId.lastIndexOf(':'))}:${srgb ? 's' : 'l'}`;
-/** Whether a material shows a moving picture. */
-export const showsMovie = (m: MaterialData | null): boolean =>
-  !!m && Object.values(m.textures ?? {}).some((t) => t?.moving);
+/** What is here of the moving pictures of a material: with the next of them it is built anew. '' without any. */
+export const movieKey = (doc: SceneDoc, m: MaterialData | null, revision: number): string => {
+  const moving = Object.values(m?.textures ?? {}).filter((t) => t?.moving);
+  return moving.length
+    ? `|moving ${revision} ${moving.map((t) => (t!.image && doc.getImageBytes(t!.image) ? 1 : 0)).join('')}`
+    : '';
+};
 
 /** Image datablock → GPU texture cache (decoded asynchronously). */
 export class TextureCache {
@@ -277,6 +281,8 @@ export function buildMaterial(
   mat.aoMap = tex('occlusion', false);
   if (mat.aoMap) mat.aoMapIntensity = d.textures.occlusion?.strength ?? 1;
   mat.emissiveMap = tex('emission', true);
+  // a screen whose picture is on its way, or is that of another shot, glows a little instead of white
+  if (d.textures.emission?.moving && !mat.emissiveMap) mat.emissive.setRGB(0.05, 0.07, 0.1);
   mat.alphaMap = tex('alpha', false);
   const surface = proceduralSurface(d);
   if (surface) installProcedural(mat, d, surface, doc);
