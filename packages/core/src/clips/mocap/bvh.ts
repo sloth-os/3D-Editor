@@ -70,12 +70,15 @@ export function parseBvh(text: string): Bvh {
   return { joints, width, frames, frameTime, values: values.subarray(0, frames * width) };
 }
 
-/** Files written where numbers have a decimal comma (`OFFSET 0,00 5,21 0,00`), with points instead. */
+/** Files written where numbers have a decimal comma (`Frame Time: 0,0083`), with points instead. */
 function withDecimalPoints(text: string): string {
-  const commas = (text.match(/^[ \t]*OFFSET[ \t].*$/gim) ?? []).some((line) => {
-    const numbers = line.trim().split(/\s+/).slice(1);
-    return numbers.length === 3 && numbers.some((n) => /^[-+]?\d*,\d/.test(n));
-  });
+  const seconds = /^[ \t]*Frame[ \t]*Time[ \t]*:[ \t]*\d*,\d/im.test(text);
+  const commas =
+    seconds ||
+    (text.match(/^[ \t]*OFFSET[ \t].*$/gim) ?? []).some((line) => {
+      const numbers = line.trim().split(/\s+/).slice(1);
+      return numbers.length === 3 && numbers.some((n) => /^[-+]?\d*,\d/.test(n));
+    });
   return commas ? text.replace(/(\d),(?=\d)/g, '$1.') : text;
 }
 

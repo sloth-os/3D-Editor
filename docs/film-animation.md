@@ -291,7 +291,7 @@ that only shows the skeleton with its arms out is left out. The answer lists whi
 recognised as what, fingers too; names of the usual programs are known: Mixamo and MotionBuilder
 (`mixamorig:LeftUpLeg`, `LeftUpLeg`), 3ds Max Biped (`Bip01 L Thigh`, `Bip01 L Finger0`), Character
 Creator (`CC_Base_L_Thigh`), Unreal (`thigh_l`), and `LeftHip`, `J_Bip_L_UpperLeg`, `lThigh`,
-`thigh.L`.
+`thigh.L`. The name of the performer before them (`Skeleton 001_LeftUpLeg`) does not matter.
 
 ### Putting it on a figure
 

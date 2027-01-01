@@ -46,7 +46,23 @@ interface Words {
   helper: boolean;
 }
 
-function wordsOf(name: string): Words {
+/**
+ * What the names of a skeleton begin with before they name a bone: 'Skeleton 001_' of
+ * 'Skeleton 001_LeftArm'. Ends and added bones may go without it.
+ */
+function actorPrefix(names: readonly string[]): string {
+  const one = names[names.length >> 1] ?? '';
+  for (let at = one.length - 1; at > 0; at--) {
+    if (!/[^a-z\d]/i.test(one[at])) continue;
+    const prefix = one.slice(0, at + 1);
+    if (names.length > 3 && names.filter((n) => n.startsWith(prefix)).length > 0.7 * names.length)
+      return prefix;
+  }
+  return '';
+}
+
+function wordsOf(full: string, prefix: string): Words {
+  const name = prefix && full.startsWith(prefix) ? full.slice(prefix.length) : full;
   const words = name
     .slice(name.lastIndexOf(':') + 1)
     .replace(/([a-z\d])([A-Z])/g, '$1 $2')
@@ -101,7 +117,8 @@ export function slotsOf(
   given: Readonly<Record<string, string>> = {},
 ): Map<Slot, string> {
   const by = new Map(bones.map((b) => [b.name, b]));
-  const words = new Map(bones.map((b) => [b.name, wordsOf(b.name)]));
+  const prefix = actorPrefix(bones.map((b) => b.name));
+  const words = new Map(bones.map((b) => [b.name, wordsOf(b.name, prefix)]));
   const w = (n: string) => words.get(n)!;
   const out = new Map<Slot, string>();
   const taken = new Set<string>();
@@ -121,7 +138,7 @@ export function slotsOf(
   const first = (test: (x: Words, name: string) => boolean) =>
     bones.find((b) => !w(b.name).helper && test(w(b.name), b.name))?.name;
   const plainHips = (re: RegExp) => first((x) => !x.side && re.test(x.key));
-  put('hips', plainHips(/^(hips?|pelvis)$/) ?? plainHips(HIPS));
+  put('hips', plainHips(/^(hips?|pelvis)$/) ?? plainHips(HIPS) ?? plainHips(/(hips|pelvis)$/));
   // the head: the word itself, else what the neck carries
   put(
     'head',
