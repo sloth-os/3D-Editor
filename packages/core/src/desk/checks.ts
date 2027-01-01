@@ -1357,9 +1357,11 @@ function offGround(
     let down = false;
     for (let f = s.frame_start; f <= s.frame_end && !down; f += step) {
       const d = over(id, f);
-      // (half-way to a seat its feet are under it, and it goes down)
-      down = d !== null ? !wrong(d) : !!scene.seat(id, f);
+      down = d !== null && !wrong(d);
     }
+    // (half-way to a seat, or up from one, its feet are under it)
+    for (let f = Math.max(1, s.frame_start - fps); f <= s.frame_end + fps && !down; f += step)
+      down = !!scene.seat(id, f);
     if (down) continue;
     const by = at.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
     out.push(

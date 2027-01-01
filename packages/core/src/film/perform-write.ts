@@ -1,5 +1,6 @@
 import { applyPose, cutActor, faceTo, lookAt, refreshAttached } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
+import { firstTurnTime } from '../desk/characters/gait';
 import { handsOnHead, steadyHead } from '../desk/characters/attach';
 import { carriedBeside, hangingOf, hasHandle } from '../desk/characters/handles';
 import { moveActor } from '../desk/characters/locomotion';
@@ -29,7 +30,7 @@ import { applyClipAt, reachWithHand } from '../clips/act/hands';
 import type { HumanClip } from '../clips/act/types';
 import { animalClip, libraryClip } from '../clips/library';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
-import type { Act, ActType, BodyStance, Performer } from './perform-stage';
+import { flat, wrap, yawTo, type Act, type ActType, type BodyStance, type Performer } from './perform-stage';
 import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
@@ -51,7 +52,7 @@ const SWAY = 0.3;
 const AT_ONCE_S = 0.6;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
-/** So far round (degrees from straight ahead) a head follows what goes behind somebody, and so long it takes to look away (frames at 24 fps). */
+/** So far round (degrees) a head follows what goes behind somebody, and frames at 24 fps in which it looks away. */
 const FOLLOWS_DEG = 125;
 const TURNS_BACK = 11;
 /** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
@@ -254,11 +255,12 @@ export class PerformWriter {
       r.waits = false;
       switch (a.type) {
         case 'WALK': {
+          const sets = person && !a.backwards ? this.turnsFirst(p, a.points, from, a.to) : from;
           const w = moveActor(doc, id, a.points, {
-            frame_start: from,
+            frame_start: sets,
             frame_end: Math.max(
-              from + 4,
-              this.turnsThen(a) ? a.to - this.hurry(id, a.points, from, a.to) : a.to,
+              sets + 4,
+              this.turnsThen(a) ? a.to - this.hurry(id, a.points, sets, a.to) : a.to,
             ),
             gait: person && !a.backwards ? a.gait : 'auto',
             end_pose: 'stand',
@@ -312,6 +314,25 @@ export class PerformWriter {
       r.sudden = false;
       r.hands = r.free;
     });
+  }
+
+  /**
+   * Turns somebody into a short way step by step before they set off; the answer: the frame they do. A walk gives its
+   * first turn a third of its time at most, in which nobody gets half round.
+   */
+  private turnsFirst(p: Performer, points: readonly Vec3[], from: number, to: number): number {
+    const { fps } = this.times;
+    const m = new FrameState(this.doc, from).world(p.actor)!;
+    const at: Vec3 = [m[12], m[13], m[14]];
+    const first = points.find((q) => flat(q, at) > 0.05);
+    if (!first) return from;
+    const yaw = yawTo(at, first);
+    const seconds = firstTurnTime('humanoid', p.height, Math.abs(wrap(yaw - Math.atan2(m[1], m[0]))));
+    const total = (to - from) / fps;
+    if (seconds <= total / 3) return from;
+    const sets = from + Math.round(Math.min(seconds, 0.6 * total) * fps);
+    this.turn(p.actor, yaw, from, sets);
+    return sets;
   }
 
   /** Whether somebody turns to something where a walk ends. */
