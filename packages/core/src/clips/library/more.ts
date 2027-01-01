@@ -298,8 +298,8 @@ export const MORE_CLIPS: HumanClip[] = [
     ],
     armR: [
       { t: 0.3, to: 'hang' },
-      { t: 0.95, to: 'mouth', by: [0.05, 0.08, 0], elbow: 30, palm: [0.5, 0, 0], bend: 0 },
-      { t: 2.6, to: 'mouth', by: [0.05, 0.08, 0], elbow: 30, palm: [0.5, 0, 0] },
+      { t: 0.95, to: 'mouth', by: [0.06, 0.05, 0.03], elbow: 32, palm: [0.5, 0, 0], bend: 0 },
+      { t: 2.6, to: 'mouth', by: [0.06, 0.05, 0.03], elbow: 32, palm: [0.5, 0, 0] },
       { t: 3.3, to: 'hang' },
     ],
     handR: [

@@ -408,6 +408,8 @@ export interface ArmAim {
   was?: number;
   /** How far the wrist gives so that the palm lies flat where it should face: 0 … 1. */
   flat: number;
+  /** What the hand touches, with how much of its length, and how much that counts (0 … 1). */
+  mark?: { at: Vec3; touch: number; share: number };
 }
 
 /** The furthest the forearm turns from the thumb-up middle (degrees). */
@@ -478,6 +480,34 @@ export function solveArm(
   rot[H] = rotationTo(b, posed, H, [m[0], m[1], m[2]], [m[4], m[5], m[6]]);
   placeBone(b, posed, H, rot[H]);
   return turn;
+}
+
+export const smooth = (u: number) => {
+  const x = Math.min(1, Math.max(0, u));
+  return x * x * (3 - 2 * x);
+};
+
+/** Farthest a wrist turns a hand towards what it does not get to (degrees). */
+const TURNS_TO = 42;
+
+/**
+ * Bend of the wrist with which a hand that was kept from getting to its mark (by the chest under the chin of a small
+ * child) points at it all the same; null when it gets there.
+ */
+export function pointAtMark(
+  b: ActBody,
+  posed: ReadonlyMap<string, Mat4>,
+  S: Side,
+  mark: NonNullable<ArmAim['mark']>,
+): { bend: number; thumb: number } | null {
+  const back = invert4(posed.get(`hand.${S}`)!);
+  const to = transformPoint3(back, mark.at);
+  const miss = length3(vsub(to, [0, mark.touch * b.handLen, 0])) / b.handLen;
+  const k = mark.share * smooth((miss - 0.08) / 0.3);
+  if (k < 0.01) return null;
+  const turn = (a: number, ahead: number) =>
+    k * Math.max(-TURNS_TO, Math.min(TURNS_TO, Math.atan2(a, Math.max(0.3 * b.handLen, ahead)) / DEG)) || 0;
+  return { bend: turn(-sideSign(S) * to[0], to[1]), thumb: turn(-to[2], to[1]) };
 }
 
 function turned(x: Readonly<Vec3>, axis: Readonly<Vec3>, a: number): Vec3 {

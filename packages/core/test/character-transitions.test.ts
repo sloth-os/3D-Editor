@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { multiply4 } from '../src/math/mat4';
+import type { ShapeKeyData } from '../src/doc/types';
 import { SceneEvaluator } from '../src/eval/evaluate';
+import { FrameState } from '../src/eval/frame-state';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { requireActor } from '../src/desk/characters/rig';
 import type { MeshData } from '../src/mesh/types';
@@ -177,5 +179,63 @@ describe('sitting in a skirt or a coat', () => {
     };
     expect(gap(Math.round((20 + r.frame_end) / 2))).toBeLessThan(0.26);
     expect(Math.abs(gap(r.frame_end + 10) - gap(15))).toBeLessThan(0.05);
+  });
+});
+
+describe('hands on the own face', () => {
+  /** How far the nearer palm is from the face, in lengths of the head, and the head's turn against the chest. */
+  const faceOf = (s: Scene, id: string, frame: number) => {
+    const o = new SceneEvaluator(s.doc).evaluate(frame).byId.get(id)!;
+    const m = (b: string) => multiply4(o.worldMatrix, o.pose!.bones.get(b)!.matrix);
+    const [head, chest] = [m('head'), m('chest')];
+    const size = o.pose!.bones.get('head')!.length;
+    // the face is ahead of the middle of the head
+    const face = [0, 1, 2].map((k) => head[12 + k] + 0.35 * size * head[4 + k] + 0.45 * size * head[8 + k]);
+    const gaps = ['L', 'R'].map((S) => {
+      const h = m(`hand.${S}`);
+      const l = o.pose!.bones.get(`hand.${S}`)!.length;
+      return Math.hypot(...[0, 1, 2].map((k) => h[12 + k] + 0.8 * l * h[4 + k] - face[k])) / size;
+    });
+    const dot = head[8] * chest[8] + head[9] * chest[9] + head[10] * chest[10];
+    return { gap: Math.min(...gaps), turned: (Math.acos(Math.min(1, dot)) * 180) / Math.PI };
+  };
+
+  it('stay there when something is looked at, whichever comes first', () => {
+    for (const first of ['look', 'clip'] as const) {
+      const s = scene();
+      const { character } = made(s, { name: 'A', preset: 'mira' });
+      s.run('mesh.primitive_cube_add', { size: 0.2, location: [3, 0.3, 1.2] });
+      const look = () =>
+        s.run('character.look_at', { character: 'A', target: 'Cube', from: 20, to: 130, eyes: false });
+      if (first === 'look') look();
+      s.run('action.apply', { actor: 'A', clip: 'cry', frame: 24 });
+      if (first === 'clip') look();
+      expect(faceOf(s, character, 80).gap, first).toBeLessThan(0.5);
+      // it looks there when its hands are gone
+      s.run('character.look_at', { character: 'A', target: 'Cube', from: 180, eyes: false });
+      expect(faceOf(s, character, 200).turned, first).toBeGreaterThan(40);
+    }
+  });
+
+  it('get to the mouth of a child whose chin is on its chest', () => {
+    for (const preset of ['otto', 'bruno']) {
+      const s = scene();
+      const { character } = made(s, { name: 'A', preset });
+      const r = s.run('action.apply', { actor: 'A', clip: 'whisper', frame: 1 });
+      expect(faceOf(s, character, Math.round(r.frame_end / 2)).gap, preset).toBeLessThan(0.5);
+    }
+  });
+
+  it('leave a face that goes back to what it was when a clip that goes round is over', () => {
+    const s = scene();
+    const { character } = made(s, { name: 'A', preset: 'mira' });
+    const r = s.run('action.apply', { actor: 'A', clip: 'dance', frame: 1, until: 60 });
+    const head = s.doc.listObjects().find((o) => o.type === 'MESH' && s.doc.getShapeKeys(o.data!).length)!;
+    const acts = (f: number): number => {
+      const block = new FrameState(s.doc, f).get<{ shape_keys: ShapeKeyData[] }>('mesh', head.data!)!;
+      return Math.max(...block.shape_keys.map((k) => k.value));
+    };
+    expect(acts(40)).toBeGreaterThan(0.3);
+    expect(acts(r.frame_end + 20)).toBeLessThan(0.02);
   });
 });

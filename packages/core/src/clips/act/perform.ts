@@ -15,6 +15,8 @@ import {
   headOf,
   placeBone,
   sideways,
+  pointAtMark,
+  smooth,
   solveArm,
   type ActBody,
   type ArmAim,
@@ -110,11 +112,6 @@ const FASTEST_ELBOW = 620 * DEG;
 const rad = (d: number) => d * DEG;
 const rotZ = (a: number): Mat4 => rotEuler([0, 0, a]);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const smooth = (u: number) => {
-  const x = clamp(u, 0, 1);
-  return x * x * (3 - 2 * x);
-};
-
 /** Rotation part times a direction, for rotation matrices. */
 const turnDir = (m: Readonly<Mat4>, d: Readonly<Vec3>): Vec3 => transformDirection3(m, d);
 
@@ -673,6 +670,7 @@ export class Performance {
         const reach = transformPoint3(hand, [0, touch * b.handLen, 0]);
         aim = { ...aim, wrist: vadd(aim.wrist, vscale(vsub(goal, reach), 0.7)) };
       }
+      aim.mark = { at: goal, touch, share: 1 };
     }
     return aim;
   }
@@ -721,7 +719,15 @@ export class Performance {
       const flat = B.flat + (C.flat - B.flat) * smooth(s.u);
       const wrist =
         len > 0.05 * b.armLen ? vadd(o, vscale(way, (0.7 * long + 0.3 * len) / len)) : vadd(o, way);
-      return { wrist, pole: mix((x) => x.pole), palm: mix((x) => x.palm), bend, thumb, flat };
+      const [m, n] = [B.mark, C.mark];
+      const mark =
+        m && n
+          ? { ...(s.u < 0.5 ? m : n), at: vadd(m.at, vscale(vsub(n.at, m.at), smooth(s.u))) }
+          : m
+            ? { ...m, share: 1 - smooth(s.u) }
+            : n && { ...n, share: smooth(s.u) };
+      const pose = { wrist, pole: mix((x) => x.pole), palm: mix((x) => x.palm), bend, thumb, flat };
+      return mark ? { ...pose, mark } : pose;
     };
     let aim = aimNow();
     const lift = (w: Vec3) => {
@@ -752,6 +758,11 @@ export class Performance {
         turn: [before.turn, FASTEST_TURN * this.step],
       };
     let turn = solveArm(b, posed, S, aim, rot);
+    const give = aim.mark && pointAtMark(b, posed, S, aim.mark);
+    if (give) {
+      aim = { ...aim, bend: aim.bend + give.bend, thumb: aim.thumb + give.thumb };
+      turn = solveArm(b, posed, S, aim, rot);
+    }
     if (!near && raise > 3) {
       const hand = posed.get(`hand.${S}`)!;
       const along = (y: number) => transformPoint3(hand, [0, y * b.handLen, 0]);
