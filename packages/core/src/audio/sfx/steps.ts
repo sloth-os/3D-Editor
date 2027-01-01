@@ -4,7 +4,7 @@ import { curve, drift } from '../dsp/control';
 import { moments, takes, uneven } from '../dsp/grains';
 import { Body, thud, thump, type BodyOptions } from '../dsp/modes';
 import type { RoomName } from '../dsp/reverb';
-import type { Stage } from '../dsp/stage';
+import { Stage } from '../dsp/stage';
 import { Wave } from '../dsp/wave';
 import { count, defineSound, kind, lerp, seconds, share, type SoundGenerator } from './define';
 
@@ -912,4 +912,76 @@ const movesInTime = defineSound({
   },
 });
 
-export const STEP_SOUNDS: readonly SoundGenerator[] = [footsteps, cloth, bodyFall, stepsInTime, movesInTime];
+const CROWD_SECONDS = 9;
+
+const crowdSteps = defineSound({
+  id: 'sfx.crowd_steps',
+  label: 'Walking crowd',
+  group: 'Footsteps and movement',
+  about:
+    'Many people who walk, run or march by: each with a pace, a place and shoes of their own. Goes round without a seam.',
+  words: 'crowd group people feet walking marching soldiers parade procession running',
+  params: {
+    surface: kind(STEP_SURFACES, 'STONE', 'What is walked on'),
+    shoe: kind(STEP_SHOES, 'SHOE', 'What most of them wear'),
+    gait: kind(['WALK', 'RUN', 'MARCH'], 'WALK', 'MARCH: all of them in step'),
+    many: share(0.4, '0 three or four … 1 more than can be told apart'),
+    weight: share(0.5, '0 children … 0.5 grown-ups … 1 giants'),
+  },
+  seconds: () => CROWD_SECONDS,
+  channels: 2,
+  loops: true,
+  level: (p) =>
+    -27 +
+    SURFACES[p.surface].loud +
+    SHOES[p.shoe].loud +
+    7 * p.many +
+    (p.gait === 'WALK' ? 0 : 4) +
+    5 * (p.weight - 0.5),
+  make(stage, p, rng) {
+    const march = p.gait === 'MARCH';
+    const gait = GAITS[march ? 'STOMP' : p.gait === 'RUN' ? 'RUN' : 'WALK'];
+    const people = Math.round(3 + 17 * p.many);
+    for (let k = 0; k < people; k++) {
+      const own = rng.fork(100 + k);
+      const ground = new Ground(own.fork(1), p.surface);
+      // a whole number of steps, and an even one: left follows right over the seam too
+      const steps = 2 * Math.round(((march ? 1.9 : gait.pace * own.range(0.9, 1.12)) * CROWD_SECONDS) / 2);
+      const pace = steps / CROWD_SECONDS;
+      const begins = march ? own.range(0, 0.035) : own.range(0, CROWD_SECONDS);
+      const walker = new Stage(CROWD_SECONDS, false, true);
+      const shoe =
+        SHOES[
+          own.next() < 0.7 || p.shoe === 'PAWS' || p.shoe === 'HOOVES'
+            ? p.shoe
+            : own.pick(['SHOE', 'SNEAKER', 'BOOT'] as const)
+        ];
+      const weight = Math.max(0, Math.min(1, p.weight + own.spread(0.15)));
+      for (let i = 0; i < steps; i++)
+        footfall(
+          walker,
+          own.fork(10 + i),
+          (begins + i / pace + own.spread(0.02) + CROWD_SECONDS) % CROWD_SECONDS,
+          ground,
+          shoe,
+          { ...gait, pace },
+          weight,
+          i % 2,
+        );
+      // those in front are heard one by one, the others are what is round them
+      const near = 1 / (1 + 0.16 * k);
+      stage.add(walker.left, 0, near, own.spread(0.85));
+    }
+    const { room } = SURFACES[p.surface];
+    if (room) stage.room(room[0], room[1]);
+  },
+});
+
+export const STEP_SOUNDS: readonly SoundGenerator[] = [
+  footsteps,
+  crowdSteps,
+  cloth,
+  bodyFall,
+  stepsInTime,
+  movesInTime,
+];

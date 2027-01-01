@@ -2,8 +2,9 @@ import { heardLines } from '../../film/script-lines';
 import { sceneTimes } from '../../film/scene-times';
 import { filmStrips } from '../../film/timeline';
 import { Rng } from '../../generate/random';
+import { recipeInfo } from '../generators';
 import { bedOf } from './beds';
-import { seedOf, type SoundCue } from './cue';
+import { seedOf, type SoundCue, type SoundSource } from './cue';
 import type { PictureReader, SceneRun } from './reader';
 
 /*
@@ -44,10 +45,14 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue
       : Math.round(Math.max(fps, Math.min(3 * fps, after)));
     const long = to - from;
     if (long < 1) continue;
-    const half = Math.floor(long / 2);
     bed.layers.forEach((l, i) => {
-      const ends = l.ends ? endOf(r, run, l.ends) : null;
-      const length = ends === null ? long : Math.max(4, ends - from);
+      const said = l.starts ? momentOf(r, run, l.starts, 0) : null;
+      const begins = said === null ? from : Math.max(from, said);
+      const over = l.ends ? momentOf(r, run, l.ends, 0.6) : null;
+      // what stops before it begins ("the rain stops, then it starts again") goes on to the end
+      const ends = over !== null && over > begins ? over : null;
+      const length = ends === null ? to - begins : Math.max(4, ends - begins);
+      const most = Math.floor(length / 2);
       out.push({
         part: 'PLACES',
         key: `place:${run.scene}:${run.part}:${i}`,
@@ -55,14 +60,15 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue
         scene: run.scene,
         source: { ...l.source, seed: seedOf(`${l.source.generator} ${l.what}`) },
         shot: anchor.shot.id,
-        at: from - anchor.start,
+        at: Math.round((begins - anchor.start) * 100) / 100,
         length: Math.round(length * 100) / 100,
         loop: true,
         bus: 'AMBIENCE',
         gain: l.gain + level,
         ...(l.lowpass ? { lowpass: l.lowpass } : {}),
-        fade_in: Math.min(half, rise),
-        fade_out: ends === null ? Math.min(half, fall) : Math.min(half, Math.round(fps * 0.7)),
+        fade_in: Math.min(most, said === null ? rise : Math.round(fps * 2)),
+        // a lamp goes out at once, a rain takes its time
+        fade_out: Math.min(most, ends === null ? fall : Math.round(fps * (l.starts ? 2.5 : 0.7))),
       });
     });
     if (chosen.spots === false) continue;
@@ -74,15 +80,19 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue
       // the first may come soon, as long as the picture is not a blink
       let t = Math.min(s.every, seconds) * rng.range(0.18, 0.6);
       let last = -1;
+      const begins = (s.starts && momentOf(r, run, s.starts, 1)) ?? -Infinity;
+      const ends = (s.ends && momentOf(r, run, s.ends, 0)) ?? Infinity;
       for (let n = 0; t < seconds - 0.8 && n < 60; n++, t += s.every * rng.range(0.6, 1.5)) {
         const frame = run.from + t * fps;
-        const talk = spoken.some(([a, b]) => frame > a - 1.2 * fps && frame < b + 0.2 * fps);
         const pick =
           s.sources.length > 1 ? (last + 1 + rng.int(0, s.sources.length - 2)) % s.sources.length : 0;
         last = pick;
+        // the loud half of it lies clear of what is said
+        const loud = Math.max(1.2, Math.min(3.5, secondsOf(s.sources[pick]) * 0.5));
+        const talk = spoken.some(([a, b]) => frame > a - loud * fps && frame < b + 0.2 * fps);
         const pan = Math.round(rng.range(-0.6, 0.6) * 100) / 100;
         const softer = Math.round(rng.range(-5, 0));
-        if (talk) continue;
+        if (talk || frame < begins || frame > ends) continue;
         const shot = run.shots.findLast((x) => x.start <= frame) ?? anchor;
         out.push({
           part: 'PLACES',
@@ -104,14 +114,19 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue
   return out;
 }
 
-/** The film frame at which a sentence of the scene is over, null when none says so. */
-function endOf(r: PictureReader, run: SceneRun, re: RegExp): number | null {
+/** Seconds a sound lasts. */
+export function secondsOf(s: SoundSource): number {
+  return recipeInfo({ generator: s.generator, params: s.params })?.seconds ?? 0;
+}
+
+/** The film frame `share` into the picture of the first sentence of a scene that says something, or null. */
+function momentOf(r: PictureReader, run: SceneRun, re: RegExp, share: number): number | null {
   const scene = r.scenes.get(run.scene);
   const times = scene && sceneTimes(r.doc, scene, heardLines(r.doc, scene, r.film));
   if (!scene || !times) return null;
   const i = scene.beats.findIndex((b) => re.test(b.text));
   const time = i < 0 ? undefined : times.beats[i];
   if (!time) return null;
-  const [shown] = r.shownAt(time.from + (time.to - time.from) * 0.6, run.scene);
+  const [shown] = r.shownAt(time.from + (time.to - time.from) * share, run.scene);
   return shown ? shown.shot.start + shown.at : null;
 }

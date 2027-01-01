@@ -115,6 +115,9 @@ interface Section {
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
+/** Four phrases are one wave: it begins with few, grows, goes elsewhere at its height, and comes to rest. */
+const WAVE = [-0.17, -0.02, 0.1, -0.03] as const;
+
 /** Bars of up to four that a stretch of `n` bars is spoken in. */
 function phrasesOf(n: number): number[] {
   const out: number[] = [];
@@ -150,7 +153,12 @@ export function compose(o: ScoreOptions, seed: number): Score {
   if (!wanted.length || wanted[0].at > 0.02)
     wanted.unshift({ at: 0, mood: o.mood, ...(o.energy >= 0 ? { energy: o.energy } : {}) });
   const base = wanted.find((s) => s.mood !== 'SILENCE');
-  const pace = o.tempo && base ? o.tempo / MOOD_DATA[base.mood as MoodName].tempo : 1;
+  // films of one mood differ in more than their motif: in their pace, and in who begins with the melody
+  const pace =
+    o.tempo && base ? o.tempo / MOOD_DATA[base.mood as MoodName].tempo : theme.fork(3).range(0.92, 1.09);
+  const turn = theme.fork(4).int(0, 2);
+  const singer = (mood: Mood, s: Section, phrase: number): InstrumentName =>
+    s.lead ?? mood.voices[(Math.floor(phrase / 2) + turn) % mood.voices.length];
   let tonic = keyIndex;
   const sections: Section[] = wanted.map((s, i) => {
     if (s.key) tonic = NOTE_NAMES.indexOf(s.key);
@@ -248,6 +256,11 @@ export function compose(o: ScoreOptions, seed: number): Score {
   });
 
   // ------------------------------------------------------------------ energy
+  const phrases = sections.map(
+    (_, k) => 1 + Math.max(-1, ...bars.filter((b) => b.section === k).map((b) => b.phrase)),
+  );
+  /** Bars at the end of a wave in whose second half only the melody is left. */
+  const breaths = new Set<number>();
   bars.forEach((b, i) => {
     const s = sections[b.section];
     const x = (b.at - s.from) / Math.max(0.1, s.to - s.from);
@@ -256,8 +269,12 @@ export function compose(o: ScoreOptions, seed: number): Score {
     let e = s.energy - 0.08 + 0.14 * x;
     // every phrase has its crest, and the one that goes elsewhere is the strongest
     e += 0.07 * (Math.sin((Math.PI * (b.place + 0.75)) / (b.count + 0.5)) - 0.6);
-    if (b.phrase % 4 === 2) e += 0.06;
-    if (b.phrase === 0) e -= 0.05;
+    e += WAVE[b.phrase % 4] * (phrases[b.section] > 2 ? 1 : 0.4);
+    // and between two thoughts it takes a breath
+    if (b.phrase % 2 === 1 && b.place === b.count - 1 && b.count > 2 && bars[i + 1]?.section === b.section) {
+      e -= 0.14;
+      if (b.phrase % 4 === 3 && s.energy < 0.7) breaths.add(i);
+    }
     const toNext = (s.to - b.at) / Math.max(0.1, b.seconds);
     if (next && next.mood !== 'SILENCE' && toNext < 2.2)
       e += (next.energy - s.energy) * (next.energy > s.energy ? 0.75 : 0.5) * (1 - toNext / 2.4);
@@ -322,7 +339,7 @@ export function compose(o: ScoreOptions, seed: number): Score {
     const b = bars[m.bar];
     const s = sections[b.section];
     const mood = MOOD_DATA[b.mood as MoodName];
-    const part = s.lead ?? mood.voices[Math.floor(b.phrase / 2) % mood.voices.length];
+    const part = singer(mood, s, b.phrase);
     const force = 0.42 + 0.5 * b.energy;
     const long = m.seconds * (1 - 0.45 * mood.short);
     add({
@@ -354,12 +371,16 @@ export function compose(o: ScoreOptions, seed: number): Score {
     const sung = melody.filter((m) => m.bar === i);
     const lowest = sung.length ? Math.min(...sung.map((m) => m.pitch)) : 99;
     const thin = b.energy < 0.14;
+    const silent = breaths.has(i) ? b.at + b.seconds * 0.55 : Infinity;
+    const under = (n: ScoreNote) => {
+      if (n.at < silent - 0.05) add(n.at + n.seconds > silent ? { ...n, seconds: silent - n.at } : n);
+    };
     mood.layers.forEach((layer, k) => {
       const room = b.energy + (o.density - 0.5) * 0.5;
       if (room < layer.from || (thin && k > 0)) return;
       const join = clamp((room - layer.from) / 0.12, 0.45, 1);
       layerNotes(b, layer, chord, s.tonic, before, `${layer.part}${k}`, lowest, local, (n) =>
-        add({
+        under({
           ...n,
           force: n.force * (0.3 + 0.52 * b.energy) * (layer.level ?? 1) * join * (thin ? 0.8 : 1),
         }),
@@ -374,23 +395,18 @@ export function compose(o: ScoreOptions, seed: number): Score {
         s.tonic,
         mood,
         (n) =>
-          add({
+          under({
             ...n,
             part: mood.bass.part,
             role: 'BASS',
             force: n.force * (0.36 + 0.5 * b.energy) * (mood.bass.level ?? 1),
           }),
       );
-    if (
-      mood.counter &&
-      b.energy > 0.42 &&
-      b.phrase > 0 &&
-      mood.counter !== (s.lead ?? mood.voices[Math.floor(b.phrase / 2) % mood.voices.length])
-    )
+    if (mood.counter && b.energy > 0.42 && b.phrase > 0 && mood.counter !== singer(mood, s, b.phrase))
       counterNotes(b, chord, s.tonic, sung, before, (n) =>
-        add({ ...n, part: mood.counter!, role: 'COUNTER', force: n.force * (0.32 + 0.4 * b.energy) }),
+        under({ ...n, part: mood.counter!, role: 'COUNTER', force: n.force * (0.32 + 0.4 * b.energy) }),
       );
-    if (mood.drums && b.energy >= mood.drums.from) drumNotes(b, mood.drums.play, local, add, s.tonic);
+    if (mood.drums && b.energy >= mood.drums.from) drumNotes(b, mood.drums.play, local, under, s.tonic);
   });
 
   // ------------------------------------------------------------------ accents and the last chord
