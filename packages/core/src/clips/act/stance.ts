@@ -216,31 +216,48 @@ export function setStance(doc: SceneDoc, actor: string, o: StanceOptions): Stanc
   const to = Math.round(Math.min(next - 1, held, o.frame + MAX_CLIP_FRAMES));
   const from = Math.round(o.frame);
   const free = onTheSpot(doc, figure, from, to, doc.getScene().fps);
-  const poses: BodyPose[] = [];
-  let changed = false;
+  // the steps of a walk keep their own keys: what is written anew lies between them
+  const runs: { from: number; poses: BodyPose[]; closed?: boolean }[] = [];
+  const first = doc.getScene().frame_start;
   let [sinks, chin] = [0, 0];
   for (let f = from; f <= to; f++) {
-    const p = under.at(f);
     const k = free[f - from];
+    if (k <= 0) continue;
+    const p = under.at(f);
     const low = 1 - smooth((1 + p.hips[2] / body.legLen - 0.8) / 0.14);
     const lies = Math.abs(p.rot.hips?.[0] ?? 0) > 1;
-    const d =
-      k > 0 && !lies
-        ? changeOf(
-            postureNumbers(stanceAt(habit, before, f), low),
-            postureNumbers(stanceAt(habit, after, f), low),
-          )
-        : null;
-    poses.push(d ? carried(body, p, d, low, k) : p);
-    if (!d) continue;
-    changed = true;
+    const d = lies
+      ? null
+      : changeOf(
+          postureNumbers(stanceAt(habit, before, f), low),
+          postureNumbers(stanceAt(habit, after, f), low),
+        );
+    const last = runs.at(-1);
+    const run = last && !last.closed && last.from + last.poses.length === f ? last : null;
+    if (!d) {
+      // (what does not change any more closes the stretch, on the pose there is)
+      if (run) {
+        run.poses.push(p);
+        run.closed = true;
+      }
+      continue;
+    }
+    if (run) run.poses.push(carried(body, p, d, low, k));
+    else {
+      // the frame before stays as it is
+      const lead = f > first && f - 1 !== (last ? last.from + last.poses.length - 1 : -Infinity);
+      runs.push({
+        from: lead ? f - 1 : f,
+        poses: [...(lead ? [under.at(f - 1)] : []), carried(body, p, d, low, k)],
+      });
+    }
     sinks = Math.max(sinks, k * (1 - low) * d.drop * body.legLen);
     if (Math.abs(k * d.chin) > Math.abs(chin)) chin = k * d.chin;
   }
   setStanceEvents(doc, meta.id, after);
-  const written = changed
-    ? writePoses(doc, figure, BODY, from, poses, { name: 'Stance', strip: under.strips })
-    : { keys: 0 };
+  let keys = 0;
+  for (const r of runs)
+    keys += writePoses(doc, figure, BODY, r.from, r.poses, { name: 'Stance', strip: under.strips }).keys;
   refreshAttached(doc, meta.id);
   const walks: [number, number][] = [];
   free.forEach((k, i) => {
@@ -250,5 +267,5 @@ export function setStance(doc: SceneDoc, actor: string, o: StanceOptions): Stanc
     else walks.push([from + i, from + i]);
   });
   const styles = stanceAt(habit, after, o.frame + o.blend);
-  return { actor: meta.id, styles, frames: [from, to], keys: written.keys ?? 0, walks, sinks, chin };
+  return { actor: meta.id, styles, frames: [from, to], keys, walks, sinks, chin };
 }

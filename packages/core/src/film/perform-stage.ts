@@ -2,6 +2,7 @@ import type { ExpressionName } from '../character/face-controls';
 import type { Vec3 } from '../math/types';
 import type { DoorPlace } from '../clips/act/door';
 import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
+import type { StyleMix } from '../desk/characters/gait-styles';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
 import { cutAt, shotAt, type SceneTimes } from './scene-times';
@@ -29,6 +30,8 @@ export interface Performer extends StageBody {
   /** The desk's pose they begin in, when it is another than that of the stance. */
   pose?: string;
   frame: number | null;
+  /** How they always walk. */
+  habit?: StyleMix;
   /** What goes somewhere with them on it (film/aboard.ts). */
   aboard?: string;
 }
@@ -107,6 +110,8 @@ export type Act = ActOf &
         speed: number;
         gait: 'walk' | 'run';
         clip: string;
+        /** In what manner, over their habit. */
+        style?: StyleMix;
         /** They keep facing what they step back from. */
         backwards?: boolean;
       }
@@ -154,6 +159,8 @@ export type Act = ActOf &
     | { type: 'FLY'; thing: string; what: string; at: Vec3; arc: boolean }
     | { type: 'LOOK'; target: ActTarget; head: number }
     | { type: 'FACE'; expression: ExpressionName; amount: number }
+    /** How they feel shows in how they stand and sit, from there on. */
+    | { type: 'CARRY'; styles: StyleMix; feels: string }
     | { type: 'SPEAK'; line: number }
   );
 export type ActType = Act['type'];
@@ -212,6 +219,8 @@ export interface PerformInput {
     from: Readonly<Vec3>,
     to: { at: Readonly<Vec3>; yaw: number },
   ): TogetherPlace;
+  /** What the mood of the scene gives everybody's body. */
+  mood?: StyleMix;
   /** Somebody's way to talk: a clip for a line of so many seconds. */
   talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
   /** The way to the sun in the sky of the scene; null: none is seen. */
@@ -262,6 +271,9 @@ export interface Player {
   look: LookAct | null;
   sees: ActTarget | null;
   mood: ExpressionName | null;
+  /** What their feelings give their body, and the manner of what they are doing. */
+  feels: StyleMix;
+  manner: StyleMix;
 }
 
 /** Where a walk may end: places, the best first, and the way to face there. */
@@ -320,6 +332,8 @@ export class PerformStage {
         look: null,
         sees: null,
         mood: null,
+        feels: o.mood ?? {},
+        manner: {},
       });
   }
 

@@ -838,3 +838,6 @@ export function styledBody(g: GaitDef, phi: number): BodyAt {
 
 /** The plain walk of a film figure. */
 export const filmWalk = (seed = 0): GaitDef => styledGait(HUMAN_GAITS.walk, {}, seed);
+
+/** How fast a mix walks, by the plain walk. */
+export const walkPace = (mix: StyleMix): number => clamp(styledNumber('speed', 1, cleanMix(mix)), 0.3, 1.5);

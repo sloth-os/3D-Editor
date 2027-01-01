@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { StyleMix } from '../desk/characters/gait-styles';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { getShots } from '../desk/shots';
@@ -31,14 +32,21 @@ const STANCE_WORDS = {
   lie: 'lies down',
 } as const;
 
+/** 'old 0.7, sad 0.5'. */
+const stylesInShort = (mix: StyleMix): string =>
+  Object.entries(mix)
+    .map(([s, a]) => `${s} ${round(a)}`)
+    .join(', ');
+
 /** What somebody does in a few words, for a caller who cannot see it. */
 function inWords(a: Act): string {
   switch (a.type) {
     case 'WALK': {
       const how = a.clip === 'sneak' ? 'sneaks' : a.gait === 'run' ? 'runs' : 'walks';
+      const manner = a.style ? `, ${stylesInShort(a.style)}` : '';
       const speed = a.speed;
       if (a.backwards) return `steps back ${round(a.length)} m to ${point(a.points[a.points.length - 1])}`;
-      return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s)`;
+      return `${how} ${round(a.length)} m to ${point(a.points[a.points.length - 1])} (${speed.toFixed(1)} m/s${manner})`;
     }
     case 'CUT':
       return a.shown
@@ -62,6 +70,8 @@ function inWords(a: Act): string {
       return `looks at ${a.target.type === 'WHO' ? a.target.who : a.target.what}`;
     case 'FACE':
       return `${a.expression} (${round(a.amount)})`;
+    case 'CARRY':
+      return `stands and sits ${stylesInShort(a.styles)} from here on`;
     case 'SPEAK':
       return 'speaks';
   }

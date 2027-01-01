@@ -55,7 +55,8 @@ const VERBS: Readonly<Record<Exclude<ActKind, 'STATE' | 'WAIT'>, string>> = {
     'drift follow chase approach step stagger limp dash sprint skip hop tiptoe sneak creep slide roll gallop trot ' +
     'sail soar descend ascend head move circle dance travel pass paddle row skate trudge stride wade plod scurry ' +
     'scamper dart bolt speed glide spin tumble land dive slip balance pace shuffle back hike pedal steer reverse sink ' +
-    'bounce charge dodge hover jog join lunge meet plunge retreat roam scramble stomp strut stumble swerve wobble',
+    'bounce charge dodge hover jog join lunge meet plunge retreat roam scramble stomp strut stumble swerve wobble ' +
+    'saunter amble hobble swagger totter lumber slog slink prowl waddle prance shamble lurch',
   ENTER: 'enter arrive appear emerge return',
   EXIT: 'exit leave depart disappear vanish flee escape',
   HANDLE:
@@ -216,6 +217,7 @@ const LIVELY = new Set(
   (
     'walk run climb jump leap crawl march rush hurry wander stroll swim chase stagger limp dash sprint skip hop ' +
     'tiptoe sneak creep trot gallop dance paddle row skate trudge stride wade plod scurry scamper dart shuffle hike ' +
+    'saunter amble hobble swagger totter lumber slog slink prowl waddle prance shamble lurch ' +
     'pedal ride steer take pick grab lift put place set push pull throw catch give offer pour drink eat cook cut write ' +
     'draw paint type wipe wash fold tie build fix hammer unwrap unlock lock knock carry drag dig plant wrap pack ' +
     'reach feed brush mix stir bake sew load unload tug polish clean bring fetch squeeze toss scoop dip unfold untie ' +

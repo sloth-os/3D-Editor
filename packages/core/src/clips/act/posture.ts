@@ -33,7 +33,9 @@ export interface StanceEvent {
   blend: number;
   /** Nothing of the habit either. */
   plain?: boolean;
-  /** The script scene whose acting gave it. */
+  /** It is over at this frame, as if it had not been: the end of the script scene whose acting gave it. */
+  until?: number;
+  /** The script scene whose acting gave it (film.perform). */
   scene?: string;
 }
 
@@ -51,6 +53,7 @@ export function stanceEvents(o: Pick<ObjectData, 'custom_props'> | null | undefi
         mix: cleanMix(e.mix),
         blend: Number.isFinite(e.blend) ? Math.max(0, e.blend!) : 0,
         ...(e.plain ? { plain: true } : {}),
+        ...(Number.isFinite(e.until) ? { until: e.until } : {}),
         ...(typeof e.scene === 'string' ? { scene: e.scene } : {}),
       }))
       .sort((a, b) => a.frame - b.frame);
@@ -72,6 +75,7 @@ export function stanceAt(habit: StyleMix, events: readonly StanceEvent[], frame:
   let now = habit;
   for (const e of events) {
     if (e.frame > frame) break;
+    if (e.until !== undefined && frame >= e.until) continue;
     const then = e.plain ? e.mix : joinMixes(habit, e.mix);
     now =
       e.blend > 0 && frame < e.frame + e.blend
