@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   SceneDoc,
@@ -284,9 +287,6 @@ describe('what ffmpeg says of a sound', () => {
 describe.skipIf(!withFfmpeg)('with ffmpeg', () => {
   const ffmpegPath = defaultFfmpegPath();
   const made = async (args: string[], input: Uint8Array): Promise<Uint8Array> => {
-    const { mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
-    const path = await import('node:path');
-    const { tmpdir } = await import('node:os');
     const dir = await mkdtemp(path.join(tmpdir(), 'film-import-'));
     try {
       await writeFile(path.join(dir, 'in'), input);

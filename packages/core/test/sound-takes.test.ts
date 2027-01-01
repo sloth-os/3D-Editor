@@ -343,4 +343,29 @@ describe('a take of a line', () => {
     expect(after.problems).toEqual([]);
     expect(heardLines(doc, filmBreakdown(doc).scenes[1]).get(1)!.strip).toBe(line('2', 2).strip!.id);
   });
+
+  it('waits for its place when the scene has no shots yet', () => {
+    const early = yardFilm('INT. ROOM - DAY\n\nBEN\nThis is the first line of all.\n');
+    early.ok('film.script_breakdown', { apply: true });
+    const said = renderRecipe({
+      generator: 'voice.speech',
+      params: { text: 'This is the first line of all.', pitch: 120 },
+      seed: 2,
+    });
+    const first = () => voiceLines(early.doc).lines[0];
+    for (const n of [1, 2]) {
+      const r = early.ok('sound.take', {
+        scene: '1',
+        line: 1,
+        data_base64: wav(recorded(said)),
+      }) as { strip: string | null; warnings: string[] };
+      expect(r.strip).toBeNull();
+      expect(r.warnings.join(' ')).toContain('no shots yet');
+      expect(first()).toMatchObject({ voice: 'TAKE', take: n, strip: null, place: null });
+    }
+    early.ok('film.shots_from_script', {});
+    early.ok('sound.speak_script', {});
+    expect(first()).toMatchObject({ voice: 'TAKE', take: 2 });
+    expect(first().strip).not.toBeNull();
+  });
 });

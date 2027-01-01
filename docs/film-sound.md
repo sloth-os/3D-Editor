@@ -278,7 +278,8 @@ says that `film.perform` would fit gestures and answers to it. No shot is made l
 Every call adds a take. `sound.take_set` chooses one, or `MADE`: the made voice again; it moves the
 ends (`from`, `to`, in seconds of the take's sound, the words stay where they are) and the line in
 the film (`move_by`), sets its level, or removes a take. When the take that is heard is removed, the
-newest other one is heard, else the made voice.
+newest other one is heard, else the made voice. A line can be recorded before its scene has shots:
+the last take is heard as soon as `sound.speak_script` finds it a place.
 
 Takes belong to a line by its words, so they stay with it when scenes are moved. When a line is
 reworded, its takes stay with its place, and `sound.lines` tells what each says instead.

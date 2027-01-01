@@ -467,7 +467,7 @@ function Controls({ s, studio, line }: { s: PanelProps['s']; studio: Studio; lin
         {!mic && state === 'IDLE' && (
           <button
             type="button"
-            class="btn"
+            class="btn voices-mic"
             data-testid="voices-check"
             title="Opens the microphone, so that the meter shows how loud you are"
             onClick={() => void studio.listen()}
@@ -478,7 +478,7 @@ function Controls({ s, studio, line }: { s: PanelProps['s']; studio: Studio; lin
         {mic && !live && (
           <button
             type="button"
-            class="btn"
+            class="btn voices-mic"
             data-testid="voices-mic-off"
             title="Closes the microphone"
             onClick={() => studio.closeMic()}

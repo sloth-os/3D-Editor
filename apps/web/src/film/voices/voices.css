@@ -118,7 +118,7 @@
   gap: 6px;
   align-items: center;
   padding: 6px 0;
-  background: var(--bg);
+  background: var(--bg-area);
 }
 .voices-list-open {
   display: none;
@@ -571,6 +571,13 @@
   .voices-stage canvas {
     max-height: 26vh;
   }
+  /* what was recorded is looked at whole, with its buttons */
+  .voices[data-state='REVIEW'] .voices-stage canvas {
+    max-height: 16vh;
+  }
+  .voices[data-state='REVIEW'] :is(.voices-meter, .voices-settings, .voices-mic) {
+    display: none;
+  }
   .voices-words {
     min-height: 64px;
     font-size: 0.85em;
@@ -593,8 +600,9 @@
     z-index: 5;
     order: 9;
     gap: 6px;
+    margin-top: auto;
     padding: 14px 0 calc(8px + env(safe-area-inset-bottom));
-    background: linear-gradient(transparent, var(--bg) 14px);
+    background: linear-gradient(transparent, var(--bg-area) 14px);
   }
   .voices-controls .voices-buttons {
     flex-wrap: nowrap;

@@ -91,7 +91,7 @@ export async function takeFiles(
   if (done)
     toast(
       done.length === 1 ? 'The file is a take of its line' : `${done.length} files are takes of their lines`,
-      'success',
+      'info',
     );
   if (unread.length) toast(`The browser cannot read ${names(unread)}: save it as WAV`, 'warning');
   if (lost.length)

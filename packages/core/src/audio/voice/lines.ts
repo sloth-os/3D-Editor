@@ -71,18 +71,23 @@ interface Row {
   key: string;
 }
 
+/** Words of a line that may well be said again elsewhere. */
+const COMMON_WORDS = 3;
+
 /** Which line a take is a recording of now: that with its words nearest to its place, else that at its place. */
 function lineOfTake(rows: readonly Row[], s: SoundData, take: SoundTake): { row: Row; same: boolean } | null {
   const key = spokenKey(s.speech?.speaker ?? '', s.speech?.text ?? '');
   const far = (r: Row): number =>
     (r.scene.number === take.scene ? 0 : 1000) + Math.abs(r.index + 1 - take.line);
   const said = rows.filter((r) => r.key === key);
-  if (said.length) return { row: said.reduce((a, b) => (far(b) < far(a) ? b : a)), same: true };
+  const best = said.length ? said.reduce((a, b) => (far(b) < far(a) ? b : a)) : null;
   const there = rows.find((r) => r.scene.number === take.scene && r.index + 1 === take.line);
   const speaker = (s.speech?.speaker ?? '').toUpperCase();
-  return there && there.scene.lines[there.index].speaker.toUpperCase() === speaker
-    ? { row: there, same: false }
-    : null;
+  const reworded = !!there && there.scene.lines[there.index].speaker.toUpperCase() === speaker;
+  // a "No." is said in many scenes: only words of some length tell a line that went to another scene
+  const common = (s.speech?.text ?? '').trim().split(/\s+/).length <= COMMON_WORDS;
+  if (best && !(reworded && common && best.scene.number !== take.scene)) return { row: best, same: true };
+  return reworded ? { row: there, same: false } : null;
 }
 
 /** The lines of the film in its order, scene by scene; `lost`: recordings whose line is not in the script any more. */
@@ -150,6 +155,8 @@ export function voiceLines(
     const s = byId.get(said.get(id) ?? '') ?? null;
     const sound = s ? sounds.get(s.strip.sound!)! : null;
     const mine = (takes.get(id) ?? []).sort((a, b) => a.number - b.number);
+    // recorded before there are shots: the last take is the one that will be heard
+    const waiting = !s && !p ? mine[mine.length - 1] : undefined;
     const start = s?.start ?? p?.start ?? 0;
     const shots = p ? film.shots.filter((x) => p.parts.some((q) => q.shot === x.shot.id)) : [];
     const next = p
@@ -181,8 +188,8 @@ export function voiceLines(
                 s.start + ((speechBegins(sound) - s.strip.offset) / Math.max(0.01, s.strip.speed)) * fps,
             }
           : null,
-      voice: !s ? 'NOTHING' : sound?.take ? 'TAKE' : 'VOICE',
-      take: sound?.take?.number ?? null,
+      voice: waiting || sound?.take ? 'TAKE' : s ? 'VOICE' : 'NOTHING',
+      take: waiting?.number ?? sound?.take?.number ?? null,
       takes: mine,
       made: made.get(r.key) ?? null,
       until: shots.length

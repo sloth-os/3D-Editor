@@ -214,7 +214,7 @@ export class Studio {
     else
       toast(
         this.who.peek() ? `${this.who.peek()} has a take for every line` : 'Every line has a take',
-        'success',
+        'info',
       );
   }
 
