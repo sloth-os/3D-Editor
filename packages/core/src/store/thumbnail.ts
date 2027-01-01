@@ -50,17 +50,23 @@ export const THUMBNAIL_LOOK: DeskFrameOptions = {
 type Vec3 = [number, number, number];
 
 /**
- * The view that frames the box `b` from the three-quarter direction: the camera looks at the box
- * centre from as close as it can while every corner stays inside the frame (`aspect` = width /
- * height).
+ * The view that frames the box `b` from the three-quarter direction, or from `azimuth` to the right of
+ * the front and `elevation` above the ground (radians): the camera looks at the box centre from as close
+ * as it can while every corner stays inside the frame (`aspect` = width / height).
  */
-export function threeQuarterView(b: { min: Vec3; max: Vec3 }, aspect = 1, fovY = FOV_Y): ViewSpecInput {
+export function threeQuarterView(
+  b: { min: Vec3; max: Vec3 },
+  aspect = 1,
+  fovY = FOV_Y,
+  azimuth = AZIMUTH,
+  elevation = ELEVATION,
+): ViewSpecInput {
   const centre: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
   // from the target towards the camera: in front (−Y), to the right as seen from there (+X), above (+Z)
   const d: Vec3 = [
-    Math.sin(AZIMUTH) * Math.cos(ELEVATION),
-    -Math.cos(AZIMUTH) * Math.cos(ELEVATION),
-    Math.sin(ELEVATION),
+    Math.sin(azimuth) * Math.cos(elevation),
+    -Math.cos(azimuth) * Math.cos(elevation),
+    Math.sin(elevation),
   ];
   // camera basis: right = d × up(+Z) normalised, up = right × d (the camera looks along −d)
   const rl = Math.hypot(d[1], d[0]);

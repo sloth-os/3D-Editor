@@ -483,12 +483,14 @@ export class SceneDoc {
   /**
    * The stored fields of a datablock (without `id`), as stored: no defaults filled in. A deep copy
    * (byte arrays copied too); null when there is none. Library units (desk/units) read records with it.
+   * What several people write into at once (the strokes of a painted mesh) comes as a plain list.
    */
   readRecord(kind: DatablockKind, id: string): Record<string, unknown> | null {
     const y = this.map(kind).get(id) as Y.Map<any> | undefined;
     if (!y) return null;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of y.entries()) if (k !== 'id') out[k] = cloneJson(v);
+    for (const [k, v] of y.entries())
+      if (k !== 'id') out[k] = cloneJson(v instanceof Y.AbstractType ? v.toJSON() : v);
     return out;
   }
 

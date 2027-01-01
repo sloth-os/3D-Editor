@@ -32,6 +32,7 @@ import { registerSoundOperators } from '../audio/operators';
 import { registerClipOperators } from '../clips/operators';
 import { registerCharacterOperators } from '../character/operators';
 import { registerFxOperators } from '../fx/operators';
+import { registerLibraryOperators } from '../library/operators';
 import { registerLookOperators } from '../look/operators';
 import { registerSetOperators } from '../sets/operators';
 import { registerPaintOperators } from '../paint/operators';
@@ -79,6 +80,7 @@ export function createOperatorRegistry(): OperatorRegistry {
   registerClipOperators(reg);
   registerCharacterOperators(reg);
   registerFxOperators(reg);
+  registerLibraryOperators(reg);
   registerLookOperators(reg);
   registerSetOperators(reg);
   registerPaintOperators(reg);

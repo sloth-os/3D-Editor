@@ -1,0 +1,261 @@
+import { CHARACTER_PART_PROP } from '../character/parts';
+import { dressActor } from '../character/character';
+import { FILM_FACE_PROP } from '../character/face-curves';
+import { readCharacterSpec } from '../character/spec';
+import { isActor } from '../desk/characters';
+import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import type { ConstraintData, DatablockKind, ObjectData, PoseBone } from '../doc/types';
+import { SCENES_PROP } from '../eval/shot-scene';
+import { OperatorError } from '../operators/context';
+import { idFor, withIds } from './ids';
+import type { Thing } from './kinds';
+import { LIBRARY_PROP, originOf, originProp } from './origin';
+import { idsOfThing } from './put';
+import { addBlock, replaceBlock, Same, SHARED_KINDS } from './records';
+import { Holdings, kindOfObject } from './things';
+
+/*
+ * Puts a newer version of a thing in the place of the one a project has: its shape, rig, clothes and surfaces
+ * become those of the new version; its place, its acting, its looks and what it holds stay as they are here.
+ */
+
+export interface UpdateResult {
+  /** The object it was brought up to date on. */
+  id: string;
+  name: string;
+  changed: string[];
+  added: string[];
+  removed: string[];
+  warnings: string[];
+}
+
+/** What an object keeps of itself when a newer version takes its place. */
+const KEPT: readonly (keyof ObjectData)[] = ['name', 'parent', 'collection', 'parent_type', 'parent_bone'];
+/** What the object the thing begins with keeps besides: where it is, whether it is seen, its clips. */
+const KEPT_OF_ROOT: readonly (keyof ObjectData)[] = [
+  'location',
+  'rotation_euler',
+  'scale',
+  'hide_render',
+  'hide_viewport',
+  'hide_select',
+  'nla_tracks',
+  'float',
+];
+/** Custom properties that say what it does in this film. */
+const KEPT_PROPS = [
+  FILM_FACE_PROP,
+  SCENES_PROP,
+  DESK_PROPS.inWater,
+  DESK_PROPS.actor,
+  DESK_PROPS.shot,
+  LIBRARY_PROP,
+];
+
+/** Pairs the objects of the new version with those it takes the place of: by their ids, or as the same part. */
+function pairs(
+  doc: SceneDoc,
+  h: Holdings,
+  asset: Holdings,
+  thing: Thing,
+  root: string,
+  key: string | null,
+): Map<string, string> {
+  const out = new Map([[thing.id, root]]);
+  const mine = h.family(root);
+  const under = new Set(mine.map((o) => o.id));
+  const part = new Map(mine.map((o) => [String(o.custom_props[CHARACTER_PART_PROP] ?? ''), o.id]));
+  const taken = new Set([root]);
+  const own = String(h.byId.get(root)!.name);
+  for (const o of asset.family(thing.id)) {
+    if (o.id === thing.id) continue;
+    const byId = key ? idFor(key, o.id) : '';
+    const p = o.custom_props[CHARACTER_PART_PROP];
+    // the same part under another figure's name: 'Mira.Hat' and 'Nora.Hat'
+    const rest = o.name.startsWith(thing.name) ? own + o.name.slice(thing.name.length) : o.name;
+    const found =
+      (under.has(byId) ? byId : undefined) ??
+      (typeof p === 'string' ? part.get(p) : mine.find((x) => x.name === rest && x.type === o.type)?.id);
+    if (!found || taken.has(found) || doc.getObject(found)?.type !== o.type) continue;
+    out.set(o.id, found);
+    taken.add(found);
+  }
+  return out;
+}
+
+/** The constraints of the new version, and those of the old one with something outside of it. */
+function constraintsOf(
+  now: readonly ConstraintData[] | undefined,
+  next: readonly ConstraintData[] | undefined,
+  own: ReadonlySet<string>,
+): ConstraintData[] {
+  const outside = (now ?? []).filter((c) => c.target && !own.has(c.target));
+  const names = new Set((next ?? []).map((c) => c.name));
+  return [...(next ?? []), ...outside.filter((c) => !names.has(c.name))];
+}
+
+/** Puts `thing` of the small project `asset` in the place of the object `root`. */
+export function updateThing(
+  doc: SceneDoc,
+  root: string,
+  asset: SceneDoc,
+  thing: Thing,
+  from: { project?: string; item?: string } = {},
+): UpdateResult {
+  const o = doc.getObject(root)!;
+  const kind = kindOfObject(doc, o);
+  if (kind === 'SET' || thing.kind === 'SET' || !asset.getObject(thing.id))
+    throw new OperatorError(
+      'Characters, objects, effects and lamps are brought up to date; every film dresses its sets for itself',
+      'INVALID_PARAMS',
+    );
+  if (kind !== thing.kind || o.type !== asset.getObject(thing.id)!.type)
+    throw new OperatorError(
+      `'${o.name}' is ${kind === 'OBJECT' ? 'an object' : `a ${kind.toLowerCase()}`} and '${thing.name}' is not: they cannot take each other's place`,
+      'INVALID_PARAMS',
+    );
+  const origin = originOf(o);
+  const key = origin?.key ?? null;
+  const warnings: string[] = [];
+
+  return doc.transact(() => {
+    // a film character with other bones: its poses and holds are measured again
+    if (isActor(doc, root)) {
+      const next = asset.getObject(thing.id)!.custom_props;
+      const spec = readCharacterSpec(next);
+      if (spec && next[FILM_CHARACTER_PROP] !== o.custom_props[FILM_CHARACTER_PROP])
+        warnings.push(...dressActor(doc, root, spec, false).warnings);
+      else if (!spec && o.custom_props[FILM_CHARACTER_PROP] !== undefined)
+        throw new OperatorError(
+          `'${thing.name}' is no film character, and '${o.name}' is one`,
+          'INVALID_PARAMS',
+        );
+    }
+    const h = new Holdings(doc);
+    const there = new Holdings(asset);
+    const objects = pairs(doc, h, there, thing, root, key);
+    const to = new Map(objects);
+    const kinds = new Map<string, DatablockKind>();
+    for (const k of BLOCK_KINDS) for (const id of asset.map(k).keys()) kinds.set(id, k);
+
+    // the data and the surfaces of a pair are a pair too
+    for (const [a, b] of objects) {
+      const next = asset.getObject(a)!;
+      const now = doc.getObject(b)!;
+      if (next.data && now.data && !to.has(next.data)) to.set(next.data, now.data);
+      next.material_slots.forEach((m, i) => {
+        const was = now.material_slots[i];
+        if (m && was && !to.has(m) && ![...to.values()].includes(was)) to.set(m, was);
+      });
+    }
+    const same = new Same(doc);
+    const shared = new Set<string>();
+    for (const [id, k] of kinds) {
+      if (to.has(id)) continue;
+      const has = SHARED_KINDS.includes(k) ? same.find(k, asset.readRecord(k, id)!) : null;
+      if (has) shared.add(id);
+      to.set(id, has ?? idFor(key ?? root, id));
+    }
+
+    const own = new Set([...h.family(root).map((x) => x.id), ...objects.values()]);
+    // a mesh or a lamp is spoken of by the object that is made of it
+    const uses = new Map(
+      [...own].flatMap((id) => {
+        const x = doc.getObject(id);
+        return x?.data ? [[x.data, x.name] as const] : [];
+      }),
+    );
+    const changed: string[] = [];
+    const added: string[] = [];
+    const home = o.collection;
+    for (const [id, k] of kinds) {
+      if (shared.has(id) || k === 'collections') continue;
+      const here = to.get(id)!;
+      const fields = withIds(asset.readRecord(k, id)!, to);
+      if (!doc.has(k, here)) {
+        const name = String(fields.name ?? '');
+        addBlock(doc, k, here, {
+          ...fields,
+          name: name.startsWith(thing.name) ? o.name + name.slice(thing.name.length) : name,
+          ...(k === 'objects' ? { collection: home } : {}),
+        });
+        if (k === 'objects') added.push(doc.getObject(here)!.name);
+        continue;
+      }
+      const now = doc.readRecord(k, here)!;
+      if (k === 'objects') merge(fields, now, here === root, own);
+      else fields.name = now.name;
+      if (replaceBlock(doc, k, here, fields)) changed.push(uses.get(here) ?? String(now.name));
+    }
+
+    // what the thing moves by itself: a wheel, a flame; what the film does with it stays
+    if (!isActor(doc, root))
+      for (const c of asset.listFCurves()) {
+        const curve = withIds(c, to);
+        if (curve.target_id !== root || !doc.getFCurve(fcurveKey(curve))) doc.setFCurve(curve);
+      }
+
+    // parts it had from the library and has no more; what somebody hung on it here stays
+    const removed: string[] = [];
+    const still = new Set(to.values());
+    for (const src of origin?.ids ?? []) {
+      const id = idFor(origin!.key, src);
+      const lost = still.has(id) || id === root ? null : doc.getObject(id);
+      if (lost) removed.push(lost.name);
+    }
+    if (removed.length)
+      doc.removeObjects(
+        (origin?.ids ?? [])
+          .map((s) => idFor(origin!.key, s))
+          .filter((id) => !still.has(id) && doc.getObject(id)),
+      );
+
+    const after = doc.getObject(root)!;
+    doc.updateObject(root, {
+      custom_props: {
+        ...after.custom_props,
+        ...originProp({
+          key: key ?? root,
+          kind: thing.kind,
+          name: thing.name,
+          ...((from.project ?? origin?.project) ? { project: from.project ?? origin!.project } : {}),
+          ...((from.item ?? origin?.item) ? { item: from.item ?? origin!.item } : {}),
+          at: new Date().toISOString(),
+          ids: idsOfThing(asset, there, thing),
+        }),
+      },
+    });
+    return { id: root, name: after.name, changed: [...new Set(changed)], added, removed, warnings };
+  });
+}
+
+/** Gives the fields of a new version what the object it replaces keeps. */
+function merge(
+  next: Record<string, unknown>,
+  now: Record<string, unknown>,
+  isRoot: boolean,
+  own: ReadonlySet<string>,
+): void {
+  for (const k of [...KEPT, ...(isRoot ? KEPT_OF_ROOT : [])]) {
+    if (now[k] === undefined) delete next[k];
+    else next[k] = now[k];
+  }
+  const props = { ...(next.custom_props as Record<string, unknown> | undefined) };
+  const had = (now.custom_props ?? {}) as Record<string, unknown>;
+  for (const k of KEPT_PROPS) if (had[k] !== undefined) props[k] = had[k];
+  next.custom_props = props;
+  next.constraints = constraintsOf(
+    now.constraints as ConstraintData[] | undefined,
+    next.constraints as ConstraintData[] | undefined,
+    own,
+  );
+  const poseNow = (now.pose as { bones?: Record<string, PoseBone> } | undefined)?.bones ?? {};
+  const poseNext = (next.pose as { bones?: Record<string, PoseBone> } | undefined)?.bones ?? {};
+  if (!Object.keys(poseNow).length && !Object.keys(poseNext).length) return;
+  const bones: Record<string, PoseBone> = { ...poseNext };
+  // it stands and looks as it does here, with the bones' own constraints of the new version
+  for (const [name, b] of Object.entries(poseNow))
+    bones[name] = { ...b, constraints: constraintsOf(b.constraints, poseNext[name]?.constraints, own) };
+  next.pose = { bones };
+}
