@@ -109,6 +109,22 @@ describe('files kept in the browser', () => {
   });
 });
 
+describe('a browser that keeps no files', () => {
+  it('says so, and is asked again the next time', async () => {
+    const real = globalThis.indexedDB;
+    vi.resetModules();
+    const fresh = new (await import('../src/storage/idb-files')).BrowserFileStore();
+    const no = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+    vi.stubGlobal('indexedDB', { open: no });
+    await expect(fresh.list('/library')).rejects.toThrow(/keeps no files for this page.*insecure/);
+    vi.stubGlobal('indexedDB', real);
+    expect(await fresh.list('/library')).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('the library', () => {
   it('keeps the whole figure for a part of it, shows it as a card and adds it at the 3D cursor', async () => {
     const s = village();

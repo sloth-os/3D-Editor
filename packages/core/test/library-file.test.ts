@@ -187,7 +187,12 @@ describe('the library', () => {
     expect(await lib.change(a.id, { name: ' Old Lantern ' })).toEqual({ ...a, name: 'Old Lantern' });
     expect((await lib.change(a.id, { tags: ['Brass'] })).tags).toEqual(['brass']);
     await expect(lib.change(a.id, { name: 'bucket' })).rejects.toThrow(/already/);
-    await expect(lib.change(a.id.replace(/^./, 'f'), { name: 'x' })).rejects.toThrow(/no item/);
+    await expect(
+      lib.change(
+        a.id.replace(/^./, (c) => (c === 'f' ? '0' : 'f')),
+        { name: 'x' },
+      ),
+    ).rejects.toThrow(/no item/);
     expect((await lib.named('Old Lantern')).revision).toBe(1);
   });
 
@@ -215,4 +220,40 @@ describe('the library', () => {
     await fs.write(`/library/${item.id}/item.json`, new TextEncoder().encode('{"version": 1'));
     expect(await lib.list()).toEqual([]);
   });
+
+  it.each([
+    [507, 'item.3dproject', /no room left/],
+    [423, 'item.json', /try again in a moment/],
+    ['QuotaExceededError', 'picture.png', /This browser has no room for it/],
+  ])(
+    'a place that refuses (%s on %s) is told in a sentence and keeps no half item',
+    async (why, on, said) => {
+      let refuse = true;
+      class Full extends MemoryFileStore {
+        override write(...a: Parameters<MemoryFileStore['write']>) {
+          if (refuse && a[0].endsWith(on))
+            return Promise.reject(
+              typeof why === 'number'
+                ? Object.assign(new Error(`PUT failed: ${why}`), { status: why })
+                : Object.assign(new Error('exceeded'), { name: why }),
+            );
+          return super.write(...a);
+        }
+      }
+      const fs = new Full();
+      const lib = new ItemLibrary(fs);
+      const bytes = fileOf(lamp('Lantern'), 'Lantern');
+      const save = (replace = false) =>
+        lib.save(bytes, { name: 'Lantern', picture: new Uint8Array([1]), replace });
+      await expect(save()).rejects.toThrow(said);
+      expect(await fs.list('/library')).toEqual([]);
+      refuse = false;
+      const kept = await save();
+      // an item that is there stays when its next version is refused
+      refuse = true;
+      await expect(save(true)).rejects.toThrow(said);
+      expect(await lib.list()).toEqual([kept]);
+      expect((await lib.file(kept.id)).length).toBe(bytes.length);
+    },
+  );
 });
