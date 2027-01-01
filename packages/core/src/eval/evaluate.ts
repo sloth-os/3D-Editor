@@ -27,7 +27,7 @@ import {
 } from '../modifiers';
 import { curveMemoryRefusal, geometryMemoryRefusals } from './memory';
 import { isMeshMemoryError } from '../mesh/memory';
-import { stableStringify } from '../util/json';
+import { stableStringify, storedKey } from '../util/json';
 import { paintAfter, sameFaces, withPaint, type MeshPaint } from '../paint/mesh-paint';
 import { cornerCount } from '../paint/surface';
 import type { ArmaturePose } from '../armature/types';
@@ -328,6 +328,14 @@ export class SceneEvaluator {
      */
     const depSignature = (d: string): string => {
       const o = fs.byId.get(d);
+      if (o?.type !== 'ARMATURE') return depKey(d, o);
+      // (every part of a character asks for the same pose)
+      let key = armatureKeys.get(d);
+      if (key === undefined) armatureKeys.set(d, (key = depKey(d, o)));
+      return key;
+    };
+    const armatureKeys = new Map<string, string>();
+    const depKey = (d: string, o: ObjectData | undefined): string => {
       if (!o) return `${d}:missing`;
       const parts = [d, o.type, fmtMatrix(fs.world(d))];
       const r = evalMesh(d);
@@ -336,8 +344,8 @@ export class SceneEvaluator {
         const pose = fs.pose(d);
         if (pose) for (const n of pose.order) parts.push(fmtMatrix(pose.bones.get(n)!.matrix));
         // bone data the Armature modifier reads besides the posed matrices (names, rest, deform, envelopes)
-        const arm = o.data ? doc.getArmature(o.data) : null;
-        parts.push(arm ? stableStringify(arm.bones) : 'noarm');
+        const arm = o.data ? fs.armature(o.data) : null;
+        parts.push(arm ? storedKey(arm.bones) : 'noarm');
       } else if (o.type === 'CURVE' && o.data) {
         const c = fs.curve(o.data);
         parts.push(c ? stableStringify(c) : 'nocurve');
@@ -431,7 +439,7 @@ export class SceneEvaluator {
         const key: string = [
           baseToken,
           ...(paint ? [paintMap] : []),
-          stableStringify(active),
+          active.map(storedKey).join(),
           timeDep ? `f${frame}` : '',
           deps.map(depSignature).join('|'),
           deps.length ? fmtMatrix(fs.world(id)) : '',
@@ -482,7 +490,7 @@ export class SceneEvaluator {
           // Blender's is_disabled reads the types of the objects a modifier names: a Boolean whose
           // object is a text, a Curve modifier whose curve became a mesh, … are left out
           getObjectType: (dep) => fs.byId.get(dep)?.type ?? null,
-          vertexGroups: o.type === 'MESH' ? doc.getVertexGroups(o.data) : undefined,
+          vertexGroups: o.type === 'MESH' ? fs.vertexGroups(o.data) : undefined,
         };
         const past = (i: number) => (opts.noPhysics ? undefined : this.history.of(id, active[i], forRender));
         const res = evaluateModifierStack(input, active, context, past);
@@ -491,7 +499,7 @@ export class SceneEvaluator {
         if (paint) {
           const run = (mesh: MeshData) => evaluateModifierStack(mesh, active, context, past).mesh;
           const known = this.spotsCache.get(id);
-          const by = `${paintMap}#${stableStringify(active)}`;
+          const by = `${paintMap}#${active.map(storedKey).join()}`;
           if (known?.by === by && sameFaces(known.of, res.mesh)) spots = known.spots;
           else spots = paintAfter(paint, input, res.mesh, run);
           if (spots) this.spotsCache.set(id, { by, of: res.mesh, spots });
@@ -577,7 +585,7 @@ export class SceneEvaluator {
         const cam = fs.get<CameraData>('camera', o.data);
         ev.camera = cam ? withFocusObject(cam, ev.worldMatrix, fs, o.id) : undefined;
       } else if (o.type === 'ARMATURE' && o.data) {
-        ev.armature = doc.getArmature(o.data) ?? undefined;
+        ev.armature = fs.armature(o.data) ?? undefined;
         ev.pose = fs.pose(o.id) ?? undefined;
       }
       out.push(ev);

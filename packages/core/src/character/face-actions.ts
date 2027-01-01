@@ -1,7 +1,7 @@
 import { createFCurve } from '../anim/fcurve';
 import { createConstraint } from '../constraints/catalogue';
 import { DESK_PROPS } from '../desk/props';
-import { lookAtObject } from '../desk/characters/attach';
+import { handsOnHead, lookAtObject, steadyHead } from '../desk/characters/attach';
 import { KeyWriter, bonePath } from '../desk/characters/keys';
 import { SIDES, type ActorMeta } from '../desk/characters/rig';
 import { cameraForFrame } from '../desk/shots';
@@ -480,8 +480,11 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
           ...(typeof head === 'number' ? { share: head } : {}),
         });
     };
+    // (where the hands are on the head as the body has it, before this look turns it)
+    const held = head ? handsOnHead(doc, meta.id, Math.round(o.from), (o.to ?? Infinity) + turn) : [];
     look(target, o.from);
     if (o.to !== undefined) look(null, o.to);
+    steadyHead(doc, meta.id, held);
     // the lids drop for a moment while head and eyes go far
     if (o.blink ?? (eyes && !!head)) {
       const frames = [o.from + jump, ...(o.to !== undefined ? [o.to + jump] : [])].map((f) => Math.round(f));

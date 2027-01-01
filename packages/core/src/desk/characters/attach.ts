@@ -639,28 +639,104 @@ function removeHold(doc: SceneDoc, propId: string, s: AttachSpan): void {
  * down within HOLD_BLEND frames and comes up again before the end. What it holds stays in its hand.
  */
 export function freeHeldArm(doc: SceneDoc, actorId: string, side: 'L' | 'R', from: number, to: number): void {
-  const holder = doc.getObject(actorId);
   const w = new KeyWriter();
   for (const bone of [`upper_arm.${side}`, `forearm.${side}`])
-    for (const c of holder?.pose?.bones?.[bone]?.constraints ?? []) {
-      if (c.type !== 'LIMIT_ROTATION' || !c.name.startsWith(HOLD_PREFIX)) continue;
-      const path = boneInfluence(bone, c.name);
-      const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: actorId, path, index: 0 }));
-      if (!fc?.keyframes.length) continue;
-      const at = (f: number) => evaluateFCurve(fc, f) ?? c.influence;
-      const mid = fc.keyframes.filter((k) => k.frame > from && k.frame < to);
-      if (Math.max(at(from), at(to), ...mid.map((k) => k.value)) < 0.01) continue;
-      const blend = Math.min(HOLD_BLEND, (to - from) / 2.5);
-      w.clear(actorId, path, 0, from - FRAME_EPS, to + FRAME_EPS);
-      for (const [f, v] of [
-        [from, at(from)],
-        [from + blend, 0],
-        [to - blend, 0],
-        [to, at(to)],
-      ])
-        w.key(actorId, path, 0, f, v);
-    }
+    dipInfluences(doc, w, actorId, bone, isCarry, from, to);
   w.commit(doc);
+}
+
+const isCarry = (c: ConstraintData): boolean => c.type === 'LIMIT_ROTATION' && c.name.startsWith(HOLD_PREFIX);
+
+/** Constraints of a bone count for nothing between two frames: down within HOLD_BLEND frames, and up before the end. */
+function dipInfluences(
+  doc: SceneDoc,
+  w: KeyWriter,
+  actorId: string,
+  bone: string,
+  which: (c: ConstraintData) => boolean,
+  from: number,
+  to: number,
+): void {
+  for (const c of doc.getObject(actorId)?.pose?.bones?.[bone]?.constraints ?? []) {
+    if (!which(c)) continue;
+    const path = boneInfluence(bone, c.name);
+    const fc = doc.getFCurve(fcurveKey({ target_type: 'object', target_id: actorId, path, index: 0 }));
+    if (!fc?.keyframes.length) continue;
+    const at = (f: number) => evaluateFCurve(fc, f) ?? c.influence;
+    const mid = fc.keyframes.filter((k) => k.frame > from && k.frame < to);
+    if (Math.max(at(from), at(to), ...mid.map((k) => k.value)) < 0.01) continue;
+    const blend = Math.min(HOLD_BLEND, (to - from) / 2.5);
+    w.clear(actorId, path, 0, from - FRAME_EPS, to + FRAME_EPS);
+    for (const [f, v] of [
+      [from, at(from)],
+      [from + blend, 0],
+      [to - blend, 0],
+      [to, at(to)],
+    ])
+      w.key(actorId, path, 0, f, v);
+  }
+}
+
+/** Frames from which and up to which hands are on somebody's own head. */
+export type HeadSpans = readonly (readonly [from: number, to: number])[];
+
+/**
+ * A head that hands lie on does not turn away under them: what it looks at is left to the eyes from before the hands
+ * come until they are gone.
+ */
+export function steadyHead(doc: SceneDoc, actorId: string, spans: HeadSpans): void {
+  const all = spans
+    .map(([a, b]) => [Math.max(0, a - HOLD_BLEND), b + HOLD_BLEND] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  for (let i = all.length - 1; i > 0; i--)
+    if (all[i][0] <= all[i - 1][1] + HOLD_BLEND) {
+      all[i - 1][1] = Math.max(all[i - 1][1], all[i][1]);
+      all.splice(i, 1);
+    }
+  for (const [a, b] of all) {
+    const w = new KeyWriter();
+    for (const bone of ['neck', 'head']) dipInfluences(doc, w, actorId, bone, isLook, a, b);
+    w.commit(doc);
+  }
+}
+
+/** How near to the middle of the head a hand is that lies on it (lengths of the head). */
+const ON_THE_HEAD = 0.72;
+/** How many keys of the arms are looked at. */
+const MOST_ARM_KEYS = 160;
+
+/** When somebody has a hand on their own head between two frames, by the keys of their arms. */
+export function handsOnHead(doc: SceneDoc, actorId: string, from: number, to: number): HeadSpans {
+  const meta = requireActor(doc, actorId);
+  if (!isHumanoidKind(requireBuiltKind(meta.kind))) return [];
+  const out: [number, number][] = [];
+  const states = new Map<number, FrameState>();
+  for (const S of ['L', 'R']) {
+    const frames = new Set<number>([from]);
+    for (const bone of [`upper_arm.${S}`, `forearm.${S}`])
+      for (const k of channelKeys(doc, actorId, bonePath(bone, 'rotation_euler'), 0))
+        if (k.frame > from && k.frame <= to) frames.add(Math.round(k.frame));
+    let since: number | null = null;
+    let last = from;
+    for (const f of [...frames].sort((a, b) => a - b).slice(0, MOST_ARM_KEYS)) {
+      let fs = states.get(f);
+      if (!fs) states.set(f, (fs = new FrameState(doc, f)));
+      const head = fs.boneMatrix(actorId, 'head');
+      const hand = fs.boneMatrix(actorId, `hand.${S}`);
+      if (!head || !hand) return [];
+      const a = transformPoint3(head.matrix, [0, 0.5 * head.length, 0]);
+      const b = transformPoint3(hand.matrix, [0, 0.7 * hand.length, 0]);
+      const on = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < ON_THE_HEAD * head.length;
+      if (on) since ??= f;
+      else if (since !== null) {
+        out.push([since, last]);
+        since = null;
+      }
+      last = f;
+    }
+    if (since !== null) out.push([since, last]);
+  }
+  return out;
 }
 
 /** Hold `s` lets go of the prop at `at`, its holder's arm going down from there. */

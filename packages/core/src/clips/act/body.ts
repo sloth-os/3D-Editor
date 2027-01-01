@@ -233,7 +233,16 @@ function setPlaces(b: ActBody, kind: HumanoidKind): void {
     set(S, 'eye', at([eye[0], eye[1] - 0.012 * h, eyeZ], 0.8, 52, [-0.2, -1, 0]));
     set(S, 'brow', at([eye[0] * 0.8, eye[1] - 0.012 * h, eyeZ + 0.03 * h], 0.8, 66, [-0.2, -1, -0.4]));
     // the palm over the root of the nose, the fingers over the far eye
-    set(S, 'face', at([0.3 * eye[0], front * 0.4 + eye[1] * 0.6 - 0.012 * h, eyeZ + 0.012 * h], 0.62, 52, [-0.15, -1, -0.25]));
+    set(
+      S,
+      'face',
+      at(
+        [0.3 * eye[0], front * 0.4 + eye[1] * 0.6 - 0.012 * h, eyeZ + 0.012 * h],
+        0.62,
+        52,
+        [-0.15, -1, -0.25],
+      ),
+    );
     set(S, 'temple', at([ear[0] * 0.98, front * 0.35, eyeZ + 0.016 * h], 0.92, 62, [-1, -0.2, -0.1]));
     set(S, 'ear', at([ear[0] * 1.08, ear[1] - 0.008 * h, ear[2]], 0.66, 74, [-0.6, 0.8, 0]));
     set(

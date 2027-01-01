@@ -756,8 +756,7 @@ export class Performance {
       const hand = posed.get(`hand.${S}`)!;
       const along = (y: number) => transformPoint3(hand, [0, y * b.handLen, 0]);
       const push = clearHead(b, posed, S, [along(-0.4), along(0.1), along(0.6), along(1.05)]);
-      if (length3(push) > 1e-5)
-        turn = solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
+      if (length3(push) > 1e-5) turn = solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
     }
     if (this.lay) {
       const way = normalize3(vsub(headOf(posed.get(`hand.${S}`)!), root()));
