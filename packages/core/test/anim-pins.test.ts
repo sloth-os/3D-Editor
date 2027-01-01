@@ -350,6 +350,22 @@ describe('what else pins are for', () => {
     expect(JSON.stringify(doc.toSnapshot())).toBe(before);
   });
 
+  it('is shown elsewhere while somebody drags it, just as it is stored after', () => {
+    person('Ann');
+    run('anim.pin', { actor: 'Ann', parts: ['hand.R'], from: 1, until: 40 });
+    const [pin] = pins('Ann');
+    const place = pin.place.map((v, i) => v + [0.03, -0.08, 0.1][i]) as Vec3;
+    const before = JSON.stringify(doc.toSnapshot());
+    const dragged = new FrameState(doc, 20, null, {
+      preview: { pins: new Map([[object('Ann').id, [{ ...pin, place }]]]) },
+    });
+    const shown = bone('Ann', 'hand.R', 20, 0, dragged);
+    expect(apart(shown, bone('Ann', 'hand.R', 20, 0))).toBeGreaterThan(0.1);
+    expect(JSON.stringify(doc.toSnapshot())).toBe(before);
+    run('anim.pin_update', { actor: 'Ann', pins: [pin.id], point: place });
+    expect(apart(shown, bone('Ann', 'hand.R', 20, 0))).toBeLessThan(1e-9);
+  });
+
   it('is undone in one step', () => {
     person('Ann');
     const before = JSON.stringify(doc.toSnapshot());

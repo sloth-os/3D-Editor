@@ -11,6 +11,7 @@ import { readBy } from '../eval/reads';
 import { filmShape } from '../character/blueprint';
 import { handRotations, type HandShape } from '../character/hand-shape';
 import { requireActor, type ActorMeta, type Side } from '../desk/characters/rig';
+import { isHumanoidKind } from '../desk/characters/kinds';
 import { DESK_PROPS } from '../desk/props';
 import { getShots } from '../desk/shots';
 import { OperatorError } from '../operators/context';
@@ -34,6 +35,10 @@ export function partWords(part: string): string {
 
 export const pinsOf = (o: Pick<ObjectData, 'pose'> | null | undefined): readonly PosePin[] =>
   o?.pose?.pins ?? [];
+
+/** Whether an object is somebody whose hands and feet can be pinned: a person of the desk or a character. */
+export const canBePinned = (doc: SceneDoc, id: string): boolean =>
+  doc.getObject(id)?.custom_props[DESK_PROPS.role] === 'actor' && isHumanoidKind(requireActor(doc, id).kind);
 
 /** What a part is pinned to: an object, a bone of an armature object, or the world. */
 export interface PinOn {

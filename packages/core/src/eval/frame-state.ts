@@ -48,6 +48,8 @@ export interface FramePreview {
   channels?: ReadonlyMap<string, Channels>;
   /** Armature objects by id: the channels of some bones by name. */
   poses?: ReadonlyMap<string, Readonly<Record<string, Channels>>>;
+  /** Armature objects by id: the contacts that last (anim.pin) shown in place of the stored ones. */
+  pins?: ReadonlyMap<string, readonly PosePin[]>;
   /** F-curves by key (fcurveKey): they take the place of the stored ones, or are added; null leaves one out. */
   curves?: ReadonlyMap<string, FCurve | null>;
   /** Objects by id: the tracks of clips they (and their data) play. */
@@ -244,6 +246,9 @@ class AnimatedStore {
     if (out && c) out = { ...out, location: c.location, rotation_euler: c.rotation_euler, scale: c.scale };
     const posed = raw && type === 'object' ? this.preview?.poses?.get(id) : undefined;
     if (out && posed) out = { ...out, pose: withPose(out.pose as ObjectData['pose'], posed) };
+    const pins = raw && type === 'object' ? this.preview?.pins?.get(id) : undefined;
+    const pose = out?.pose as ObjectData['pose'];
+    if (out && pins && pose) out = { ...out, pose: { ...pose, pins: [...pins] } };
     this.animated.set(k, out);
     return out;
   }

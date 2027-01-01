@@ -39,6 +39,7 @@ import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from '../../ui/t
 import { formatFrame, snapFrame, sortedFrames, type TimeCount } from '../../ui/time/time-view';
 import { timeViewOf, useTimeCanvas } from '../../ui/time/use-time-canvas';
 import { poseStateOf } from '../pose-state';
+import { PinRow, usePinBars } from '../../ui/time/PinBars';
 import { GraphNames } from './GraphNames';
 import {
   boxOf,
@@ -176,6 +177,7 @@ export function GraphEditor({ s }: PanelProps) {
     () => ofBones(channelsOf(s.doc, ids), only ? new Set(only.split('\n')) : null),
     [s, revision, ids, only],
   );
+  const pins = usePinBars(s, ids);
   const by = state.shown.value;
   const locks = state.locked.value;
   const shown = useMemo(() => shownChannels(groups, by), [groups, by]);
@@ -907,6 +909,18 @@ export function GraphEditor({ s }: PanelProps) {
             const keys = keysOf(list);
             chosenSignal.value = choose(present(), keys, more ? 'toggle' : 'set');
           }}
+          pins={pins}
+          pinRow={(bar, depth) => (
+            <PinRow
+              key={`${bar.arm}/${bar.id}`}
+              s={s}
+              bar={bar}
+              depth={depth}
+              view={timeViewOf(s, 'scene')}
+              range={range}
+              graph={refs.canvas.current?.map().width ?? 0}
+            />
+          )}
         />
         <TimeCanvasView refs={refs} testId="graph" label="Curves over time">
           <TimeSlider
