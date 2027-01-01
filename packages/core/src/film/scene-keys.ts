@@ -2,6 +2,7 @@ import { createFCurve } from '../anim/fcurve';
 import { curveValue, cutCurve } from '../anim/keys';
 import { readChannel } from '../anim/properties';
 import { clearFace, LOOK_POINT_PROP } from '../character/face-actions';
+import { clearPins, pinsOf } from '../clips/pins';
 import { faceCurveKeys, faceEvents } from '../character/face-curves';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, FCurve, FModifierData, Keyframe, ObjectData } from '../doc/types';
@@ -240,6 +241,7 @@ export function clearSpan(doc: SceneDoc, id: string, span: SceneSpan): void {
     const value = isInfluence(c.path) ? 0 : part(c, span.from, span.to, 0)[0].value;
     splice(doc, c, c, [hold(span.from, value)], span);
   }
+  clearPins(doc, id, span.from, span.to);
   if (faceEvents(doc.getObject(id)).some((e) => e.frame >= span.from && e.frame <= span.to))
     clearFace(doc, id, { from: span.from, to: span.to });
 }
@@ -272,6 +274,11 @@ export function doneInSpan(doc: SceneDoc, id: string, span: SceneSpan): string |
     if (e.frame < span.from || e.frame > span.to) continue;
     some = true;
     h.value({ ...e, frame: e.frame - span.from });
+  }
+  for (const { id: _id, from, until, ...p } of pinsOf(doc.getObject(id))) {
+    if (until <= span.from || from > span.to) continue;
+    some = true;
+    h.value({ ...p, from: from - span.from, until: until - span.from });
   }
   return some ? h.digest() : null;
 }

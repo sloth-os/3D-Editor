@@ -34,7 +34,8 @@ import { applyAnimalClip, type AnimalClip } from './act/animals';
 import { groundFeet } from './ground';
 import { findObject, frameNumber, wholeFrame, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
-import { goThere, reached, targetOf, targetSchema } from './reach-operators';
+import { isFilm } from '../sets/space';
+import { goThere, pinParam, reached, targetOf, targetSchema } from './reach-operators';
 
 /*
  * Operators of the motion library and of life (docs/film-animation.md, "The motion library", "Life"):
@@ -274,10 +275,11 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .describe(
             'Where the hands go in clips that take hold of something (contacts in action.library): the lever, the pane, the wheel',
           ),
+        pin: pinParam,
       }),
       execute: (ctx, p) => {
         const meta = requireActor(ctx.doc, p.actor);
-        const { actor: _actor, clip, frame, reach, ...rest } = p;
+        const { actor: _actor, clip, frame, reach, pin, ...rest } = p;
         const w = new Warnings(ctx);
         const start = frame ?? Math.round(ctx.state.frame);
         if (!isPerson(meta)) {
@@ -335,11 +337,13 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           hand: reach.hand,
           lean: reach.lean,
           turn: reach.turn,
+          pin: pin ?? isFilm(ctx.doc),
         });
         r.warnings.forEach((x) => w.add(x));
         return {
           ...applied(r, w),
           ...(went ? { goes: went } : {}),
+          ...(r.pins ? { pins: r.pins } : {}),
           reach: { ...reached(r.reach), ...(r.turned ? { turns_the_wheel: true } : {}) },
         };
       },

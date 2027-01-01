@@ -21,6 +21,7 @@ import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
 import { FrameState } from '../eval/frame-state';
 import { gaitNamed } from '../clips/mocap/gait';
+import { partWords } from '../clips/pins';
 import { swarmLamp } from '../fx/swarm';
 import { isFilm } from '../sets/space';
 import type { OperatorContext } from './context';
@@ -330,6 +331,11 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
         );
         if (!swim) warnWaterPath(ctx, id, path, p.frame_start, r.frame_end);
         warnLeftStrings(ctx, id, p.frame_start);
+        if (r.let_go)
+          ctx.report(
+            'INFO',
+            `The walk lets go of what was pinned from frame ${p.frame_start} on: ${r.let_go.map(partWords).join(', ')}`,
+          );
         return { ...named(ctx, id), frame_end: r.frame_end, length_m: r.length_m };
       },
     }),

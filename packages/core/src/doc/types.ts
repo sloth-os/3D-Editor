@@ -84,7 +84,7 @@ export interface ObjectData {
   /** Particle systems scattering object/collection instances over this mesh. */
   particle_systems: ParticleSystemData[];
   /** Armature objects: per-bone pose transforms (bone local space), `pose.bones["Bone"]`. */
-  pose: { bones: Record<string, PoseBone> };
+  pose: { bones: Record<string, PoseBone>; pins?: PosePin[] };
   /** Rigid body physics settings (null = not simulated). */
   rigid_body: RigidBodyData | null;
   /**
@@ -217,6 +217,34 @@ export interface ParticleSystemData {
   type?: 'EMITTER';
   /** Settings of an EMITTER that differ from its defaults (fx/settings.ts EmitterSettings). */
   emitter?: Record<string, unknown>;
+}
+
+/**
+ * A contact that lasts (docs/film-animation.md, "Contacts"): a part of a body that stays at a place for some frames,
+ * whatever keys and clips have the body do meanwhile. Solved after them (armature/pins.ts). The places are kept in
+ * the space of what the part is pinned to, so that they go along with it.
+ */
+export interface PosePin {
+  id: string;
+  /** `hips`, `hand.L`, `foot.R` …: the bone; `elbow.L`, `knee.R`: the joint between its two bones. */
+  part: string;
+  /** What it is pinned to: an object, a bone of an armature object, or the world (both null). */
+  object: string | null;
+  bone: string | null;
+  place: Vec3;
+  /** How the part is turned there (Euler angles in that space); null: as the pose turns it. */
+  turn: Vec3 | null;
+  /** What of the part is at the place, in the space of its bone. */
+  point: Vec3;
+  /** Scene frames between which it is there, and how many it takes to get there and to be let go. */
+  from: number;
+  until: number;
+  ease_in: number;
+  ease_out: number;
+  /** How far hips and back come along when the limb is too short, 0 … 1 (1 when absent). */
+  give?: number;
+  /** Rotations of the bones below the part meanwhile: how the fingers lie. */
+  below?: Record<string, Vec3>;
 }
 
 export interface PoseBone {

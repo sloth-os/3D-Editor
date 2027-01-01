@@ -11,6 +11,7 @@ import type {
 import type { Vec3 } from '../math/types';
 import { quatFromEuler, slerpQuat, eulerFromQuat } from '../math/quat';
 import { poseBoneOfPath } from '../armature/edit';
+import { pinnedChannels } from '../armature/pins';
 import { ANIMATABLE, isAnimatable, readChannel } from '../anim/properties';
 import { actionChannelValue, decodeSamples, encodeSamples, nearestEuler } from '../anim/nla';
 import { cutCurve, loopSeam, mapKeyTimes, mapModifierTime, reverseKeys, shiftCurve } from '../anim/keys';
@@ -219,6 +220,20 @@ export function animatedChannels(doc: SceneDoc, o: ObjectData): ChannelRef[] {
   return [...out.values()];
 }
 
+/** The animated channels of an object, and those its pins move. */
+function movingChannels(doc: SceneDoc, o: ObjectData): ChannelRef[] {
+  const out = animatedChannels(doc, o);
+  const arm = o.pose?.pins?.length && o.data ? doc.getArmature(o.data) : null;
+  if (!arm) return out;
+  const had = new Set(out.map(channelKey));
+  for (const c of pinnedChannels(arm, o.pose.pins!))
+    for (let index = 0; index < 3; index++) {
+      const ref: ChannelRef = { target: 'OBJECT', path: normalPath(c), index };
+      if (!had.has(channelKey(ref))) out.push(ref);
+    }
+  return out;
+}
+
 /** Which channels a sampling takes: those named, animated or not, else the animated ones of the default. */
 export function sampledChannels(
   doc: SceneDoc,
@@ -226,9 +241,9 @@ export function sampledChannels(
   channels: readonly string[] | undefined,
 ): ChannelRef[] {
   const pick = pickChannels(channels, objectChannels(doc, o), defaultClipChannels(o));
-  if (!channels?.length) return animatedChannels(doc, o).filter(pick);
+  if (!channels?.length) return movingChannels(doc, o).filter(pick);
   // named: whatever moves of it, or, where nothing does, the pose it stands in
-  const moving = animatedChannels(doc, o).filter(pick);
+  const moving = movingChannels(doc, o).filter(pick);
   const named = channels.some((e) => ['all', 'pose', 'props', 'data'].includes(e.trim()));
   return moving.length && named ? moving : ownChannels(doc, o, pick);
 }
@@ -261,7 +276,12 @@ export function sampleChannels(
   const data = clipData(o);
   for (let i = 0; i < n; i++) {
     const state = new FrameState(doc, from + i);
-    const own = state.get<Record<string, unknown>>('object', o.id);
+    const plain = state.get<Record<string, unknown>>('object', o.id);
+    // (with what pins do to the pose)
+    const own =
+      plain && o.pose?.pins?.length
+        ? { ...plain, pose: { ...(plain.pose as object), bones: state.posedBones(o.id) } }
+        : plain;
     const other = data ? state.get<Record<string, unknown>>(data.type, data.id) : null;
     for (const c of out) {
       const block = c.target === 'OBJECT' ? own : other;

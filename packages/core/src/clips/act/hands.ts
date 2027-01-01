@@ -12,6 +12,7 @@ import { DEG, deltaOf, headOf } from './body';
 import { contactsOn, reacher, wheelContacts, type ReachFor } from './goals';
 import { reachContacts, standFor, type Figure, type HandContact, type ReachResult } from './reach';
 import type { ArmKey, HandKey, HumanClip } from './types';
+import { handContacts, letGoOf, pinContacts } from '../pins';
 
 /*
  * The two ways to have a hand at a thing: a clip whose hands find what it is about (a lever that is shaken,
@@ -34,6 +35,8 @@ export interface HandReachOptions extends ReachFor {
   look?: number;
   /** What it closes round comes along: lifted off first, then to where it is carried, before the body or beside the leg. */
   takes?: 'before' | 'beside';
+  /** Pins the hand to what it touches as long as it rests there. */
+  pin?: boolean;
 }
 
 /** Where a hand has what is carried before the body, in arm lengths from the shoulder: out, forward, up. */
@@ -53,7 +56,7 @@ export function reachWithHand(
   doc: SceneDoc,
   actor: string,
   o: HandReachOptions,
-): ReachResult & { contacts: { hand: 'left' | 'right'; from: number; to: number }[] } {
+): ReachResult & { contacts: { hand: 'left' | 'right'; from: number; to: number }[]; pins?: string[] } {
   const fps = doc.getScene().fps;
   const f = reacher(doc, actor);
   const from = Math.round(o.frame);
@@ -72,7 +75,11 @@ export function reachWithHand(
     const p = transformPoint3(invert4(f.world(from)), g);
     if (p[0] > 0.02 * f.body.height) contacts = contactsOn(doc, f, o, touches(['L']));
   }
-  return { ...plainReach(doc, f, contacts, o), contacts: contacts.map(contactFrames) };
+  // (an older pin would hold it elsewhere)
+  for (const c of contacts) if (o.pin) letGoOf(doc, f.meta.id, `hand.${c.hand}`, from, to);
+  const r = plainReach(doc, f, contacts, o);
+  const pins = o.pin ? pinContacts(doc, f.meta.id, handContacts(contacts, r.hands)).map((p) => p.id) : [];
+  return { ...r, contacts: contacts.map(contactFrames), ...(pins.length ? { pins } : {}) };
 }
 
 export const contactFrames = (c: Pick<HandContact, 'hand' | 'from' | 'to'>) => ({
@@ -295,6 +302,8 @@ export interface ClipReach extends ReachFor {
   look?: number;
   /** Wheels: degrees to each side, for one that nothing turns. */
   turn?: number;
+  /** Pins hands that rest on what they touch. */
+  pin?: boolean;
 }
 
 /** Has a figure act a clip with its hands where the thing is that the clip is about. */
@@ -304,7 +313,7 @@ export function applyClipAt(
   clip: HumanClip,
   opts: ApplyClipOptions,
   to: ClipReach,
-): AppliedClip & { reach: ReachResult; turned?: boolean } {
+): AppliedClip & { reach: ReachResult; turned?: boolean; pins?: string[] } {
   if (!clip.contacts?.length)
     throw new OperatorError(
       `The hands of '${clip.id}' take hold of nothing: 'reach' is for clips that do (contacts in action.library), anim.reach brings a hand to a thing during any other`,
@@ -346,5 +355,6 @@ export function applyClipAt(
     label: `${clip.id} at it`,
   });
   r.warnings.push(...reach.warnings);
-  return { ...r, reach, ...(turned === undefined ? {} : { turned }) };
+  const pins = to.pin ? pinContacts(doc, f.meta.id, handContacts(contacts, reach.hands)).map((p) => p.id) : [];
+  return { ...r, reach, ...(turned === undefined ? {} : { turned }), ...(pins.length ? { pins } : {}) };
 }
