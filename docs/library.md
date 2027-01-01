@@ -160,16 +160,16 @@ tools and the model store share. It reads a project where its room holds it, lis
 opens in a render process, and writes items one after the other, the card last: two who save the
 same name at once get one item, and what has no card yet is none.
 
-| Route                                                           | What it does                                                                                                         |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/projects/:id/things?kinds=&query=&limit=`             | What a project offers: `{counts, things, more}`                                                                      |
-| `GET /api/projects/:id/file`                                    | The project as a file                                                                                                |
-| `GET /api/projects/:id/file?things=&motion=1`                   | Some of its things as a file, with a picture of the first; `x-warnings` (URL-encoded JSON) says what was left behind |
-| `POST /api/projects/file?name=`                                 | A new project from the file in the body: 201 `{id, name}`                                                            |
-| `GET /api/library?query=&kind=&limit=`                          | `{items, total, more}`                                                                                               |
-| `POST /api/library {project, thing, name?, tags?, replace?}`    | Keeps a thing: 201 `{item, warnings}`, 200 when it replaced one; 400 when the name is taken                          |
-| `GET /api/library/:item`, `PATCH {name?, tags?}`, `DELETE`      | One item, by id, name or `KIND:name`                                                                                 |
-| `GET /api/library/:item/file`, `GET /api/library/:item/picture` | Its project file; its picture, with an ETag                                                                          |
+| Route                                                           | What it does                                                                                                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects/:id/things?kinds=&query=&limit=`             | What a project offers: `{counts, things, more}`                                                                                                                      |
+| `GET /api/projects/:id/file`                                    | The project as a file                                                                                                                                                |
+| `GET /api/projects/:id/file?things=&motion=1&picture=0`         | Some of its things as a file, with a picture of the first (not with `picture=0`: it may take ten seconds); `x-warnings` (URL-encoded JSON) says what was left behind |
+| `POST /api/projects/file?name=`                                 | A new project from the file in the body: 201 `{id, name}`                                                                                                            |
+| `GET /api/library?query=&kind=&limit=`                          | `{items, total, more}`                                                                                                                                               |
+| `POST /api/library {project, thing, name?, tags?, replace?}`    | Keeps a thing: 201 `{item, warnings}`, 200 when it replaced one; 400 when the name is taken                                                                          |
+| `GET /api/library/:item`, `PATCH {name?, tags?}`, `DELETE`      | One item, by id, name or `KIND:name`                                                                                                                                 |
+| `GET /api/library/:item/file`, `GET /api/library/:item/picture` | Its project file; its picture, with an ETag                                                                                                                          |
 
 They take the same token as the project routes. The operators that bring things in, `library.append`
 and `library.update`, read a project file from `data` (base64), or the program that runs them hands

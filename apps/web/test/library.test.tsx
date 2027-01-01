@@ -21,7 +21,9 @@ import { LibraryDialog, type LibraryDialogProps } from '../src/library/LibraryDi
 import { LibraryRow } from '../src/library/LibraryRow';
 import { LibraryShelf } from '../src/library/LibraryShelf';
 import { refreshShelf, shelf, shelfState } from '../src/library/shelf';
+import { projectSource } from '../src/library/sources';
 import { registerLibraryUi } from '../src/library/ui-operators';
+import type { ProjectListEntry } from '../src/project/manager';
 import type { ProjectSession } from '../src/project/session';
 import { BrowserFileStore } from '../src/storage/idb-files';
 import { AssetBrowser } from '../src/ui/assets/AssetBrowser';
@@ -231,6 +233,25 @@ describe('where the library is', () => {
       shelf().save(village(), { thing: 'x', name: 'x', tags: [], replace: false }),
     ).rejects.toThrow(/not synced with the editor server/);
     serverConfig.value = null;
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('another project on the editor server', () => {
+  it('is read there, without a picture, and what it leaves behind is said', async () => {
+    const asked: string[] = [];
+    const said = ["The movement of 'Mila' has to do with 'Jörg'"];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(String(url));
+      const headers = { 'x-warnings': encodeURIComponent(JSON.stringify(said)) };
+      return new Response(Uint8Array.of(1, 2), { headers });
+    });
+    const p = { id: 'p1', name: 'The Village', sources: ['server'] } as unknown as ProjectListEntry;
+    const taken = await projectSource(p).take(['Mila', 'Chest, red'], true);
+    expect(taken).toEqual({ file: Uint8Array.of(1, 2), warnings: said });
+    const q = new URL(asked[0], 'http://x').searchParams;
+    expect(q.getAll('things')).toEqual(['Mila', 'Chest, red']);
+    expect([q.get('motion'), q.get('picture')]).toEqual(['1', '0']);
     vi.unstubAllGlobals();
   });
 });
