@@ -171,7 +171,7 @@ function addScene(h: ContentHash, doc: SceneDoc, scene: EvaluatedScene, camera: 
   for (const o of scene.objects)
     if (o.light && o.renderVisible)
       h.text('light')
-        .value(without(o.light, NAMES))
+        .value(without(o.light, NAMES), images)
         .value(without(o.data, OBJECT_AWAY))
         .numbers(o.worldMatrix);
 

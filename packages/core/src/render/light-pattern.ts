@@ -123,6 +123,10 @@ export interface LampPattern {
   soft: number;
   /** Where the layers of a pattern have moved to (pieces). */
   moved: number[];
+  /** The second layer of a pattern of two: its tile turned and made larger, as cosine and sine times 1 / size. */
+  second: [number, number];
+  /** Width of the tile that says where the crown of a tree is thin (pieces). */
+  crown: number;
   tiles: PatternTile[];
   picture: MipTexture | null;
 }
@@ -571,6 +575,15 @@ function movedTo(p: LightPattern, t: number): number[] {
   }
 }
 
+/** How the second layer of a pattern lies over the first (`LampPattern.second`). */
+const SECOND: Partial<Record<LightPatternKind, [number, number]>> = {
+  LEAVES: [0.58, 0.44],
+  BRANCHES: [0.47, 0.36],
+  CLOUDS: [0.41, 0.23],
+  WATER: [0.74, 0.29],
+};
+const CROWN = 21;
+
 const unit = (M: ArrayLike<number>, k: number): [number, number, number] => {
   const l = Math.hypot(M[k], M[k + 1], M[k + 2]) || 1;
   return [M[k] / l, M[k + 1] / l, M[k + 2] / l];
@@ -594,10 +607,19 @@ export function lampPattern(
   const seconds = (Number.isFinite(p.time) ? p.time! : 0) * p.speed;
   const tiles = tilesOf(p, seconds);
   let scale = way === 'SUN' ? 1 / p.size : PATTERN_AT / p.size;
+  let second = SECOND[p.kind] ?? [0, 0];
+  let crown = CROWN;
   if (way === 'AROUND') {
-    // whole tiles around the lamp, so that no seam shows
-    const turns = tiles[0]?.pieces ?? 1;
-    scale = (Math.max(1, Math.round((2 * Math.PI * scale) / turns)) * turns) / (2 * Math.PI);
+    // whole tiles of every layer around the lamp, so that no seam shows
+    const pieces = tiles[0]?.pieces ?? 1;
+    const tilesAround = Math.max(1, Math.round((2 * Math.PI * scale) / pieces));
+    const around = tilesAround * pieces;
+    scale = around / (2 * Math.PI);
+    second = [
+      Math.max(1, Math.round(second[0] * tilesAround)) / tilesAround,
+      Math.round(second[1] * tilesAround) / tilesAround,
+    ];
+    crown = around / Math.max(1, Math.round(around / CROWN));
   }
   const turn = Number.isFinite(p.turn) ? p.turn : 0;
   return {
@@ -614,6 +636,8 @@ export function lampPattern(
     strength: Math.min(1, p.strength),
     soft: Math.min(1, Math.max(0, p.softness)),
     moved: movedTo(p, seconds),
+    second,
+    crown,
     tiles,
     picture: image,
   };
@@ -772,6 +796,8 @@ export function patternAt(
   const v = p.way === 'AROUND' ? b : b * p.cos - a * p.sin;
   const m = p.moved;
   const k = p.tiles.length ? 1 / p.tiles[0].pieces : 1;
+  const [turned, across] = p.second;
+  const larger = Math.hypot(turned, across);
   /** What all three colours get alike; the coloured ones fill `got`. */
   let all = -1;
   switch (p.kind) {
@@ -805,11 +831,11 @@ export function patternAt(
       // the same openings once more, turned and larger: from higher up in the tree
       const far = readTile(
         t,
-        (u * 0.58 - v * 0.44 + m[2]) * k + 0.37,
-        (v * 0.58 + u * 0.44 + m[3]) * k + 0.61,
-        (wide + 0.12) * 0.73 * k,
+        (u * turned - v * across + m[2]) * k + 0.37,
+        (v * turned + u * across + m[3]) * k + 0.61,
+        (wide + 0.12) * larger * k,
       );
-      const crown = readTile(p.tiles[1], (u + m[4]) / 21, (v + m[5]) / 21, wide / 21);
+      const crown = readTile(p.tiles[1], (u + m[4]) / p.crown, (v + m[5]) / p.crown, wide / p.crown);
       const thin = smooth(0.2, 0.8, crown);
       all = 1 - Math.exp(-1.9 * (near * (0.3 + 0.9 * thin) + 0.55 * far * thin * thin));
       break;
@@ -820,9 +846,9 @@ export function patternAt(
       // others farther from what they fall on: larger, softer and paler
       const far = readTile(
         t,
-        (u * 0.47 - v * 0.36 - 0.6 * m[0]) * k + 0.43,
-        (v * 0.47 + u * 0.36 + 0.7 * m[1]) * k + 0.19,
-        (wide + 0.07) * 0.6 * k,
+        (u * turned - v * across - 0.6 * m[0]) * k + 0.43,
+        (v * turned + u * across + 0.7 * m[1]) * k + 0.19,
+        (wide + 0.07) * larger * k,
       );
       all = near * (0.35 + 0.65 * far);
       break;
@@ -832,9 +858,9 @@ export function patternAt(
       const one = readTile(t, (u + m[0]) * k, (v + m[1]) * k, wide * k);
       const two = readTile(
         t,
-        ((u + m[0]) * 0.41 - (v + m[1]) * 0.23) * k + 0.3,
-        ((v + m[1]) * 0.41 + (u + m[0]) * 0.23) * k + 0.7,
-        wide * 0.47 * k,
+        ((u + m[0]) * turned - (v + m[1]) * across) * k + 0.3,
+        ((v + m[1]) * turned + (u + m[0]) * across) * k + 0.7,
+        wide * larger * k,
       );
       const edge = 0.02 + 0.22 * p.soft;
       all = 1 - 0.86 * smooth(0.54 - edge, 0.54 + edge, 0.56 * one + 0.44 * two);
@@ -846,9 +872,9 @@ export function patternAt(
       // (a second net across the first hides that it repeats)
       const two = readTile(
         t,
-        (u * 0.74 - v * 0.29) * k + 0.41,
-        (v * 0.74 + u * 0.29) * k + 0.23,
-        0.8 * wide * k,
+        (u * turned - v * across) * k + 0.41,
+        (v * turned + u * across) * k + 0.23,
+        wide * larger * k,
       );
       all = 0.62 * one + 0.38 * two;
       break;
@@ -895,9 +921,9 @@ export function letThrough(
   const { single } = LIGHT_PATTERNS[p.kind];
   const image = p.picture?.levels[0];
   const wide = p.kind === 'WINDOW' ? 0.68 : p.kind === 'GLASS' ? 0.5 : image ? image.width / image.height : 1;
-  // (many pieces, seen from so far that each place stands for what lies around it)
-  const reach = (single ? 1 : 16) / p.scale;
   const n = 32;
+  // (many pieces, in steps that meet a row of slats at every place; each stands for what lies around it)
+  const reach = (single ? 1 : 0.618 * n) / p.scale;
   const c = new Float64Array(3);
   let sum = 0;
   for (let j = 0; j < n; j++)
