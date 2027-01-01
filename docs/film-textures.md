@@ -145,6 +145,11 @@ same files. Kinds with several colours of their own (chipped paint, brick) are m
 material's colour. Glass, water, lights, skin, eyes and hair are left alone, and so is what has
 pictures already, unless `replace: true`.
 
+Land gets what it is made of. The ground of a set is grass, fallen leaves, sand, snow or stone by
+its kind and season, and where rock, sand, a path or turf covers it, those faces have a material of
+their own ("Ground Rock", "Ground Sand", "Ground Earth", "Ground Turf") with a picture of their own.
+The colours run through from one to the other.
+
 Dress a set when it stands; `set.update` keeps the pictures, and gives boards it makes anew their
 grain. One call is one undo step.
 

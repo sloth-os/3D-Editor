@@ -14,6 +14,7 @@ import { MEADOW } from './kinds/meadow';
 import { MOUNTAIN_VALLEY } from './kinds/mountain';
 import { VILLAGE_STREET } from './kinds/village';
 import type { SetBasics, SetKindDef } from './kinds/define';
+import { openGround, settleGround } from './ground-stuff';
 import type { SetPlan } from './types';
 
 /*
@@ -75,6 +76,7 @@ export function planSet(r: SetRequest): SetPlan {
   const own = kind.schema.parse({ ...v.params, ...r.params });
   const plan = kind.plan(basics, own);
   plan.kind = kind.id;
+  settleGround(plan, openGround(kind.id, variant, basics.season));
   coverSun(plan, own.light);
   return plan;
 }

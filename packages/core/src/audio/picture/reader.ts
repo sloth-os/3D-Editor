@@ -7,6 +7,7 @@ import { keptFrom, shotSets } from '../../eval/shot-scene';
 import { filmBreakdown } from '../../film/breakdown';
 import type { ScriptScene } from '../../film/scenes';
 import { filmTimeline, type FilmShot, type FilmTimeline } from '../../film/timeline';
+import { COVERS, openGround, type LandStuff } from '../../sets/ground-stuff';
 import { listSets, type SetRecord } from '../../sets/write';
 import type { StepSurface } from '../sfx/steps';
 import { isRoomName, placeNamed, type Place, type Weather } from './beds';
@@ -29,6 +30,17 @@ export interface SceneRun {
   from: number;
   to: number;
 }
+
+/** What a step on land sounds like, by what the land is made of. */
+const STEP_ON: Readonly<Record<LandStuff, StepSurface>> = {
+  TURF: 'GRASS',
+  LEAVES: 'LEAVES',
+  EARTH: 'GRAVEL',
+  SAND: 'SAND',
+  STONE: 'STONE',
+  SNOW: 'SNOW',
+  BOARDS: 'WOOD',
+};
 
 const CALM: Weather = { rain: 0, wind: 0, snow: 0, thunder: false };
 /** What is left of the weather in the next scene when that one says nothing about it. */
@@ -149,6 +161,8 @@ export class PictureReader {
       const o = this.objects.get(hit.target.objectId);
       const slot = o?.material_slots?.[hit.target.mesh.faceMaterials[hit.face] ?? 0] ?? null;
       const token = slot ? (this.tokens.get(slot) ?? this.doc.getMaterial(slot)?.name ?? '') : '';
+      // (a path of earth is as soft as a meadow when it pours)
+      if (token === 'ground_earth' && wet.rain > 0.6) return 'MUD';
       found = this.ofToken(token, set) ?? surfaceNamed(token) ?? surfaceNamed(o?.name ?? '');
     }
     found ??= this.ofToken('ground', set) ?? surfaceNamed(this.scenes.get(s.film.scene)?.heading ?? '');
@@ -168,27 +182,9 @@ export class PictureReader {
       if (/STONE|CONCRETE|SLAB/.test(floor)) return 'STONE';
       return kind === 'SPACE' ? 'METAL' : 'WOOD';
     }
-    if (!/^(?:ground|ground_b|bank|far)$/.test(token)) return null;
-    if (params.season === 'WINTER') return 'SNOW';
-    switch (kind) {
-      case 'SNOWFIELD':
-        return 'SNOW';
-      case 'DESERT':
-      case 'UNDERWATER':
-      case 'SPACE':
-        return 'SAND';
-      case 'FOREST':
-        return variant === 'AUTUMN' || params.season === 'AUTUMN' ? 'LEAVES' : 'GRASS';
-      case 'CITY_STREET':
-      case 'CAVE':
-        return 'STONE';
-      case 'STAGE':
-        return 'WOOD';
-      case 'COAST':
-        return variant === 'BEACH' ? 'SAND' : variant === 'HARBOUR' ? 'STONE' : 'GRASS';
-      default:
-        return 'GRASS';
-    }
+    if (/^(?:ground|ground_b|far)$/.test(token)) return STEP_ON[openGround(kind, variant, params.season)];
+    const cover = COVERS[token as keyof typeof COVERS];
+    return cover ? STEP_ON[cover] : null;
   }
 
   private readPlace(run: SceneRun, before: Place | null): Place {

@@ -337,8 +337,9 @@ and writes ordinary strips. What it makes, by `parts`:
   it. Weather nobody mentions any more goes on more softly in the next scene of the same night,
   unless its words or its set tell otherwise. The sea that is outside in one scene is heard through
   the walls in the next.
-- **Ground** is found under the foot: the material of the set there, then the set's kind, then the
-  place. Grass in heavy rain is mud. **Shoes** and weight come from the figure.
+- **Ground** is found under the foot: the material of the set there (rock, sand, turf, a path of
+  earth), then the set's kind, then the place. Grass and earth in heavy rain are mud. **Shoes** and
+  weight come from the figure.
 - **Distance and direction** are those from the camera of the shot. Level, side and high tones
   follow while somebody walks. What the script names is never pushed far down.
 - **Thunder** follows its flash by three seconds for each kilometre between the bolt and the camera,

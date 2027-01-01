@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData } from '../doc/types';
+import { openGround, type LandStuff } from '../sets/ground-stuff';
 import { linearHex, SET_TOKENS, type SetToken } from '../sets/palette';
 import type { SetRecord } from '../sets/write';
 import { MATERIAL_OBJECTS, textureUses } from './assign';
@@ -34,10 +35,26 @@ const CLOTH = d('LINEN', { size: 0.34, bumps: 0.8 });
 const HEAVY_CLOTH = d('TWILL', { size: 0.32, bumps: 0.7 });
 const CHIPPED = d('PAINTED_WOOD', { own: true });
 
+/** For the open ground of a set and what covers it, by what it is made of. */
+const LAND_DRESSING: Readonly<Record<LandStuff, Dressing>> = {
+  TURF: d('GRASS', { strength: 0.85 }),
+  LEAVES: d('FOREST_FLOOR', { strength: 0.85 }),
+  EARTH: d('SOIL', { strength: 0.8 }),
+  SAND: d('SAND'),
+  STONE: d('ROCK', { size: 5 }),
+  SNOW: d('SNOW'),
+  BOARDS: WOOD,
+};
+
 /** For the materials of film sets, by token. Their stones, tiles and boards are modelled one by one. */
 export const SET_DRESSING: Partial<Record<SetToken, Dressing>> = {
-  ground: d('GRASS', { strength: 0.85 }),
-  ground_b: d('GRASS', { size: 2.3, strength: 0.7 }),
+  // (the open ground, `ground` and `ground_b`, goes by the kind of the set)
+  ground: LAND_DRESSING.TURF,
+  ground_b: { ...LAND_DRESSING.TURF, size: 2.3, strength: 0.7 },
+  ground_turf: LAND_DRESSING.TURF,
+  ground_stone: LAND_DRESSING.STONE,
+  ground_sand: LAND_DRESSING.SAND,
+  ground_earth: LAND_DRESSING.EARTH,
   path: d('SOIL', { strength: 0.8 }),
   bank: d('SOIL'),
   soil: d('SOIL', { size: 1 }),
@@ -241,9 +258,16 @@ export function planDressing(
   choice: DressChoice,
 ): { plans: DressPlan[]; plain: string[]; kept: string[] } {
   const tokens = new Map<string, string>();
-  for (const s of sets)
-    for (const [entry, id] of Object.entries(s.materials))
-      tokens.set(id, entry.split('|')[0]!.split('@')[0]!);
+  const land = new Map<string, LandStuff>();
+  for (const s of sets) {
+    const { kind, variant, params } = s.info;
+    const open = openGround(kind, variant, params.season);
+    for (const [entry, id] of Object.entries(s.materials)) {
+      const token = entry.split('|')[0]!.split('@')[0]!;
+      tokens.set(id, token);
+      if ((token === 'ground' || token === 'ground_b') && open !== 'TURF') land.set(id, open);
+    }
+  }
   const on = new Map<string, ObjectData[]>();
   for (const o of objects) {
     if (!MATERIAL_OBJECTS.has(o.type)) continue;
@@ -268,7 +292,7 @@ export function planDressing(
       want === null
         ? null
         : token
-          ? (SET_DRESSING[token as SetToken] ?? null)
+          ? (LAND_DRESSING[land.get(id)!] ?? SET_DRESSING[token as SetToken] ?? null)
           : (dressingByName(m.name, worn) ??
             (worn ? null : users.map((o) => dressingByName(o.name, false)).find((x) => x)) ??
             null);
