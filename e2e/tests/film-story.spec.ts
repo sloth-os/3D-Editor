@@ -21,6 +21,27 @@ const written = async (page: Page) =>
   (await page.getByTestId('script-page').locator(':scope > *').allTextContents()).map((l) =>
     l.replace(/[\u200b\n]/g, ''),
   );
+/** The first finding of the checks is as somebody wants it: accepted with a reason, and told again. */
+async function acceptFirst(page: Page): Promise<void> {
+  await expect(page.getByTestId('film-check')).toHaveText('Check again', { timeout: 60_000 });
+  const found = page.getByTestId('finding');
+  const wrong = found.locator('visible=true');
+  const n = await wrong.count();
+  const says = await wrong.first().locator('p').first().textContent();
+  await wrong.first().getByRole('button', { name: 'As meant…' }).click();
+  await page.getByLabel('Why it is meant so').fill('I want it so');
+  expect(await overflow(page)).toBe(0);
+  await page.getByLabel('Why it is meant so').press('Enter');
+  await expect(wrong).toHaveCount(n - 1);
+  const meant = page.getByTestId('findings-meant');
+  await expect(meant.locator('summary')).toHaveText('As meant (1)');
+  await meant.locator('summary').click();
+  await expect(meant.getByTestId('finding')).toContainText([says!]);
+  await expect(meant).toContainText('“I want it so”');
+  await meant.getByRole('button', { name: 'Tell it again' }).click();
+  await expect(meant).toHaveCount(0);
+  await expect(wrong).toHaveCount(n);
+}
 const SCRIPT = `EXT. HILL - DAY
 
 Wind. ANNA, 8, holds a kite.
@@ -125,6 +146,7 @@ test.describe('on a wide screen', () => {
     const go = found.locator('[data-testid=finding-go]', { hasText: '00:00:00:10' }).first();
     await go.click();
     await expect(clock).toHaveAttribute('data-frame', '10');
+    await acceptFirst(page);
 
     await page.getByTestId('main-tab-overview').click();
     await expect(page.getByTestId('overview-shot')).toHaveCount(2);
@@ -195,5 +217,10 @@ test.describe('on a phone', () => {
     await page.getByTestId('note-send').tap();
     await expect(page.getByTestId('note')).toContainText('Longer');
     expect(await overflow(page)).toBe(0);
+
+    await page.getByTestId('review-tab-CHECKS').tap();
+    await page.getByTestId('film-check').tap();
+    await expect.poll(() => page.getByTestId('finding').count(), { timeout: 60_000 }).toBeGreaterThan(0);
+    await acceptFirst(page);
   });
 });

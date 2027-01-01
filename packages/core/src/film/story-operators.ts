@@ -1105,7 +1105,7 @@ const checkOp = defineOperator({
   description:
     'Looks through the film for what is missing or wrong, the worst first, each finding with its shot or strip, its film ' +
     'frame and what to do: cameras, continuity (line of action, jump cuts, people out of frame), lengths, transitions, ' +
-    'titles and subtitles, sound, credits.',
+    'titles and subtitles, sound, credits. What is meant so is accepted with film.finding_accept and left out.',
   category: 'Film',
   undo: false,
   schema: z.object({
@@ -1126,6 +1126,10 @@ const checkOp = defineOperator({
       .boolean()
       .default(true)
       .describe('Look through the cameras too (reads the scene at every shot: the slow part)'),
+    accepted: z
+      .boolean()
+      .default(false)
+      .describe('Also list what is accepted as meant (film.finding_accept), with why'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
@@ -1144,11 +1148,10 @@ const checkOp = defineOperator({
       shots: p.shots?.map((r) => shotOf(doc, r, all).id),
       scenes,
       desk: p.continuity,
-    });
-    return checkReport(
-      doc,
-      found.filter((f) => isAsBad(f, p.min_severity)),
-    );
+      accepted: true,
+    }).filter((f) => isAsBad(f, p.min_severity));
+    const told = p.accepted ? found : found.filter((f) => !f.accepted);
+    return checkReport(doc, told, found.length - told.length);
   },
 });
 

@@ -11,6 +11,7 @@ import {
   filmTimeline,
   greyPicture,
   isAsBad,
+  markAccepted,
   lookLine,
   renderInOrder,
   sheetPictureWidth,
@@ -165,6 +166,8 @@ export interface FilmCheckRequest {
   /** Also the mix: too loud, too soft, speech drowned. */
   sound?: boolean;
   min_severity?: 'error' | 'warning' | 'info';
+  /** Also what is accepted as meant (film.finding_accept). */
+  accepted?: boolean;
 }
 
 export interface FilmCheckAnswer extends Omit<ReturnType<typeof checkReport>, 'findings'> {
@@ -608,14 +611,18 @@ export class FilmService {
     const [found, heard, seen] = await Promise.all(parts);
     const all = [...found, ...(heard?.heard?.findings ?? []), ...(seen?.findings ?? [])];
     const least = req.min_severity ?? 'info';
-    const told = sortFindings(all.filter((f) => isAsBad(f, least)));
+    const bad = markAccepted(
+      doc,
+      all.filter((f) => isAsBad(f, least)),
+    );
+    const told = sortFindings(req.accepted ? bad : bad.filter((f) => !f.accepted));
     return {
-      ...checkReport(doc, told),
+      ...checkReport(doc, told, bad.length - told.length),
       looked: seen?.looked ?? 0,
       not_looked: seen?.not_looked ?? [],
       listened: !!heard?.heard,
       sound_ready: heard?.ready ?? 1,
-      left_out: all.length - told.length,
+      left_out: all.length - bad.length,
       seconds: seconds(t0),
     };
   }

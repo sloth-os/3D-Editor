@@ -41,6 +41,7 @@ export * from './pacing';
 export * from './calls';
 export * from './role-looks';
 export * from './checks';
+export { markAccepted } from './accepted';
 export * from './shots-from-script';
 export * from './describe';
 export * from './fonts/face';

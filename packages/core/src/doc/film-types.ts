@@ -604,6 +604,19 @@ export interface ShotFilmData {
   notes: ReviewNote[];
   /** What the script wants of it: whom it shows, and which lines are heard in it from which frame. */
   plan?: ShotPlan | null;
+  /** Findings of film.check about it that are meant so (film/accepted.ts); absent: none. */
+  accepted?: AcceptedFinding[];
+}
+
+/** A finding of film.check that is as somebody wants it, until it says something else (film/accepted.ts). */
+export interface AcceptedFinding {
+  code: string;
+  /** What it said when it was accepted. */
+  says: string;
+  why: string;
+  by?: string;
+  /** The strip it is about. */
+  strip?: string;
 }
 
 // ---------------------------------------------------------------------------- the film
@@ -830,4 +843,6 @@ export interface FilmSettings {
   scenes: Record<string, FilmSceneInfo>;
   /** What the film's sound was given by itself (absent: nothing). */
   sound_design?: SoundDesign;
+  /** Findings of film.check that belong to no shot and are meant so (film/accepted.ts); absent: none. */
+  accepted?: AcceptedFinding[];
 }
