@@ -520,6 +520,9 @@ export class VideoExports {
       files: [],
       ...(film ? { film } : {}),
     };
+    // still in the tick the snapshot is of
+    const room = film && this.ctx.rooms.get(projectId);
+    if (room) this.ctx.services.history.exported(room, job.id);
     const dir = store.dirOf(job);
     try {
       await mkdir(dir, { recursive: true });

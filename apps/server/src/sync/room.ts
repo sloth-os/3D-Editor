@@ -45,6 +45,8 @@ import { measureUpdate, yjsReadError, type UpdateSize } from './update-size';
 
 /** Transaction origin of changes merged from storage (not re-persisted, still broadcast). */
 export const STORAGE_ORIGIN = Symbol('storage');
+/** What an editor may say a state is kept for. */
+const KEEP_WHY = /^before [^\p{C}]{1,80}$/u;
 /** Awareness origin of presence entries published by the server for MCP agents. */
 export const AGENT_PRESENCE_ORIGIN = Symbol('agent-presence');
 
@@ -324,6 +326,10 @@ export class Room {
   private readonly lateRpc = new Map<string, LateRpc & { conn: SyncConnection }>();
   /** Each connection's last answer per kind of request (see {@link lastAnswer}). */
   private readonly answers = new Map<SyncConnection, Map<string, RpcAnswer>>();
+  /** Names of the agents that change the project, by their sessions. */
+  readonly agentNames = new Map<string, string>();
+  /** Told when an editor asks for the project to be kept as it is (history/keeper.ts). */
+  onKeep: ((conn: SyncConnection, why: string) => void) | null = null;
   private readonly agents = new Map<number, { state: PresenceState; clock: number }>();
   private agentTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -1009,6 +1015,9 @@ export class Room {
       }
       case 'ping':
         this.sendControl(conn, { kind: 'pong', t: msg.t });
+        break;
+      case 'keep':
+        if (typeof msg.why === 'string' && KEEP_WHY.test(msg.why)) this.onKeep?.(conn, msg.why);
         break;
       default:
         break;

@@ -138,6 +138,10 @@ function handle(msg: WorkerRequest): WorkerResult | Promise<WorkerResult> {
       return engine.filmSheet(msg.frames, msg.labels, msg.options);
     case 'library':
       return engine.library(msg.doc, msg.work);
+    case 'history':
+      return engine.history(msg.doc, msg.work);
+    case 'history-state':
+      return engine.history(null, msg.work);
     case 'project-open':
       return openProjectFile(msg.file);
     case 'film-ask':

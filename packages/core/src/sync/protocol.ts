@@ -73,6 +73,11 @@ export type ControlMessage =
     }
   | { kind: 'client-info'; app: string; version: string; capabilities: string[]; name?: string }
   | { kind: 'peers'; count: number }
+  /**
+   * An editor asks for the project to be kept as it is at this moment: 'before <operator>' for one that replaces
+   * much (core replacesMuch), sent ahead of its changes.
+   */
+  | { kind: 'keep'; why: string }
   | { kind: 'ping'; t: number }
   | { kind: 'pong'; t: number }
   | { kind: 'error'; message: string; code?: string };

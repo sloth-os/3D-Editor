@@ -92,6 +92,10 @@ export interface ServerConfig {
   filmCacheDir: string;
   /** Most bytes they may take on disk (`FILM_CACHE_MB`, default 20480 MB; 0 keeps none). */
   filmCacheMaxBytes: number;
+  /** Whether earlier states of projects are kept (`HISTORY`, default on). */
+  history: boolean;
+  /** Most bytes the kept states of one project may take (`HISTORY_MB`, default 1024 MB). */
+  historyMaxBytes: number;
   /** How long finished video exports are kept (`EXPORT_TTL_HOURS`, default 168 h). */
   exportTtlMs: number;
   /** Most video exports waiting to start (`EXPORT_MAX_QUEUED`, default 8; more answer QUEUE_FULL). */
@@ -205,6 +209,8 @@ const envSchema = z.object({
   EXPORT_DIR: z.string().optional(),
   EXPORT_MAX_MB: z.coerce.number().positive().max(1_048_576).default(20480),
   FILM_CACHE_MB: z.coerce.number().min(0).max(1_048_576).default(20480),
+  HISTORY: boolish.default(true),
+  HISTORY_MB: z.coerce.number().positive().max(1_048_576).default(1024),
   EXPORT_TTL_HOURS: z.coerce.number().positive().max(87_600).default(168),
   EXPORT_MAX_QUEUED: z.coerce.number().int().min(1).max(1000).default(8),
   STORE_PROVIDERS: z.string().optional(),
@@ -402,6 +408,8 @@ export function loadConfig(
     exportDir: e.EXPORT_DIR ? path.resolve(cwd, e.EXPORT_DIR) : path.join(dataDir, 'exports'),
     exportMaxBytes: Math.round(e.EXPORT_MAX_MB * 1024 * 1024),
     filmCacheDir: path.join(dataDir, 'film-cache'),
+    history: e.HISTORY,
+    historyMaxBytes: Math.round(e.HISTORY_MB * 1024 * 1024),
     filmCacheMaxBytes: Math.round(e.FILM_CACHE_MB * 1024 * 1024),
     exportTtlMs: Math.round(e.EXPORT_TTL_HOURS * 3_600_000),
     exportMaxQueued: e.EXPORT_MAX_QUEUED,

@@ -38,6 +38,13 @@ export const filmOverviewShape = {
 };
 
 export const filmFramesShape = {
+  state: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('The film as it was in this earlier version (project_history lists them: id, name or last)'),
   scenes: z.array(sceneArg).min(1).max(100).optional().describe('The shots of these scenes'),
   shots: z.array(shotArg).min(1).max(200).optional().describe('These shots (names or ids)'),
   per_shot: z

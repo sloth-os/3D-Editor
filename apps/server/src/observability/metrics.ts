@@ -395,6 +395,8 @@ export class ServerMetrics {
   readonly filmPictures: CounterMetric<'source'>;
   /** Bytes of the kept pictures on disk. */
   readonly filmPictureBytes: GaugeMetric;
+  /** Earlier states of projects: kept, let go (too old or too many), or not stored. */
+  readonly historyStates: CounterMetric<'what'>;
   readonly storeSearches: CounterMetric<'provider' | 'status'>;
   readonly storeDownloads: CounterMetric<'provider' | 'status'>;
   readonly storeDownloadBytes: CounterMetric;
@@ -491,6 +493,12 @@ export class ServerMetrics {
       'film_picture_store_bytes',
       'Disk space of the pictures of films kept between exports',
     );
+    this.historyStates = new CounterMetric(
+      r,
+      'history_states_total',
+      'Earlier states of projects: kept, let_go, failed',
+      ['what'],
+    );
     this.storeSearches = new CounterMetric(r, 'store_searches_total', 'Model store provider searches', [
       'provider',
       'status',
@@ -532,6 +540,7 @@ export class ServerMetrics {
       this.videoExportsActive,
       this.filmPictures,
       this.filmPictureBytes,
+      this.historyStates,
       this.storeSearches,
       this.storeDownloads,
       this.storeDownloadBytes,
