@@ -106,7 +106,9 @@ const QUARREL = [
   'That is not fair, and you know that it is not fair at all.',
 ];
 
-function quarrel(o: Partial<SpeechInput> & { mood?: SaidLine['mood'] } = {}) {
+function quarrel(
+  o: Partial<SpeechInput> & { mood?: SaidLine['mood']; direct?: Record<number, SaidLine['direct']> } = {},
+) {
   const person = (who: string, x: number, yaw: number): Performer => ({
     who,
     actor: who,
@@ -136,7 +138,17 @@ function quarrel(o: Partial<SpeechInput> & { mood?: SaidLine['mood'] } = {}) {
     }));
     const line = { index, speaker: who, text, parenthetical: '', off: false } as never;
     const mood = o.mood === undefined ? 'anger' : o.mood;
-    return { line, time, who, listener: other, others: [other], mood, heard: mood, words, direct: {} };
+    return {
+      line,
+      time,
+      who,
+      listener: other,
+      others: [other],
+      mood,
+      heard: mood,
+      words,
+      direct: o.direct?.[index] ?? {},
+    };
   });
   const r = speechActs({
     acts: [],
@@ -258,6 +270,21 @@ describe('which stroke falls on which word', () => {
   });
 });
 
+it('keeps a stroke that is asked for fresh: the lines around it do without it', () => {
+  const hands = [{ word: 'never', stroke: 'flat_down' }];
+  let without = 0;
+  for (const seed of ['1', '2', '3', '4', '5', '6', '7', '8']) {
+    const around = (q: ReturnType<typeof quarrel>) =>
+      [4, 5, 7].flatMap((i) => q.hands(i).map((b) => b.stroke));
+    const q = quarrel({ seed, direct: { 6: { hands } } });
+    expect(q.hands(6).map((b) => b.stroke)).toEqual(['flat_down']);
+    expect(around(q)).not.toContain('flat_down');
+    without += around(quarrel({ seed })).filter((x) => x === 'flat_down').length;
+  }
+  // it would have been there
+  expect(without).toBeGreaterThan(0);
+});
+
 /** Rays from above onto boxes [x0, x1, y0, y1, top]. */
 const boxes = (list: readonly [number, number, number, number, number][]) => ({
   cast(from: Readonly<Vec3>, _way: Readonly<Vec3>, far = Infinity) {
@@ -350,6 +377,9 @@ describe('the hand on the word', () => {
     const t = strokeTimes(strokeOf('chop')!, { t: 2 });
     expect([t.from, t.at].every((x, i, a) => !i || x > a[i - 1])).toBe(true);
     expect(strokeTimes(strokeOf('chop')!, { t: 2, tempo: 2 }).from).toBeGreaterThan(t.from);
+    // what strikes hard is lifted for longer than it comes down
+    const flat = strokeTimes(strokeOf('flat_down')!, { t: 2 });
+    expect(flat.ready - flat.from).toBeGreaterThan(1.3 * (flat.at - flat.ready));
   });
 });
 

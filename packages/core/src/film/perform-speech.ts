@@ -372,6 +372,8 @@ class SpeechPlan {
   private readonly did = new Map<string, string[][]>();
   /** The strokes of the line before, whoever said it. */
   private before: string[] = [];
+  /** Those that are asked for in the lines about this one: what is meant to tell there is not worn out here. */
+  private meant: string[] = [];
   private readonly lastHand = new Map<string, 'L' | 'R'>();
   /** Until when somebody keeps what they do while they listen, and after which line they did a thing last. */
   private readonly keeps = new Map<string, number>();
@@ -386,6 +388,11 @@ class SpeechPlan {
     for (const t of this.o.told ?? []) this.asked(t);
     said.forEach((l, i) => {
       const next = said[i + 1];
+      this.meant = said
+        .slice(Math.max(0, i - 1), i + AGAIN_LINES)
+        .flatMap((x) =>
+          x !== l && typeof x.direct.hands === 'object' ? x.direct.hands.map((h) => h.stroke) : [],
+        );
       const beats = this.speaks(l);
       this.push(l.who, l, beats, false);
       const names = beats.filter((b) => b.s.hands !== 'NONE').map((b) => b.s.id);
@@ -672,7 +679,7 @@ class SpeechPlan {
       }
       for (const [id, much] of options) {
         const s = strokeOf(id)!;
-        if (recent.includes(id) || this.before.includes(id)) continue;
+        if (recent.includes(id) || this.before.includes(id) || this.meant.includes(id)) continue;
         if (id === 'point_at' && temper !== 'firm' && !shown) continue;
         if (id === 'palm_at' && temper === 'firm' && much < 1.5) continue;
         if (POINTS.has(id) && !shown && !l.listener) continue;

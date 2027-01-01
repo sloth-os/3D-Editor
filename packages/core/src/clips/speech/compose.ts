@@ -65,7 +65,8 @@ export function strokeTimes(s: Stroke, b: Pick<StrokeAt, 't' | 'tempo' | 'stays'
   const comes = s.comes * k;
   const stays = b.stays ?? s.stays * k;
   return {
-    from: b.t - comes,
+    // what strikes hard is lifted without haste before it
+    from: b.t - comes - (s.hard ? 0.12 : 0),
     ready: b.t - Math.max(s.hard ? 0.2 : 0.13, comes * 0.5),
     at: b.t,
     leaves: b.t + stays,
