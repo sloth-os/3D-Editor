@@ -233,26 +233,30 @@ export function enterEditMode(ctx: OperatorContext, id: string): void {
   ctx.state.meshSelection = selectAllElements(mesh);
 }
 
+/** The meshes that hang under an object and are shown, at any depth; none for an object without children. */
+export function meshesUnder(doc: OperatorContext['doc'], id: string): ObjectData[] {
+  const meshes: ObjectData[] = [];
+  const open = [...doc.childrenOf(id)];
+  for (let o = open.pop(); o; o = open.pop()) {
+    if (o.type === 'MESH' && o.data && !o.hide_viewport) meshes.push(o);
+    open.push(...doc.childrenOf(o.id));
+  }
+  return meshes;
+}
+
 /**
  * The mesh a mode works on when what is active is the root of a model or a figure: its only mesh, and
  * for painting, where the brush goes on to other meshes by itself, the one with the most faces.
  */
 function meshUnder(doc: OperatorContext['doc'], root: ObjectData, mode: string): ObjectData {
-  const meshes: ObjectData[] = [];
-  const open = [...doc.childrenOf(root.id)];
-  for (let o = open.pop(); o; o = open.pop()) {
-    if (o.type === 'MESH' && o.data && !o.hide_viewport) meshes.push(o);
-    open.push(...doc.childrenOf(o.id));
-  }
+  const meshes = meshesUnder(doc, root.id);
   if (!meshes.length) throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
   const faces = (o: ObjectData): number => doc.getMesh(o.data!)?.faces.length ?? 0;
-  const mesh = mode === 'TEXTURE_PAINT' ? meshes.reduce((a, b) => (faces(b) > faces(a) ? b : a)) : meshes[0];
-  if (meshes.length > 1 && mode !== 'TEXTURE_PAINT') {
-    const names = meshes.map((o) => `'${o.name}'`).sort();
-    const some = names.slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '');
-    throw new OperatorError(`'${root.name}' has ${names.length} meshes: select one (${some})`, 'POLL_FAILED');
-  }
-  return mesh;
+  if (mode === 'TEXTURE_PAINT') return meshes.reduce((a, b) => (faces(b) > faces(a) ? b : a));
+  if (meshes.length === 1) return meshes[0];
+  const names = meshes.map((o) => `'${o.name}'`).sort();
+  const some = names.slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '');
+  throw new OperatorError(`'${root.name}' has ${names.length} meshes: select one (${some})`, 'POLL_FAILED');
 }
 
 const fillType = z.enum(['NOTHING', 'NGON', 'TRIFAN']);

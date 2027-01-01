@@ -58,10 +58,17 @@ export function VoicesPage({ s }: PanelProps) {
 
   // keys: whoever speaks looks at the words, not at the buttons
   useEffect(() => {
+    // a button that was clicked keeps the focus, and the keys go on working; only who came to it with the
+    // keyboard means the button with Space and Enter
+    let byKeys = true;
+    const onPointer = () => (byKeys = false);
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') byKeys = true;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
-      const inside = !el || el === document.body || !!page.current?.contains(el);
+      // the tab that opened the page belongs to it
+      const own = page.current?.closest('.main-area') ?? page.current;
+      const inside = !el || el === document.body || !!own?.contains(el);
       if (!inside) return;
       const { key } = e;
       const used = (): void => {
@@ -75,7 +82,8 @@ export function VoicesPage({ s }: PanelProps) {
         return;
       }
       if (el?.closest('input, select, textarea, [contenteditable]')) return;
-      if (el?.closest('button, [role=slider]') && key !== 'r') return;
+      if (el?.closest('[role=slider]') && key !== 'r') return;
+      if (byKeys && el?.closest('button, summary') && (key === ' ' || key === 'Enter')) return;
       const review = studio.review.peek();
       const does: Record<string, () => void> = {
         r: () => void studio.record(),
@@ -93,7 +101,11 @@ export function VoicesPage({ s }: PanelProps) {
       act();
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+    };
   }, [studio]);
 
   if (!all.length)

@@ -9,10 +9,12 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { effect, untracked } from '@preact/signals';
 import { hasSets, poseFromCamera, stageShot } from './stage-shot';
 import {
-  SceneEvaluator,
   cameraFovY,
   meshBounds,
+  meshesUnder,
   orthoHalfExtents,
+  readSet,
+  SceneEvaluator,
   transformPoint3,
   type EvaluatedObject,
   type EvaluatedScene,
@@ -1618,12 +1620,20 @@ export class ViewportEngine {
   }
 
   /**
-   * World-space bounding sphere of objects (all visible when ids omitted); with `bones`, a skeleton counts
-   * as large as its bones, else as the place where it stands.
+   * World-space bounding sphere of objects (all visible when ids omitted); with `whole`, a skeleton counts
+   * as large as its bones, the root of a model as what hangs from it and that of a film set as the room
+   * between its marks and cameras, else each as the place where it stands.
    */
-  boundsOf(ids?: string[], bones = false): THREE.Sphere | null {
+  boundsOf(ids?: string[], whole = false): THREE.Sphere | null {
     if (!this.ev) this.sync();
     const box = new THREE.Box3();
+    if (whole && ids) {
+      const { doc } = this.session;
+      const roots = ids.filter((id) => doc.getObject(id)?.type === 'EMPTY');
+      for (const id of roots)
+        for (const spot of readSet(doc, id)?.spots ?? []) box.expandByPoint(new THREE.Vector3(...spot.at));
+      if (box.isEmpty()) ids = [...ids, ...roots.flatMap((id) => meshesUnder(doc, id).map((o) => o.id))];
+    }
     const list = ids
       ? ids.map((id) => this.ev!.byId.get(id)).filter(Boolean)
       : this.ev!.objects.filter((o) => o.visible);
@@ -1636,7 +1646,7 @@ export class ViewportEngine {
             for (const y of [b.min[1], b.max[1]])
               for (const z of [b.min[2], b.max[2]])
                 box.expandByPoint(new THREE.Vector3(...transformPoint3(o.worldMatrix, [x, y, z])));
-      } else if (bones && o.pose?.bones.size) {
+      } else if (whole && o.pose?.bones.size) {
         for (const b of o.pose.bones.values())
           for (const p of [b.head, b.tail])
             box.expandByPoint(new THREE.Vector3(...transformPoint3(o.worldMatrix, p)));

@@ -48,7 +48,7 @@ export * from './helpers';
 export * from './transform';
 export * from './anim';
 export * from './memory';
-export { addObjectAndSelect, enterEditMode, evaluatedMesh } from './object';
+export { addObjectAndSelect, enterEditMode, evaluatedMesh, meshesUnder } from './object';
 export { previewMeshTool } from './mesh-edit-base';
 
 /** Creates a registry with every built-in (headless-capable) operator registered. */

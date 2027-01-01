@@ -356,6 +356,29 @@ describe('the page', () => {
     expect(screen.queryByTestId('voices-take-1')).toBeNull();
   });
 
+  it('works by its keys after a click on its tab or a button, not for who came there with Tab', () => {
+    studioOf(s, host);
+    render(
+      <div class="main-area">
+        <button data-testid="tab">Voices</button>
+        <VoicesPage s={s} />
+      </div>,
+    );
+    const words = () => screen.getByTestId('voices-words').textContent;
+    const tab = screen.getByTestId('tab');
+    fireEvent.pointerDown(tab);
+    fireEvent.keyDown(tab, { key: 'ArrowDown' });
+    expect(words()).toContain('It was never on.');
+    const back = screen.getByTestId('voices-prev');
+    fireEvent.pointerDown(back);
+    fireEvent.keyDown(back, { key: 'n' });
+    expect(words()).toContain('The light is gone.');
+    // Space is the page's after a click, the button's for the keyboard
+    expect(fireEvent.keyDown(back, { key: ' ' })).toBe(false);
+    fireEvent.keyDown(back, { key: 'Tab' });
+    expect(fireEvent.keyDown(back, { key: ' ' })).toBe(true);
+  });
+
   it('says what to do when nobody speaks in the script', () => {
     run('film.script_set', { text: 'INT. KITCHEN - DAY\n\nA kettle.\n' });
     render(<VoicesPage s={s} />);
