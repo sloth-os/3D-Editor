@@ -1257,6 +1257,54 @@ select.select {
   overflow-wrap: anywhere;
 }
 
+/* ---------- what is made in the background (BackgroundCard.tsx) */
+.background-card {
+  position: fixed;
+  z-index: 880;
+  right: 50%;
+  bottom: 34px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(440px, calc(100vw - 20px));
+  padding: 10px 12px;
+  overflow: hidden;
+  transform: translateX(50%);
+  border: 1px solid #000;
+  border-radius: 8px;
+  background: var(--bg-area);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+}
+.background-card > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.background-card span {
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.background-card time {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.background-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  animation: background-bar 1.8s ease-in-out infinite alternate;
+  background: var(--accent);
+}
+@keyframes background-bar {
+  to {
+    left: 70%;
+  }
+}
 /* ---------- toasts, presence, palette */
 .toasts {
   position: fixed;

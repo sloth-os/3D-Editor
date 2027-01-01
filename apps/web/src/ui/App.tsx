@@ -13,6 +13,8 @@ import { DopeSheet } from './DopeSheet';
 import { UVEditor } from './UVEditor';
 import { uvModule } from '../stage/hooks';
 import { OperatorHost } from './operators/OperatorHost';
+import { BackgroundCard } from './BackgroundCard';
+import { newFilmModule } from '../film/story/new-film';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
 import { SequenceStrip } from './director/SequenceStrip';
@@ -650,12 +652,17 @@ function Welcome() {
           <img src="icons/icon.svg" width={32} height={32} alt="" /> 3D Editor
         </h1>
         <div class="tagline">
-          Model, animate and render in the browser — works offline, saves to your browser or WebDAV, and syncs
-          live across devices.
+          Make animated films, models and renders in the browser. It works offline, keeps projects in your
+          browser or on your server, and everybody on a project sees the changes at once.
         </div>
         <div class="actions">
+          {newFilmModule.load && (
+            <button class="btn primary" data-testid="new-film-open" onClick={() => openDialog('new-film')}>
+              <Icon name="film" size={12} /> New Film…
+            </button>
+          )}
           <button
-            class="btn primary"
+            class={newFilmModule.load ? 'btn' : 'btn primary'}
             data-testid="new-project"
             onClick={() => void createProject('Untitled')}
           >
@@ -728,6 +735,7 @@ export function App() {
       <PopupMenuHost />
       <CommandPalette />
       <DialogHost />
+      <BackgroundCard />
       <Toasts />
     </div>
   );

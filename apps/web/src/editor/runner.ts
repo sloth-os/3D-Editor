@@ -217,7 +217,8 @@ export function setUiServices(s: UiServices): void {
 
 /**
  * Executes operators for the current session: one undo step per operator, info-log reports,
- * telemetry spans, and bookkeeping for the "Adjust Last Operation" panel.
+ * telemetry spans, and bookkeeping for the "Adjust Last Operation" panel. `perform` does the work: here,
+ * unless it was done elsewhere and only its changes are to be taken over (background/run.ts).
  */
 export function runOperator(
   session: ProjectSession,
@@ -226,6 +227,7 @@ export function runOperator(
   params?: unknown,
   source: OperatorSource = 'ui',
   attached?: Uint8Array,
+  perform: (ctx: OperatorContext) => RunResult = (ctx) => registry.run(ctx, id, params),
 ): RunResult {
   const def = registry.get(id);
   recordUnchanged(session.undo);
@@ -257,7 +259,7 @@ export function runOperator(
   const depthBefore = session.undo.undoStack.length;
   session.undo.stopCapturing();
   session.currentOperator = id;
-  const res = registry.run(ctx, id, params);
+  const res = perform(ctx);
   session.currentOperator = null;
   session.undo.stopCapturing();
   span.setAttribute('operator.status', res.ok ? 'ok' : 'error');

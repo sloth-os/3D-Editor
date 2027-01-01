@@ -246,13 +246,22 @@
 .script-proposals li.on {
   background: #dbe6fb;
 }
-@media (max-width: 760px) {
+/* by the room the page has, which the columns beside it narrow as much as a phone does */
+.script {
+  container: script / inline-size;
+}
+.script-scroll {
+  container: page / inline-size;
+}
+@container script (max-width: 640px) {
   .script-scenes {
     display: none;
   }
   .script-scroll {
     padding: 10px 6px 30vh;
   }
+}
+@container page (max-width: 660px) {
   .script-sheet {
     font-size: 14px;
   }
@@ -601,4 +610,43 @@
 }
 .role .btn {
   grid-column: 3;
+}
+/* a new film (NewFilm.tsx) */
+.new-film {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.new-film-stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.new-film-stories label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  cursor: pointer;
+}
+.new-film-stories label.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.new-film-stories label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.new-film-stories input {
+  position: absolute;
+  opacity: 0;
+}
+.new-film-stories small,
+.new-film-stories span {
+  color: var(--text-dim);
 }

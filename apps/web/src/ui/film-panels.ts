@@ -12,6 +12,7 @@
  *     load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
  *   });
  */
+import { newFilmModule } from '../film/story/new-film';
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
@@ -295,3 +296,5 @@ registerPanel({
   workspaces: ['Shading'],
   load: () => import('../stage/paint/PaintPanel').then((m) => m.PaintPanel),
 });
+
+newFilmModule.load = () => import('../film/story/NewFilm').then((m) => m.NewFilm);

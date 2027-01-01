@@ -253,6 +253,7 @@ const modeIs = (m: string) => () => session.value?.state.mode === m;
 
 export const FILE_MENU = (): MenuItem[] => [
   { label: 'New', op: 'wm.read_homefile', shortcut: 'Ctrl N' },
+  { label: 'New Film…', op: 'wm.new_film' },
   { label: 'New (Empty)', op: 'wm.read_homefile', params: { empty: true } },
   { label: 'Open…', op: 'wm.open_mainfile', shortcut: 'Ctrl O' },
   { label: 'Open File…', op: 'wm.open_file' },

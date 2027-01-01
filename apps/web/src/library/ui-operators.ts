@@ -4,7 +4,7 @@ import { openDialog, session, toast } from '../app/store';
 import { openLibrary, pickProjectFile } from './hook';
 
 /*
- * The library's entries of the menus and the operator search. Registered by the editor's entry (main.tsx) only: the
+ * The entries of the library and of new films in the menus and the operator search. Registered by the editor's entry (main.tsx) only: the
  * embedded desk, whose host keeps its own library, has none of them.
  */
 
@@ -54,6 +54,17 @@ export function registerLibraryUi(reg: OperatorRegistry): void {
         toast('Saving the project as a file…');
         void openLibrary().then((m) => m?.saveCopy(s));
       },
+    }),
+  );
+  reg.register(
+    defineOperator({
+      id: 'wm.new_film',
+      label: 'New Film…',
+      description: 'Begin a film in a project of its own: a ready story made into a film, or an empty script.',
+      category: 'File',
+      ...ui,
+      schema: empty,
+      execute: () => openDialog('new-film'),
     }),
   );
   reg.register(
