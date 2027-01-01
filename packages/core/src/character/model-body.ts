@@ -438,7 +438,7 @@ export function measureModel({ rig, lay, skins, kind: given, eyes, jaw }: Measur
   const kind = given ?? kindOf(height);
 
   // ---- hands and feet
-  const fingers = FIVE.map((f) => fingerOf(rig, lay, f, each, j.hand));
+  const fingers = FIVE.map((f) => fingerOf(rig, lay, f, j.hand));
   const [heel, toe] = footOf(each, j.ankleZ, height);
   const toeJoint = SIDES.map((S) => rig.slots.get(`toe.${S}`)).every(Boolean)
     ? SIDES.reduce((sum, S) => {
@@ -502,7 +502,7 @@ export function measureModel({ rig, lay, skins, kind: given, eyes, jaw }: Measur
       return [t, pick(g.w, w), pick(g.f, f), pick(g.b, b)];
     });
   };
-  const { hipZ, chestZ: _c, neckBase, T, shZ } = marks;
+  const { hipZ, neckBase, T, shZ } = marks;
   const z0 = hipZ - 0.05 * h;
   const z1 = neckBase + 0.012 * h;
   const TRUNK: [number, [number, number, number]][] = [
@@ -690,7 +690,7 @@ function footOf(each: Each, ankleZ: number, h: number): [heel: number, toe: numb
 }
 
 /** A finger's measures in the hand's frame: the model's own where it has the finger, else the usual ones. */
-function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, each: Each, hand: number): FingerPlan {
+function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, hand: number): FingerPlan {
   const found: { base: Vec3; lengths: number[] }[] = [];
   for (const S of SIDES) {
     const p = fingerPoints(rig, usual.finger, S);
@@ -720,12 +720,12 @@ function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, each: Each
     ...usual,
     base: [0, 1, 2].map((c) => mean((x) => x.base[c])) as Vec3,
     lengths,
-    radius: radiusOf(rig, usual, each, hand),
+    radius: radiusOf(rig, usual, hand),
   };
 }
 
 /** How thick a finger is at its root and its tip (hand lengths). */
-function radiusOf(rig: ModelRig, usual: FingerPlan, _each: Each, hand: number): [number, number] {
+function radiusOf(rig: ModelRig, usual: FingerPlan, hand: number): [number, number] {
   const far: [number[], number[]] = [[], []];
   for (const S of SIDES)
     for (const [k, i] of [

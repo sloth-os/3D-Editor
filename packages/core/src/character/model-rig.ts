@@ -4,7 +4,7 @@ import { SIDES, sideSign, vadd, vlen, vscale, vsub, type Side } from '../desk/ch
 import { axisAngle4, identity4, multiply4, translation4 } from '../math/mat4';
 import type { Mat4, Vec3 } from '../math/types';
 import { cross3, dot3, normalize3, transformDirection3, transformPoint3 } from '../math/vec3';
-import { FINGERS, fingerBone, type Finger } from './skeleton';
+import { fingerBone, type Finger } from './skeleton';
 
 /*
  * A figure that was modelled and rigged in another program, as the film's own skeleton takes it over. It is
@@ -396,4 +396,3 @@ function footDirection(rig: ModelRig, S: Side, ankle: Readonly<Vec3>): Vec3 {
   return far;
 }
 
-export { FINGERS as MODEL_FINGERS };
