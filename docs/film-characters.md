@@ -376,7 +376,9 @@ and lashes that have shapes of their own follow the head. Jaw and eyes move with
 there are some, else with the shapes that do the same; eyes without bones do not follow what a
 character looks at, its head does. Shapes of which nothing is made stay under their names. What a
 face lacks it does not do, and the answer lists it (`lacks`): a figure without any blend shapes and
-without a jaw turns its head and its eyes, and its mouth stays shut when it talks.
+without a jaw turns its head and its eyes, and its mouth stays shut when it talks. An expression of
+which a face shows next to nothing is answered with a warning: let the body say it
+(`character.stance`, a clip).
 
 **Its clips.** Animations that came with the file stay clips of the project and go onto any figure:
 `mocap.retarget {source: "Run", actor: "Ana"}`.

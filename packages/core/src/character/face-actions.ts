@@ -37,11 +37,15 @@ import { speechCues } from './speech-text';
 
 const smallest = (f: number): number => Math.round(f * 1000) / 1000;
 
+/** With less of an expression than this nobody reads it (share of what its controls do). */
+const SHOWS = 0.1;
+
 /** What a face is to do that the model it came with has nothing for, in words; empty for the film's own faces. */
 function cannotShow(name: string, face: FaceMeasures, events: readonly FaceEvent[]): string[] {
   if (!face.only) return [];
   const lacks = new Set<string>(faceCan(face, [...face.only]).lacks);
   const no = new Set<string>();
+  const little = new Set<string>();
   for (const e of events) {
     const controls =
       e.type === 'key'
@@ -58,13 +62,29 @@ function cannotShow(name: string, face: FaceMeasures, events: readonly FaceEvent
     if (e.type === 'key') missing.forEach((c) => no.add(c));
     else if (asked.length && missing.length === asked.length)
       no.add(e.type === 'expression' ? e.name : e.type === 'blink' ? 'a blink' : 'speech');
+    else if (e.type === 'expression') {
+      let [all, shown] = [0, 0];
+      for (const [control, v] of expressionValues(e.name, 1)) {
+        all += Math.abs(v);
+        if (!lacks.has(control.replace(/\.[LR]$/, ''))) shown += Math.abs(v);
+      }
+      if (shown < SHOWS * all) little.add(e.name);
+    }
   }
-  return no.size
-    ? [
-        `${name}'s face cannot show ${[...no].join(', ')}: its model has no blend shapes and no bones for that ` +
-          '(character.describe says what it can do)',
-      ]
-    : [];
+  const why = 'its model has no blend shapes and no bones for';
+  return [
+    ...(no.size
+      ? [
+          `${name}'s face cannot show ${[...no].join(', ')}: ${why} that (character.describe says what it can do)`,
+        ]
+      : []),
+    ...(little.size
+      ? [
+          `${name}'s face shows hardly anything of ${[...little].join(', ')}: ${why} the rest. Let the body say it: ` +
+            'character.stance, action.apply',
+        ]
+      : []),
+  ];
 }
 
 /** Adds events to a face; `replaces` says which of those it has go. */

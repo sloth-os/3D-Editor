@@ -374,6 +374,21 @@ describe('a figure from another program', () => {
     expect(ask('character.blink', {})).toEqual([]);
   });
 
+  it('says so when next to nothing of an expression is seen', () => {
+    const { jawOpen, mouthSmileLeft, mouthSmileRight } = SHAPES;
+    const { there, figure } = foreignFigure({ shapes: { jawOpen, mouthSmileLeft, mouthSmileRight } });
+    // (without bones for its eyes)
+    const data = there.doc.getObject(figure)!.data!;
+    there.doc.updateArmature(data, {
+      bones: there.doc.getArmature(data)!.bones.filter((b) => !/Eye/.test(b.name)),
+    });
+    const { character } = there.run('character.from_model', { model: 'Figure' });
+    const ask = (expression: string): string =>
+      (there.run('character.expression', { character, expression, frame: 1 }).warnings ?? []).join();
+    expect(ask('fear')).toMatch(/hardly anything of fear/);
+    expect(ask('laugh')).toBe('');
+  });
+
   it('can be copied, and the copy has a face of its own', () => {
     const { there, id } = both();
     there.run('object.select', { objects: [id, ...characterParts(there.doc, id).values()], active: id });

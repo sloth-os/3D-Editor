@@ -395,4 +395,3 @@ function footDirection(rig: ModelRig, S: Side, ankle: Readonly<Vec3>): Vec3 {
   }
   return far;
 }
-
