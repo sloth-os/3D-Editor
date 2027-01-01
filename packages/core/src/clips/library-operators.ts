@@ -42,7 +42,6 @@ import { goThere, reached, targetOf, targetSchema } from './reach-operators';
  */
 
 const actorParam = z.string().describe('Actor or character (name or id)');
-const degrees = (v: number) => Math.round((v * 180) / Math.PI);
 const round = (v: Readonly<Vec3>): Vec3 => [round3(v[0]), round3(v[1]), round3(v[2])];
 
 /** The clip asked for; an unknown name is answered with clips that may be meant. */

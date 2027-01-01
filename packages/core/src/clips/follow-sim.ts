@@ -180,7 +180,12 @@ function spread(values: number[]): { middle: number; r: number } {
   return { middle: (a + b) / 2, r: (b - a) / 2 };
 }
 
-export function figureBody(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlySet<string>): FigureBody {
+export function figureBody(
+  doc: SceneDoc,
+  o: ObjectData,
+  arm: ArmatureData,
+  skip: ReadonlySet<string>,
+): FigureBody {
   if (o.custom_props?.[DESK_PROPS.role] !== 'actor') return NO_BODY;
   const rest = restMatrices(arm.bones);
   const meta = requireActor(doc, o.id);
