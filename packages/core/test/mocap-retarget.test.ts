@@ -182,6 +182,52 @@ describe('reading BVH', () => {
     });
     expect([...third.keys()].sort()).toEqual([...plain.keys()].sort());
   });
+
+  it('knows legs whose feet hang on the root, and hands of three palms', () => {
+    const up = (S: string): [string, string][] => [
+      [`Foot.${S}`, 'Bone'],
+      [`PoleTarget.${S}`, 'Bone'],
+      [`UpperLeg.${S}`, 'Body'],
+      [`LowerLeg.${S}`, `UpperLeg.${S}`],
+      [`Shoulder.${S}`, 'Torso'],
+      [`UpperArm.${S}`, `Shoulder.${S}`],
+      [`LowerArm.${S}`, `UpperArm.${S}`],
+      [`Palm2.${S}`, `LowerArm.${S}`],
+      [`Middle1.${S}`, `Palm2.${S}`],
+      [`Thumb.${S}`, `LowerArm.${S}`],
+      [`Palm1.${S}`, `LowerArm.${S}`],
+      [`Index.${S}`, `Palm1.${S}`],
+      [`Index2.${S}`, `Index.${S}`],
+    ];
+    const list: [string, string | null][] = [
+      ['Bone', null],
+      ['Body', 'Bone'],
+      ['Hips', 'Body'],
+      ['Abdomen', 'Hips'],
+      ['Torso', 'Abdomen'],
+      ['Neck', 'Torso'],
+      ['Head', 'Neck'],
+      ...up('L'),
+      ...up('R'),
+    ];
+    const found = slotsOf(
+      list.map(([name, parent]) => ({ name, parent, head: [0, 0, 0] as Vec3, tail: [0, 0, 1] as Vec3 })),
+    );
+    for (const S of ['L', 'R'])
+      for (const [slot, bone] of [
+        ['thigh', 'UpperLeg'],
+        ['shin', 'LowerLeg'],
+        ['foot', 'Foot'],
+        ['shoulder', 'Shoulder'],
+        ['forearm', 'LowerArm'],
+        ['hand', 'Palm2'],
+        ['index.1', 'Index'],
+        ['index.2', 'Index2'],
+        ['thumb.1', 'Thumb'],
+      ])
+        expect(found.get(`${slot}.${S}`), slot).toBe(`${bone}.${S}`);
+    expect([found.get('hips'), found.get('spine'), found.get('chest')]).toEqual(['Hips', 'Abdomen', 'Torso']);
+  });
 });
 
 describe('mocap.import', () => {

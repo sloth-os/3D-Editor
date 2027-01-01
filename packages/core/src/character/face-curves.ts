@@ -129,6 +129,7 @@ export function writeFace(
     baked.set('breath:ty', lift(0.0055 * meta.height));
     baked.set('breath:tz', lift(0.0035 * meta.height));
   }
+  if (face.only) for (const id of [...baked.keys()]) if (!face.only.has(id)) baked.delete(id);
   const before = storedFace(doc.getObject(meta.id)).curves;
   const curves: Record<string, string> = {};
   const edited: string[] = [];

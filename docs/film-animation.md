@@ -350,7 +350,11 @@ Creator (`CC_Base_L_Thigh`), Unreal (`thigh_l`), and `LeftHip`, `J_Bip_L_UpperLe
   `{source: "Run", actor: "Mara"}`.
 - Bones turn about their own length and rest as their joints are bound; between keys that are far
   apart turns get keys in between. Curved keys (`CUBICSPLINE`) are joined by straight lines.
-- It is no actor of the desk: `action.apply`, `anim.reach` and the face operators do not know it.
+- A skeleton that is called no more than `Armature`, `Character` or `mixamorig:Hips` in its file
+  gets the name of the file when it is the only one there.
+- It is no actor of the desk yet: `action.apply`, `anim.reach` and the face operators know it once
+  `character.from_model` has made a character of it
+  ([Characters from other programs](film-characters.md#characters-from-other-programs)).
 
 FBX files (`import_scene.fbx`, `import_model`, a drop on the window) always bring their skeletons,
 without being asked: Mixamo, MotionBuilder, Maya, 3ds Max, Blender and game engines write them.

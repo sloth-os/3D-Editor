@@ -1,4 +1,4 @@
-import type { Vec2, Vec3, Vec4 } from '../math/types';
+import type { Mat4, Vec2, Vec3, Vec4 } from '../math/types';
 import type {
   ActionData,
   FilmSettings,
@@ -41,6 +41,12 @@ export interface ModifierData {
   show_expanded: boolean;
   /** Type-specific parameters (validated by the modifier's schema). */
   params: Record<string, unknown>;
+  /**
+   * Of an Armature modifier whose mesh is stored as it was bound, in another pose than the bones' rest: for a bone
+   * the rigid transform (column-major, armature space) that takes what it holds from there to the rest. A bone that
+   * is not listed goes with the one above it.
+   */
+  bind?: Record<string, Mat4>;
 }
 
 export interface ObjectData {

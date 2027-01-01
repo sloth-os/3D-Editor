@@ -61,6 +61,14 @@ const nodeTRS = (n: GltfNode): RigBoneOf['local'] => {
   return { t: [t[0], t[1], t[2]], q: normalizeQuat([r[0], r[1], r[2], r[3]]), s: [s[0], s[1], s[2]] };
 };
 
+/** Names that say no more than that something is a figure or its skeleton, as programs give them by themselves. */
+const SAYS_NOTHING =
+  /^(?:armature|rig|metarig|skeleton|skin|character|figure|avatar|body|root|root[ _]?node|scene|hips|pelvis|mixamorig:?hips|object|group|node|mesh|empty|null)(?:[ ._-]?\d+)?$/i;
+
+/** What a skeleton is called: as in its file, or like the file where that says nothing and there is no other. */
+export const skeletonName = (own: string, file: string | undefined, alone: boolean): string =>
+  alone && file && SAYS_NOTHING.test(own.trim()) ? file : own;
+
 const matrixOf = (x: RigBoneOf['local']): Mat4 => compose4(x.t, eulerFromQuat(x.q), x.s);
 const headOf = (m: Readonly<Mat4>): Vec3 => [m[12], m[13], m[14]];
 

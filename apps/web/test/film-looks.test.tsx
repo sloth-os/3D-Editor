@@ -6,6 +6,8 @@ import {
   listHours,
   listRigs,
   listSets,
+  modelFigures,
+  modelOf,
   readCharacterSpec,
   readSet,
   resolveCharacter,
@@ -42,8 +44,10 @@ import { SetsPanel, standAt } from '../src/stage/sets/SetsPanel';
 import { placesFor } from '../src/stage/sets/places';
 import { dragMade, dropMade } from '../src/stage/studio/drag';
 import { drawWish } from '../src/stage/studio/engine';
-import type { StudioRequest, StudioWish } from '../src/stage/studio/protocol';
+import { figureLook, figureProject } from '../src/stage/studio/figures';
+import type { PersonLook, StudioRequest, StudioWish } from '../src/stage/studio/protocol';
 import { Studio, Unwanted } from '../src/stage/studio/studio';
+import { foreignFigure } from '../../../packages/core/test/model-fixture';
 import { filmSession } from './film-session';
 
 /*
@@ -173,7 +177,7 @@ describe('the scopes and the wheels', () => {
 
 /** A worker that answers when it is told to. */
 function slowWorkers() {
-  const asked: { r: StudioRequest; answer: () => void }[] = [];
+  const asked: { r: StudioRequest; answer: () => void; fail: () => void }[] = [];
   let made = 0;
   let ended = 0;
   const make = (): WorkerLike<Answer> => {
@@ -193,6 +197,8 @@ function slowWorkers() {
                 result: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
               },
             } as MessageEvent<Answer>),
+          fail: () =>
+            w.onmessage?.({ data: { id: r.id, ok: false, error: 'out of memory' } } as MessageEvent<Answer>),
         });
       },
       terminate: () => void ended++,
@@ -261,6 +267,170 @@ describe('the studio', () => {
     expect(at.lips[1]).toBeGreaterThan(at.gaze[1]);
     expect(at.gaze[1]).toBeGreaterThan(at['brow.L'][1]);
     for (const [x, y] of Object.values(at)) expect(x > 0 && x < 1 && y > 0 && y < 1).toBe(true);
+  }, 60_000);
+
+  it('does not leave the face of one picture on the next', () => {
+    const face = (expression?: string) =>
+      drawWish({
+        wish: {
+          kind: 'person',
+          spec: { kind: 'child' },
+          view: 'face',
+          ...(expression ? { expression } : {}),
+        },
+        width: 40,
+        height: 40,
+      }).data;
+    const neutral = face('neutral');
+    const surprise = face('surprise');
+    expect(surprise).not.toEqual(neutral);
+    expect(face()).toEqual(neutral);
+  }, 60_000);
+});
+
+describe('figures from other programs', () => {
+  const ACTS = { eyeBlinkLeft: { 'blink.L': 1 }, eyeBlinkRight: { 'blink.R': 1 }, jawOpen: { jawOpen: 1 } };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** A project with a figure that has other names than the film for some of its bones. */
+  const bring = (unknown: Record<string, string> = {}, preset = 'pip') => {
+    const known = foreignFigure({ units: 1, shapes: ACTS, preset });
+    const { doc } = known.there;
+    const armature = doc.getArmature(doc.getObject(known.figure)!.data!)!;
+    for (const [slot, name] of Object.entries(unknown)) {
+      const was = known.names(slot);
+      doc.updateArmature(doc.getObject(known.figure)!.data!, {
+        bones: armature.bones.map((b) => ({
+          ...b,
+          name: b.name === was ? name : b.name,
+          parent: b.parent === was ? name : b.parent,
+        })),
+      });
+    }
+    s = filmSession(doc);
+    sessionSignal.value = s;
+    return known.figure;
+  };
+  const figureOf = (look: PersonLook) => (look as { figure: string }).figure;
+
+  it('are drawn as they will be, on their feet, and say what their face can do', () => {
+    const id = bring();
+    const look = figureLook(s.doc, id);
+    const draw = (view: 'body' | 'face', expression?: string) =>
+      drawWish({
+        wish: { kind: 'person', ...look, view, turn: 0, ...(expression ? { expression } : {}) },
+        width: 40,
+        height: 40,
+        project: figureProject(figureOf(look)),
+      });
+    const whole = draw('body');
+    expect(whole.figure!.acts).toEqual(expect.arrayContaining(['blink', 'jawOpen']));
+    expect(whole.figure!.lacks).toContain('smile');
+    // it stands three metres off in its project and looks the other way: the picture shows it all the same
+    const middle = (d: Uint8ClampedArray, x: number, y: number) => [
+      ...d.slice(4 * (40 * y + x), 4 * (40 * y + x) + 3),
+    ];
+    expect(middle(whole.data, 20, 20)).not.toEqual(middle(whole.data, 2, 20));
+    const face = draw('face');
+    expect(face.places!['corner.L'][0]).toBeGreaterThan(0.5);
+    expect(draw('face', 'sleepy').data).not.toEqual(face.data);
+    // nothing of this touches the project
+    expect(s.doc.getObject(id)!.custom_props?.desk_role).toBeUndefined();
+  }, 60_000);
+
+  it('are sent to a worker once for all pictures of them, and again when one has failed', async () => {
+    const look = figureLook(
+      s.doc,
+      op<{ character: string }>('character.create', { kind: 'child' }).character,
+    );
+    const w = slowWorkers();
+    const studio = new Studio(w.make, 1);
+    const wish = (turn: number): StudioWish => ({ kind: 'person', ...look, view: 'body', turn });
+    for (const turn of [0, 15]) {
+      void studio.draw(wish(turn), 8, 8);
+      await tick();
+      w.asked.at(-1)!.answer();
+      await tick();
+      await tick();
+    }
+    expect(w.asked.map((a) => (a.r.project ? 'project' : 'nothing'))).toEqual(['project', 'nothing']);
+    const failing = studio.draw(wish(30), 8, 8);
+    await tick();
+    w.asked.at(-1)!.fail();
+    await expect(failing).rejects.toThrow('out of memory');
+    void studio.draw(wish(45), 8, 8).catch(() => undefined);
+    await tick();
+    expect(w.asked.at(-1)!.r.project).toBeInstanceOf(Uint8Array);
+    studio.stop();
+  });
+
+  it('go by another key when their surfaces or meshes change', () => {
+    const id = bring();
+    const was = figureOf(figureLook(s.doc, id));
+    expect(figureOf(figureLook(s.doc, id))).toBe(was);
+    const part = s.doc.listObjects().find((o) => o.type === 'MESH' && o.material_slots[0])!;
+    s.doc.updateMaterial(part.material_slots[0]!, { base_color: [1, 0, 0, 1] });
+    const red = figureOf(figureLook(s.doc, id));
+    expect(red).not.toBe(was);
+    const mesh = s.doc.getMeshCopy(part.data!)!;
+    mesh.positions[2] += 0.1;
+    s.doc.setMesh(part.data!, mesh);
+    expect(figureOf(figureLook(s.doc, id))).not.toBe(red);
+  });
+
+  it('become actors in the Creator, and show there what they can do', () => {
+    const id = bring({ head: 'Bone.017' });
+    expect(modelFigures(s.doc)[0].lacks).toEqual(['head']);
+    s.state.activeId = s.doc.listObjects().find((o) => o.type === 'MESH')!.id;
+    render(<CreatorPanel s={s} />);
+    // it goes along with the selection: any part of it will do
+    expect((get('creator-target') as HTMLSelectElement).value).toBe(id);
+    expect(get('figure-bones-missing').textContent).toContain('names nobody can guess');
+    expect((get('figure-make') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(get('figure-bone-head'), { target: { value: 'Bone.017' } });
+    expect(get('figure-bones-missing')).toBeNull();
+    fireEvent.change(get('figure-kind'), { target: { value: 'child' } });
+    const before = steps();
+    fireEvent.click(get('figure-make'));
+    expect(steps()).toBe(before + 1);
+    const [actor] = actorsIn(s.doc);
+    expect(actor).toMatchObject({ name: 'Figure', spec: null, model: { kind: 'child' } });
+    expect(modelFigures(s.doc)).toHaveLength(0);
+    expect(get('model-about').textContent).toMatch(/^From another program: child, \d\.\d\d m\./);
+    expect(get('model-face-Jaw and tongue').textContent).toBe('Only jaw open');
+    expect(get('model-face-Brows').textContent).toBe('Nothing');
+    // somebody of the film's own takes its place, and the undo brings it back
+    fireEvent.click(get('model-recast'));
+    fireEvent.click(get('creator-apply'));
+    expect(actorsIn(s.doc)[0]).toMatchObject({ id: actor.id, model: null });
+    expect(actorsIn(s.doc)[0].spec).not.toBeNull();
+  }, 60_000);
+
+  it('take over the part of an actor', () => {
+    const id = bring();
+    op('desk.actor_add', { kind: 'adult', name: 'Tom', location: [4, 0, 0] });
+    const [tom] = actorsIn(s.doc);
+    s.state.activeId = null;
+    render(<CreatorPanel s={s} />);
+    fireEvent.change(get('creator-target'), { target: { value: id } });
+    fireEvent.change(get('figure-plays'), { target: { value: tom.id } });
+    expect(get('figure-place')).toBeNull();
+    expect(get('figure-make').textContent).toBe('Let it play Tom');
+    fireEvent.click(get('figure-make'));
+    const [now] = actorsIn(s.doc);
+    expect(actorsIn(s.doc)).toHaveLength(1);
+    expect(now).toMatchObject({ id: tom.id, name: 'Tom' });
+    expect(modelOf(s.doc.getObject(now.id))).not.toBeNull();
+    expect(s.doc.getObject(now.id)!.location[0]).toBeCloseTo(4);
+  }, 60_000);
+
+  it('show in the Face panel the face they have, and only what it can do', () => {
+    op('character.from_model', { model: bring() });
+    const { container } = render(<FacePanel s={s} />);
+    const titles = [...container.querySelectorAll('.panel .title')].map((t) => t.textContent);
+    expect(titles).toEqual(expect.arrayContaining(['Jaw and tongue', 'Eyes']));
+    expect(titles).not.toContain('Brows');
+    expect(titles).not.toContain('Cheeks and nose');
+    expect(get('face-expression-surprise')).not.toBeNull();
   }, 60_000);
 });
 

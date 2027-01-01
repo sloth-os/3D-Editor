@@ -42,6 +42,7 @@ that names it.
 | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `character.create`     | Makes a character from a preset, from fields of its own, or from both                    |
 | `character.random`     | Makes a person left to chance, for passers-by and crowds                                 |
+| `character.from_model` | Makes a character of a figure that was modelled and rigged in another program            |
 | `character.dress`      | Turns an actor that is in the scene already into a character; its animation stays        |
 | `character.update`     | Changes single fields of a character; ids, keys and materials changed by hand stay       |
 | `character.hands`      | Gives one or both hands a shape, keyed at a frame or as the unkeyed pose                 |
@@ -276,6 +277,62 @@ of somebody who sits.
 
 Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3}}`. A list of
 `clothes` replaces the preset's as a whole.
+
+## Characters from other programs
+
+A figure modelled and rigged elsewhere plays in the film as well. Bring its file in with its
+skeleton (`import_model {rigs: true}` for glTF and VRM, any FBX; see
+[Rigs from elsewhere](film-animation.md#rigs-from-elsewhere)) and make an actor of it:
+
+```json
+{ "op": "character.from_model", "params": { "model": "Ana", "height": 1.68 } }
+{ "op": "desk.actor_move", "params": { "actor": "Ana", "points": [[2, -3, 0]], "frame_start": 24 } }
+{ "op": "character.lipsync", "params": { "character": "Ana", "text": "There you are!", "frame": 60 } }
+```
+
+From then on it walks, sits, looks, holds, plays clips, is played from the script and talks with the
+same operators as the film's own characters. Its meshes, materials and textures stay as they came;
+its skeleton is the film's now, and its blend shapes are those the film's faces act with. The answer
+says how tall it is, which bones of its own it kept, and what its face can and cannot do. In the
+browser the Creator asks the same ([Figures from other
+programs](film-interface.md#figures-from-other-programs)).
+
+| Parameter                | Default             | Meaning                                                                                  |
+| ------------------------ | ------------------- | ---------------------------------------------------------------------------------------- |
+| `model`                  | required            | The armature that was imported, or one of its meshes                                     |
+| `actor`                  | a new actor         | An actor of the scene that becomes this model and keeps its keys, walks, holds and shots |
+| `name`                   | the model's         | Name of the character                                                                    |
+| `kind`                   | by its height       | `adult`, `man`, `woman`, `child`, `toddler` or `elder`: the postures it has              |
+| `height`                 | the model's         | Height in metres; with `actor` it gets that of the actor                                 |
+| `bones`                  | found by their name | Bones that have names nobody can guess: `{"hips": "Root_M", "hand.L": "Wrist_L"}`        |
+| `face`                   | found by their name | The same for blend shapes: `{"blink.L": "shape_07", "jawOpen": "shape_12"}`              |
+| `location`, `facing_deg` | where it stands     | Where its feet stand, and its heading                                                    |
+| `pose`                   | `stand`             | Pose of the desk to start in                                                             |
+
+**The body.** The figure has to be a person's: hips, head, and on both sides thigh, shin, foot,
+upper arm, forearm and hand. Bones are known by the names of Mixamo, Ready Player Me, VRM and
+VRoid, 3ds Max Biped, Character Creator, Unreal, Unity, Blender and motion capture files; when one
+is missing the operator says which, and `bones` names it. The film's own skeleton is then laid
+through the joints of the model, whatever pose it was bound in (arms straight out, arms down), and
+each bone keeps how far its flesh is from there. Bones that only twist a limb go into that limb;
+bones of hair, skirts, ears and tails stay and [swing](#what-swings); others stay under their names.
+Fingers a model does not have are not moved.
+
+**The face.** Blend shapes become the [controls](#controls) of the face. Known are the 52 of ARKit,
+the mouth shapes of speech (Oculus, VRM, VRoid), and the names of Mixamo, Character Creator and
+Ready Player Me. Shapes for both sides at once are divided in the middle, a whole brow into its
+inner and outer half, and what the jaw does in the shape of a sound is left to the jaw. Teeth, beard
+and lashes that have shapes of their own follow the head. Jaw and eyes move with their bones where
+there are some, else with the shapes that do the same; eyes without bones do not follow what a
+character looks at, its head does. Shapes of which nothing is made stay under their names. What a
+face lacks it does not do, and the answer lists it (`lacks`): a figure without any blend shapes and
+without a jaw turns its head and its eyes, and its mouth stays shut when it talks.
+
+**Its clips.** Animations that came with the file stay clips of the project and go onto any figure:
+`mocap.retarget {source: "Run", actor: "Ana"}`.
+
+`character.update` is for characters of the film's own making: how a model looks is changed on its
+materials and meshes. `character.dress` takes the model away and puts one of them in its place.
 
 ## Hands
 

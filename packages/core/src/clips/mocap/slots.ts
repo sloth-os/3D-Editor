@@ -102,6 +102,9 @@ const NECK = /^neck/;
 const HAND = /^(hand|wrist|palm)$/;
 const FOOT = /^(foot|ankle)$/;
 const TOE = /^(toe|toes|toebase|ball|football)$/;
+/** Legs whose feet hang elsewhere: on the root, so that the feet can be put down by hand. */
+const THIGH = /^(thigh|upperleg|upleg)$/;
+const SHIN = /^(shin|calf|lowerleg|lowleg|leg|knee)$/;
 const FINGER =
   /^(?:hand|finger)?(thumb|index|middle|mid|ring|pinky|little)(?:finger)?(?:proximal|intermediate|distal|metacarpal)?$/;
 /** Fingers that have a number for a name: 'Bip01 L Finger0' is a thumb, 'Finger11' the second bone of an index. */
@@ -148,8 +151,7 @@ export function slotsOf(
 
   // from the head down to the hips: neck, chest, spine
   const head = out.get('head');
-  const trunk = new Set<string>();
-  if (hips) trunk.add(hips);
+  const trunk = new Set<string>(hips ? up(hips) : []);
   if (head && hips) {
     const chain = up(head).slice(1);
     const at = chain.indexOf(hips);
@@ -183,7 +185,8 @@ export function slotsOf(
     }
     const foot = out.get(`foot.${S}`);
     if (foot) {
-      const [shin, thigh] = limb(foot);
+      const leg = limb(foot);
+      const [shin, thigh] = leg.length > 1 ? leg : [of(SHIN), of(THIGH)];
       put(`shin.${S}`, shin);
       put(`thigh.${S}`, thigh);
       put(

@@ -21,7 +21,7 @@ import { decodeFloat32 } from '../mesh/shape-keys';
 import { smartProject } from '../mesh/uv';
 import { emptySelection } from '../mesh/selection';
 import { getModifierDef, isModifierEnabled, isModifierTimeDependent } from '../modifiers/registry';
-import { boneEnvelopeWeight, deformBones } from '../armature/skinning';
+import { boneEnvelopeWeight, boundBones, deformBones } from '../armature/skinning';
 import { quatFromRotationMatrix } from '../armature/bone-math';
 import type { PoseBoneMatrix } from '../armature/types';
 import { invertAffine } from '../instancing/matrix';
@@ -378,6 +378,7 @@ type MeshMode = 'static' | 'morph' | 'skin';
 
 interface SkinPlan {
   armature: ExportItem;
+  bind: ModifierData['bind'];
   params: {
     use_vertex_groups: boolean;
     use_bone_envelopes: boolean;
@@ -1700,7 +1701,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
     const pose = armItem.ev.pose!;
     const bonesMap = boneNodes.get(armItem.ev.id)!;
     const armNode = objectNode.get(armItem.ev.id)!;
-    const bones = deformBones(pose);
+    const bones = boundBones(pose, deformBones(pose), sp.bind);
     const rb = g.rb;
     if (!rb) return null;
     const nv = rb.positions.length / 3;
@@ -1815,7 +1816,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
       // inverse bind matrices: glTF world (Y-up) → joint space at rest; vertices are the rest mesh
       // in world space, so a joint posed at rest leaves them in place
       const ibm = new Float32Array(jointNodes.length * 16);
-      const restWorld = (b: PoseBoneMatrix) => multiply4(M_Z_TO_Y, multiply4(armWorld, b.rest));
+      const restWorld = (b: PoseBoneMatrix) => multiply4(M_Z_TO_Y, multiply4(armWorld, b.bindRest ?? b.rest));
       bones.forEach((b, k) => ibm.set(invertAffine(restWorld(b)) ?? IDENTITY, k * 16));
       if (usesStatic) {
         const armGltf = multiply4(M_Z_TO_Y, multiply4(armWorld, M_Y_TO_Z));
@@ -2173,6 +2174,7 @@ function armaturePlan(doc: SceneDoc, mod: ModifierData, itemById: Map<string, Ex
   if (!armature || armature.instance || armature.ev.type !== 'ARMATURE' || !armature.ev.pose) return null;
   return {
     armature,
+    bind: mod.bind,
     params: {
       use_vertex_groups: p.use_vertex_groups,
       use_bone_envelopes: p.use_bone_envelopes,

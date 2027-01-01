@@ -51,8 +51,6 @@ const LAYER_DEPTH = 0.09;
 const LAYER_RADIUS = 1.2;
 /** A layer that covers more than this has no holes worth filling. */
 const FULL = 0.985;
-/** A pixel covered by more than this knows its own colour. */
-const KNOWN = 0.04;
 /** Least share of a pixel that is a hole. */
 const LOST = 0.05;
 /** Share from there on that is a hole for certain. */
@@ -414,14 +412,6 @@ function fillingOf(out: Float32Array, w: number, h: number, part: [number, numbe
   const complete = (dst: Float32Array, o: number, x: number, y: number, d: number) => {
     const a = dst[o + 3];
     if (a > FULL) return;
-    if (a > KNOWN) {
-      const s = 1 / a;
-      dst[o] *= s;
-      dst[o + 1] *= s;
-      dst[o + 2] *= s;
-      dst[o + 3] = 1;
-      return;
-    }
     const l = levels[d];
     const fx = (x - 0.5) / 2;
     const fy = (y - 0.5) / 2;
@@ -441,8 +431,9 @@ function fillingOf(out: Float32Array, w: number, h: number, part: [number, numbe
     const w11 = tu * tv;
     const c = w00 * P[k00 + 3] + w10 * P[k10 + 3] + w01 * P[k01 + 3] + w11 * P[k11 + 3];
     if (!(c > 1e-6)) return;
+    const s = (1 - a) / c;
     for (let q = 0; q < 3; q++)
-      dst[o + q] = (w00 * P[k00 + q] + w10 * P[k10 + q] + w01 * P[k01 + q] + w11 * P[k11 + q]) / c;
+      dst[o + q] += (w00 * P[k00 + q] + w10 * P[k10 + q] + w01 * P[k01 + q] + w11 * P[k11 + q]) * s;
     dst[o + 3] = 1;
   };
   for (let d = levels.length - 2; d >= 0; d--) {
@@ -450,7 +441,6 @@ function fillingOf(out: Float32Array, w: number, h: number, part: [number, numbe
     for (let y = 0, o = l.o; y < l.h; y++) for (let x = 0; x < l.w; x++, o += 4) complete(P, o, x, y, d + 1);
   }
   return (x, y, to) => {
-    // (a pixel that is known in part is filled with its own colour)
     const o = (y * w + x) * 4;
     for (let q = 0; q < 4; q++) to[q] = out[o + q];
     complete(to, 0, x - x0, y - y0, 0);
@@ -499,6 +489,11 @@ export function blurFilm(
         const holes = holesOf(solid.items, solid.starts[k], solid.starts[k + 1], width, missing);
         let fill: Float32Array | null = null;
         if (holes) {
+          // (what floats behind an edge was drawn for the part of the pixel the edge leaves free: a thin
+          // flame for half of a thick one. Such a pixel shows what is around it, as those beside it do)
+          if (air)
+            for (const p of holes.pixels)
+              if (air.film[p * 4 + 3] > 0 && air.depth[p] > base.depth[p]) out.fill(0, p * 4, p * 4 + 4);
           // (of everything laid so far: the far side of a cloak lies a few layers behind its near one)
           const filling = fillingOf(out, width, height, holes.part);
           const one = new Float32Array(4);

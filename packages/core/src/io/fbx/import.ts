@@ -17,7 +17,7 @@ import { createFCurve } from '../../anim/fcurve';
 import { encodeFloat32 } from '../../mesh/shape-keys';
 import { placeStrip } from '../../clips/place';
 import { freeName } from '../../clips/lookup';
-import { MAX_GROUP_BYTES } from '../gltf-skins';
+import { MAX_GROUP_BYTES, skeletonName } from '../gltf-skins';
 import { readImageInfo, sniffImageMime } from '../image-info';
 import { isTga, pngFromTga } from '../tga';
 import type { ImportOptions, ImportResult } from '../types';
@@ -75,6 +75,7 @@ export function importFBX(doc: SceneDoc, data: Uint8Array, opts: ImportOptions =
   };
   const s = sceneOf(parseFbx(data));
   const stage = stageOf(s, opts.name || 'Armature', warn);
+  for (const r of stage.rigs) r.name = skeletonName(r.name, opts.name, stage.rigs.length === 1);
   if (!stage.items.length) throw new FbxError('The file has no objects');
   const scene = doc.getScene();
   const fps = scene.fps > 0 ? scene.fps : 24;

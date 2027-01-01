@@ -6,6 +6,7 @@ import {
   boxProjectionScale,
   RADIANCE_MIME,
   decodePNG,
+  MAX_IMAGE_PIXELS,
   decodeRadiance,
   denoiseFilm,
   encodeGIF,
@@ -199,7 +200,7 @@ export class RenderWorkerEngine {
         const mime = sniffImageMime(bytes) ?? doc.getImage(id)?.mime ?? '';
         try {
           if (mime === 'image/png') tex = decodePNG(bytes);
-          else if (mime === RADIANCE_MIME) tex = decodeRadiance(bytes);
+          else if (mime === RADIANCE_MIME) tex = decodeRadiance(bytes, MAX_IMAGE_PIXELS);
           else if (this.decodeImage && mime.startsWith('image/')) tex = await this.decodeImage(bytes, mime);
         } catch {
           tex = null;

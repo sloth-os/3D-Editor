@@ -8,7 +8,6 @@ import {
   eventEnd,
   expressionValues,
   faceEvents,
-  type CharacterSpec,
   type ExpressionName,
   type FaceEvent,
 } from '@3d-editor/core';
@@ -21,9 +20,10 @@ import { Checkbox, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { Icon } from '../../ui/icons';
 import type { PanelProps } from '../../ui/panels';
 import { followedShot, shotPin } from '../../viewport/follow-shots';
-import { actorOf, actorsIn, type ActorRow } from '../creator/draft';
+import { actorOf, actorsIn, hasFace, lookOf, type ActorRow } from '../creator/draft';
 import { StudioView } from '../studio/StudioPicture';
 import { Dial, Tile, inWords } from '../studio/parts';
+import type { PersonLook } from '../studio/protocol';
 import { FACE_PARTS, FACE_POINTS, dragFace, type FacePoint } from './face-map';
 import '../stage.css';
 import '../look/look.css';
@@ -41,10 +41,10 @@ const names = FACE_CONTROL_NAMES.flatMap((n) => (FACE_CONTROLS[n].sided ? [`${n}
 export function FacePanel({ s }: PanelProps) {
   void sceneRevisionOf(s).value;
   void filmRevisionOf(s).value;
-  const people = actorsIn(s.doc).filter((a): a is ActorRow & { spec: CharacterSpec } => !!a.spec);
+  const people = actorsIn(s.doc).filter(hasFace);
   const active = actorOf(s.doc, s.state.$activeId.value);
   const last = useRef<string | null>(null);
-  if (active?.spec) last.current = active.id;
+  if (active && hasFace(active)) last.current = active.id;
   const who = people.find((p) => p.id === last.current) ?? people[0];
   if (!who)
     return (
@@ -72,7 +72,11 @@ export function FacePanel({ s }: PanelProps) {
   );
 }
 
-function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: CharacterSpec } }) {
+function Acting({ s, who }: { s: ProjectSession; who: ActorRow }) {
+  const look = lookOf(s.doc, who)!;
+  // a figure from another program does what its blend shapes and bones are there for
+  const lacks = new Set(who.model?.lacks);
+  const can = (control: string) => !lacks.has(control.replace(/\.[LR]$/, ''));
   const frame = shownFrame(s);
   const text = s.doc.getObject(who.id)?.custom_props?.film_face;
   const events = useMemo(() => faceEvents(s.doc.getObject(who.id)), [text, who.id]);
@@ -98,7 +102,7 @@ function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: Charact
   };
   return (
     <>
-      <FaceMap spec={who.spec} values={shown} both={both} onPull={pull} />
+      <FaceMap look={look} can={can} values={shown} both={both} onPull={pull} />
       <div class="face-do">
         <Checkbox value={both} onChange={setBoth} label="Both sides" testId="face-both" />
         <button
@@ -123,7 +127,7 @@ function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: Charact
       </div>
       <Panel title="Expressions" id="face-expressions">
         <div class="look-tiles face-tiles" data-testid="face-expressions">
-          {EXPRESSION_NAMES.map((n) => (
+          {EXPRESSION_NAMES.filter((n) => [...expressionValues(n, 1).keys()].some(can)).map((n) => (
             <Tile
               key={n}
               label={inWords(n)}
@@ -134,7 +138,7 @@ function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: Charact
               onPointerLeave={() => setTried(null)}
             >
               <StudioView
-                wish={{ kind: 'person', spec: who.spec, view: 'face', turn: 12, expression: n }}
+                wish={{ kind: 'person', ...look, view: 'face', turn: 12, expression: n }}
                 width={84}
                 height={84}
                 label={inWords(n)}
@@ -153,9 +157,9 @@ function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: Charact
         />
       </Panel>
       <Life s={s} who={who} frame={frame} />
-      {FACE_PARTS.map((part) => (
+      {FACE_PARTS.filter((part) => part.controls.some(can)).map((part) => (
         <Panel key={part.title} title={part.title} id={`face-${part.title}`} defaultOpen={false}>
-          {part.controls.flatMap((c) => {
+          {part.controls.filter(can).flatMap((c) => {
             const f = FACE_CONTROLS[c];
             const each = f.sided ? (both ? ['.L'] : ['.L', '.R']) : [''];
             return each.map((side) => (
@@ -181,7 +185,8 @@ function Acting({ s, who }: { s: ProjectSession; who: ActorRow & { spec: Charact
 // ------------------------------------------------------------------ the picture to pull at
 
 function FaceMap(p: {
-  spec: CharacterSpec;
+  look: PersonLook;
+  can: (control: string) => boolean;
   values: Record<string, number>;
   both: boolean;
   onPull: (values: Record<string, number>) => void;
@@ -197,16 +202,16 @@ function FaceMap(p: {
   const [held, setHeld] = useState('');
   const [places, setPlaces] = useState<Record<string, [number, number]>>({});
   const controls = Object.fromEntries(Object.entries(p.values).filter(([, v]) => v));
-  const points = FACE_POINTS.flatMap((point) =>
-    (point.sided ? (['L', 'R'] as const) : [null]).map((side) => ({ point, side })),
-  );
+  const points = FACE_POINTS.filter((x) =>
+    [x.up, x.down, x.out, x.into].some((way) => way && p.can(way.control)),
+  ).flatMap((point) => (point.sided ? (['L', 'R'] as const) : [null]).map((side) => ({ point, side })));
   return (
     <div class="creator-stays">
       <div class="face-map creator-picture" ref={box} data-testid="face-map">
         <StudioView
           wish={{
             kind: 'person',
-            spec: p.spec,
+            ...p.look,
             view: 'face',
             turn: 0,
             ...(Object.keys(controls).length ? { controls } : { expression: 'neutral' }),

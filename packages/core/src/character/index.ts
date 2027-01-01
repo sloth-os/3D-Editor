@@ -1,6 +1,15 @@
 export * from './spec';
 export * from './presets';
 export * from './character';
+export {
+  characterFromModel,
+  modelFigures,
+  modelOf,
+  type ModelCharacter,
+  type ModelFacts,
+  type ModelFigure,
+  type ModelOptions,
+} from './model';
 export { HAND_SHAPES, HAND_SHAPE_NAMES, type HandShape } from './hand-shape';
 export { characterMeshes, type CharacterMaterial, type CharacterMeshes, type CharacterPart } from './build';
 export {

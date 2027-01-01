@@ -4,8 +4,7 @@ import { SceneDoc } from '../src/doc/scene-doc';
 import { createEditorState, createOperatorRegistry, type OperatorContext } from '../src/operators';
 
 /** An empty scene with the operators, for tests of film characters. */
-export function scene() {
-  const doc = SceneDoc.create({ empty: true });
+export function scene(doc = SceneDoc.create({ empty: true })) {
   const reg = createOperatorRegistry();
   const reports: string[] = [];
   const ctx: OperatorContext = {

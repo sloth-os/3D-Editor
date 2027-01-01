@@ -4,6 +4,7 @@ import { vertexCount } from '../mesh/types';
 import { decodeFloat32 } from '../mesh/shape-keys';
 import {
   boneEnvelopeWeight,
+  boundBones,
   deformBones,
   denseToSkinWeights,
   meshToArmatureSpace,
@@ -108,11 +109,11 @@ export const armatureModifier: ModifierDef<typeof schema> = {
     if (!ctx.getArmature) throw new Error('armature deformation is not available in this context');
     const arm = ctx.getArmature(p.object);
     if (!arm) throw new Error('armature object not found (or it is not an armature)');
-    const bones = deformBones(arm.pose);
+    const bones = boundBones(arm.pose, deformBones(arm.pose), ctx.bind);
     if (!bones.length || (!p.use_vertex_groups && !p.use_bone_envelopes)) return mesh;
     // every deform bone at rest: nothing moves (exact result, no work)
-    const atRest = bones.every((b) =>
-      b.matrix.every((x, i) => Math.abs(x - b.rest[i]) <= 1e-12 * (1 + Math.abs(x))),
+    const atRest = bones.every(
+      (b) => !b.bindRest && b.matrix.every((x, i) => Math.abs(x - b.rest[i]) <= 1e-12 * (1 + Math.abs(x))),
     );
     if (atRest) return mesh;
 

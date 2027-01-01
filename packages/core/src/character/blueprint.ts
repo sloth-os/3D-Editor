@@ -18,6 +18,8 @@ import { earsOver } from './creature';
 import { footReach } from './foot';
 import { graspOf } from './grasp';
 import { poseHands } from './hand-shape';
+import { readModelRecord } from './model-record';
+import { modelShape } from './model-shape';
 import { bodyShape, type BodyLoft, type BodyShape } from './shape';
 import { sectionAt } from './field';
 import { readCharacterSpec, resolveCharacter } from './spec';
@@ -94,24 +96,25 @@ export function characterBlueprint(shape: BodyShape): Blueprint {
   for (const S of SIDES) {
     const x = sideSign(S);
     const ax = x * m.shX;
+    const ay = sk.bones.find((b) => b.name === `upper_arm.${S}`)!.head[1];
     const lx = x * m.hipX;
     const handL = m.wristZ - m.tipZ;
     const footW = 0.032 * h;
     parts.push(
       {
         bone: `upper_arm.${S}`,
-        build: piece(arm[S], 0, upper, v(ax, 0, m.shZ), v(ax, 0, m.elbowZ), [arm[S].cap[0], 0.012 * h]),
+        build: piece(arm[S], 0, upper, v(ax, ay, m.shZ), v(ax, ay, m.elbowZ), [arm[S].cap[0], 0.012 * h]),
       },
       {
         bone: `forearm.${S}`,
-        build: piece(arm[S], upper, 1, v(ax, 0, m.elbowZ), v(ax, 0, m.wristZ), [0.012 * h, 0]),
+        build: piece(arm[S], upper, 1, v(ax, ay, m.elbowZ), v(ax, ay, m.wristZ), [0.012 * h, 0]),
       },
       {
         bone: `hand.${S}`,
         build: (b) =>
           ellipsoid(
             b,
-            v(ax, -0.02 * handL, m.wristZ - 0.32 * handL),
+            v(ax, ay - 0.02 * handL, m.wristZ - 0.32 * handL),
             v(0.1 * handL, 0.25 * handL, 0.36 * handL),
             MAT_BODY,
             1,
@@ -242,16 +245,39 @@ function hangingArms(shape: BodyShape): number {
   return Math.min(0.6, most);
 }
 
-const blueprints = new Map<string, Blueprint | null>();
-
-/** The blueprint of the character a stored spec describes (cached), or null when the spec cannot be read. */
-export function filmBlueprint(film: string): Blueprint | null {
-  let bp = blueprints.get(film);
-  if (bp === undefined) {
-    const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: film });
-    bp = spec ? characterBlueprint(bodyShape(resolveCharacter(spec))) : null;
-    if (blueprints.size > 64) blueprints.clear();
-    blueprints.set(film, bp);
-  }
-  return bp;
+/** What a reader of stored characters makes of one, kept for those read last. */
+function kept<T>(read: (film: string) => T | null): (film: string) => T | null {
+  const known = new Map<string, T | null>();
+  return (film) => {
+    let x = known.get(film);
+    if (x === undefined) {
+      x = read(film);
+      if (known.size > 64) known.clear();
+      known.set(film, x);
+    }
+    return x;
+  };
 }
+
+/** What a stored film character that came from another program says of itself; null for those of the film's making. */
+export const filmModel = kept((film) => readModelRecord(film));
+
+/**
+ * The body of a stored film character, whether the film made it from a spec or it came from another program; null
+ * when it cannot be read.
+ */
+export const filmShape = kept((film): BodyShape | null => {
+  const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: film });
+  if (spec) return bodyShape(resolveCharacter(spec));
+  const model = filmModel(film);
+  if (!model) return null;
+  const shape = modelShape(model.body);
+  const { skeleton } = shape;
+  return { ...shape, skeleton: { ...skeleton, face: { ...skeleton.face, only: new Set(model.face) } } };
+});
+
+/** The blueprint of a stored film character, or null when it cannot be read. */
+export const filmBlueprint = kept((film): Blueprint | null => {
+  const shape = filmShape(film);
+  return shape && characterBlueprint(shape);
+});

@@ -20,10 +20,8 @@ import { blueprintOf, isHumanoidKind, posedBones, requireBuiltKind } from '../..
 import { humanoidStoop, type HumanoidKind } from '../../desk/characters/mannequin';
 import { legRigs, type LegRig } from '../../desk/characters/gait';
 import { posedArmature } from '../../desk/characters/poses';
-import { bodyShape } from '../../character/shape';
-import { readCharacterSpec, resolveCharacter } from '../../character/spec';
+import { filmShape } from '../../character/blueprint';
 import type { CharacterSkeleton } from '../../character/skeleton';
-import { FILM_CHARACTER_PROP } from '../../desk/props';
 import { OperatorError } from '../../operators/context';
 
 /*
@@ -129,8 +127,7 @@ function measure(meta: ActorMeta, kind: HumanoidKind, bp: Blueprint, arm: Armatu
     if (back) return [f[0], ys.length ? Math.max(...ys) : f[1] + 0.03 * bp.height, 0];
     return [f[0], joint(`toe.${S}`)[1], 0];
   };
-  const spec = meta.film ? readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film }) : null;
-  const skeleton = spec ? bodyShape(resolveCharacter(spec)).skeleton : null;
+  const skeleton = (meta.film && filmShape(meta.film)?.skeleton) || null;
   const body: ActBody = {
     arm,
     bp,

@@ -31,6 +31,10 @@ export interface ExrReadOptions {
 
 const PACKINGS = ['NONE', 'RLE', 'ZIPS', 'ZIP', 'PIZ', 'PXR24', 'B44', 'B44A', 'DWAA', 'DWAB'] as const;
 const LINES: Readonly<Record<string, number>> = { NONE: 1, RLE: 1, ZIPS: 1, ZIP: 16, PIZ: 32, PXR24: 16 };
+/** No packing makes the bytes of a picture fewer than one in so many (zlib 1032, PXR24 a third more). */
+const TIGHTEST = 1400;
+/** Bytes the lines of a block may have unpacked. */
+const MAX_BLOCK_BYTES = 2 ** 30;
 const MAX_CHANNELS = 1024;
 const MAX_ATTRIBUTES = 4096;
 
@@ -239,9 +243,14 @@ export function decodeOpenEXR(b: Uint8Array, opts: ExrReadOptions = {}): ExrPict
   const count = Math.ceil(height / lines);
   // the table of blocks and a size for each must be there before anything of the picture's size is made
   if (h.at + 16 * count > b.length) throw bad('the picture is cut off');
+  const line = channels.reduce((n, c) => n + c.bytes, 0) * width;
+  if ((b.length - h.at) * TIGHTEST < line * height) throw bad('the picture is cut off');
+  if (line * lines > MAX_BLOCK_BYTES)
+    throw new Error(
+      `the OpenEXR picture has ${width} pixels in ${channels.length} channels a line: too many`,
+    );
   const out: Record<string, Float32Array> = {};
   for (const c of channels) if (opts.want?.(c.name) ?? true) out[c.name] = c.out = new Float32Array(pixels);
-  const line = channels.reduce((n, c) => n + c.bytes, 0) * width;
   const half = halfValues();
   for (let k = 0; k < count; k++) {
     const start = Number(view.getBigUint64(h.at + 8 * k, true));

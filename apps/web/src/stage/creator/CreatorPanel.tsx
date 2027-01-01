@@ -6,13 +6,13 @@ import {
   CHARACTER_PRESETS,
   CLOTHES_SLOT,
   COATS,
-  EXPRESSION_NAMES,
   FACE_SHAPES,
   HAIR_STYLES,
   HUMANOID_KINDS,
   NOSES,
   PATTERNS,
   SPECIES,
+  modelFigures,
   resolveCharacter,
   type CharacterSpec,
   type Vec3,
@@ -28,7 +28,8 @@ import type { PanelProps } from '../../ui/panels';
 import { placesFor } from '../sets/places';
 import { StudioView } from '../studio/StudioPicture';
 import { Dial, HexField, Tile, inWords, wordOptions } from '../studio/parts';
-import type { PersonView } from '../studio/protocol';
+import { FigureCard, ModelCard } from './ModelCards';
+import { Preview } from './Preview';
 import {
   SLOTS,
   actorOf,
@@ -36,6 +37,7 @@ import {
   byChance,
   changesOf,
   draftOf,
+  figureAt,
   itemsOf,
   newDraft,
   stepped,
@@ -63,20 +65,26 @@ export function CreatorPanel({ s }: PanelProps) {
   const signal = draftOf(s.view);
   const draft = signal.value;
   const actors = actorsIn(s.doc);
-  const chosen = actorOf(s.doc, s.state.$activeId.value);
+  const figures = modelFigures(s.doc);
+  const active = s.state.$activeId.value;
+  const chosen = actorOf(s.doc, active);
   // the panel goes along with the selection as long as nothing has been changed
   const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    const id = chosen?.spec ? chosen.id : null;
+    const id = chosen?.spec || chosen?.model ? chosen.id : (figureAt(s.doc, active)?.id ?? null);
     if (seen.current === id) return;
     const first = seen.current === undefined;
     seen.current = id;
     const d = signal.peek();
-    if (chosen?.spec && d.of !== id && !d.past.length) signal.value = draftFor(s, id!);
+    if (id && d.of !== id && !d.past.length) signal.value = draftFor(s, id);
     else if (!first && !id && d.of && !d.past.length) signal.value = newDraft();
   });
+  const actor = actors.find((a) => a.id === draft.of);
+  const figure = figures.find((f) => f.id === draft.of);
+  /** The actor from another program whose place somebody of the film's own is to take. */
+  const [recast, setRecast] = useState<string | null>(null);
   // it was taken out of the scene
-  const gone = draft.of !== null && !actors.some((a) => a.id === draft.of);
+  const gone = draft.of !== null && !actor && !figure;
   useEffect(() => {
     if (gone) signal.value = { ...signal.peek(), of: null };
   }, [gone]);
@@ -101,9 +109,16 @@ export function CreatorPanel({ s }: PanelProps) {
           value={draft.of ?? ''}
           options={[
             { value: '', label: 'New character' },
-            ...actors.map((a) => ({ value: a.id, label: a.spec ? a.name : `${a.name} (mannequin)` })),
+            ...actors.map((a) => ({
+              value: a.id,
+              label: a.spec ? a.name : `${a.name} (${a.model ? 'from another program' : 'mannequin'})`,
+            })),
+            ...figures.map((f) => ({ value: f.id, label: `${f.name} (not an actor yet)` })),
           ]}
-          onChange={(id) => (signal.value = id ? draftFor(s, id) : newDraft())}
+          onChange={(id) => {
+            setRecast(null);
+            signal.value = id ? draftFor(s, id) : newDraft();
+          }}
         />
         <button
           type="button"
@@ -120,13 +135,29 @@ export function CreatorPanel({ s }: PanelProps) {
           Back
         </button>
       </div>
-      <Preview spec={draft.spec} />
-      <Give s={s} draft={draft} />
-      <Presets draft={draft} set={set} onName={(name) => (signal.value = { ...signal.peek(), name })} />
-      <Body spec={draft.spec} set={set} />
-      <Head spec={draft.spec} set={set} />
-      <Hair spec={draft.spec} set={set} />
-      <Clothes spec={draft.spec} set={set} />
+      {figure ? (
+        <FigureCard
+          key={figure.id}
+          s={s}
+          figure={figure}
+          onMade={(id, at) => {
+            signal.value = draftFor(s, id);
+            if (at) nearer(at);
+          }}
+        />
+      ) : actor?.model && recast !== actor.id ? (
+        <ModelCard key={actor.id} s={s} who={actor} onRecast={() => setRecast(actor.id)} />
+      ) : (
+        <>
+          <Preview look={{ spec: draft.spec }} />
+          <Give s={s} draft={draft} />
+          <Presets draft={draft} set={set} onName={(name) => (signal.value = { ...signal.peek(), name })} />
+          <Body spec={draft.spec} set={set} />
+          <Head spec={draft.spec} set={set} />
+          <Hair spec={draft.spec} set={set} />
+          <Clothes spec={draft.spec} set={set} />
+        </>
+      )}
     </div>
   );
 }
@@ -134,72 +165,8 @@ export function CreatorPanel({ s }: PanelProps) {
 function draftFor(s: ProjectSession, id: string): Draft {
   const a = actorOf(s.doc, id);
   if (a?.spec) return { of: a.id, spec: a.spec, from: a.spec, name: a.name, past: [] };
-  // a mannequin: its place is taken by who is chosen here
+  // a mannequin, or a figure from another program: its place is taken by who is chosen here
   return { ...newDraft(), of: id, name: a?.name ?? '' };
-}
-
-// ------------------------------------------------------------------ the picture
-
-const VIEWS: { value: PersonView; label: string }[] = [
-  { value: 'body', label: 'Whole' },
-  { value: 'bust', label: 'Bust' },
-  { value: 'face', label: 'Face' },
-];
-
-function Preview({ spec }: { spec: CharacterSpec }) {
-  const [view, setView] = useState<PersonView>('body');
-  const [turn, setTurn] = useState(20);
-  const [feels, setFeels] = useState('neutral');
-  const drag = useRef<{ x: number; turn: number } | null>(null);
-  return (
-    <div class="creator-seen">
-      <div
-        class="creator-picture"
-        data-testid="creator-preview"
-        title="Drag to turn"
-        style={{ '--aspect': view === 'body' ? 0.86 : 1.08 }}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, turn };
-        }}
-        onPointerMove={(e) => {
-          const d = drag.current;
-          // in steps of 15°: a picture seen once comes back at once
-          if (d) setTurn(Math.round((d.turn - (e.clientX - d.x) * 0.9) / 15) * 15 + 5);
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-      >
-        <StudioView
-          wish={{
-            kind: 'person',
-            spec,
-            view,
-            turn: ((((turn + 180) % 360) + 360) % 360) - 180,
-            ...(feels !== 'neutral' ? { expression: feels } : {}),
-          }}
-          width={view === 'body' ? 292 : 324}
-          height={view === 'body' ? 340 : 300}
-          wait={200}
-          first
-          label="The character as it will be"
-        />
-      </div>
-      <div class="creator-view">
-        <EnumButtons compact testId="creator-view" value={view} options={VIEWS} onChange={setView} />
-        <SelectField
-          testId="creator-feels"
-          title="Try its face: this is not kept"
-          value={feels}
-          options={wordOptions(EXPRESSION_NAMES)}
-          onChange={(v) => {
-            setFeels(v);
-            if (view === 'body') setView('face');
-          }}
-        />
-      </div>
-    </div>
-  );
 }
 
 // ------------------------------------------------------------------ into the scene
@@ -226,7 +193,7 @@ function Give({ s, draft }: { s: ProjectSession; draft: Draft }) {
           title={
             actor.spec
               ? 'Its keys, its walks and the shots that name it stay'
-              : 'The mannequin goes; its keys, its walks and the shots that name it stay'
+              : `The ${actor.model ? 'figure from another program' : 'mannequin'} goes; its keys, its walks and the shots that name it stay`
           }
           onClick={() =>
             after(
