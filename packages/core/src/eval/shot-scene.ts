@@ -13,6 +13,7 @@ import type {
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { getShots } from '../desk/shots';
+import { stackCorrections } from '../look/stack-corrections';
 import { frameInput } from './frame-input';
 
 /*
@@ -120,7 +121,12 @@ function elsewhereIn(doc: SceneDoc, film: FilmSettings, shotId: string, shot: Sh
 
 /** The look of a shot: the film's, with what its script scene and the shot itself change. */
 export function shotLook(film: FilmSettings, shot: ShotFilmData | null): LookSettings {
-  return { ...film.look, ...(shot ? film.scenes[shot.scene]?.look : null), ...shot?.look };
+  const scene = shot ? film.scenes[shot.scene]?.look : null;
+  const look = { ...film.look, ...scene, ...shot?.look };
+  // corrections do not stand for one another: all of them count
+  const corrections = stackCorrections(film.look.corrections, scene?.corrections, shot?.look?.corrections);
+  if (corrections) look.corrections = corrections;
+  return look;
 }
 
 /** The view of shot `shotId`, null when the film adds nothing to it that changes what is seen. */

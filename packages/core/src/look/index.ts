@@ -1,4 +1,7 @@
 export * from './balance';
+export * from './corrections';
+export { adjustWords, correctionPlaceWords } from './correction-words';
+export * from './stack-corrections';
 export * from './finish';
 export * from './glow';
 export * from './grade';
@@ -11,5 +14,6 @@ export * from './measure';
 export * from './picture';
 export * from './presets';
 export * from './settings';
+export * from './shot-light';
 export * from './words';
 export * from './effort';

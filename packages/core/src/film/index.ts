@@ -6,6 +6,7 @@ export * from './breakdown';
 export * from './timeline';
 export * from './coverage';
 export * from './stage-shots';
+export * from './correction-place';
 export * from './stage-marks';
 export * from './set-marks';
 export * from './things';

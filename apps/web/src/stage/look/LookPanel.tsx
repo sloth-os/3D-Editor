@@ -1,3 +1,4 @@
+import { signal, type Signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   LOOK_FIELDS,
@@ -27,9 +28,13 @@ import {
   lookAt,
   placeNow,
   placeOfShot,
+  reddened,
   smaller,
   type ShotLightPicture,
 } from './shown-shot';
+import { areaOf, withArea, type Area } from './correction-edit';
+import { CorrectionArea } from './CorrectionArea';
+import { Corrections, type Chosen } from './Corrections';
 import { Wheel } from './Wheel';
 import '../stage.css';
 import './look.css';
@@ -52,6 +57,7 @@ export function LookPanel({ s }: PanelProps) {
   useEffect(() => () => source.dispose(), [source]);
   void source.stale.value;
   useEffect(() => source.want(place));
+  const chosen = useMemo(() => signal<Chosen | null>(null), [s]);
   const [wanted, setTarget] = useState<Target>('shot');
   const target: Target =
     wanted === 'shot' && !place?.id ? 'film' : wanted === 'scene' && !place?.scene ? 'film' : wanted;
@@ -63,7 +69,7 @@ export function LookPanel({ s }: PanelProps) {
     );
   const id = target === 'shot' ? place.id : target === 'scene' ? place.scene : undefined;
   return (
-    <div class="stage-panel look-panel" data-testid="look-panel">
+    <div class={`stage-panel look-panel ${chosen.value ? 'correcting' : ''}`} data-testid="look-panel">
       <div class="stage-title">
         <b>{place.name || 'Scene camera'}</b>
         <EnumButtons
@@ -76,7 +82,17 @@ export function LookPanel({ s }: PanelProps) {
           onChange={setTarget}
         />
       </div>
-      <Seen s={s} source={source} place={place} />
+      <Seen s={s} source={source} place={place} chosen={chosen} target={target} id={id} />
+      <Corrections
+        s={s}
+        place={place}
+        target={target}
+        id={id}
+        all={lookAt(s.doc, place, null).corrections ?? []}
+        own={ownLook(s, target, id)?.corrections ?? []}
+        picture={source.picture.value}
+        chosen={chosen}
+      />
       <Presets s={s} source={source} target={target} id={id} />
       <Numbers s={s} place={place} target={target} id={id} />
     </div>
@@ -89,10 +105,16 @@ function Seen({
   s,
   source,
   place,
+  chosen,
+  target,
+  id,
 }: {
   s: ProjectSession;
   source: ShotLightSource;
   place: NonNullable<ReturnType<typeof placeNow>>;
+  chosen: Signal<Chosen | null>;
+  target: Target;
+  id?: string;
 }) {
   void filmRevisionOf(s).value;
   const picture = source.picture.value;
@@ -108,13 +130,15 @@ function Seen({
   const canvas = useRef<HTMLCanvasElement>(null);
   const scopes = useRef<HTMLCanvasElement>(null);
   const shots = shotsOf(s.doc);
+  const { name = '', mask = false } = chosen.value ?? {};
   useEffect(() => {
     if (!picture) return;
-    const id = requestAnimationFrame(() => {
+    const next = requestAnimationFrame(() => {
       const { width, height } = picture;
       const data = finished(s.doc, picture, lookAt(s.doc, picture.place, tried));
       const g = scopes.current?.getContext('2d', { willReadFrequently: true });
       if (g) paintScope(g, scope, { data, width, height });
+      if (mask) reddened(s.doc, picture, lookAt(s.doc, picture.place, tried), name, data);
       let left: Uint8ClampedArray | null = null;
       if (against === 'BEFORE') left = finished(s.doc, picture, completeLook({}));
       else if (against && second && second.width === width && second.height === height)
@@ -129,8 +153,31 @@ function Seen({
       }
       show(canvas.current, { width, height, data });
     });
-    return () => cancelAnimationFrame(id);
+    return () => cancelAnimationFrame(next);
   });
+  const { corrections = [] } = lookAt(s.doc, place, null);
+  const correction = lookAt(s.doc, place, tried).corrections?.find((c) => c.name === name);
+  const aspect = picture ? picture.width / picture.height : 1;
+  const area = correction && picture ? areaOf(s.doc, correction, place, aspect) : null;
+  const lay = (a: Area, final: boolean) => {
+    if (!final) {
+      triedLook(s.view).value = { corrections: withArea(corrections, name, place.frame, a) };
+      return;
+    }
+    const { x, y, width, height } = a;
+    // one that is set at several frames is set at this one too; another is there all through
+    const shape = corrections.find((c) => c.name === name)?.where.shape;
+    run('look.correction_set', {
+      target,
+      ...(id ? { id } : {}),
+      ...(place.id ? { frame: place.frame } : {}),
+      name,
+      shape: { x, y, width, height },
+      key: (shape?.keys.length ?? 0) > 1,
+      measure: false,
+    });
+    triedLook(s.view).value = null;
+  };
   const slide = (e: PointerEvent) => {
     const r = (e.currentTarget as Element).getBoundingClientRect();
     setWipe(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
@@ -149,6 +196,7 @@ function Seen({
         onPointerMove={(e) => against && e.buttons && slide(e)}
       >
         <canvas ref={canvas} role="img" aria-label="The shot as the film shows it" />
+        {area && <CorrectionArea name={name} area={area} aspect={aspect} onChange={lay} />}
         {!picture && <span>{source.failed.value || 'Drawing the shot…'}</span>}
       </div>
       <Row label="Compare" title="Drag over the picture to move the edge between the two">

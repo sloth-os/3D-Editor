@@ -12,6 +12,7 @@ import {
   shutterOf,
   type ShotPictureOptions,
 } from './picture';
+import { MATTE_RANKS, rankSamples } from './shot-light';
 
 /*
  * The picture of a shot taken apart for a compositing program (docs/film-export.md "Further work in other
@@ -25,9 +26,6 @@ export type FilmLayer = (typeof FILM_LAYERS)[number];
 
 /** Depth of what is infinitely far: programs that work with depths do not take infinity. */
 export const FAR_AWAY = 1e10;
-
-/** Things a pixel's matte can tell apart (two to a layer of four channels); those that cover it most. */
-const MATTE_RANKS = 4;
 
 /** The two kinds of mattes: single objects, and what they belong to (a figure, a prop, a set). */
 const MATTE_KINDS = ['CryptoObject', 'CryptoAsset'] as const;
@@ -71,65 +69,6 @@ export function matteId(name: string): number {
 }
 
 // ---------------------------------------------------------------------------- mattes
-
-/** For every pixel the things that cover it most, by number (0: nothing), and by how many samples each. */
-interface Ranks {
-  thing: Uint16Array | Uint32Array;
-  count: Uint8Array;
-}
-
-/**
- * Counts the samples of every pixel (`side` × `side`, rows of `width × side`) by what they show;
- * `of` puts the samples' numbers together to those of the things asked for.
- */
-export function rankSamples(
-  samples: { side: number; object: Uint32Array },
-  width: number,
-  height: number,
-  of: ArrayLike<number>,
-  things: number,
-): Ranks {
-  const { side, object } = samples;
-  const n = width * height * MATTE_RANKS;
-  const thing = things > 0xffff ? new Uint32Array(n) : new Uint16Array(n);
-  const count = new Uint8Array(n);
-  const row = width * side;
-  const all = side * side;
-  const seen = new Uint32Array(all);
-  const times = new Uint8Array(all);
-  for (let y = 0, p = 0; y < height; y++)
-    for (let x = 0; x < width; x++, p += MATTE_RANKS) {
-      const first = y * side * row + x * side;
-      let found = 0;
-      for (let sy = 0; sy < side; sy++)
-        for (let s = first + sy * row, end = s + side; s < end; s++) {
-          const v = of[object[s]];
-          let k = 0;
-          while (k < found && seen[k] !== v) k++;
-          if (k === found) {
-            seen[found++] = v;
-            times[k] = 1;
-          } else times[k]++;
-        }
-      if (found === 1) {
-        if (seen[0]) {
-          thing[p] = seen[0];
-          count[p] = all;
-        }
-        continue;
-      }
-      for (let r = 0; r < MATTE_RANKS; r++) {
-        let best = -1;
-        for (let k = 0; k < found; k++)
-          if (seen[k] && times[k] && (best < 0 || times[k] > times[best])) best = k;
-        if (best < 0) break;
-        thing[p + r] = seen[best];
-        count[p + r] = times[best];
-        times[best] = 0;
-      }
-    }
-  return { thing, count };
-}
 
 /** Whom an object belongs to: the uppermost it hangs from. */
 function assetOf(doc: SceneDoc, id: string): string {

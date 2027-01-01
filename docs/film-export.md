@@ -177,18 +177,22 @@ same for programs that read it: `pinholeFocalLength`, `focus`, `aperture`, `shut
 
 ## Pictures that are kept
 
-A film is exported many times. The picture of a shot at a scene frame, finished with its look but
-before titles, transitions and fades, is kept on the server's disk without loss. The next export
-takes it from there:
+A film is exported many times. The picture of a shot at a scene frame is kept on the server's disk
+before titles, transitions and fades, twice: finished with its look, and as the light the renderer
+drew, before any finish. The next export takes from there what it can:
 
 - new titles, subtitles, sounds, transitions, fades, another order of the shots: no shot is drawn;
+- another look (exposure, white balance, glow, lens, grade, grain, corrections): the kept light of
+  every shot that has it is finished anew, at a few pictures a second instead of some seconds a
+  picture, and gives the bytes that drawing it with that look gives;
+- what of a look the renderer draws with the scene (`toon`, `outline`, `shafts`, `sky_shade`,
+  `contact_shade`): its shots are drawn;
 - a change in a shot: that shot is drawn;
-- a change of a look, be it only the exposure: every shot that has this look is drawn again, for the
-  finished picture is what is kept. (The Look panel of the browser shows a change at once: it keeps
-  the light of the one picture it shows.) So settle the grade on a few frames before the long
-  export;
 - a frame that shows what another one shows, such as a held pose: it is drawn once;
 - an export that stopped with its server goes on with what it had drawn.
+
+`film_frames` keeps and finds the same pictures, so a look can be tried on single frames of a film
+that is drawn already without waiting.
 
 A picture is kept under a key made of everything it is drawn from: the scene as it is evaluated for
 the shot at that frame (meshes, matrices, materials and the bytes of their images, lights, sprites,
@@ -198,22 +202,37 @@ another shot, lies in another set or is hidden does not count. An object outside
 does, for its shadow may fall into it. So does a thing that begins to move at any time of the shot,
 for all of its pictures: what stands still throws a wider shade from the sky than what moves
 ([film-look.md](film-look.md#shade-from-the-sky)). Moving grain differs from frame to frame, and a
-held shot with grain is drawn frame by frame; its place in the film does not count, only the place
-in the shot.
+held shot with grain is finished frame by frame; its place in the film does not count, only the
+place in the shot.
 
-| What            | How                                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
-| Sounds          | In `sounds` beside them, those made for the mix: 48 kHz, 4 bytes a sample; they count as pictures do           |
-| How much        | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
-| Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                              |
-| Off             | `FILM_CACHE_MB=0`                                                                                              |
-| Nearly full     | With less than 2 GB free on the disk no more pictures are kept, and the export says so                         |
-| New renderer    | A server with another renderer draws all pictures anew                                                         |
-| Damaged file    | Its picture is drawn again                                                                                     |
+Light is stored by its logarithm, in steps of 1/512 of a stop (0.14 %; a picture of 8 bits has steps
+of about 1/40 of a stop in its middle), so a dark wall can be pulled up by three stops with twice
+the contrast and differs nowhere by more than one step of 8 bits from the same wall drawn so. Every
+picture is finished from light in these steps, also in the first export, in `film_frames` and in the
+browser. With the light goes what a correction may ask for later: how far everything is, and which
+things cover each pixel by how much ([film-look.md](film-look.md#corrections-with-a-place)). At 1280
+× 720 the light of a picture takes 1 to 2 MB, the finished picture about 1 MB more: some 9 GB for
+two and a half minutes that never stand still. Twice the pixels take about twice that.
 
-`pictures` in the job's `film` counts them: `drawn`, `kept` (found) and `repeated` (frames that show
-the same as the frame before them).
+The preview of the browser keeps light too: up to 512 MB in its own storage
+(`3d-editor-film-light`), for the version of the editor that drew it, so that another look or
+correction does not draw the frames anew, also after the page was loaded again. Making the film in
+the browser keeps none.
+
+| What            | How                                                                                                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture and one for its light; it can be deleted at any time                                                                                  |
+| Sounds          | In `sounds` beside them, those made for the mix: 48 kHz, 4 bytes a sample; they count as pictures do                                                                                          |
+| How much        | `FILM_CACHE_MB` (20480) for all projects; light is deleted first, then pictures, those used longest ago first, never during a film export; an export that fills all of it keeps no more light |
+| Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                                                                                                             |
+| Off             | `FILM_CACHE_MB=0`                                                                                                                                                                             |
+| Nearly full     | With less than 2 GB free on the disk no more pictures are kept, and the export says so                                                                                                        |
+| New renderer    | A server with another renderer draws all pictures anew                                                                                                                                        |
+| Damaged file    | Its picture is drawn again                                                                                                                                                                    |
+
+`pictures` in the job's `film` counts them: `drawn`, `regraded` (finished with another look from
+kept light), `kept` (found as they are) and `repeated` (frames that show the same as the frame
+before them).
 
 ## Sound
 
@@ -280,9 +299,9 @@ the next start, up to five times (counted in `resumed`); other exports fail then
 
 Logs: `video export queued`, `started` and `done` with the job, the project, `film` and the time
 each part took in milliseconds: `plan`, `sound`, `picture`, `encode`, `layers`, `mux`, `check`,
-`files`, and the sum over the render processes for `keys`, `drawing` and `drawing_layers`. Metrics,
-beside those of the video export: `film_pictures_total{source}` (`drawn` or `kept`) and
-`film_picture_store_bytes`.
+`files`, and the sum over the render processes for `keys`, `drawing`, `grading` and
+`drawing_layers`. Metrics, beside those of the video export: `film_pictures_total{source}` (`drawn`,
+`regraded` or `kept`) and `film_picture_store_bytes`.
 
 ## Publishing
 
@@ -330,6 +349,20 @@ a process of normal priority a key of this film took 0.05 to 0.07 seconds on the
 Half of it or more is the evaluation of the scene, which the drawing then need not do again. The
 kept pictures took 1.07 GB, about 1 MB each.
 
+Another look, measured with two render processes at 1280 × 720 in `standard` on 4 cores that other
+work kept busy too (load 10). Two shots of each of two scenes were exported, then again after the
+look of both scenes had changed, and two of them once more with nothing changed:
+
+|                             | Scene 2: 2 shots, 136 frames | Scene 8: 2 shots, 153 frames |
+| --------------------------- | ---------------------------- | ---------------------------- |
+| First export, drawn         | 18 min 26 s                  | 20 min 3 s                   |
+| With another look, regraded | 2 min 42 s                   | 3 min 29 s                   |
+| With nothing changed, kept  | 1 min 10 s                   |                              |
+
+So a picture took 15 to 16 seconds of a process to draw and 2 to 3 to be given another look,
+encoding, sound and file included. Ten of the regraded pictures, drawn afresh in another process,
+were the same byte for byte. The light took 1.6 MB a picture and the finished picture 1.3 MB.
+
 A plain film, 12.5 seconds at 640 × 360 in `draft` with four shots that hold still for the most
 part, took 44 seconds, and 13 the second time: of its 300 frames 100 pictures were drawn. That is
 the way to try an edit. Whoever changes the cut, the titles or the sound of a film that is drawn
@@ -362,7 +395,9 @@ It works on a copy of the project, so editing goes on. Cancelling deletes what w
 | Plan: frames, samples, shots, errors                           | `packages/core/src/export/film-plan.ts`                                        |
 | Subtitle files, shot list, credits                             | `packages/core/src/export/film-files.ts`                                       |
 | A frame of the film; its hook for kept pictures `shotPicture`  | `packages/core/src/film/frame.ts`                                              |
-| The key of a shot's picture                                    | `packages/core/src/film/picture-key.ts`                                        |
+| The keys of a shot's picture and of its light                  | `packages/core/src/film/picture-key.ts`                                        |
+| Light in 16 bits, with distances and things: `KeptLight`       | `packages/core/src/look/shot-light.ts`                                         |
+| The light the browser's preview keeps                          | `apps/web/src/film/frames/light-store.ts`                                      |
 | The kept pictures on disk and their clean-up                   | `apps/server/src/render/picture-store.ts`                                      |
 | What a render process does: frames, the mix, the contact sheet | `apps/server/src/render/film.ts`                                               |
 | Decoding of sound files                                        | `apps/server/src/video/sound-decode.ts`                                        |
@@ -373,9 +408,16 @@ It works on a copy of the project, so editing goes on. Cancelling deletes what w
 
 Whoever makes the picture of a shot depend on more of the project has two places to think of.
 `pictureMoments` (`packages/core/src/look/picture.ts`) must name every scene frame a picture is
-drawn from. And what is not in the evaluated scene, the look or the options must go into the key;
+drawn from. What a look asks of the renderer goes through `drawnOptions` there, which is in the key
+of the light. And what is not in the evaluated scene, the look or the options must go into the key;
 `packages/core/test/film-picture-key.test.ts` changes every field of the scene's datablocks and
 fails when a picture changes and its key does not.
+
+A picture must also be the same whichever pictures its process drew before. The renderer keeps what
+stands still for the next picture (the maps of the sky, what the sky shines on): only what the marks
+of `skyCasters` (`packages/core/src/render/index.ts`) cover may go in, so plants without the wind
+that bends them, in an order that no camera decides. `packages/core/test/look-sky-shade.test.ts`
+draws the same frame alone and after others.
 
 ## Limits
 

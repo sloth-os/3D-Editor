@@ -6,11 +6,13 @@ import {
   SILENT_LUFS,
   SOUND_BUSES,
   encodeOpenEXR,
+  finishShotLight,
   layFilmSheet,
   mixFilm,
   physicsMatrices,
   renderFilmFrame,
   renderFilmLayers,
+  renderShotLight,
   shotPictureKey,
   withScenes,
   type ExportRenderDocument,
@@ -24,7 +26,7 @@ import {
   type WantedShotPicture,
 } from '@3d-editor/core';
 import { decodeSound } from '../video/sound-decode';
-import { readPicture, writePicture } from './picture-store';
+import { readLight, readPicture, writeLight, writePicture } from './picture-store';
 import type { RawFrame } from './protocol';
 import { soundStore, type SoundStoreOptions } from './sound-store';
 import { WavFile } from './wav-file';
@@ -42,6 +44,8 @@ export interface FilmPictures {
   /** Whether kept ones are used, and new ones kept. */
   read: boolean;
   write: boolean;
+  /** False: of new pictures the light is not kept (default: it is). */
+  light?: boolean;
 }
 
 export interface FilmFrameRequest {
@@ -58,15 +62,20 @@ export interface FilmFrameResult {
   height: number;
   /** RGBA8. */
   data: Uint8ClampedArray;
-  /** Pictures of shots drawn for it, and taken from the kept ones. */
+  /**
+   * Pictures of shots drawn for it, finished with another look from light that was kept, and taken from the
+   * kept ones as they are.
+   */
   drawn: number;
+  regraded: number;
   kept: number;
   /** Bytes newly kept. */
   stored: number;
-  /** Milliseconds: in all, for the keys, for drawing. */
+  /** Milliseconds: in all, for the keys, for drawing, for finishing kept light. */
   ms: number;
   key_ms: number;
   draw_ms: number;
+  grade_ms: number;
   /** Why pictures could not be kept. */
   problem?: string;
 }
@@ -75,36 +84,53 @@ export interface FilmFrameResult {
 export function drawFilmFrame(entry: ExportRenderDocument, req: FilmFrameRequest): FilmFrameResult {
   const t0 = performance.now();
   const { pictures } = req;
-  const out = { drawn: 0, kept: 0, stored: 0, key_ms: 0, draw_ms: 0 };
+  const out = { drawn: 0, regraded: 0, kept: 0, stored: 0, key_ms: 0, draw_ms: 0, grade_ms: 0 };
   let problem: string | undefined;
   const simulated = new Map(req.physics?.map((p) => [p.frame, p]));
-  const shotPicture = (want: WantedShotPicture, draw: (e?: ExportRenderDocument) => RawFrame) => {
-    const p = simulated.get(want.sceneFrame);
-    entry.physics = p ? { frame: p.frame, matrices: physicsMatrices(p) } : null;
-    const drawn = (e?: ExportRenderDocument) => {
-      const t = performance.now();
-      const picture = draw(e);
-      out.draw_ms += performance.now() - t;
-      out.drawn++;
-      return picture;
-    };
-    if (!pictures || !(pictures.read || pictures.write)) return drawn();
+  const took = <T>(what: 'key_ms' | 'draw_ms' | 'grade_ms', run: () => T): T => {
     const t = performance.now();
-    const { key, scenes } = shotPictureKey(entry, want.shot, want.sceneFrame, want.opts, pictures.version);
-    out.key_ms += performance.now() - t;
-    const had = pictures.read ? readPicture(pictures.dir, key) : null;
-    if (had && had.width === want.opts.width && had.height === want.opts.height) {
+    const result = run();
+    out[what] += performance.now() - t;
+    return result;
+  };
+  const keep = (write: () => number) => {
+    if (!pictures?.write) return;
+    try {
+      out.stored += write();
+    } catch (err) {
+      // a full disk: the film goes on without keeping
+      problem = err instanceof Error ? err.message : String(err);
+    }
+  };
+  const shotPicture = (want: WantedShotPicture, draw: () => RawFrame) => {
+    const { shot, sceneFrame, opts } = want;
+    const p = simulated.get(sceneFrame);
+    entry.physics = p ? { frame: p.frame, matrices: physicsMatrices(p) } : null;
+    if (!pictures || !(pictures.read || pictures.write)) {
+      out.drawn++;
+      return took('draw_ms', draw);
+    }
+    const { dir, read, version } = pictures;
+    const names = took('key_ms', () => shotPictureKey(entry, shot, sceneFrame, opts, version));
+    const fits = (x: { width: number; height: number } | null) =>
+      !!x && x.width === opts.width && x.height === opts.height;
+    const had = read ? readPicture(dir, names.key) : null;
+    if (had && fits(had)) {
       out.kept++;
       return had;
     }
-    const picture = drawn(withScenes(entry, want.shot.id, scenes));
-    if (pictures.write)
-      try {
-        out.stored += writePicture(pictures.dir, key, picture);
-      } catch (err) {
-        // a full disk: the film goes on without keeping
-        problem = err instanceof Error ? err.message : String(err);
-      }
+    const seen = withScenes(entry, shot.id, names.scenes);
+    let light = read ? took('grade_ms', () => readLight(dir, names.light)) : null;
+    if (light && fits(light)) out.regraded++;
+    else {
+      light = took('draw_ms', () => renderShotLight(seen, shot, sceneFrame, { ...opts, keep: true }));
+      out.drawn++;
+      const drawn = light;
+      if (pictures.light !== false) keep(() => writeLight(dir, names.light, drawn));
+    }
+    const lit = light;
+    const picture = took('grade_ms', () => finishShotLight(seen, shot, sceneFrame, lit, opts));
+    keep(() => writePicture(dir, names.key, picture));
     return picture;
   };
   try {

@@ -4,13 +4,22 @@ import type { EvaluatedScene, SceneEvaluator } from '../eval/evaluate';
 import { renderItems, type RenderItem } from '../eval/renderables';
 import type { ExportRenderDocument } from '../export/document';
 import { lookMovesWithFilm } from '../look/finish';
-import { finalLook, pictureMoments, shotSpan, type ShotPictureOptions } from '../look/picture';
+import {
+  displayOptions,
+  drawnByLook,
+  finalLook,
+  pictureMoments,
+  shotSpan,
+  shutterOf,
+  type ShotPictureOptions,
+} from '../look/picture';
 import { evaluatedOrco } from '../material/orco';
 import type { MeshData } from '../mesh/types';
 import { breezeOf, parentProps } from '../instancing/sway';
 import { movers } from '../render/movers';
 import { boxProjectionScale } from '../render/textures';
 import { ContentHash } from '../util/content-hash';
+import { placeCorrections } from './correction-place';
 
 /*
  * What a shot's picture is drawn from, as one key: the same key, the same picture. A film is exported
@@ -23,6 +32,9 @@ import { ContentHash } from '../util/content-hash';
  * to. What is evaluated goes in whole, but for the few fields named here that no renderer reads: a field
  * nobody thought of here makes a picture be drawn once too often, never a wrong one be shown. One thing does
  * not show in a scene at one frame: what moves while the shot runs (render/movers.ts).
+ *
+ * A second key names the picture's light, which is kept too: everything but what the finish does to it, so
+ * that another grade finds it again.
  */
 
 /** Fields of an object that are already in its matrix, mesh and materials, or belong to the editor. */
@@ -77,6 +89,8 @@ const RENDER_AWAY = new Set([
   'samples',
   'max_bounces',
   'use_denoising',
+  // how light is shown, not what is drawn (`displayOptions`, in the key of the finished picture)
+  'view_transform',
 ]);
 /** What of an evaluated scene is hashed below, piece by piece, or shows nothing. */
 const SCENE_KNOWN = new Set([
@@ -155,6 +169,7 @@ function addScene(
   scene: EvaluatedScene,
   camera: string | null,
   moves: (item: RenderItem) => boolean,
+  names: Set<string>,
 ): void {
   // a string that names an image stands for the image's content
   const images = (s: string): string | null => {
@@ -188,6 +203,7 @@ function addScene(
   for (const item of renderItems(scene, { forRender: true })) {
     if (!item.mesh.faces.length) continue;
     const o = item.object;
+    names.add(o.name);
     let known = objects.get(o);
     if (known === undefined) {
       const c = new ContentHash().text(meshHash(item.mesh));
@@ -234,6 +250,8 @@ function addScene(
 export interface ShotPictureKey {
   /** 32 hexadecimal digits. */
   key: string;
+  /** The same for its light before the finish (`renderShotLight` with `keep`). */
+  light: string;
   /** The evaluated scenes by their frame, for `withScenes`. */
   scenes: Map<number, EvaluatedScene>;
 }
@@ -255,19 +273,37 @@ export function shotPictureKey(
   h.word(opts.width)
     .word(opts.height)
     .text(opts.quality ?? 'standard')
-    .value(!!opts.plain);
-  const table = look.lut ? doc.getImageBytes(look.lut) : null;
-  h.value(look, (s) => (s === look.lut && table ? `image ${arrayHash(table, (x) => x.bytes(table))}` : null));
-  // moving grain makes every frame of a held picture another one
-  h.value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null);
+    .value(!!opts.plain)
+    .value(drawnByLook(look));
   const scenes = new Map<number, EvaluatedScene>();
+  const names = new Set<string>();
   const moves = movers(doc, shotSpan(doc, shot, opts.range));
   for (const at of pictureMoments(doc, sceneFrame, opts)) {
     const scene = evaluator.evaluate(at, { forRender: true, shot: shot.id });
     scenes.set(at, scene);
-    addScene(h, doc, scene, shot.camera, moves);
+    addScene(h, doc, scene, shot.camera, moves, names);
   }
-  return { key: h.digest(), scenes };
+  const drawn = h.digest();
+  const table = look.lut ? doc.getImageBytes(look.lut) : null;
+  const graded = new ContentHash()
+    .text(drawn)
+    .value(displayOptions(doc))
+    .value(look, (s) => (s === look.lut && table ? `image ${arrayHash(table, (x) => x.bytes(table))}` : null))
+    // moving grain makes every frame of a held picture another one
+    .value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null);
+  // where the corrections lie in this picture
+  if (look.corrections) {
+    const { frame } = shutterOf(doc, sceneFrame, opts);
+    graded.value(placeCorrections(doc, look, shot, frame, opts.width / opts.height));
+  }
+  const key = graded.digest();
+  // light is kept with the names of what it shows
+  const light = new ContentHash()
+    .text('light')
+    .text(drawn)
+    .value([...names].sort())
+    .digest();
+  return { key, light, scenes };
 }
 
 /**

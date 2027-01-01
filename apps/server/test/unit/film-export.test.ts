@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { KeptLight } from '@3d-editor/core';
 import { judgeFilm, parseCheck, type CheckOutput, type CheckWanted } from '../../src/video/film-check';
 import {
   FILM_ENCODING,
@@ -13,11 +14,14 @@ import {
 import { decodeSound, decodeSoundArgs } from '../../src/video/sound-decode';
 import {
   cleanPictures,
+  lightFile,
   packPicture,
   pictureFile,
+  readLight,
   readPicture,
   rendererVersion,
   unpackPicture,
+  writeLight,
   writePicture,
 } from '../../src/render/picture-store';
 import { makeTempDir } from '../helpers/app';
@@ -102,6 +106,35 @@ describe('kept pictures', () => {
     // a project without pictures leaves no folder
     expect(await readdir(root)).toEqual(['a']);
     expect(await cleanPictures(path.join(root, 'nothing'), 0)).toMatchObject({ files: 0, bytes: 0 });
+  });
+
+  it('come with their light, which goes before them when they take too much', async () => {
+    const root = await temp();
+    const dir = path.join(root, 'a');
+    const light: KeptLight = {
+      width: 3,
+      height: 2,
+      rgb: Uint16Array.from({ length: 18 }, (_, i) => (i * 4001) & 0xffff),
+      alpha: null,
+      depth: Uint16Array.of(1, 2, 0, 65535, 9, 1),
+      things: null,
+    };
+    const size = writePicture(dir, key(1), picture(5));
+    const bytes = writeLight(dir, key(1), light);
+    expect((await stat(lightFile(dir, key(1)))).size).toBe(bytes);
+    expect(readLight(dir, key(1))).toEqual(light);
+    expect(readLight(dir, key(2))).toBeNull();
+    const now = Date.UTC(2030, 0, 1);
+    await utimes(pictureFile(dir, key(1)), new Date(now - 9e6), new Date(now - 9e6));
+    expect(await cleanPictures(root, size + bytes - 1, { now })).toMatchObject({ files: 1, freed: bytes });
+    expect(readPicture(dir, key(1))).toEqual(picture(5));
+    // a file that is not whole is no light
+    writeLight(dir, key(1), light);
+    const whole = await readFile(lightFile(dir, key(1)));
+    whole[whole.length - 2] ^= 1;
+    await writeFile(lightFile(dir, key(1)), whole);
+    expect(readLight(dir, key(1))).toBeNull();
+    await expect(stat(lightFile(dir, key(1)))).rejects.toThrow();
   });
 
   it('loses the pictures of projects that are gone, whatever room there is', async () => {

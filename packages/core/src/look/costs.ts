@@ -78,6 +78,7 @@ export const LOOK_COSTS: OperatorCosts = {
     'world.environment_set': worldPicture,
     'look.match': smallRenders,
     'look.exposure_check': smallRenders,
+    'look.correction_set': smallRenders,
     'look.lut_import': (_ctx, p) => {
       const text = typeof p.cube === 'string' ? p.cube.length : 0;
       const size = typeof p.size === 'number' ? p.size : MAX_LUT_SIZE;
@@ -100,6 +101,7 @@ export const LOOK_COSTS: OperatorCosts = {
   unestimated: [
     { match: 'look.apply_preset', reason: 'writes the numbers of one look' },
     { match: 'look.set', reason: 'writes the numbers of one look' },
+    { match: 'look.correction_remove', reason: 'takes a few numbers of one look away' },
     { match: 'look.describe', reason: 'reads the document, changes nothing' },
     { match: 'world.clouds_set', reason: 'writes the numbers of one sky' },
   ],
