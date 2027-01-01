@@ -741,13 +741,22 @@ export class PerformHands extends PerformMoves {
     // 'on the ground' is where they are, no place to go to
     const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how) && !BARE.test(w.where));
     const [place] = on ? this.s.things(on.where, p.at) : [];
-    const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
-    if (
-      goal &&
-      !goal.seat &&
-      goal.places.length &&
-      Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6
-    ) {
+    const to = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
+    // a bench to put something on is no seat to take, and of two benches the one that is named is meant: they go
+    // before that, unless it is at hand already
+    const beyond = (q: Readonly<Vec3>, i: number): number =>
+      place ? Math.max(place.min[i] - q[i], 0, q[i] - place.max[i]) : 0;
+    const off = (q: Readonly<Vec3>): number => Math.hypot(beyond(q, 0), beyond(q, 1));
+    const leads = !!to && !to.seat && to.places.some((q) => off(q) < 2 * REACH_M);
+    const goal =
+      leads || !place
+        ? to?.seat
+          ? null
+          : to
+        : off(p.at) < REACH_M
+          ? null
+          : this.goals.atThing(p, place, 'to');
+    if (goal && goal.places.length && Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6) {
       const stuck = this.walk(p, goal, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
       if (stuck) return stuck;
     }

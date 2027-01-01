@@ -220,3 +220,26 @@ describe('film.perform {direct}', () => {
     expect(y.doc.getFilm().scenes['1'].directions).toMatchObject([{ line: { index: 1 }, take: 3 }]);
   }, 120_000);
 });
+
+describe('a thing that is put on a bench', () => {
+  it('is carried to the bench that is named, also by who sits on another', () => {
+    const y = yardFilm(
+      'EXT. YARD - DAY\n\nAnna sits on the first bench.\n\nAnna puts the lantern on the second bench.\n\nANNA\nHere.\n',
+    );
+    for (const [name, x] of [
+      ['First Bench', -2],
+      ['Second Bench', 3],
+    ] as const) {
+      y.box(name, [x, 1, 0.225], [1.4, 0.45, 0.45]);
+      y.mark(name, [x, 1, 0.45]);
+    }
+    y.box('Lantern', [-2, 0.4, 0.14], [0.16, 0.16, 0.28]);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', {});
+    const plan = performScene(y.doc, filmBreakdown(y.doc).scenes[0], { replace: true, apply: false })!;
+    const walk = plan.acts.find((a) => a.type === 'WALK');
+    expect(walk?.type === 'WALK' && walk.points.at(-1)![0]).toBeGreaterThan(1.5);
+    const put = plan.acts.find((a) => a.type === 'FLY')!;
+    expect(put.from).toBeGreaterThan(walk!.to);
+  });
+});

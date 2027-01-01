@@ -309,8 +309,6 @@ export const FILM_COSTS: OperatorCosts = {
     'film.strip_add.frame_length': LENGTH,
     'film.strip_split.frame': PLACE,
     'film.shot_split.frame': PLACE,
-    'film.perform.takes':
-      'plans the scene so many times, at most 3, one after the other; nothing of it is written',
     'film.strip_update.frame_start': PLACE,
     'film.strip_update.frame_length': LENGTH,
     'film.title.frame': PLACE,
