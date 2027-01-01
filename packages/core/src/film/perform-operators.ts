@@ -171,7 +171,6 @@ const perform = defineOperator({
         `Scene ${listed(without)} ${without.length > 1 ? 'have' : 'has'} no shots and nobody acts there yet`,
       );
     const who = p.who === undefined ? undefined : whoOf(filmed, asList(p.who));
-    const { fps } = doc.getScene();
     let acts = 0;
     const missing = new Set<string>();
     const scenesDone = filmed.flatMap((s) => {
@@ -190,7 +189,7 @@ const perform = defineOperator({
       const cameras = p.apply && r.acts.length ? filmAgain(ctx, s, p.cameras) : null;
       if (cameras?.blocked.length)
         ctx.report('WARNING', `Something stands before what ${listed(cameras.blocked)} should show`);
-      return [report(doc, s, r, cameras, fps)];
+      return [report(doc, s, r, cameras)];
     });
     if (missing.size)
       ctx.report(
@@ -212,7 +211,6 @@ function report(
   s: ScriptScene,
   r: PerformedScene,
   cameras: { placed: string[]; kept: string[] } | null,
-  fps: number,
 ) {
   return {
     scene: s.number,
