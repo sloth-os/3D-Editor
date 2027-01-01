@@ -60,7 +60,8 @@ export function registerLibraryUi(reg: OperatorRegistry): void {
     defineOperator({
       id: 'wm.new_film',
       label: 'New Film…',
-      description: 'Begin a film in a project of its own: a ready story made into a film, or an empty script.',
+      description:
+        'Begin a film in a project of its own: a ready story made into a film, or an empty script.',
       category: 'File',
       ...ui,
       schema: empty,
