@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { filmTimecode } from '@3d-editor/core';
+import { filmTimecode, presentCut } from '@3d-editor/core';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { Icon, type IconName } from '../../ui/icons';
@@ -146,6 +146,7 @@ export function TransportBar(p: {
   onFit: () => void;
   onZoom: (k: number) => void;
   onAdd: (x: number, y: number) => void;
+  onCuts: (x: number, y: number) => void;
   onRange: (side: 'in' | 'out') => void;
   unit: ComponentChildren;
 }) {
@@ -202,6 +203,20 @@ export function TransportBar(p: {
         }}
       >
         <Icon name="plus" /> Add
+      </button>
+      <button
+        type="button"
+        class="btn edit-cuts"
+        title="Cuts of the film over the same scene: try another order, and go back"
+        aria-haspopup="menu"
+        data-testid="edit-cuts"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          p.onCuts(r.left, r.bottom + 2);
+        }}
+      >
+        <span>{presentCut(s.doc)}</span> <Icon name="chevronDown" />
       </button>
       <Tool
         icon="cut"

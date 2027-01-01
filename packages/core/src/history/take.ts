@@ -111,6 +111,11 @@ export function restoreState(
   // an approval of what is the same stays, and so do the cuts somebody has put aside since
   const gone = new Set(other.map((s) => s.id));
   const c = patch.keys[SHOT_FILM_MAP];
+  const film = patch.keys.film;
+  if (film) {
+    film.clear = film.clear.filter((k) => !k.startsWith('cut:'));
+    if (!film.clear.length && !Object.keys(film.set).length) delete patch.keys.film;
+  }
   if (c) {
     const mine = (k: string) => k.endsWith(':approved') && !gone.has(k.slice(0, k.indexOf(':')));
     const kept = new Set(getShots(then).map((s) => `${s.id}:approved`));

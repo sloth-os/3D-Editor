@@ -52,6 +52,7 @@ export * from './compose';
 export * from './image-layer';
 export * from './frame';
 export * from './picture-key';
+export { FIRST_CUT, presentCut, savedCuts, type SavedCut } from './other-cuts';
 export * from './overview';
 export * from './label';
 export * from './library';

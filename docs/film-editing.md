@@ -909,6 +909,43 @@ the look, the sky, every person, every set, every other lamp and thing. Names ma
 nor does what happens in other shots. Sounds, titles and notes are not part of an approval.
 `remove: true` takes it back.
 
+### Other cuts
+
+Another order, a shorter version, an ending that somebody doubts: a cut is put aside under a name,
+and another one tried over the same scene.
+
+| Operator          | Parameters            | What it does                                                    |
+| ----------------- | --------------------- | --------------------------------------------------------------- |
+| `film.cut_save`   | `name`, `replace?`    | Puts a copy of the cut aside                                    |
+| `film.cut_use`    | `name`, `present_as?` | Makes a cut the one in the film; the present one is put aside   |
+| `film.cut_remove` | `name`                | Removes a cut that was put aside                                |
+| `film.cuts`       |                       | The cut in the film and those put aside, with shots and seconds |
+
+```json
+{ "op": "film.cut_save", "params": { "name": "Short" } }
+{ "op": "film.cut_use", "params": { "name": "Short" } }
+{ "op": "desk.shot_remove", "params": { "shots": ["2-030"] } }
+{ "op": "film.cut_use", "params": { "name": "Main" } }
+```
+
+The cut in the film is called `Main` until `present_as` gives it another name. Nothing is written
+over: using a cut puts the present one aside first, under its own name.
+
+- **A cut holds** the shots, their speed, holds, gaps, transitions, looks, plans and notes, the
+  strips (sounds, titles, subtitles), and the markers. Approvals belong to the cut they were given
+  in: they go aside and come back with it.
+- **All cuts share** the scene: cameras, people, acting, lamps, sets, sounds, script, and the
+  settings of the film. A camera that is moved in one cut is moved in all.
+- **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
+  aside as well: their shots show the same acting as before. An approved shot that gets another
+  length by it is not approved any more. Other changes of scene time
+  (`desk.brief_update`) move the cut in the film alone.
+- At most 20 cuts are put aside. Each takes a few kilobytes in the project, and they go along when
+  it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps those put aside since.
+
+What is made, looked at and exported is the cut in the film. In the browser the cuts are a menu over
+the edit timeline ([film-interface.md](film-interface.md#the-edit-timeline)).
+
 ## Checks
 
 `film.check {scene?, shots?, min_severity?, continuity?, motion?, accepted?}` (`filmChecks(doc)`)

@@ -151,4 +151,45 @@ for (const [where, size] of Object.entries(SIZES))
       await expect(page.getByTestId('versions-dialog')).toHaveCount(0);
       await expect.poll(() => people(page), { timeout: 30_000 }).toEqual(['ANA', 'BEN']);
     });
+
+    test('tries another cut and goes back to the first', async ({ page }) => {
+      test.setTimeout(240_000);
+      const made = await page.request.post(`${PLAIN}/api/projects`, {
+        data: { name: `Two cuts ${tag}`, empty: true },
+      });
+      const { id } = (await made.json()) as { id: string };
+      await page.goto(`${PLAIN}/?project=${id}`);
+      await expect(page.getByTestId('viewport')).toBeVisible();
+      for (const [name, from] of [
+        ['One', 1],
+        ['Two', 49],
+        ['Three', 97],
+      ] as const)
+        await run(page, 'desk.shot_add', {
+          name,
+          from_view: { position: [0, -4, 1.5], target: [0, 0, 1], lens_mm: 35 },
+          frame_start: from,
+          frame_end: from + 47,
+          solve: false,
+        });
+      if (wide) await page.getByTestId('workspace-edit').click();
+      else await page.getByTestId('workspace-select').selectOption('Edit');
+      const cuts = page.getByTestId('edit-cuts');
+      await expect(cuts).toHaveText('Main');
+      page.once('dialog', (d) => void d.accept('Short'));
+      await cuts.click();
+      await page.getByText('New Cut from This One…').click();
+      await expect(cuts).toHaveText('Short');
+      await run(page, 'desk.shot_remove', { shots: ['Two'] });
+      await expect(page.getByTestId('edit-clock')).toContainText('00:00:04:00');
+      await cuts.click();
+      await snap(page, `cuts-${tag}`);
+      await page.locator('.menu').getByText('Main', { exact: true }).click();
+      await expect(cuts).toHaveText('Main');
+      await expect(page.getByTestId('edit-clock')).toContainText('00:00:06:00');
+      expect(await run(page, 'film.cuts')).toMatchObject({
+        present: { name: 'Main', shots: 3 },
+        aside: [{ name: 'Short', shots: 2 }],
+      });
+    });
   });

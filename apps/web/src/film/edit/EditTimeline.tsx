@@ -69,6 +69,7 @@ import {
   type EditRow,
   withPoint,
 } from './model';
+import { cutsMenu } from './other-cuts';
 import { paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
 import { NOTHING, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
@@ -1060,6 +1061,7 @@ export function EditTimeline({ s }: PanelProps) {
         onFit={() => refs.canvas.current?.fit()}
         onZoom={zoom}
         onAdd={(x, y) => setMenu({ x, y, items: addItems(s, () => setPicking(true)) })}
+        onCuts={(x, y) => setMenu({ x, y, items: cutsMenu(s) })}
         onRange={setRange}
         unit={<TimeUnitButton />}
       />

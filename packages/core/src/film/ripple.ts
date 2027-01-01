@@ -1,3 +1,4 @@
+import { changeSavedCuts } from './other-cuts';
 import { evaluateFCurve, keyframeHandle } from '../anim/fcurve';
 import { keyIndexAt, mapKeyTimes, SAME_KEY_FRAMES, settleHandles } from '../anim/keys';
 import { stripMark } from '../audio/picture/design';
@@ -562,6 +563,7 @@ export function rippleFilm(
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);
   const markers = moveMarkers(doc, before, after, map);
+  changeSavedCuts(doc, (film) => void rippleFilm(film, edit));
   return {
     film: after.length - before.length,
     shots: after.shots

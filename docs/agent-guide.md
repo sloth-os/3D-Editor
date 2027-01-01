@@ -869,6 +869,10 @@ about, look at the same frames again, and then say what you did with
 do what it asks for, answer it without `done` and go on with the next. A note `for` somebody else is
 theirs.
 
+To try another order or a shorter version, put the cut aside first: `film.cut_save {name}`, then
+`film.cut_use {name}` and change that one; `film.cut_use {name: "Main"}` brings the first one back
+([film-editing.md](film-editing.md#other-cuts)).
+
 A shot the director has approved (`film.approve`) stays as it is. An operator that would change it
 refuses and says who approved it: work on something else, or ask; do not take an approval back that
 is not yours. When you change a lamp, a set or a character that other shots show too,
