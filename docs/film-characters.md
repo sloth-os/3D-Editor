@@ -294,9 +294,10 @@ Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3
 The desk's poses bring hand shapes of their own: `point` points, `run` makes fists, `sit` lays the
 hands flat on the thighs. Shape the hands after posing. A hand that takes a prop with
 `desk.actor_hold` closes round it by itself, as far as the prop is thick, and opens when it lets go;
-a wide flat prop lies on the open hand, a lantern, a bucket or a bag hangs upright by its handle, and
-an umbrella, a broom or a flag is held by its stick (`hang`). A clip about something in the hand
-(`drink`, `phone`, `read`, `eat`) moves the hand that holds it: the cup goes to the mouth. While a hand holds something, `character.hands` does not show on it, and says so.
+a wide flat prop lies on the open hand, a lantern, a bucket or a bag hangs upright by its handle,
+and an umbrella, a broom or a flag is held by its stick (`hang`). A clip about something in the hand
+(`drink`, `phone`, `read`, `eat`) moves the hand that holds it: the cup goes to the mouth. While a
+hand holds something, `character.hands` does not show on it, and says so.
 
 ## Acting with the face
 
@@ -368,10 +369,10 @@ The eyes jump in 2 frames, the head starts 2 to 3 frames after them and takes 8,
 with the eyes. The look follows a target that moves, and of a swarm of lights its lamp. Eyes turn
 36° to the side and 26° up or down at the most; the rest is the head's, which stops 110° round from
 the chest: what lies farther behind needs a turn of the body (`desk.actor_face`), and the result
-says so. While a hand is on the head (a phone, a face in the hands) the eyes look and the head
-stays with the hand. `head: 0.75` is how people
-look at what is not worth a turn: the eyes go farther than the face; high up it keeps the chin down.
-A look at a place makes an empty there, which can be moved and keyed.
+says so. While a hand is on the head (a phone, a face in the hands) the eyes look and the head stays
+with the hand. `head: 0.75` is how people look at what is not worth a turn: the eyes go farther than
+the face; high up it keeps the chin down. A look at a place makes an empty there, which can be moved
+and keyed.
 
 ### Blinks and idling
 
@@ -451,8 +452,8 @@ in `character_part`. The same spec always gives the same meshes.
 At `detail` 1 a dressed character has 23,000 to 42,000 vertices (0: 12,000 to 23,000, 2: 45,000 to
 75,000) and takes two to four seconds to build. Dots cost the most: up to 30,000 faces on a long
 coat. Posing, shaping and binding takes about 5 milliseconds a frame for each character that moves,
-60 for twelve of them. The shape keys of the head are 2.6 megabytes of the saved project (0: 1.4,
-2: 4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
+60 for twelve of them. The shape keys of the head are 2.6 megabytes of the saved project (0: 1.4, 2:
+4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
 
 ## Limits
 
