@@ -66,3 +66,16 @@ export { MAX_STROKE_POINTS, followSurface, scatterDabs } from './paint-operators
 export { DECAL_PROP } from './decal-operators';
 export { cutDecal, type DecalCut, type DecalMesh, type DecalSource } from './decal-shape';
 export { DECAL_SHAPES, DECAL_STAINS, type DecalShape, type DecalStain } from './decal-pictures';
+export {
+  BOUGH,
+  LEAF_CELLS,
+  LEAF_KINDS,
+  LEAF_PARTS,
+  LEAF_SEASONS,
+  LEAF_SPECIES,
+  makeLeafPicture,
+  type LeafPicture,
+  type LeafPictureOptions,
+  type LeafSeason,
+  type LeafSpecies,
+} from './leaves';

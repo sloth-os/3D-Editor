@@ -775,6 +775,8 @@ export class Rasterizer {
     this.hasStrands = !!strands;
     const colors = rb.colors;
     const uvs = rb.uvs;
+    // (normals a mesh brings along are those of what its cards stand for: no side is the wrong one)
+    const turns = !rb.ownNormals;
     const spots = rb.paintUvs;
     this.paint =
       spots && this.mode === SHADE_MATERIAL && (fallback.painted || materials.some((m) => m?.painted))
@@ -839,7 +841,7 @@ export class Rasterizer {
         this.faceNz = fz * s;
         if (film) {
           const T = this.corners;
-          const turn = back ? -1 : 1;
+          const turn = back && turns ? -1 : 1;
           for (let k = 0; k < 3; k++) {
             const v = idx[t * 3 + k] * 3;
             T[k * 6] = wp[v];
@@ -867,8 +869,8 @@ export class Rasterizer {
         this.loadScreen(1, i1, cl, wn, wp, colors, uvs, og, on);
         this.loadScreen(2, i2, cl, wn, wp, colors, uvs, og, on);
         if (this.paint) placeOnPaint(this.scr, spots!, i0, i1, i2);
-        if (deferred) this.defer(0, 1, 2, mat, back, wire);
-        else this.fill(0, 1, 2, mat, back, wire);
+        if (deferred) this.defer(0, 1, 2, mat, back && turns, wire);
+        else this.fill(0, 1, 2, mat, back && turns, wire);
       } else {
         const A = this.clipA;
         loadClip(A, 0, i0, cl, wn, wp, colors, uvs, og, on);
@@ -878,8 +880,8 @@ export class Rasterizer {
         const n2 = this.clipPolygon(3);
         for (let j = 0; j < n2; j++) this.projectClip(j);
         for (let j = 1; j + 1 < n2; j++)
-          if (deferred) this.defer(0, j, j + 1, mat, back, 0);
-          else this.fill(0, j, j + 1, mat, back, 0);
+          if (deferred) this.defer(0, j, j + 1, mat, back && turns, 0);
+          else this.fill(0, j, j + 1, mat, back && turns, 0);
       }
     }
   }
