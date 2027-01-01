@@ -1,3 +1,4 @@
+import type { MeshPaint } from '../paint/mesh-paint';
 import type { Mat4 } from '../math/types';
 import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
 import type {
@@ -48,6 +49,10 @@ export interface FramePreview {
   curves?: ReadonlyMap<string, FCurve | null>;
   /** Objects by id: the tracks of clips they (and their data) play. */
   tracks?: ReadonlyMap<string, readonly NlaTrackData[]>;
+  /** Mesh datablocks by id: paintings shown in place of the stored ones, or of meshes that have none yet. */
+  paints?: ReadonlyMap<string, MeshPaint>;
+  /** Armature objects by id that are shown at rest, whatever pose they have: their skeleton is edited. */
+  rest?: ReadonlySet<string>;
 }
 
 /** Options of a {@link FrameState}. */
@@ -304,6 +309,9 @@ export class FrameState {
   readonly simulated: ReadonlyMap<string, Mat4> | null;
   private readonly lying: LyingThings | null;
 
+  /** Armatures shown at rest (FramePreview.rest). */
+  private readonly atRest: ReadonlySet<string> | null;
+
   constructor(
     readonly doc: SceneDoc,
     readonly frame: number,
@@ -311,6 +319,7 @@ export class FrameState {
     simulated: ReadonlyMap<string, Mat4> | null = null,
     options: FrameStateOptions = {},
   ) {
+    this.atRest = options.preview?.rest ?? null;
     const released = options.unsimulated;
     this.lying = options.lying === undefined ? lyingThings(doc) : options.lying;
     this.simulated =
@@ -493,11 +502,12 @@ export class FrameState {
     const known = this.poseEvals.get(id);
     if (known !== undefined) return known;
     const o = this.object(id);
-    const arm = o?.type === 'ARMATURE' && o.data ? this.armature(o.data) : null;
-    if (!o || !arm) {
+    const stored = o?.type === 'ARMATURE' && o.data ? this.armature(o.data) : null;
+    if (!o || !stored) {
       this.poseEvals.set(id, null);
       return null;
     }
+    const arm = this.atRest?.has(id) ? { ...stored, pose_position: 'REST' as const } : stored;
     const armatureMatrix = this.world(id);
     if (!armatureMatrix) return null;
     let ev = this.poseEvals.get(id);

@@ -1,18 +1,18 @@
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
 import { cross3, normalize3, transformPoint3 } from '../math/vec3';
-import { invert4, normalMatrix4 } from '../math/mat4';
+import { determinant4, invert4, normalMatrix4 } from '../math/mat4';
 import { transformDirection3 } from '../math/vec3';
-import { cloneMesh } from '../mesh/types';
+import { cloneMesh, type MeshData } from '../mesh/types';
 import { selectedVertexSet } from '../mesh/selection';
 import { computeVertexNormals } from '../mesh/normals';
 import { fattenDirections, loopCircle, loopFlatten, loopRelax, loopSpace } from '../mesh/ops';
+import type { MeshOpResult } from '../mesh/ops/types';
 import { bend, pushPull, randomMoves, shear, toSphere, type VertexShape } from '../mesh/ops/shape';
 import type { OperatorContext } from './context';
 import { OperatorError } from './context';
 import { vec3, type EditTarget } from './helpers';
-import { dirToLocal, meshToolRegistrar, WORLD, type MeshToolResult } from './mesh-edit-base';
-import { lengthToLocal } from './mesh-cut';
+import { meshToolRegistrar, WORLD, type MeshToolResult } from './mesh-edit-base';
 import type { OperatorRegistry } from './registry';
 import { proportionalOf, proportionalParams, proportionalWeights, selectionPivot } from './transform';
 
@@ -25,6 +25,17 @@ const AXIS: Readonly<Record<string, Vec3>> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0
 const axisEnum = z.enum(['X', 'Y', 'Z']);
 const PROPORTIONAL = ' With use_proportional_edit vertices around take part.';
 const centerParam = vec3.optional().describe(`The middle in ${WORLD}; without it the pivot point`);
+
+/** The edit mesh with its vertices where they are in the world. */
+function worldMesh(t: EditTarget): MeshData {
+  const P = t.mesh.positions;
+  const positions = new Array<number>(P.length);
+  for (let i = 0; i < P.length; i += 3) {
+    const q = transformPoint3(t.matrix, [P[i], P[i + 1], P[i + 2]]);
+    for (let k = 0; k < 3; k++) positions[i + k] = q[k];
+  }
+  return { ...t.mesh, positions };
+}
 
 /** Moves the selected vertices by a function of their place in the world. */
 function shaped(
@@ -86,14 +97,14 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       ...proportionalParams,
     }),
     run(ctx, t, p) {
-      const dirs = fattenDirections(t.mesh, t.selection, p.use_even_offset);
-      const nm = normalMatrix4(t.matrix);
-      return shaped(ctx, t, p, () => (q, v) => {
-        const d: Vec3 = [dirs[v * 3], dirs[v * 3 + 1], dirs[v * 3 + 2]];
-        const l = Math.hypot(...d);
-        const w = normalize3(transformDirection3(nm, d));
-        return [q[0] + w[0] * l * p.value, q[1] + w[1] * l * p.value, q[2] + w[2] * l * p.value];
-      });
+      const dirs = fattenDirections(worldMesh(t), t.selection, p.use_even_offset);
+      // (a mirrored object turns its faces inside out in the world)
+      const s = determinant4(t.matrix) < 0 ? -p.value : p.value;
+      return shaped(ctx, t, p, () => (q, v) => [
+        q[0] + dirs[v * 3] * s,
+        q[1] + dirs[v * 3 + 1] * s,
+        q[2] + dirs[v * 3 + 2] * s,
+      ]);
     },
   });
 
@@ -223,10 +234,23 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
   const influence = z.number().min(0).max(1).default(1).describe('How much of the way the vertices go');
   const LOOPS =
     ' Works on the selected edge loops, or on the border of selected faces; vertices inside the border follow.';
-  const loops = (r: MeshToolResult & { moved: number; loops: number }): MeshToolResult => ({
-    ...r,
-    info: { moved_vertices: r.moved, loops: r.loops },
-  });
+  /** Runs a loop tool on the mesh as it lies in the world, so that a circle is round there. */
+  const loops = (
+    t: EditTarget,
+    run: (world: MeshData) => MeshOpResult & { moved: number; loops: number },
+  ): MeshToolResult => {
+    const world = worldMesh(t);
+    const r = run(world);
+    const inv = invert4(t.matrix);
+    const mesh = cloneMesh(t.mesh);
+    const [P, Q] = [world.positions, r.mesh.positions];
+    for (let i = 0; i < P.length; i += 3)
+      if (P[i] !== Q[i] || P[i + 1] !== Q[i + 1] || P[i + 2] !== Q[i + 2]) {
+        const l = transformPoint3(inv, [Q[i], Q[i + 1], Q[i + 2]]);
+        for (let k = 0; k < 3; k++) mesh.positions[i + k] = l[k];
+      }
+    return { mesh, selection: r.selection, info: { moved_vertices: r.moved, loops: r.loops } };
+  };
 
   edit({
     id: 'mesh.looptools_circle',
@@ -247,9 +271,9 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       influence,
     }),
     run: (_ctx, t, p) =>
-      loops(
-        loopCircle(t.mesh, t.selection, {
-          radius: p.radius === undefined ? undefined : lengthToLocal(t, p.radius),
+      loops(t, (m) =>
+        loopCircle(m, t.selection, {
+          radius: p.radius,
           regular: p.regular,
           flatten: p.flatten,
           influence: p.influence,
@@ -268,11 +292,8 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       influence,
     }),
     run: (_ctx, t, p) =>
-      loops(
-        loopFlatten(t.mesh, t.selection, {
-          normal: p.normal && dirToLocal(t, p.normal),
-          influence: p.influence,
-        }),
+      loops(t, (m) =>
+        loopFlatten(m, t.selection, { normal: p.normal as Vec3 | undefined, influence: p.influence }),
       ),
   });
 
@@ -287,7 +308,7 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
       influence,
     }),
     run: (_ctx, t, p) =>
-      loops(loopRelax(t.mesh, t.selection, { iterations: p.iterations, influence: p.influence })),
+      loops(t, (m) => loopRelax(m, t.selection, { iterations: p.iterations, influence: p.influence })),
   });
 
   edit({
@@ -296,6 +317,6 @@ export function registerMeshShapeOperators(reg: OperatorRegistry): void {
     description:
       'Spread the vertices of the selected loops evenly along them; the ends of open ones stay.' + LOOPS,
     schema: z.object({ influence }),
-    run: (_ctx, t, p) => loops(loopSpace(t.mesh, t.selection, { influence: p.influence })),
+    run: (_ctx, t, p) => loops(t, (m) => loopSpace(m, t.selection, { influence: p.influence })),
   });
 }

@@ -11,7 +11,7 @@ import { flushSelection, selectedVertexSet } from '../mesh/selection';
 import { carryVertexLayers, tracingVertices, vertexTraceOf } from '../mesh/trace';
 import { DESK_PROPS } from '../desk/props';
 import { FrameState } from '../eval/frame-state';
-import type { OperatorContext } from './context';
+import type { EditorMode, OperatorContext } from './context';
 import { OperatorError } from './context';
 
 export const vec3 = z.tuple([z.number(), z.number(), z.number()]);
@@ -75,9 +75,17 @@ export function resolveObjectIds(ctx: OperatorContext, refs: string[] | undefine
   });
 }
 
-/** Object Mode, or Pose Mode, which changes no mesh and holds nothing that is not stored. */
+/** Modes that hold nothing which is not stored: operators on objects work in them as in Object Mode. */
+const STORED_MODES: ReadonlySet<EditorMode> = new Set([
+  'OBJECT',
+  'POSE',
+  'TEXTURE_PAINT',
+  'WEIGHT_PAINT',
+  'EDIT_ARMATURE',
+]);
+
 export function pollObjectMode(ctx: OperatorContext): true | string {
-  return ctx.state.mode === 'OBJECT' || ctx.state.mode === 'POSE' ? true : 'Operator requires Object Mode';
+  return STORED_MODES.has(ctx.state.mode) ? true : 'Operator requires Object Mode';
 }
 
 export function pollHasSelection(ctx: OperatorContext): true | string {
@@ -135,13 +143,35 @@ export function editingMesh<T>(doc: SceneDoc, meshId: string, mesh: MeshData, ru
 
 /** Stores the result of a tool, with the weights and shape keys its vertices take over. */
 export function setEditedMesh(doc: SceneDoc, meshId: string, before: MeshData, mesh: MeshData): void {
-  const trace = vertexTraceOf(mesh);
-  const layers = trace && { groups: doc.getVertexGroups(meshId), keys: doc.getShapeKeys(meshId) };
+  const layers = layersFor(doc, meshId, before, mesh);
   doc.setMesh(meshId, mesh);
-  if (!layers) return;
-  const next = carryVertexLayers(layers, before, mesh, trace);
-  if (next.groups.length) doc.setVertexGroups(meshId, next.groups);
-  if (next.keys.length) doc.setShapeKeys(meshId, next.keys);
+  layers(meshId);
+}
+
+/** Stores a part a tool took off a mesh as a mesh of its own, with its weights and shape keys. */
+export function addPartMesh(
+  doc: SceneDoc,
+  name: string,
+  from: string,
+  before: MeshData,
+  part: MeshData,
+): string {
+  const layers = layersFor(doc, from, before, part);
+  const id = doc.addMesh(name, part);
+  layers(id);
+  return id;
+}
+
+/** Reads what the vertices of a tool's result take over from the mesh `from`; the function writes it. */
+function layersFor(doc: SceneDoc, from: string, before: MeshData, after: MeshData): (to: string) => void {
+  const trace = vertexTraceOf(after);
+  if (!trace) return () => {};
+  const layers = { groups: doc.getVertexGroups(from), keys: doc.getShapeKeys(from) };
+  const next = carryVertexLayers(layers, before, after, trace);
+  return (to) => {
+    if (next.groups.length) doc.setVertexGroups(to, next.groups);
+    if (next.keys.length) doc.setShapeKeys(to, next.keys);
+  };
 }
 
 /** Writes an edited mesh back to the document and updates the (flushed) edit selection. */

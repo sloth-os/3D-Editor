@@ -3,7 +3,17 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { MeshSelection, SelectMode } from '../mesh/selection';
 import { emptySelection } from '../mesh/selection';
 
-export type EditorMode = 'OBJECT' | 'EDIT' | 'SCULPT' | 'VERTEX_PAINT' | 'POSE';
+export const EDITOR_MODES = [
+  'OBJECT',
+  'EDIT',
+  'SCULPT',
+  'VERTEX_PAINT',
+  'POSE',
+  'TEXTURE_PAINT',
+  'WEIGHT_PAINT',
+  'EDIT_ARMATURE',
+] as const;
+export type EditorMode = (typeof EDITOR_MODES)[number];
 export type PivotPoint =
   'MEDIAN_POINT' | 'BOUNDING_BOX_CENTER' | 'CURSOR' | 'INDIVIDUAL_ORIGINS' | 'ACTIVE_ELEMENT';
 export type TransformOrientation = 'GLOBAL' | 'LOCAL' | 'NORMAL' | 'VIEW';

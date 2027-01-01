@@ -90,10 +90,55 @@ export function bleedPaint(p: PaintPixels, atlas: Pick<SurfaceAtlas, 'bleedTo' |
   }
 }
 
+/** For every covered texel of an atlas (its place in the lists) the texels that take over its colour. */
+export interface BleedTargets {
+  start: Int32Array;
+  to: Int32Array;
+}
+const targets = new WeakMap<object, BleedTargets>();
+
+export function bleedTargets(
+  atlas: Pick<SurfaceAtlas, 'texels' | 'bleedTo' | 'bleedFrom' | 'size'>,
+): BleedTargets {
+  let t = targets.get(atlas);
+  if (t) return t;
+  const { texels, bleedTo, bleedFrom, size } = atlas;
+  const place = new Int32Array(size * size).fill(-1);
+  for (let k = 0; k < texels.length; k++) place[texels[k]!] = k;
+  const start = new Int32Array(texels.length + 1);
+  for (const from of bleedFrom) start[place[from]! + 1]!++;
+  for (let k = 0; k < texels.length; k++) start[k + 1]! += start[k]!;
+  const to = new Int32Array(bleedTo.length);
+  const next = start.slice();
+  for (let i = 0; i < bleedTo.length; i++) to[next[place[bleedFrom[i]!]!]!++] = bleedTo[i]!;
+  targets.set(atlas, (t = { start, to }));
+  return t;
+}
+
+/** `bleedPaint` for some covered texels only (places in the atlas's lists). */
+export function bleedTexels(
+  p: PaintPixels,
+  atlas: Pick<SurfaceAtlas, 'texels' | 'bleedTo' | 'bleedFrom' | 'size'>,
+  index: Int32Array,
+): void {
+  const { start, to } = bleedTargets(atlas);
+  for (const k of index) {
+    const from = atlas.texels[k]! * 3;
+    for (let i = start[k]!; i < start[k + 1]!; i++) {
+      const o = to[i]! * 3;
+      for (let c = 0; c < 3; c++) {
+        p.keep[o + c] = p.keep[from + c]!;
+        p.add[o + c] = p.add[from + c]!;
+      }
+    }
+  }
+}
+
 /** sRGB byte → 16 bits of linear light, and back (the nearest byte). */
 const TO_LINEAR = Uint16Array.from({ length: 256 }, (_, i) => Math.round(srgbToLinear(i / 255) * FULL));
 let toByte: Uint8Array | null = null;
-function byteTable(): Uint8Array {
+/** The nearest sRGB byte of 16 bits of linear light. */
+export function byteTable(): Uint8Array {
   if (toByte) return toByte;
   toByte = new Uint8Array(FULL + 1);
   let b = 0;

@@ -51,8 +51,8 @@ function sourceOf(ctx: OperatorContext, ref: string, map?: Record<string, string
   if (a) return clipSource(a, a.skeleton ?? skeletonFor(ctx, a), map);
   const o = doc.resolveObject(ref);
   if (o) return armatureSource(doc, o, map);
-  const known = libraryClip(lower.trim().replace(/[\s-]+/g, '_'));
-  const s = known ? librarySource(known.id, doc.getScene().fps) : null;
+  const id = lower.trim().replace(/[\s-]+/g, '_');
+  const s = librarySource(libraryClip(id)?.id ?? id, doc.getScene().fps);
   if (s) return s;
   const takes = all.filter((x) => x.skeleton).map((x) => x.name);
   throw new OperatorError(
@@ -271,7 +271,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           .string()
           .min(1)
           .describe(
-            "A clip (mocap.import), an armature or actor of the scene, or a clip of the library ('wave')",
+            "A clip (mocap.import), an armature or actor of the scene, or a clip of the library ('wave'), or 'walk' or 'run' straight ahead",
           ),
         actor: objectRef.describe('Who does it: actor, character, or armature with a human skeleton'),
         frame: wholeFrame.optional().describe('Frame it begins (default: the current one)'),

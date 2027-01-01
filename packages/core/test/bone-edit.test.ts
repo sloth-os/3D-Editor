@@ -6,6 +6,10 @@ import {
   decodeFloat32,
   defaultBone,
   dissolveBones,
+  dragBoneEnds,
+  humanSkeleton,
+  otherSide,
+  shortBones,
   divideWeights,
   mapBoneEnds,
   mirroredBone,
@@ -323,5 +327,90 @@ describe('armature.*', () => {
     });
     const r = t.ok('armature.bones_set', { object: 'Rig', bones: [{ bone: 'Tip', tail: [1, 0, 1] }] });
     expect(r.warnings.join()).toMatch(/Tip/);
+  });
+});
+
+describe('dragging ends with the other side', () => {
+  const bones = humanSkeleton(1.7);
+  const by = (list: readonly BoneData[], n: string) => list.find((b) => b.name === n)!;
+  const up = (p: Readonly<Vec3>): Vec3 => [p[0] + 0.05, p[1], p[2] + 0.1];
+
+  it('moves the twin as the mirror image, joints as one', () => {
+    const r = dragBoneEnds(bones, [{ bone: 'forearm.L', end: 'TAIL' }], up, true);
+    const [l, o] = [by(r, 'forearm.L').tail, by(r, 'forearm.R').tail];
+    expect(l[2]).toBeCloseTo(by(bones, 'forearm.L').tail[2] + 0.1);
+    expect(o).toEqual([-l[0], l[1], l[2]]);
+    expect(by(r, 'hand.R').head).toEqual(o);
+    expect(by(r, 'hand.R').use_connect).toBe(true);
+    // the same joint by its other end
+    expect(dragBoneEnds(bones, [{ bone: 'hand.L', end: 'HEAD' }], up, true)).toEqual(r);
+    // alone without `mirror`
+    const alone = dragBoneEnds(bones, [{ bone: 'forearm.L', end: 'TAIL' }], up);
+    expect(by(alone, 'forearm.R').tail).toEqual(by(bones, 'forearm.R').tail);
+  });
+
+  it('moves both sides once when both are chosen, and the middle as it is', () => {
+    const ends = ['foot.L', 'foot.R', 'head'].map((bone) => ({ bone, end: 'TAIL' as const }));
+    const r = dragBoneEnds(bones, ends, up, true);
+    for (const e of ends) expect(by(r, e.bone).tail).toEqual(up(by(bones, e.bone).tail));
+  });
+});
+
+describe('a human skeleton to begin with', () => {
+  it('is as tall as asked, the same on both sides, and named for clips', () => {
+    const t = handSession();
+    const r = t.ok('object.armature_add', { name: 'Rig', preset: 'HUMAN', height: 2, location: [0, 0, 0] });
+    const arm = t.doc.getArmature(r.armature as string)!;
+    expect(Math.max(...arm.bones.map((b) => b.tail[2]))).toBeCloseTo(2);
+    for (const b of arm.bones) {
+      const twin = arm.bones.find((x) => x.name === otherSide(b.name))!;
+      expect(twin.head[0]).toBeCloseTo(-b.head[0]);
+      expect(twin.head[2]).toBeCloseTo(b.head[2]);
+    }
+    expect(shortBones(arm.bones)).toEqual([]);
+    expect(Object.keys(t.doc.resolveObject('Rig')!.pose!.bones)).toEqual(arm.bones.map((b) => b.name));
+  });
+
+  it('stands in a body: as tall as its mesh, in its place', () => {
+    const t = handSession();
+    t.ok('mesh.primitive_cube_add', { size: 1, location: [3, 1, 1.2], scale: [0.5, 0.3, 1.4] });
+    const { object } = t.ok('object.armature_add', { name: 'Rig', preset: 'HUMAN', inside: 'Cube' });
+    const o = t.doc.getObject(object as string)!;
+    [3, 1, 0.5].forEach((v, k) => expect(o.location[k]).toBeCloseTo(v, 6));
+    const arm = t.doc.getArmature(o.data!)!;
+    expect(Math.max(...arm.bones.map((b) => b.tail[2]))).toBeCloseTo(1.4, 6);
+    expect(t.run('object.armature_add', { preset: 'HUMAN', inside: 'Rig' }).ok).toBe(false);
+  });
+
+  it('walks and runs by the library, its feet on the ground, whichever way its arms are held', () => {
+    for (const [arms, source] of [
+      ['A', 'walk'],
+      ['T', 'run'],
+    ] as const) {
+      const t = handSession();
+      t.ok('object.armature_add', { name: 'Rig', preset: 'HUMAN', height: 1.2, arms, location: [0, 0, 0] });
+      const r = t.ok('mocap.retarget', { source, actor: 'Rig', frame: 1 });
+      expect(r.travelled_m as number).toBeGreaterThan(3);
+      const feet = r.feet as { slid_m: number; sunk_m: number };
+      expect(feet.slid_m).toBeLessThan(0.12); // (over the whole way)
+      expect(feet.sunk_m).toBeLessThan(0.03);
+      expect((r.steps as unknown[]).length).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe('a skeleton shown at rest', () => {
+  it('is a preview: the pose that is stored stays', () => {
+    const t = handSession();
+    const { object } = t.ok('object.armature_add', { name: 'Rig', preset: 'HUMAN' });
+    const id = object as string;
+    t.ok('pose.bone_transform_set', { object: 'Rig', bone: 'forearm.L', rotation_euler: [1, 0, 0] });
+    const at = (rest: boolean) =>
+      new FrameState(t.doc, 1, null, rest ? { preview: { rest: new Set([id]) } } : {})
+        .pose(id)!
+        .bones.get('hand.L')!.head;
+    expect(at(true)).not.toEqual(at(false));
+    const hand = t.doc.getArmature(t.doc.getObject(id)!.data!)!.bones.find((b) => b.name === 'hand.L')!;
+    at(true).forEach((v, k) => expect(v).toBeCloseTo(hand.head[k]));
   });
 });

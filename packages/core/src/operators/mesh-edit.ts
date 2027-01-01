@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
+import type { MeshData } from '../mesh/types';
 import { emptySelection } from '../mesh/selection';
+import { buildTopology } from '../mesh/topology';
 import {
   bevel,
   bridgeEdgeLoops,
@@ -54,7 +56,15 @@ import {
 import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
 import { defineOperator, type OperatorRegistry } from './registry';
-import { commitEdit, editTarget, pollEditMesh, vec3, worldToLocal } from './helpers';
+import {
+  addPartMesh,
+  commitEdit,
+  editingMesh,
+  editTarget,
+  pollEditMesh,
+  vec3,
+  worldToLocal,
+} from './helpers';
 import { dirToLocal, edgePair, meshEditSummary, meshToolRegistrar, WORLD } from './mesh-edit-base';
 
 /*
@@ -546,12 +556,14 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
       poll: pollEditMesh,
       execute(ctx, p) {
         const t = editTarget(ctx);
-        const { mesh, parts } = separateMesh(t.mesh, t.selection, p.type);
+        const { mesh, parts } = editingMesh(ctx.doc, t.meshId, t.mesh, () =>
+          separateMesh(t.mesh, t.selection, p.type),
+        );
         const meshName = ctx.doc.getMeshBlock(t.meshId)?.name ?? t.object.name;
         const objects: string[] = [];
         for (const part of parts) {
           const { id: _id, ...rest } = t.object;
-          const data = ctx.doc.addMesh(meshName, part);
+          const data = addPartMesh(ctx.doc, meshName, t.meshId, t.mesh, part);
           ctx.doc.copyMeshPaint(t.meshId, data);
           objects.push(
             ctx.doc.addObject({
@@ -718,14 +730,23 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
     id: 'mesh.symmetrize',
     label: 'Symmetrize',
     description:
-      'Make the mesh symmetric across a local axis plane through the object origin: the selected faces (all if none) are cut at the plane and the source half is mirrored onto the other side (NEGATIVE_X copies -X onto +X, ...). Vertices within threshold of the plane are merged.',
+      'Make the mesh symmetric across a local axis plane through the object origin: the selected faces (all if none) are cut at the plane and the source half is mirrored onto the other side (NEGATIVE_X copies -X onto +X, ...). Vertices within threshold of the plane are merged, and a half that is closed in the plane is opened there, so no wall is left inside.',
     schema: z.object({
       direction: z
         .enum(['NEGATIVE_X', 'POSITIVE_X', 'NEGATIVE_Y', 'POSITIVE_Y', 'NEGATIVE_Z', 'POSITIVE_Z'])
         .default('NEGATIVE_X'),
       threshold: z.number().min(0).max(10).default(0.0001),
     }),
-    run: (_ctx, t, p) => symmetrize(t.mesh, t.selection, p.direction, p.threshold),
+    run(_ctx, t, p) {
+      const r = symmetrize(t.mesh, t.selection, p.direction, p.threshold);
+      const crowded = (m: MeshData) => buildTopology(m).edgeFaces.filter((l) => l.length > 2).length;
+      // (what was selected lies over what was not)
+      const warnings =
+        t.selection.faces.size && crowded(r.mesh) > crowded(t.mesh)
+          ? ['The mirrored faces lie over faces that were not selected there: select both sides, or nothing']
+          : [];
+      return { ...r, info: { warnings } };
+    },
   });
 
   edit({

@@ -420,6 +420,11 @@ const RENDER_BUFFERS = new WeakMap<MeshData, RenderBuffers>();
 /** Largest output image (pixels) and supersampled buffer (samples) the renderer accepts. */
 const MAX_PIXELS = 4096 * 4096;
 const MAX_SAMPLES = 4096 * 4096;
+/**
+ * The same for pictures of the film, which are looked at large: 4 × 4 samples a pixel at 1080p, 3 × 3 at
+ * 1440p, 2 × 2 at 2160p.
+ */
+const MAX_FILM_SAMPLES = 7680 * 4320;
 
 const DEFAULT_SURFACE: SurfaceMaterial = {
   r: 0.8,
@@ -806,7 +811,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   if (!(width >= 1 && height >= 1)) throw new Error('Render width and height must be at least 1');
   if (width * height > MAX_PIXELS)
     throw new Error(`Render size ${width}×${height} exceeds the ${MAX_PIXELS} pixel limit`);
-  const k = supersampling(width, height, opts.samples);
+  const k = supersampling(width, height, opts);
   const frame = opts.frame ?? doc.getScene().frame_start;
   const scene = (opts.evaluator ?? new SceneEvaluator(doc)).evaluate(frame, {
     forRender: true,
@@ -1721,7 +1726,7 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   const width = Math.round(opts.width);
   const height = Math.round(opts.height);
   if (!(width >= 1 && height >= 1)) return 0;
-  const k = supersampling(width, height, opts.samples);
+  const k = supersampling(width, height, opts);
   const n = width * height;
   const samples = n * k * k;
   const solid = opts.shading === 'SOLID' || opts.look === 'solid';
@@ -1808,12 +1813,18 @@ function filmShadowMapBytes(
   return seen.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
 }
 
-/** Samples per pixel side of a RASTER render: `samples` as 1, 2 or 4, less when the buffer would be too large. */
-function supersampling(width: number, height: number, samples: number | undefined): number {
-  let k = samples ?? 2;
-  k = k >= 4 ? 4 : k >= 2 ? 2 : 1;
-  while (k > 1 && width * height * k * k > MAX_SAMPLES) k = k === 4 ? 2 : 1;
-  return k;
+/**
+ * Samples per pixel side of a RASTER render: `samples` as 1, 2 or 4, in a picture of the film (`filmLight`) as
+ * 3 too; less when the buffer would be too large.
+ */
+export function supersampling(
+  width: number,
+  height: number,
+  { samples = 2, filmLight }: Pick<SoftwareRenderOptions, 'samples' | 'filmLight'>,
+): number {
+  const most = filmLight ? MAX_FILM_SAMPLES : MAX_SAMPLES;
+  const sides = filmLight ? [4, 3, 2] : [4, 2];
+  return sides.find((k) => k <= samples && width * height * k * k <= most) ?? 1;
 }
 
 /** The place of a shadow map for shadows of the film camera. */

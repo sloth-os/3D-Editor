@@ -42,3 +42,4 @@ export {
 export * from './weight-paint';
 export * from './bone-edit';
 export * from './rig';
+export * from './human-skeleton';

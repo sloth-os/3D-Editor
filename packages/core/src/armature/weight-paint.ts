@@ -18,6 +18,31 @@ export interface WeightDab {
 export const WEIGHT_BLENDS = ['MIX', 'ADD', 'SUBTRACT', 'SMOOTH'] as const;
 export type WeightBlend = (typeof WEIGHT_BLENDS)[number];
 
+/** Points of one stroke at most. */
+export const MAX_WEIGHT_POINTS = 4000;
+
+/** Unit normals of the vertices, in the space of the positions × scale. */
+export function skinNormals(mesh: MeshData, scale: Vec3): Float32Array {
+  const P = mesh.positions;
+  const out = new Float32Array(P.length);
+  const at = (v: number, k: number) => P[v * 3 + k]! * scale[k]!;
+  for (const f of mesh.faces)
+    for (let i = 1; i + 1 < f.length; i++) {
+      const [a, b, c] = [f[0]!, f[i]!, f[i + 1]!];
+      const e = [0, 1, 2].map((k) => at(b, k) - at(a, k));
+      const g = [0, 1, 2].map((k) => at(c, k) - at(a, k));
+      const n = [e[1]! * g[2]! - e[2]! * g[1]!, e[2]! * g[0]! - e[0]! * g[2]!, e[0]! * g[1]! - e[1]! * g[0]!];
+      for (const v of [a, b, c]) for (let k = 0; k < 3; k++) out[v * 3 + k]! += n[k]!;
+    }
+  for (let i = 0; i < out.length; i += 3) {
+    const l = Math.sqrt(out[i]! ** 2 + out[i + 1]! ** 2 + out[i + 2]! ** 2) || 1;
+    out[i]! /= l;
+    out[i + 1]! /= l;
+    out[i + 2]! /= l;
+  }
+  return out;
+}
+
 /** Neighbours of every vertex along edges: those of vertex v are `list[start[v]] … list[start[v + 1] − 1]`. */
 export interface VertexNeighbours {
   start: Uint32Array;
@@ -224,6 +249,45 @@ export function limitWeights(groups: readonly Float32Array[], most: number, leas
     for (const i of on) groups[i]![v] = keep.includes(i) ? (groups[i]![v]! * sum) / left : 0;
   }
   return changed;
+}
+
+/** What a stroke does to a skin, besides where it goes. */
+export interface SkinStroke {
+  weight: number;
+  blend: WeightBlend;
+  /** Needed for SMOOTH. */
+  neighbours?: VertexNeighbours;
+  /** The groups that share a sum of 1 (those of bones); null: only the painted one changes. */
+  share: readonly number[] | null;
+  /** Of those, the ones that keep their weights. */
+  locked?: ReadonlySet<number>;
+}
+
+/**
+ * One stroke on one group of a skin: the groups after it (those it leaves as they were are the same arrays), and
+ * how many vertices no other bone holds, which stay whole with this one.
+ */
+export function strokeSkin(
+  groups: readonly Float32Array[],
+  painted: number,
+  coverage: ArrayLike<number>,
+  o: SkinStroke,
+): { groups: Float32Array[]; alone: number } {
+  const out = [...groups];
+  out[painted] = strokeWeights(groups[painted]!, coverage, o.weight, o.blend, o.neighbours);
+  if (!o.share?.includes(painted)) return { groups: out, alone: 0 };
+  for (const i of o.share) {
+    const g = groups[i]!;
+    if (i !== painted && g.some((w, v) => w > 0 && coverage[v]! > 0)) out[i] = g.slice();
+  }
+  const fixed = new Set(o.share.flatMap((i, k) => (i !== painted && o.locked?.has(i) ? [k] : [])));
+  const alone = shareRest(
+    o.share.map((i) => out[i]!),
+    o.share.indexOf(painted),
+    coverage,
+    fixed,
+  );
+  return { groups: out, alone };
 }
 
 /** The same name on the other side of a body: `Arm.L` → `Arm.R`, `LeftHand` → `RightHand`; itself when it has no side. */

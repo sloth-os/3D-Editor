@@ -27,7 +27,7 @@ import { faceNormal } from '../mesh/normals';
 import { selectAllElements, selectionFromVerts } from '../mesh/selection';
 import { SceneEvaluator, type EvaluatedScene } from '../eval/evaluate';
 import type { OperatorContext } from './context';
-import { OperatorError } from './context';
+import { EDITOR_MODES, OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
 import { armatureOf } from '../armature/rig';
 import { DESK_PROPS } from '../desk/props';
@@ -1416,22 +1416,36 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       id: 'object.mode_set',
       label: 'Set Object Mode',
       description:
-        'Switch interaction mode (OBJECT, EDIT, SCULPT, VERTEX_PAINT; POSE to pose the bones of an armature). ' +
-        'toggle=true switches back to OBJECT if already in the mode.',
+        'Switch interaction mode (OBJECT, EDIT, SCULPT, VERTEX_PAINT; POSE to pose the bones of an armature; ' +
+        'TEXTURE_PAINT and WEIGHT_PAINT to paint a mesh by hand; EDIT on an armature, or EDIT_ARMATURE, to change ' +
+        'its bones at rest). toggle=true switches back to OBJECT if already in the mode.',
       category: 'Object',
       undo: false,
       schema: z.object({
-        mode: z.enum(['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'POSE']).default('OBJECT'),
+        mode: z.enum(EDITOR_MODES).default('OBJECT'),
         toggle: z.boolean().default(false),
       }),
       execute(ctx, p) {
         let mode = p.mode;
+        const a = activeObject(ctx);
+        if (mode === 'EDIT' && a?.type === 'ARMATURE') mode = 'EDIT_ARMATURE';
         if (p.toggle && ctx.state.mode === mode) mode = 'OBJECT';
         if (mode === 'OBJECT') {
           ctx.state.mode = 'OBJECT';
           return;
         }
-        const a = activeObject(ctx);
+        if (mode === 'EDIT_ARMATURE') {
+          const rig = a && armatureOf(ctx.doc, a);
+          if (!rig)
+            throw new OperatorError(
+              'There is no skeleton to edit: select an armature, or a part that follows its bones',
+              'POLL_FAILED',
+            );
+          ctx.state.mode = mode;
+          ctx.state.activeId = rig.id;
+          ctx.state.selectedIds = [rig.id];
+          return;
+        }
         if (mode === 'POSE') {
           const rig = a && armatureOf(ctx.doc, a);
           if (!rig)
@@ -1446,6 +1460,11 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         }
         if (!a || a.type !== 'MESH')
           throw new OperatorError(`${mode} mode requires an active mesh object`, 'POLL_FAILED');
+        if (mode === 'WEIGHT_PAINT' && !armatureOf(ctx.doc, a) && !ctx.doc.getVertexGroups(a.data!).length)
+          throw new OperatorError(
+            `'${a.name}' follows no bones: bind it to an armature first (object.parent_set with ARMATURE_AUTO)`,
+            'POLL_FAILED',
+          );
         if (mode === 'EDIT') enterEditMode(ctx, a.id);
         else {
           ctx.state.mode = mode;

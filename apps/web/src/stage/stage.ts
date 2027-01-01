@@ -19,6 +19,7 @@ import {
   boneShapes,
   chosenShapeAt,
   followedBone,
+  nearestMiddle,
   nearestShape,
   projectShapes,
   shapesInRect,
@@ -320,7 +321,8 @@ class Stage implements StageTools {
     if (rig && near && near.distance <= (touch ? 10 : 4)) return { rig, bone: near.name };
     const body = this.bodyAt(p);
     if (body) return body;
-    return rig && near ? { rig, bone: near.name } : null;
+    const bone = near?.name ?? nearestMiddle(this.pixels, p.x, p.y, reach);
+    return rig && bone ? { rig, bone } : null;
   }
 
   private bodyAt(p: ScreenPoint): { rig: ObjectData; bone: string } | null {

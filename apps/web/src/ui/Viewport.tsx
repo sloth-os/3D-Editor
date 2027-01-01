@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { transformPoint3 } from '@3d-editor/core';
+import { transformPoint3, type EditorMode } from '@3d-editor/core';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { ViewportEngine } from '../viewport/engine';
@@ -33,7 +33,7 @@ import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
 import { finishModule } from '../viewport/film-hook';
-import { stageModule } from '../stage/hooks';
+import { modeModules, stageModule, type ModeTools } from '../stage/hooks';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -68,11 +68,16 @@ function BrushSettings({ s }: { s: ProjectSession }) {
 }
 
 const TOOLS: { id: ToolId; icon: IconName; title: string; modes: string[] }[] = [
-  { id: 'select', icon: 'select', title: 'Select Box (W)', modes: ['OBJECT', 'EDIT', 'POSE'] },
+  {
+    id: 'select',
+    icon: 'select',
+    title: 'Select Box (W)',
+    modes: ['OBJECT', 'EDIT', 'POSE', 'EDIT_ARMATURE'],
+  },
   { id: 'cursor', icon: 'cursor', title: '3D Cursor', modes: ['OBJECT', 'EDIT'] },
-  { id: 'move', icon: 'move', title: 'Move', modes: ['OBJECT', 'EDIT', 'POSE'] },
-  { id: 'rotate', icon: 'rotate', title: 'Rotate', modes: ['OBJECT', 'EDIT', 'POSE'] },
-  { id: 'scale', icon: 'scale', title: 'Scale', modes: ['OBJECT', 'EDIT', 'POSE'] },
+  { id: 'move', icon: 'move', title: 'Move', modes: ['OBJECT', 'EDIT', 'POSE', 'EDIT_ARMATURE'] },
+  { id: 'rotate', icon: 'rotate', title: 'Rotate', modes: ['OBJECT', 'EDIT', 'POSE', 'EDIT_ARMATURE'] },
+  { id: 'scale', icon: 'scale', title: 'Scale', modes: ['OBJECT', 'EDIT', 'POSE', 'EDIT_ARMATURE'] },
   { id: 'sculpt_draw', icon: 'brush', title: 'Draw (Ctrl: subtract)', modes: ['SCULPT'] },
   { id: 'sculpt_inflate', icon: 'solid', title: 'Inflate', modes: ['SCULPT'] },
   { id: 'sculpt_smooth', icon: 'wire', title: 'Smooth', modes: ['SCULPT'] },
@@ -170,8 +175,17 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
           { value: 'SCULPT', label: 'Sculpt Mode' },
           { value: 'VERTEX_PAINT', label: 'Vertex Paint' },
           ...(stageModule.load ? [{ value: 'POSE' as const, label: 'Pose Mode' }] : []),
+          ...(Object.entries(modeModules) as [EditorMode, { label: string }][]).map(([value, m]) => ({
+            value,
+            label: m.label,
+          })),
         ]}
-        onChange={(v) => run('object.mode_set', { mode: v }, 'ui')}
+        onChange={(v) => {
+          if (run('object.mode_set', { mode: v }, 'ui')) return;
+          // a refused mode is not shown as if it were on
+          const menu = strip.current?.querySelector<HTMLSelectElement>('[data-testid=mode-select]');
+          if (menu) menu.value = mode;
+        }}
       />
       {mode === 'EDIT' && (
         <div class="btn-group" data-testid="select-mode">
@@ -189,6 +203,9 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
       )}
       <MenuButton label="View" items={VIEW_MENU} />
       {mode === 'POSE' && <MenuButton label="Pose" items={() => viewport.interaction?.stage?.menu() ?? []} />}
+      {modeModules[mode] && (
+        <MenuButton label={modeModules[mode].menu} items={() => viewport.interaction?.tools?.menu() ?? []} />
+      )}
       {(mode === 'SCULPT' || mode === 'VERTEX_PAINT') && <BrushSettings s={s} />}
       {(mode === 'OBJECT' || mode === 'EDIT') && (
         <MenuButton label="Select" items={mode === 'EDIT' ? SELECT_MENU_EDIT : SELECT_MENU_OBJECT} />
@@ -629,6 +646,23 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
   }, [s]);
   const tool = s.view.tool.value;
   const mode = s.state.$mode.value;
+  const [tools, setTools] = useState<ModeTools | null>(null);
+  useEffect(() => {
+    if (!engine || !interaction) return;
+    let made: ModeTools | null = null;
+    let open = true;
+    void modeModules[mode]?.load().then(({ createTools }) => {
+      if (!open || !stageRef.current) return;
+      interaction.tools = made = createTools(engine, s, stageRef.current);
+      setTools(made);
+    });
+    return () => {
+      open = false;
+      made?.dispose();
+      if (interaction.tools === made) interaction.tools = null;
+      setTools(null);
+    };
+  }, [engine, interaction, mode, s]);
   useEffect(() => {
     // pick a tool that exists in the new mode
     const valid = TOOLS.filter((t) => t.modes.includes(mode)).map((t) => t.id);
@@ -661,7 +695,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
       >
         <canvas ref={canvasRef} />
         {stageModule.load && <div class="stage-host" ref={stageRef} />}
-        {s.view.toolbar.value && !filming && (
+        {s.view.toolbar.value && !filming && !tools?.pen && !tools?.ownTools && (
           <div class="toolbar" onPointerDown={(e) => e.stopPropagation()} data-testid="toolbar">
             {TOOLS.filter((t) => t.modes.includes(mode)).map((t) => (
               <button
@@ -722,6 +756,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
             <Icon name="grid" />
           </button>
         </div>
+        {tools?.Bar && !filming && <tools.Bar />}
         {box && (
           <div
             class="selection-rect"

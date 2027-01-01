@@ -160,6 +160,35 @@ export function mapBoneEnds(
   return moveBoneEnds(bones, moves).bones;
 }
 
+/**
+ * The same with the other side going along (x → −x): what is moved of Arm.L is done to Arm.R as its mirror
+ * image. Bones without a side in their names move alone.
+ */
+export function dragBoneEnds(
+  bones: readonly BoneData[],
+  ends: readonly BoneEnd[],
+  map: (p: Readonly<Vec3>) => Vec3,
+  mirror = false,
+): BoneData[] {
+  const moved = mapBoneEnds(bones, ends, map);
+  if (!mirror) return moved;
+  const at = new Map(moved.map((b) => [b.name, b]));
+  const chosen = new Set(ends.map((e) => `${e.end} ${e.bone}`));
+  const moves: Record<string, { head?: Vec3; tail?: Vec3 }> = Object.create(null);
+  for (const e of ends) {
+    const twin = otherSide(e.bone);
+    const b = at.get(e.bone);
+    if (!b || twin === e.bone || !at.has(twin) || chosen.has(`${e.end} ${twin}`)) continue;
+    const k = e.end === 'HEAD' ? 'head' : 'tail';
+    // (a joint of the middle that both arms hang on went already)
+    const parent = k === 'head' && b.use_connect && b.parent !== null ? b.parent : null;
+    if (parent !== null && otherSide(parent) === parent) continue;
+    const [x, y, z] = b[k];
+    (moves[twin] ??= {})[k] = [-x, y, z];
+  }
+  return moveBoneEnds(moved, moves).bones;
+}
+
 export interface ExtrudedBone {
   /** The bone it grows out of, and from which end of it. */
   from: string;

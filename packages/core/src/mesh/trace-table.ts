@@ -40,6 +40,13 @@ class TraceTable {
     if (t) this.table.set(to, { count: t.count, from: t.from.slice() });
   }
 
+  /** `to` has the vertices `verts` of `from`, in this order. */
+  extracted(from: object, to: object, verts: Iterable<number>): void {
+    if (!this.running) return;
+    const t = this.table.get(from);
+    if (t) this.table.set(to, { count: t.count, from: Array.from(verts, (v) => t.from[v]) });
+  }
+
   added(mesh: object, src: readonly number[] = [], weights?: readonly number[]): void {
     if (!this.running) return;
     const t = this.table.get(mesh);

@@ -1,19 +1,20 @@
+import type { Vec3 } from '../../math/types';
 import type { MeshData } from '../types';
-import { cloneMesh, edgeKey, parseEdgeKey, pruneEdgeData } from '../types';
+import { cloneMesh, edgeKey, parseEdgeKey, pruneEdgeData, vertexCount } from '../types';
 import type { MeshSelection } from '../selection';
 import { selectionFromFaces } from '../selection';
 import { buildTopology } from '../topology';
 import type { MeshOpResult } from './types';
+import { cutFaces, linesInPlane } from './face-cut';
 import {
   addVertexFrom,
   allFaceRecs,
   completeSelection,
   type FaceRec,
-  lerpUV,
   pushTo,
   removeUnusedAmong,
   reverseFace,
-  uvOf,
+  UnionFind,
   vpos,
   writeFaces,
 } from './util';
@@ -22,10 +23,27 @@ export type SymmetrizeDirection =
   'NEGATIVE_X' | 'POSITIVE_X' | 'NEGATIVE_Y' | 'POSITIVE_Y' | 'NEGATIVE_Z' | 'POSITIVE_Z';
 
 /**
+ * The faces in the mirror plane less those that close the source half there: between both halves they
+ * would be a wall inside the body.
+ */
+function withoutCaps(inPlane: readonly FaceRec[], source: readonly FaceRec[]): FaceRec[] {
+  const edgesOf = (r: FaceRec): string[] => r.v.map((v, i) => edgeKey(v, r.v[(i + 1) % r.v.length]));
+  const half = new Set(source.flatMap(edgesOf));
+  const parts = new UnionFind(inPlane.length);
+  const at = new Map<string, number[]>();
+  inPlane.forEach((r, i) => edgesOf(r).forEach((k) => pushTo(at, k, i)));
+  for (const l of at.values()) for (const i of l) parts.union(l[0], i);
+  const stands = new Set<number>();
+  for (const [k, l] of at) if (l.length === 1 && !half.has(k)) stands.add(parts.find(l[0]));
+  return inPlane.filter((_, i) => stands.has(parts.find(i)));
+}
+
+/**
  * Symmetrize (Blender Mesh › Symmetrize): the selected faces (all faces when none are selected)
  * are cut at the mirror plane through the object origin, the half on the target side is deleted
  * and replaced by a mirrored copy of the source half (NEGATIVE_X copies −X onto +X, ...).
- * Vertices within `threshold` of the plane are snapped onto it and shared by both halves.
+ * Vertices within `threshold` of the plane are snapped onto it and shared by both halves. A half that is
+ * closed in the plane is opened there, so the body is closed without a wall inside.
  */
 export function symmetrize(
   src: MeshData,
@@ -41,89 +59,44 @@ export function symmetrize(
   const inSel = (f: number) => useAll || s.faces.has(f);
   const coord = (v: number) => src.positions[v * 3 + axis] * sign;
   const side = (v: number) => (coord(v) > threshold ? 1 : coord(v) < -threshold ? -1 : 0);
-  const m = cloneMesh(src);
-  // Snap vertices near the plane.
   const touched = new Set<number>();
   for (let f = 0; f < src.faces.length; f++) if (inSel(f)) for (const v of src.faces[f]) touched.add(v);
-  const wireSel = (a: number, b: number) => useAll || (s.verts.has(a) && s.verts.has(b));
+  const nv = vertexCount(src);
+  // (vertices the cut adds lie on selected wires and faces)
+  const wireSel = (a: number, b: number) =>
+    useAll || ((a >= nv || s.verts.has(a)) && (b >= nv || s.verts.has(b)));
+  const wires: number[] = [];
   for (let i = 0; i + 1 < src.looseEdges.length; i += 2)
-    if (wireSel(src.looseEdges[i], src.looseEdges[i + 1]))
+    if (wireSel(src.looseEdges[i], src.looseEdges[i + 1])) {
+      wires.push(i);
       touched.add(src.looseEdges[i]).add(src.looseEdges[i + 1]);
-  for (const v of touched) if (side(v) === 0) m.positions[v * 3 + axis] = 0;
-  // Cut vertices on edges crossing the plane.
-  const cut = new Map<string, number>();
-  const cutVert = (a: number, b: number): number => {
-    const k = edgeKey(a, b);
-    let c = cut.get(k);
-    if (c === undefined) {
-      const ca = coord(a);
-      const cb = coord(b);
-      const t = ca / (ca - cb);
-      const p: [number, number, number] = [0, 0, 0];
-      for (let i = 0; i < 3; i++)
-        p[i] = src.positions[a * 3 + i] + (src.positions[b * 3 + i] - src.positions[a * 3 + i]) * t;
-      p[axis] = 0;
-      c = addVertexFrom(m, p, [a, b], [1 - t, t]);
-      cut.set(k, c);
-      const attr = src.edgeAttrs[k];
-      if (attr) m.edgeAttrs[edgeKey(a, c)] = { ...attr };
     }
-    return c;
-  };
-  const tOf = (a: number, b: number) => coord(a) / (coord(a) - coord(b));
-  const recs = allFaceRecs(src);
+  // Vertices near the plane go onto it, and what crosses it is cut there.
+  const snapped = cloneMesh(src);
+  for (const v of touched) if (side(v) === 0) snapped.positions[v * 3 + axis] = 0;
+  const normal: Vec3 = [0, 0, 0];
+  normal[axis] = sign;
+  const chosen = src.faces.map((_, f) => f).filter(inSel);
+  const dist = Array.from({ length: nv }, (_, v) => (side(v) ? coord(v) : 0));
+  const { lines, wirePoints } = linesInPlane(snapped, chosen, wires, dist, normal);
+  const { mesh: m, faceFrom } = cutFaces(snapped, lines, wirePoints);
+  for (let v = nv; v < vertexCount(m); v++) m.positions[v * 3 + axis] = 0;
+  const sideNow = (v: number) => (v < nv ? side(v) : 0);
   const out: FaceRec[] = [];
   const sourceFaces: FaceRec[] = [];
-  for (let f = 0; f < recs.length; f++) {
-    const rec = recs[f];
-    if (!inSel(f)) {
+  /** Faces in the mirror plane: there once, without an image. */
+  const inPlane: FaceRec[] = [];
+  allFaceRecs(m).forEach((rec, f) => {
+    if (!inSel(faceFrom[f])) {
       out.push(rec);
-      continue;
+      return;
     }
-    const n = rec.v.length;
-    const sides = rec.v.map(side);
-    if (sides.every((x) => x <= 0) && sides.some((x) => x < 0)) continue; // entirely on the target side
-    if (sides.every((x) => x === 0)) {
-      out.push({ ...rec, sel: true }); // lies in the mirror plane: keep once
-      continue;
-    }
-    const v: number[] = [];
-    const uv: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      if (sides[i] >= 0) {
-        v.push(rec.v[i]);
-        uv.push(...uvOf(rec, i));
-      }
-      if (sides[i] * sides[j] < 0) {
-        v.push(cutVert(rec.v[i], rec.v[j]));
-        uv.push(...lerpUV(uvOf(rec, i), uvOf(rec, j), tOf(rec.v[i], rec.v[j])));
-      }
-    }
-    if (v.length < 3) continue;
-    const r: FaceRec = { ...rec, v, uv: rec.uv ? uv : null, sel: true };
-    out.push(r);
-    sourceFaces.push(r);
-  }
-  // Unselected faces that use a cut edge get the cut vertex in their outline.
-  if (!useAll && cut.size)
-    for (const r of out) {
-      if (r.sel) continue;
-      const v: number[] = [];
-      const uv: number[] = [];
-      for (let i = 0; i < r.v.length; i++) {
-        const j = (i + 1) % r.v.length;
-        v.push(r.v[i]);
-        uv.push(...uvOf(r, i));
-        const c = cut.get(edgeKey(r.v[i], r.v[j]));
-        if (c !== undefined) {
-          v.push(c);
-          uv.push(...lerpUV(uvOf(r, i), uvOf(r, j), tOf(r.v[i], r.v[j])));
-        }
-      }
-      r.v = v;
-      if (r.uv) r.uv = uv;
-    }
+    // (a face that could not be cut goes where most of it is)
+    const at = Math.sign(rec.v.reduce((sum, v) => sum + (v < nv ? dist[v] : 0), 0));
+    if (at < 0) return;
+    (rec.v.some((v) => sideNow(v) !== 0) ? sourceFaces : inPlane).push({ ...rec, sel: true });
+  });
+  out.push(...sourceFaces, ...withoutCaps(inPlane, sourceFaces));
   // Mirror the source half. With a partial selection, mirrored vertices that land on vertices of
   // the remaining (unselected) geometry on the target side are welded to them.
   const cell = Math.max(threshold * 2, 1e-6);
@@ -132,19 +105,26 @@ export function symmetrize(
   if (!useAll)
     for (const r of out) {
       if (r.sel) continue;
-      for (const v of r.v)
-        if (v < src.positions.length / 3 && side(v) < 0) pushTo(keep, cellKey(vpos(m, v)), v);
+      for (const v of r.v) if (sideNow(v) < 0) pushTo(keep, cellKey(vpos(m, v)), v);
     }
+  const taken = new Set<number>();
+  /** The nearest of them, each for one mirrored vertex only: two in the same place would fold a face. */
   const existingAt = (p: readonly number[]): number | undefined => {
     const c = p.map((x) => Math.floor(x / cell));
+    let best: number | undefined;
+    let least = threshold;
     for (let dx = -1; dx <= 1; dx++)
       for (let dy = -1; dy <= 1; dy++)
         for (let dz = -1; dz <= 1; dz++)
           for (const v of keep.get(`${c[0] + dx},${c[1] + dy},${c[2] + dz}`) ?? []) {
             const q = vpos(m, v);
-            if (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) <= threshold) return v;
+            const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+            if (d > least || (d === least && best !== undefined) || taken.has(v)) continue;
+            least = d;
+            best = v;
           }
-    return undefined;
+    if (best !== undefined) taken.add(best);
+    return best;
   };
   const mirror = new Map<number, number>();
   const mirrorOf = (v: number): number => {
@@ -167,26 +147,18 @@ export function symmetrize(
   }
   // Wire edges: keep the source half and mirror it.
   const loose: number[] = [];
-  for (let i = 0; i + 1 < src.looseEdges.length; i += 2) {
-    const a = src.looseEdges[i];
-    const b = src.looseEdges[i + 1];
+  for (let i = 0; i + 1 < m.looseEdges.length; i += 2) {
+    const a = m.looseEdges[i];
+    const b = m.looseEdges[i + 1];
     if (!wireSel(a, b)) {
       loose.push(a, b);
       continue;
     }
-    const sa = side(a);
-    const sb = side(b);
-    if (sa <= 0 && sb <= 0 && (sa < 0 || sb < 0)) continue;
-    let pa = a;
-    let pb = b;
-    if (sa * sb < 0) {
-      if (sa < 0) pa = cutVert(a, b);
-      else pb = cutVert(a, b);
-    }
-    loose.push(pa, pb);
-    const ma = mirrorOf(pa);
-    const mb = mirrorOf(pb);
-    if (ma !== pa || mb !== pb) loose.push(ma, mb);
+    if (sideNow(a) + sideNow(b) < 0) continue;
+    loose.push(a, b);
+    const ma = mirrorOf(a);
+    const mb = mirrorOf(b);
+    if (ma !== a || mb !== b) loose.push(ma, mb);
   }
   m.looseEdges = loose;
   // Mirror edge attributes of the source half.
