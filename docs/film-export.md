@@ -108,6 +108,8 @@ fits says so.
 
 A film is seldom finished in one program. Three things carry it on: the cut
 ([film.export_text](film-editing.md#files-for-other-programs)), a master, and the layers of shots.
+It is a way out only: the edit takes still pictures and sounds, but no moving ones, so a shot that
+was composited elsewhere is put into the film there, with the cut and the master.
 
 ### A master
 
@@ -181,6 +183,10 @@ takes it from there:
 
 - new titles, subtitles, sounds, transitions, fades, another order of the shots: no shot is drawn;
 - a change in a shot: that shot is drawn;
+- a change of a look, be it only the exposure: every shot that has this look is drawn again, for the
+  finished picture is what is kept. (The Look panel of the browser shows a change at once: it keeps
+  the light of the one picture it shows.) So settle the grade on a few frames before the long
+  export;
 - a frame that shows what another one shows, such as a held pose: it is drawn once;
 - an export that stopped with its server goes on with what it had drawn.
 

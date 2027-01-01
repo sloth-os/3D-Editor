@@ -205,21 +205,25 @@ describe('the sky of a set', () => {
       let rest = 0;
       for (const o of doc.listObjects()) {
         const key = String(o.custom_props.set_key ?? '');
-        if (/^(cloud|stars|moon|aurora)/.test(key)) {
+        if (/^(stars|moon|aurora)/.test(key)) {
           up.push(key.replace(/_\d+$/, ''));
           expect(o.visible_shadow, key).toBe(false);
+          // the clouds of the sky pass before them
+          expect(o.behind_clouds, key).toBe(true);
         } else if (o.type === 'MESH') {
           rest++;
           expect(o, key).not.toHaveProperty('visible_shadow');
+          expect(o, key).not.toHaveProperty('behind_clouds');
         }
       }
       return { up: [...new Set(up)].sort(), rest };
     };
     const day = all();
-    expect(day.up).toEqual(['cloud']);
+    expect(day.up).toEqual([]);
+    expect(doc.getWorld().clouds).toMatchObject({ amount: 1 });
     expect(day.rest).toBeGreaterThan(5);
     ok('set.sky', { set: root, light: 'NIGHT', aurora: 0.5, clouds: 1 });
-    expect(all().up).toEqual(['aurora', 'cloud', 'moon', 'stars']);
+    expect(all().up).toEqual(['aurora', 'moon', 'stars']);
     expect(pieceOf(doc, root, 'moon')).toBeTruthy();
   });
 });

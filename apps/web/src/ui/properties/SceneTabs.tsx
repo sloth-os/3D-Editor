@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  CLOUD_KINDS,
   RADIANCE_MIME,
   SceneEvaluator,
   rigidBodyCacheInfo,
   safeJsonSchema,
   sanitizeRigidBodyWorld,
+  type CloudKind,
   type EnvironmentType,
   type ImageData,
   type SceneDoc,
+  type SkyClouds,
   type WorldSettings,
 } from '@3d-editor/core';
 import { shownFrame } from '../../editor/shown-frame';
@@ -784,6 +787,7 @@ export function WorldTab({ s }: { s: ProjectSession }) {
         </Row>
       </Panel>
       {sky && <SkyPanel s={s} w={a} set={set} st={st} />}
+      {sky && <CloudsPanel w={w} set={set} />}
       <Panel title="Mist" id="world-mist" defaultOpen={a.mist_density > 0 || !!st('mist_density')}>
         <Row label="Density" title="Distance fog density in 1/m (0 = off)">
           <NumberField
@@ -869,6 +873,98 @@ function PictureRows(p: {
         </Row>
       )}
     </>
+  );
+}
+
+const CLOUD_NAMES: Readonly<Record<CloudKind, string>> = {
+  FAIR: 'Fair: small white heaps',
+  TOWERS: 'Towers: piled high',
+  BANKS: 'Banks: long and flat',
+  HIGH: 'High: thin streaks',
+  OVERCAST: 'Overcast: a grey lid',
+  STORM: 'Storm: dark and heavy',
+};
+
+/** The clouds of the procedural sky. */
+function CloudsPanel(p: {
+  w: WorldSettings;
+  set: (f: keyof WorldSettings, v: unknown, final?: boolean) => void;
+}) {
+  const c = p.w.clouds;
+  const change = (patch: Partial<SkyClouds>, final = true) => p.set('clouds', { ...c, ...patch }, final);
+  return (
+    <Panel title="Clouds" id="world-clouds">
+      <Row label="Kind">
+        <SelectField
+          value={c?.kind ?? ''}
+          testId="world-clouds-kind"
+          options={[
+            { value: '', label: 'None' },
+            ...CLOUD_KINDS.map((k) => ({ value: k, label: CLOUD_NAMES[k] })),
+          ]}
+          onChange={(v) => run('world.clouds_set', v ? { kind: v } : { remove: true }, 'ui')}
+        />
+      </Row>
+      {c && (
+        <>
+          <Row label="Amount" title="How much of the sky they take">
+            <NumberField
+              value={c.amount}
+              min={0}
+              max={1}
+              step={0.01}
+              testId="world-clouds-amount"
+              onChange={(v, f) => change({ amount: v }, f)}
+            />
+          </Row>
+          <Row label="Size" title="How large they are against their kind">
+            <NumberField
+              value={c.size ?? 1}
+              min={0.3}
+              max={3}
+              step={0.01}
+              testId="world-clouds-size"
+              onChange={(v, f) => change({ size: v }, f)}
+            />
+          </Row>
+          <Row label="Seed" title="Another number, another sky">
+            <NumberField
+              value={c.seed}
+              min={0}
+              max={1_000_000}
+              step={1}
+              precision={0}
+              testId="world-clouds-seed"
+              onChange={(v, f) => change({ seed: Math.round(v) }, f)}
+            />
+          </Row>
+          <Row
+            label="Wind"
+            title="How fast they drift: 6 is hardly seen, 30 drives before a storm, 300 is a time lapse"
+          >
+            <NumberField
+              value={c.speed ?? 0}
+              min={0}
+              max={400}
+              step={0.5}
+              unit=" m/s"
+              testId="world-clouds-speed"
+              onChange={(v, f) => change({ speed: v }, f)}
+            />
+          </Row>
+          <Row label="Heading" title="Where that wind blows to, counter-clockwise from +X">
+            <NumberField
+              value={c.heading ?? 0}
+              unit="°"
+              step={1}
+              {...RAD}
+              testId="world-clouds-heading"
+              onChange={(v, f) => change({ heading: v }, f)}
+            />
+          </Row>
+        </>
+      )}
+    </Panel>
   );
 }
 

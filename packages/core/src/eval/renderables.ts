@@ -22,6 +22,8 @@ export interface RenderItem {
   particle?: true;
   /** It is seen but throws no shadows (`visible_shadow` off; an instance: its own or its instancer's). */
   no_shadow?: true;
+  /** It stands in the sky: the sky's clouds pass before it (`behind_clouds`). */
+  behind_clouds?: true;
 }
 
 const throwsNone = (o: EvaluatedObject): boolean => o.data.visible_shadow === false;
@@ -47,6 +49,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       materials: o.materials,
       instance: false,
       ...(throwsNone(o) && { no_shadow: true }),
+      ...(o.data.behind_clouds && { behind_clouds: true }),
     });
   }
   for (const inst of ev.instances) {
@@ -65,6 +68,7 @@ export function renderItems(ev: EvaluatedScene, opts: { forRender?: boolean } = 
       instance: true,
       ...(inst.particle && { particle: true }),
       ...((throwsNone(src) || throwsNone(owner)) && { no_shadow: true }),
+      ...((src.data.behind_clouds || owner.data.behind_clouds) && { behind_clouds: true }),
     });
   }
   return out;

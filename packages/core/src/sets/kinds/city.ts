@@ -1008,14 +1008,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   }
 
   // ------------------------------------------------------------ sky and ground
-  if (p.clouds > 0)
-    clouds(pl, {
-      amount: p.clouds,
-      distance: b.size * 9,
-      arc: [0, Math.PI * 0.5],
-      salt: 91,
-      light: p.light,
-    });
+  clouds(pl, { amount: p.clouds, light: p.light });
   if (hasStars(p.light))
     nightSky(pl, {
       stars: 0.5,

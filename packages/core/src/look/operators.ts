@@ -35,6 +35,7 @@ import {
   type LookFieldName,
 } from './settings';
 import { lookWords } from './words';
+import { registerWorldCloudOperators } from './world-clouds';
 import { registerWorldPictureOperators } from './world-picture';
 
 /*
@@ -703,4 +704,5 @@ export function registerLookOperators(reg: OperatorRegistry): void {
   reg.register(lutImport);
   reg.register(lutExport);
   registerWorldPictureOperators(reg);
+  registerWorldCloudOperators(reg);
 }

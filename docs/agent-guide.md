@@ -387,7 +387,9 @@ Each agent has its own selection, active object and mode, separate from every hu
   - a procedural sky: `sky_preset` (`NOON`, `CLEAR_DAY`, `MORNING`, `SUNSET`, `DUSK`, `NIGHT`,
     `OVERCAST`) plus `sun_elevation` and `sun_rotation` (radians; azimuth counter-clockwise from
     +Y; about 3.9 lights a scene seen from Blender's default camera direction from the front).
-    `world.sky_set` also sets zenith, horizon and ground colours;
+    `world.sky_set` also sets zenith, horizon and ground colours, `world.clouds_set` puts clouds
+    into it (`FAIR`, `TOWERS`, `BANKS`, `HIGH`, `OVERCAST`, `STORM`) and says how much of the sky
+    they hide ([clouds](film-look.md#clouds));
   - **a picture of a place** (HDRI): `media_import` with an `.hdr` or `.exr` file, or
     `world.environment_set {data_base64}`, lights the scene as that place would and stands behind
     it. The sun in it throws shadows; `sun_rotation` turns the picture until its sun stands there,
@@ -538,8 +540,10 @@ Each agent has its own selection, active object and mode, separate from every hu
    apart). Unbaked scenes also render and export: renders simulate, and the glTF exporter samples
    the evaluated motion (see [Exporting](#exporting)).
 
-Limits: no rigid body constraints (joints, hinges), no cloth, soft body, fluid or smoke; collision
-shapes are built from the base mesh at `frame_start`; resting bodies go to sleep.
+Limits: no rigid body constraints (joints, hinges), fluid or smoke; cloth, ropes, soft bodies and
+things that break are effects of their own (`fx.cloth_add`, `fx.soft_add`, `fx.shatter`;
+[film-effects.md](film-effects.md)). Collision shapes are built from the base mesh at `frame_start`;
+resting bodies go to sleep.
 
 ## Generators, layout and scattering
 
@@ -857,11 +861,16 @@ already. It lists the library, and with `project` what another project offers.
 | Final still                    | `PATHTRACER`, 1280×720, 128–256 samples, `denoise: true`, `max_bounces` 6–10, `time_limit` 420–480     |
 | Animation (contact sheet, GIF) | `PATHTRACER`, 320×180 tiles or 480×270 GIF frames, 6–32 samples, `denoise: true`, `time_limit` 200–600 |
 
-- `RASTER` is for layout and motion, not for light: the server's rasterizer draws no shadows,
-  takes glossy reflections from one probe in front of what the image centre shows (water, floors
-  and large glossy tables far from that point can show reflections the path tracer does not), and
-  no rasterizer lights anything with emissive meshes. Judge shadows, reflections, glass and mesh
+- `RASTER` in `render_image` and `render_animation` is for layout and motion, not for light: it
+  draws no shadows, takes glossy reflections from one probe in front of what the image centre shows
+  (water, floors and large glossy tables far from that point can show reflections the path tracer
+  does not), and lights nothing with emissive meshes. Judge shadows, reflections, glass and mesh
   lights in a small path-traced preview.
+- **The pictures of a film** (`film_frames`, `film_export`) come from the same rasterizer with the
+  light of a film switched on: soft shadows of every lamp, light that is thrown back, mirrors, beams
+  ([film-look.md](film-look.md#camera-and-light)). Judge the light of a film there and not in
+  `render_image`. A path-traced picture gets into a film only as a still: `media_import` it and put
+  it into the edit as an image strip.
 - Path tracing time grows with pixels × samples × bounces and with scene complexity. `time_limit`
   is wall-clock time: sampling stops when it is used up, after at least one sample per pixel. The
   result says what was reached (`samples` against `requested_samples`, `time_limit_reached`), so
@@ -1237,7 +1246,8 @@ Compared with Blender, these are missing; plan around them rather than searching
   `render_animation` makes GIF, APNG, PNG sequences or contact sheets; video files come from
   `film_export` (the film with its sound) and `export_video` (clips for video models).
 - **Text and UVs**: one built-in font for text objects, without text boxes or word wrap (titles of a
-  film take font files: `media_import`); UV unwrapping is projection-based (Smart UV Project, cube,
-  cylinder, sphere), without angle-based unwrapping.
-- **Images**: PNG and JPEG inside a project; `media_import` converts other formats. No painting on
-  textures.
+  film take font files: `media_import`). `uv.unwrap` cuts a mesh along seams and lays it flat;
+  single vertices of a map cannot be moved, pinned or stitched.
+- **Images**: PNG and JPEG inside a project; `media_import` converts other formats. Surfaces are
+  painted with `texture.paint_*` ([film-textures.md](film-textures.md#painting)), in their base
+  colour only.

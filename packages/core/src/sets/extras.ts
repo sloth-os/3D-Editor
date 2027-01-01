@@ -1,8 +1,8 @@
+import type { CloudKind } from '../doc/types';
 import type { Vec2, Vec3 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
-import { clouds, coverSun } from './kinds/land';
-import { cloudColor, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
+import { cloudColor, cloudsIn, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
 import { coverOf, openGround } from './ground-stuff';
 import { hexLinear, mixHex, type SetToken } from './palette';
 import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
@@ -70,6 +70,8 @@ export interface SkyChange {
   elevation: number | null;
   mist: number;
   clouds: number;
+  /** Which kind of clouds; absent: what suits the light. */
+  cloud_kind?: CloudKind;
   stars: number;
   moon: boolean;
   aurora: number;
@@ -798,6 +800,7 @@ export function skyFor(
     elevation: o.elevation ?? null,
     mist: thick * Math.min(1, 40 / Math.max(10, size)),
     clouds: cloudy,
+    ...(o.cloud_kind ? { cloud_kind: o.cloud_kind } : {}),
     stars: o.stars ?? (hasStars(light) ? 0.7 : 0),
     moon: o.moon ?? hasStars(light),
     aurora: o.aurora ?? 0,
@@ -824,7 +827,6 @@ function changeSky(plan: SetPlan, o: SkyChange): void {
       towards,
       distance,
     });
-  clouds(pl, { amount: o.clouds, distance: distance * 0.45, arc: [towards, 2], salt: 63, light: o.light });
   plan.surfaces.push(...pl.surfaces);
   plan.pieces.push(...pl.pieces);
   plan.palette.cloud = cloudColor(o.light);
@@ -834,7 +836,7 @@ function changeSky(plan: SetPlan, o: SkyChange): void {
     ...(o.elevation === null ? {} : { elevation: o.elevation }),
     mist: o.mist,
   });
-  coverSun(plan, o.light);
+  plan.world.clouds = cloudsIn(o.light, o.clouds, plan.seed, o.cloud_kind);
   const dark = isDark(o.light);
   const used = new Set(plan.surfaces.flatMap((s) => s.slots));
   for (const t of ['snow', 'foam', 'white'] as const)

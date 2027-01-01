@@ -8,7 +8,6 @@ import { SNOWFIELD } from './kinds/snow';
 import { CITY_STREET } from './kinds/city';
 import { COAST } from './kinds/coast';
 import { FOREST } from './kinds/forest';
-import { coverSun } from './kinds/land';
 import { INTERIOR } from './kinds/interior';
 import { MEADOW } from './kinds/meadow';
 import { MOUNTAIN_VALLEY } from './kinds/mountain';
@@ -77,6 +76,5 @@ export function planSet(r: SetRequest): SetPlan {
   const plan = kind.plan(basics, own);
   plan.kind = kind.id;
   settleGround(plan, openGround(kind.id, variant, basics.season));
-  coverSun(plan, own.light);
   return plan;
 }

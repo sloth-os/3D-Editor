@@ -78,7 +78,16 @@ export function requestAt(set: SetRecord, hour: HourRequest): { request: SetRequ
   const sky =
     !was && (byHour || t.light === 'DAY')
       ? undefined
-      : { ...skyFor(t.light, set.info.size[0]), ...(was ? { mist: was.mist, clouds: was.clouds } : {}) };
+      : {
+          ...skyFor(t.light, set.info.size[0]),
+          ...(was
+            ? {
+                mist: was.mist,
+                clouds: was.clouds,
+                ...(was.cloud_kind && was.light === t.light ? { cloud_kind: was.cloud_kind } : {}),
+              }
+            : {}),
+        };
   return {
     request: { ...request, params: { ...request.params, ...own, ...hour.params } },
     extras: {

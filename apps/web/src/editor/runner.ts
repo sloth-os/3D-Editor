@@ -123,6 +123,7 @@ const PROPERTY_EDITS = new Set([
   'material.procedural_set',
   'world.sky_set',
   'world.mist_set',
+  'world.clouds_set',
   'rigidbody.world_set',
   'rigidbody.object_settings_set',
   'anim.driver_update',

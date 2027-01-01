@@ -101,6 +101,7 @@ export const LOOK_COSTS: OperatorCosts = {
     { match: 'look.apply_preset', reason: 'writes the numbers of one look' },
     { match: 'look.set', reason: 'writes the numbers of one look' },
     { match: 'look.describe', reason: 'reads the document, changes nothing' },
+    { match: 'world.clouds_set', reason: 'writes the numbers of one sky' },
   ],
   boundedGrowth: {
     'world.mist_set.height': 'metres in which the mist thins out: one number of the world',

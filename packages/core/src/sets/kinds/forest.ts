@@ -6,6 +6,7 @@ import { Planner, daylight, facing, mistDensity } from '../planner';
 import { Site, dist, lineAt, nearLine, smoothLine, type GroundPaint } from '../site';
 import type { SetPlan } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
+import { clouds } from './land';
 
 /*
  * FOREST: a clearing with a path that winds from the front to a cabin (or on into the trees), a stream
@@ -31,6 +32,7 @@ const params = {
   deadwood: share(0.4, 'Fallen logs, stumps, twigs'),
   lights_on: flag(true, 'Light in the windows of the cabin'),
   crossing: choice(['BRIDGE', 'STONES'] as const, 'BRIDGE', 'How the path crosses the stream'),
+  clouds: share(0.35, 'How many clouds stand in the sky'),
 };
 
 export const FOREST = setKind({
@@ -75,6 +77,7 @@ type Params = {
   deadwood: number;
   lights_on: boolean;
   crossing: 'BRIDGE' | 'STONES';
+  clouds: number;
 };
 
 function colors(wood: Wood, b: SetBasics): Palette {
@@ -1071,6 +1074,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
   });
   palette.ground = linearHex(base);
 
+  clouds(pl, { amount: p.clouds });
   return finish(pl, b, { ...p }, palette, [2 * hx, 2 * hy], lightOf(wood, b, s));
 }
 
