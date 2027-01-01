@@ -259,10 +259,10 @@ postures have. Clothes are left out unless the spec names some.
 ### What swings
 
 Hair that hangs, a beard, the ears of an animal and its tail, a scarf, a coat, a skirt and a cape
-have chains of bones. The armature lists them in its custom property `follow`, and
-`anim.follow_through {object}` makes them swing after the body once its movement is done. Without it
-they keep their shape and go with the body; a skirt and a long coat then still lie down on the lap
-of somebody who sits.
+have chains of bones. The armature lists them in its custom property `follow`, and `film.perform`
+lets them swing after the body, scene by scene; outside a script `anim.follow_through {object}` does
+([follow-through](film-animation.md#follow-through)). Without it they keep their shape and go with
+the body; a skirt and a long coat then still lie down on the lap of somebody who sits.
 
 ### Presets
 
@@ -294,8 +294,8 @@ From then on it walks, sits, looks, holds, plays clips, is played from the scrip
 same operators as the film's own characters. Its meshes, materials and textures stay as they came;
 its skeleton is the film's now, and its blend shapes are those the film's faces act with. The answer
 says how tall it is, which bones of its own it kept, and what its face can and cannot do. In the
-browser the Creator asks the same ([Figures from other
-programs](film-interface.md#figures-from-other-programs)).
+browser the Creator asks the same
+([Figures from other programs](film-interface.md#figures-from-other-programs)).
 
 | Parameter                | Default             | Meaning                                                                                  |
 | ------------------------ | ------------------- | ---------------------------------------------------------------------------------------- |
@@ -310,13 +310,13 @@ programs](film-interface.md#figures-from-other-programs)).
 | `pose`                   | `stand`             | Pose of the desk to start in                                                             |
 
 **The body.** The figure has to be a person's: hips, head, and on both sides thigh, shin, foot,
-upper arm, forearm and hand. Bones are known by the names of Mixamo, Ready Player Me, VRM and
-VRoid, 3ds Max Biped, Character Creator, Unreal, Unity, Blender and motion capture files; when one
-is missing the operator says which, and `bones` names it. The film's own skeleton is then laid
-through the joints of the model, whatever pose it was bound in (arms straight out, arms down), and
-each bone keeps how far its flesh is from there. Bones that only twist a limb go into that limb;
-bones of hair, skirts, ears and tails stay and [swing](#what-swings); others stay under their names.
-Fingers a model does not have are not moved.
+upper arm, forearm and hand. Bones are known by the names of Mixamo, Ready Player Me, VRM and VRoid,
+3ds Max Biped, Character Creator, Unreal, Unity, Blender and motion capture files; when one is
+missing the operator says which, and `bones` names it. The film's own skeleton is then laid through
+the joints of the model, whatever pose it was bound in (arms straight out, arms down), and each bone
+keeps how far its flesh is from there. Bones that only twist a limb go into that limb; bones of
+hair, skirts, ears and tails stay and [swing](#what-swings); others stay under their names. Fingers
+a model does not have are not moved.
 
 **The face.** Blend shapes become the [controls](#controls) of the face. Known are the 52 of ARKit,
 the mouth shapes of speech (Oculus, VRM, VRoid), and the names of Mixamo, Character Creator and
@@ -521,9 +521,10 @@ coat. Posing, shaping and binding takes about 5 milliseconds a frame for each ch
 - `desk.actor_look_at` turns the head without the eyes.
 - Fur is colour and form, without single hairs.
 - A short sleeve shows a sharp crease under an arm that is stretched forward.
-- `anim.follow_through` is made for the movement there is: run it again after changing that.
+- What swings is made for the movement there is; after a change `film.check` says `swing_outdated`.
 - Whiskers throw thin shadows on the face in hard light.
 - Hands hold one prop each; a prop held by two hands follows the hand it was given to.
-- A cape and long hair swing and lie on the shoulders, but do not meet the floor: they go through it
-  under somebody who lies. Long skirts keep their round form when somebody crouches or lies.
+- A cape and long hair lie on the ground and on a seat only once they swing (`film.perform`,
+  `anim.follow_through`); walls and things they go through. Long skirts keep their round form when
+  somebody crouches or lies.
 - Creatures stand upright. Animals that go on four legs stay the desk's own, without acting faces.

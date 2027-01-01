@@ -390,6 +390,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `who`     | all     | Only these people act; the others stay as they are                                    |
 | `replace` | false   | true: also who was animated or changed by hand there acts anew, and loses that        |
 | `cameras` | `AUTO`  | `AUTO`: places the scene's cameras anew that stand as the program put them; see below |
+| `swing`   | true    | Hair, scarves, coats and tails swing after them, last; false takes that out           |
 | `apply`   | true    | false only tells what they would do                                                   |
 
 **What a sentence makes them do.**
@@ -890,6 +891,8 @@ timecode and a line of text, as the operator answers them.
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
 | `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
+| `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
+| `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |

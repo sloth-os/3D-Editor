@@ -477,36 +477,75 @@ Pure functions of `packages/core/src/armature` that a viewport calls while somet
 
 ## Life
 
-| Operator              | Main parameters                                                                                          | What it does                                                                                                                         |
-| --------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `anim.jump`           | `actor`, `to`, `height` (0.35 m), `frame`, `turn`, `face`                                                | A person jumps to a point, also up onto something or down: gathers, flies as long as gravity asks for the height, lands in the knees |
-| `anim.ground`         | `actor`, `from`, `to`, `ground`, `hold`, `slide` (0.9 m/s), `ease` (4)                                   | Finds where each foot stands, holds it there and lifts it out of the ground; the knee follows                                        |
-| `anim.follow_through` | `object`, `chains`, `bones`, `stiffness`, `damping`, `gravity`, `wind`, `limit`, `collide`, `from`, `to` | What hangs on a figure swings after it                                                                                               |
-| `anim.overlap`        | `object`, `bones`, `delay` (2), `first`, `from`, `to`                                                    | The keys of each bone of a list come a little after those of the bone before it                                                      |
-| `anim.motion`         | `object`, `preset`, `frame`, `length`, `amount`, `times`, `squash`, `decay`, `axis`, `to`, `path`        | A ready movement with weight for a prop                                                                                              |
+| Operator              | Main parameters                                                                                                                | What it does                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `anim.jump`           | `actor`, `to`, `height` (0.35 m), `frame`, `turn`, `face`                                                                      | A person jumps to a point, also up onto something or down: gathers, flies as long as gravity asks for the height, lands in the knees |
+| `anim.ground`         | `actor`, `from`, `to`, `ground`, `hold`, `slide` (0.9 m/s), `ease` (4)                                                         | Finds where each foot stands, holds it there and lifts it out of the ground; the knee follows                                        |
+| `anim.follow_through` | `object`, `scenes`, `outdated`, `chains`, `bones`, `stiffness`, `damping`, `gravity`, `wind`, `limit`, `collide`, `from`, `to` | What hangs on a figure swings after it                                                                                               |
+| `anim.overlap`        | `object`, `bones`, `delay` (2), `first`, `from`, `to`                                                                          | The keys of each bone of a list come a little after those of the bone before it                                                      |
+| `anim.motion`         | `object`, `preset`, `frame`, `length`, `amount`, `times`, `squash`, `decay`, `axis`, `to`, `path`                              | A ready movement with weight for a prop                                                                                              |
 
 ### Follow-through
 
-Every bone of a chain has a damped spring at its tip that pulls it to where the pose has it. When
-the figure starts, the chain stays behind; when it stops, the chain swings past and settles. The
-result is one sampled clip on the track `Follow-through`, on top of the others, which
-`nla.track_update` mutes. Running the operator again for the same bones replaces it; run it after
-the acting is done, because it does not follow later changes by itself.
+Hair, scarves, coats, capes, beards, ears and tails swing by themselves in a film: `film.perform`
+writes it last, for everybody in a scene who has such chains (the program's characters and figures
+from other programs alike). `anim.follow_through` does the same by hand.
 
-| Parameter   | Default     | Meaning                                                                       |
-| ----------- | ----------- | ----------------------------------------------------------------------------- |
-| `stiffness` | by the name | Swings a second: hair and tails 1.5, coat hems 2, ears 2.5, antennas 3        |
-| `damping`   | by the name | 0.15 swings long, 0.5 heavy cloth, 1 does not swing                           |
-| `gravity`   | 0.5         | How much a chain hangs down when the figure bends. Upright, it hangs as built |
-| `wind`      | none        | World direction and strength, m/s, in gusts that run along the chain          |
-| `limit`     | 45          | Most degrees a bone leaves its pose                                           |
-| `collide`   | true        | Chains stay out of the body, for the desk's actors and characters             |
+Every bone of a chain has a damped spring at its tip that pulls it to where the pose has it. When
+the figure starts, the chain stays behind; when it stops, the chain swings past and settles. Chains
+slide off the body, off the ground under it, off the seat it sits on and off whoever stands close.
+Where a scene begins, and wherever somebody jumps to another place, they begin settled. The result
+is one sampled clip for each scene on the track `Follow-through`, on top of the others, which
+`nla.track_update` mutes: who wants a stiff figure does that.
+
+| Call                                                            | What swings                                                                                         |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `film.perform {swing}`                                          | Everybody who acts, in each scene; `swing: false` takes it out                                      |
+| `anim.follow_through {scenes: ["3", "4"]}`                      | The same again, without acting anew; `object` names only some                                       |
+| `anim.follow_through {outdated: true}`                          | Only what no longer fits the movement, each as it was asked for                                     |
+| `anim.follow_through {object, from, to, stiffness, damping, …}` | One or more armatures between two frames, on your terms; the clips of scenes leave these frames out |
+
+The answer names for each chain how far its tip goes from the pose (`tips`: `widest_deg`, `away_cm`,
+`at_frame`) and the frames where it begins anew (`begins_anew_at`).
+
+| Parameter   | Default                          | Meaning                                                                                                                                                                             |
+| ----------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stiffness` | by the name                      | Swings a second: hair and tails 1.5, coat hems 2, ears 2.5, antennas 3                                                                                                              |
+| `damping`   | by the name                      | 0.15 swings long, 0.5 heavy cloth, 1 does not swing                                                                                                                                 |
+| `gravity`   | 0.5                              | How much a chain hangs down when the figure bends. Upright, it hangs as built                                                                                                       |
+| `wind`      | `SCENE` with `scenes`, else none | World direction and strength, m/s, in gusts that run along the chain. `SCENE`: what blows there: `fx.wind`, else the wind of the set, else a light breeze outdoors; indoors nothing |
+| `limit`     | 45                               | Most degrees a bone leaves its pose                                                                                                                                                 |
+| `collide`   | true                             | Chains stay out of bodies, the ground and the seat (actors and characters)                                                                                                          |
 
 Which bones are chains: the ones named in `bones` (from root to tip); or the custom property
 `follow` of the armature object, a JSON list of `{"name", "bones": [], "stiffness", "damping"}`
 (and, if wanted, `limit`: the most degrees the bones of this chain leave their pose, for stiff
 cloth); or bones named for what they are (tail, ear, hair, pony, braid, cape, cloak, scarf, coat,
 skirt, hem, belly, antenna, feather, strap, trunk). `chains` picks some of them by name.
+
+**When the movement changes.** Each clip knows where the bones were that its chains hang on. When
+they go elsewhere now, by a key, a clip, a hold, another timing of the shots or another wind, it is
+out of date; a change that moves nothing is none. Then
+
+- `film.check` says `swing_outdated` with the call that mends it, and `swing_missing` of somebody
+  who acts in a scene and swings in none;
+- the browser makes the clip anew when nothing has been changed for a second. That is no step of its
+  own for Undo: taking back the change to the movement makes it anew once more;
+- an export makes it anew **for the film it writes only**, in its own copy of the project, and says
+  so in its `warnings`. It never writes into the project: somebody may be working in it.
+
+### Order of work
+
+Each of these reads what is there when it runs, so what comes later in this table has to run again
+after a change to what comes before it. `film.perform` does all of it in this order by itself.
+
+| Step                  | Calls                                                                 | Made stale by                                                   | How you see it                                                            |
+| --------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1. Timing             | `film.shot_time`, `film.trim`, `anim.keys_retime`, `nla.strip_update` | The script, spoken lines                                        | `acting_outdated`, `places_outdated`                                      |
+| 2. Walks, clips, keys | `film.perform`, `action.apply`, `pose.*`, `mocap.retarget`            | Timing that did not take the keys along (`film.shot_time` does) | `acting_outdated`                                                         |
+| 3. Hands that reach   | `anim.reach`, `action.together`, `action.door`                        | Any change to the body's movement, or to the thing              | `acting_fault`, `hand_off_thing`                                          |
+| 4. Feet               | `anim.ground`                                                         | Any change to hips, legs or timing                              | `foot_slides`, `foot_sinks`, `foot_floats`                                |
+| 5. What swings        | `anim.follow_through`                                                 | Any change to what the body does, to timing, to the wind        | `swing_outdated`; mended by itself in the browser and in an exported film |
 
 ### Motion for props
 
@@ -537,7 +576,9 @@ lands.
 - The clip `hug` is one person's half of a hug. For two people take `action.together`.
 - Clips of animals fit the kinds the desk builds (horse, pony, dog); birds are not built, so there
   are no clips to peck and flap.
-- `anim.follow_through` bumps chains into thick parts of the figure's own body, not into the set.
+- Chains bump into thick parts of bodies, the ground and the seat, not into walls or things. A
+  figure from another program that is no character (`character.from_model`) has no body to bump
+  into.
 
 ## Tracks and strips
 
