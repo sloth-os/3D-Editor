@@ -252,7 +252,7 @@ Each agent has its own selection, active object and mode, separate from every hu
 - **Modifiers** stay editable: `BEVEL`, `ARRAY`, `MIRROR`, `SOLIDIFY`, `BOOLEAN`, `SCREW`,
   `SUBSURF`, `WIREFRAME`, `SMOOTH_BY_ANGLE`, `DISPLACE`, `CURVE`, `SIMPLE_DEFORM`, `REMESH` (one
   skin out of parts that overlap), `SKIN` (branches from edges), `HOOK` (`object.hook_add`),
-  `CORRECTIVE_SMOOTH` (round joints after an armature) and others (34 types; `list_modifier_types`).
+  `CORRECTIVE_SMOOTH` (round joints after an armature) and others (35 types; `list_modifier_types`).
   `apply_modifier` bakes one into the mesh (a boolean with a temporary cutter: add, apply, delete
   the cutter, as the orrery's gear windows do).
 - **Joining and shading**: `object.join` merges the selected meshes into the active one;
@@ -1279,7 +1279,7 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No metaballs
   (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices, grease pencil,
   volumes, light probes or speakers (sounds are strips of the film: `sound.*`).
-- **Modifiers**: the 34 types above; no Multiresolution, Lattice or geometry-nodes
+- **Modifiers**: the 35 types above; no Multiresolution, Lattice or geometry-nodes
   modifiers.
 - **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies, moving
   water, crowds and things that break are set up by `fx.*` ([film-effects.md](film-effects.md));

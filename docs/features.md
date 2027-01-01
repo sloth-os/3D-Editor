@@ -26,7 +26,7 @@ only" means there is no menu entry or panel for it in the web UI yet.
 | [Object Mode](#object-mode)                             | ✅                  | XYZ Euler rotations only; no delta transforms or lasso select; things of other files are appended, not linked                   |
 | [Edit Mode (meshes)](#edit-mode-meshes)                 | 🟡                  | the tools of [modelling.md](modelling.md), the knife, slides and bevels guided by hand; one UV map and one color layer per mesh |
 | [UV editing](#uv-editing)                               | 🟡                  | no pinning, stitching or live unwrap; the embedded desk only shows the layout                                                   |
-| [Modifiers](#modifiers)                                 | 🟡                  | 34 types, among them moving water, cloth, ropes and things that break; no Multiresolution, Lattice or Geometry Nodes            |
+| [Modifiers](#modifiers)                                 | 🟡                  | 35 types, among them moving water, cloth, ropes and things that break; no Multiresolution, Lattice or Geometry Nodes            |
 | [Curves & text](#curves-and-text)                       | 🟡                  | no curve Edit Mode in the viewport, taper objects, text boxes or NURBS surfaces; font files for film titles only                |
 | [Constraints](#constraints)                             | 🟡                  | 16 object types plus IK; WORLD and LOCAL spaces only                                                                            |
 | [Rigging](#rigging)                                     | 🟡                  | XYZ Euler bones; no B-Bones, bone collections or custom bone shapes                                                             |
