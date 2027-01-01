@@ -237,7 +237,7 @@ interface Solver {
   figure: FollowFigure;
   body: Body;
   /** The chains' bones, each after what it hangs on. */
-  bones: { name: string; chain: number; i: number; length: number; rest: Mat4; set: Mat4; parent: string }[];
+  bones: { name: string; chain: number; i: number; length: number; down: Vec3; set: Mat4; parent: string }[];
   /** Places among `bones` by name. */
   place: Map<string, number>;
   /** The bone that tells where the figure is: its chest, else what its first chain hangs on. */
@@ -292,8 +292,27 @@ function read(fs: FrameState, s: Solver, wind: (p: Readonly<Vec3>) => Vec3): Pos
 
 // ------------------------------------------------------------------ the springs
 
-const mixMat = (a: Readonly<Mat4>, b: Readonly<Mat4>, u: number): Mat4 =>
-  (u <= 0 ? a : u >= 1 ? b : a.map((v, i) => v + (b[i] - v) * u)) as Mat4;
+const mixMat = (a: Readonly<Mat4>, b: Readonly<Mat4>, u: number): Mat4 => {
+  if (u <= 0) return a as Mat4;
+  if (u >= 1) return b as Mat4;
+  const out = new Array<number>(16) as unknown as Mat4;
+  for (let i = 0; i < 16; i++) out[i] = a[i] + (b[i] - a[i]) * u;
+  return out;
+};
+/** Where on a capsule's axis a place is closest to, as a share of it. */
+const closest = (c: Posed['caps'][number], x: number, y: number, z: number): number => {
+  const [ax, ay, az] = c.a;
+  const dx = c.b[0] - ax;
+  const dy = c.b[1] - ay;
+  const dz = c.b[2] - az;
+  const t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / Math.max(1e-12, dx * dx + dy * dy + dz * dz);
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+};
+/** How far a place is from a capsule's axis. */
+const farFrom = (c: Posed['caps'][number], x: number, y: number, z: number): number => {
+  const t = closest(c, x, y, z);
+  return Math.hypot(x - mix(c.a[0], c.b[0], t), y - mix(c.a[1], c.b[1], t), z - mix(c.a[2], c.b[2], t));
+};
 const mix = (a: number, b: number, u: number): number => a + (b - a) * u;
 const mixVec = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   mix(a[0], b[0], u),
@@ -387,7 +406,7 @@ class Springs {
       }
       const aim = vscale(out, 1 / L);
       // gravity pulls by as much as the bone is turned from how it was built: at rest it hangs as drawn
-      const drawn = transformDirection3(multiply4(goal, bone.rest), DOWN);
+      const drawn = transformDirection3(goal, bone.down);
       const k = length3(drawn) || 1;
       const g = (GRAVITY * this.opts.gravity) / spring.s;
       const pull: Vec3 = [(-g * drawn[0]) / k, (-g * drawn[1]) / k, g * (-1 - drawn[2] / k)];
@@ -421,19 +440,17 @@ class Springs {
       };
       bend(spring.limit);
       const bump = (c: Posed['caps'][number], part: number): void => {
-        const ab = vsub(c.b, c.a);
-        const close = (q: Readonly<Vec3>): Vec3 => {
-          const t = dot3(vsub(q, c.a), ab) / Math.max(1e-12, dot3(ab, ab));
-          return vadd(c.a, vscale(ab, Math.max(0, Math.min(1, t))));
-        };
-        const q = vadd(head, vscale(dir, L * part));
-        const c0 = close(q);
-        const off = vsub(q, c0);
-        const far = length3(off);
+        const qx = head[0] + dir[0] * L * part;
+        const qy = head[1] + dir[1] * L * part;
+        const qz = head[2] + dir[2] * L * part;
+        const far = farFrom(c, qx, qy, qz);
         if (far >= c.r || far <= 1e-9) return;
+        const t = closest(c, qx, qy, qz);
+        const c0 = mixVec(c.a, c.b, t);
+        const off: Vec3 = [qx - c0[0], qy - c0[1], qz - c0[2]];
         // a chain that is drawn lying in the body stays as deep as it is
         const plain = vadd(head, vscale(aim, L * part));
-        const r = Math.min(c.r, 0.98 * length3(vsub(plain, close(plain))));
+        const r = Math.min(c.r, 0.98 * farFrom(c, plain[0], plain[1], plain[2]));
         if (far >= r) return;
         const n1 = vscale(off, 1 / far);
         const to = vsub(vadd(c0, vscale(n1, r)), head);
@@ -600,7 +617,7 @@ function solverOf(doc: SceneDoc, figure: FollowFigure, collide: boolean): Solver
         chain,
         i: i && names.has(parent) ? i : 0,
         length: own.length,
-        rest: invert4(own.matrix),
+        down: transformDirection3(invert4(own.matrix), DOWN),
         set: parent ? multiply4(invert4(rest.get(parent)!.matrix), own.matrix) : own.matrix,
         parent,
       };

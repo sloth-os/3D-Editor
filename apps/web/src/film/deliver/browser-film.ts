@@ -1,4 +1,6 @@
 import {
+  freshSwings,
+  freshSwingsWarning,
   estimateFilmFrameBytes,
   estimateRenderMemory,
   filmCreditsText,
@@ -119,6 +121,11 @@ export async function makeBrowserFilm(
   const { width, height, fps, frames } = plan;
 
   const wish = { width, height, fps, quality: QUALITY[params.video_quality] };
+  const swings = await freshSwings(doc, async () => {
+    await new Promise<void>((r) => setTimeout(r, 0));
+    stop();
+  });
+  if (swings.length) warnings.push(freshSwingsWarning(swings));
   const webm = params.codec === 'vp9';
   const encoding =
     (await chooseEncoding(webm ? 'vp9' : 'h264', wish, parts.probe)) ??

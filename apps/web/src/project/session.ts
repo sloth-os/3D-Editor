@@ -19,6 +19,7 @@ import {
   type WriteOptions,
 } from '@3d-editor/core';
 import { EditorStateSignals, ViewState } from '../editor/state';
+import { SwingKeeper } from '../film/swing-keeper';
 import { SyncProvider } from '../sync/provider';
 import { WebDAVSync, resolveWebDAV, type SaveReport, type WebDAVTarget } from '../storage/webdav';
 import { localIndex, projectDbName } from './local-index';
@@ -258,6 +259,8 @@ export class ProjectSession {
         this.scheduleIndexUpdate();
       }),
     );
+    const swings = new SwingKeeper(this.doc, () => this.view.playing.peek());
+    this.disposers.push(() => swings.dispose());
     // Edit-mode selection travels with undo steps.
     this.undo.on('stack-item-added', (e: { stackItem: { meta: Map<string, unknown> } }) => {
       e.stackItem.meta.set('mode', this.state.mode);

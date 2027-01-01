@@ -1,6 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData, StripData } from '../doc/types';
 import { SHOT_STATUSES } from '../doc/types';
+import { runThrough, type StaleFollow } from '../clips/follow-track';
 import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '../desk/checks';
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
@@ -18,6 +19,7 @@ import { missingThing, roleActor, thingNamed } from './stage-shots';
 import { outdatedActing, scenesWithoutActing } from './perform';
 import { faultWords } from './perform-stage';
 import { outdatedStagings } from './staging';
+import { staleSwings, withoutSwing } from './swing';
 import { breakLines, subtitleLetters, SUBTITLE_RULES } from './subtitles';
 import { BUILT_IN_FACES, fontFace, titleFace } from './fonts/face';
 import { layoutTitle, titlePlain, titleReadSeconds, TITLE_SAFE, type TitleLayout } from './title-layout';
@@ -56,6 +58,8 @@ export const FILM_ISSUE_SEVERITY = {
   acting_outdated: 'warning',
   acting_fault: 'warning',
   not_acted: 'info',
+  swing_outdated: 'warning',
+  swing_missing: 'info',
   left_behind: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
@@ -134,6 +138,12 @@ const SOLVED_AGAIN: ReadonlySet<DeskIssueCode> = new Set([
   'subject_out_of_frame',
   'subjects_merged',
 ]);
+/** Why what swings is out of date. */
+const STALE_WORDS: Readonly<Record<StaleFollow['why'], string>> = {
+  MOVED: 'follows a movement that has been changed since',
+  TIMED: 'does not cover the frames the scene has now',
+  RIG: 'was made for other bones than there are now',
+};
 /** Moments of a shot at which is looked whether somebody is in its picture. */
 const LOOKS = 9;
 /** Findings of the desk a film has its own words for, or does not need. */
@@ -199,7 +209,10 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkFilmShots();
   checkSceneSets();
   checkPlaces();
-  if (o.desk !== false) checkDesk();
+  if (o.desk !== false) {
+    checkDesk();
+    checkSwings();
+  }
   checkStrips();
   checkWhole();
 
@@ -463,6 +476,36 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         {},
         filmCall('film.perform', { scene: still }),
       );
+  }
+
+  /** Hair, scarves and coats that swing after a movement that is another one by now, or not at all. */
+  function checkSwings(): void {
+    const scenes = o.scenes?.length && !o.shots?.length ? o.scenes : undefined;
+    for (const s of runThrough(staleSwings(doc, { scenes }))) {
+      const { scene } = s.source;
+      const shown =
+        film.shots.find((f) => s.frame >= f.shot.frame_start && s.frame <= f.shot.frame_end) ??
+        film.shots.find((f) => f.shot.frame_start >= s.frame);
+      const mend = { object: s.object.name, outdated: true };
+      add(
+        'swing_outdated',
+        `What swings on ${s.object.name}${scene === undefined ? '' : ` in scene ${scene}`} ${STALE_WORDS[s.why]}`,
+        `anim.follow_through ${JSON.stringify(mend)} makes it anew; do it last, after every other change to the movement`,
+        { shot: shown?.shot.id, frame: shown && shown.start + Math.max(0, s.frame - shown.shot.frame_start) / shown.speed },
+        filmCall('anim.follow_through', mend),
+      );
+    }
+    for (const { scene, who } of withoutSwing(doc)) {
+      const first = film.shots.find((f) => f.film.scene === scene);
+      const list = who.map((id) => doc.getObject(id)?.name ?? id);
+      add(
+        'swing_missing',
+        `Hair, scarves or coats of ${names(list)} hang stiffly in scene ${scene}`,
+        `anim.follow_through {"scenes": "${scene}"} lets them swing`,
+        { shot: first?.shot.id, frame: first?.start },
+        filmCall('anim.follow_through', { scenes: scene, object: list }),
+      );
+    }
   }
 
   /** What did not come out when the people of a scene were told to act, and what nobody does. */

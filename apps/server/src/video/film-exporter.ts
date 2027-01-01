@@ -1,6 +1,8 @@
 import { rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  freshSwings,
+  freshSwingsWarning,
   SOUND_BUSES,
   aboutLayerFileBytes,
   downscaleRGBA,
@@ -297,6 +299,12 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
   if (memory.processes < 1) throw new ToolError(outOfMemoryMessage(memory, width, height), 'OUT_OF_MEMORY');
   if (memory.processes < memory.capacity) warn(fewerProcessesWarning(memory));
 
+  // in this copy only: an export writes nothing into the project
+  const swings = await freshSwings(snapshot, async () => {
+    await new Promise<void>((r) => setImmediate(r));
+    if (signal.aborted) throw cancelled();
+  });
+  if (swings.length) warn(freshSwingsWarning(swings));
   const doc: DocRef = renderer.docRef('film', snapshot);
   const used = new Set<RenderThread>();
   const deaths: Error[] = [];

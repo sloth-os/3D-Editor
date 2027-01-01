@@ -273,3 +273,26 @@ export function* renewSwings(
   }
   return out;
 }
+
+/**
+ * Before a film is written: makes what swings and is out of date anew, in a copy of the project that nobody else
+ * reads. `pause` is awaited between pieces of some milliseconds. Returns the names of whom it was made anew for.
+ */
+export async function freshSwings(copy: SceneDoc, pause: () => Promise<void>): Promise<string[]> {
+  const run = async <T>(steps: Generator<void, T>): Promise<T> => {
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+      await pause();
+    }
+  };
+  const stale = await run(staleSwings(copy));
+  if (!stale.length) return [];
+  const made = await run(renewSwings(copy, stale));
+  return [...new Set(made.map((w) => w.object))];
+}
+
+/** What an export says when it made something swing anew. */
+export const freshSwingsWarning = (who: readonly string[]): string =>
+  `What swings on ${who.join(', ')} was out of date: it was made anew for this film only; ` +
+  'anim.follow_through {"outdated": true} does so in the project';
