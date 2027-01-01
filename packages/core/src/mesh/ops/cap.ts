@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../math/types';
 import type { MeshData } from '../types';
-import { insidePolygon, planeBasisView, signedArea, splitPolygon, type P2 } from './planar';
+import { extent, insidePolygon, planeBasisView, signedArea, splitPolygon, type P2 } from './planar';
 import { dkey, type FaceRec, faceRec, makeFace, pushTo, vpos } from './util';
 
 /*
@@ -66,7 +66,9 @@ export function capOpenings(
       a = b;
       b = c;
     }
-    if (loop.length >= 3) loops.push(loop);
+    // (a loop without area, there and back on one line, encloses nothing)
+    const pts = loop.map(flat);
+    if (loop.length >= 3 && Math.abs(signedArea(pts)) > 1e-12 * extent(pts) ** 2) loops.push(loop);
   }
   const areas = loops.map((l) => signedArea(l.map(flat)));
   const outers = loops.map((_, i) => i).filter((i) => areas[i] > 0);

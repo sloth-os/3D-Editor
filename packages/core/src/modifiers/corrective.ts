@@ -233,7 +233,7 @@ export function correctiveSmooth(
 }
 
 export const correctiveSmoothModifier: ModifierDef<typeof schema> = {
-  type: 'SMOOTH_CORRECTIVE',
+  type: 'CORRECTIVE_SMOOTH',
   label: 'Smooth Corrective',
   category: 'DEFORM',
   description:

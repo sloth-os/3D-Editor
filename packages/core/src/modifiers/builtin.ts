@@ -77,7 +77,7 @@ const DEFAULT_NAMES: Record<string, string> = {
   SIMPLE_DEFORM: 'SimpleDeform',
   EDGE_SPLIT: 'EdgeSplit',
   SMOOTH_BY_ANGLE: 'Smooth by Angle',
-  SMOOTH_CORRECTIVE: 'CorrectiveSmooth',
+  CORRECTIVE_SMOOTH: 'CorrectiveSmooth',
 };
 
 /** Parameters that reference other objects (stored as object ids), per modifier type. */

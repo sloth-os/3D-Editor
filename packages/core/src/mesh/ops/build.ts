@@ -3,6 +3,7 @@ import type { MeshData } from '../types';
 import { cloneMesh, pruneEdgeData } from '../types';
 import { convexHull } from '../../physics/quickhull';
 import { type MeshSelection, selectedVertexSet, selectionFromFaces } from '../selection';
+import { faceNormalRaw } from '../normals';
 import { buildTopology } from '../topology';
 import { textureScale } from './cap';
 import { edgeChains } from './chains';
@@ -17,6 +18,7 @@ import {
   orientationVote,
   planeBasis,
   polygonNormal,
+  pushTo,
   removeUnusedAmong,
   requireNonEmpty,
   vpos,
@@ -107,6 +109,10 @@ export function gridFill(
     const across = dist(vpos(src, bottom[mid]), vpos(src, top[mid]));
     rows = Math.min(200, Math.max(1, Math.round(across / (along || 1)))) + 1;
   }
+  // (two sides of one face are no opening)
+  const loop4 = rows === 2 && cols === 2 ? cornerKey([...bottom, ...top]) : null;
+  if (loop4 && src.faces.some((f) => f.length === 4 && cornerKey(f) === loop4))
+    throw new Error('A face fills this loop already: select the border of an opening');
   const m = cloneMesh(src);
   const p = (v: number): Vec3 => vpos(src, v);
   const grid: number[][] = [];
@@ -171,6 +177,13 @@ export function gridFill(
   return { mesh: m, selection: selectionFromFaces(m, selected), quads: quads.length };
 }
 
+/** The same for faces with the same corners. */
+const cornerKey = (f: readonly number[]): string =>
+  f
+    .slice()
+    .sort((a, b) => a - b)
+    .join();
+
 const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** How sharply a border turns at a vertex: 0 straight on, 1 at a right angle, 2 back. */
@@ -206,13 +219,16 @@ function flatTexture(
 }
 
 export interface HullOptions {
-  /** Delete selected vertices inside the hull that nothing else uses, with the faces between selected vertices. */
+  /** Delete selected vertices inside the hull that nothing else uses, and the selected faces that are not on it. */
   deleteUnused?: boolean;
   /** Join triangles in pairs to quads and flat ones to larger faces. */
   joinTriangles?: boolean;
 }
 
-/** Convex Hull: closed convex skin around the selected vertices, on these vertices. */
+/**
+ * Convex Hull: closed convex skin around the selected vertices, on these vertices. Faces that lie on it
+ * already stay as they are, with their texture and material.
+ */
 export function convexHullOf(
   src: MeshData,
   sel: MeshSelection,
@@ -236,13 +252,40 @@ export function convexHullOf(
   );
   if (number.some((f) => f.some((v) => v === undefined)))
     throw new Error('The hull could not be built on the vertices');
+  const skin = number as number[][];
+  const skinAt = new Map<number, number[]>();
+  skin.forEach((f, h) => f.forEach((v) => pushTo(skinAt, v, h)));
+  /** The faces of the hull that a face of the mesh covers, also as triangles of a bent quad; else none. */
+  const coveredBy = (face: readonly number[]): number[] => {
+    const corners = new Set(face);
+    const found = [...new Set(face.flatMap((v) => skinAt.get(v) ?? []))].filter((h) =>
+      skin[h].every((v) => corners.has(v)),
+    );
+    return found.reduce((n, h) => n + skin[h].length - 2, 0) === face.length - 2 ? found : [];
+  };
   let base = cloneMesh(src);
   const chosen = new Set(verts);
-  const used = new Set((number as number[][]).flat());
+  const used = new Set(skin.flat());
   let keep = new Map<number, number>(verts.map((v) => [v, v]));
-  if (opts.deleteUnused ?? true) {
+  const tidy = opts.deleteUnused ?? true;
+  /** Faces of the mesh that are faces of the hull, and the hull's faces that are not needed for it. */
+  const there = new Set<number>();
+  const covered = new Set<number>();
+  src.faces.forEach((f, i) => {
+    const on = f.every((v) => chosen.has(v)) ? coveredBy(f) : [];
+    if (!on.length) return;
+    const n = faceNormalRaw(src, i);
+    const out = hull.normals[on[0]];
+    // (one that looks inwards is replaced)
+    if (tidy && n[0] * out[0] + n[1] * out[1] + n[2] * out[2] <= 0) return;
+    if (tidy && on.some((h) => covered.has(h))) return;
+    there.add(i);
+    for (const h of on) covered.add(h);
+  });
+  const likeSrc = src.faces.findIndex((f) => f.every((v) => chosen.has(v)));
+  if (tidy) {
     // faces, wires and vertices of the selection that the hull replaces
-    const recs = allFaceRecs(base).filter((r) => !r.v.every((v) => chosen.has(v)));
+    const recs = allFaceRecs(base).filter((r, f) => there.has(f) || !r.v.every((v) => chosen.has(v)));
     writeFaces(base, recs);
     const wires: number[] = [];
     for (let i = 0; i + 1 < base.looseEdges.length; i += 2)
@@ -255,12 +298,12 @@ export function convexHullOf(
     );
     keep = new Map(verts.map((v) => [v, remap[v]]));
   }
-  const loops = (number as number[][]).map((f) => f.map((v) => keep.get(v)!));
-  const likeSrc = src.faces.findIndex((f) => f.every((v) => chosen.has(v)));
+  const loops = skin.filter((_, h) => !covered.has(h)).map((f) => f.map((v) => keep.get(v)!));
   const like =
     likeSrc < 0 ? null : { mat: src.faceMaterials[likeSrc] ?? 0, smooth: src.faceSmooth[likeSrc] ?? false };
   const scale = textureScale(src, likeSrc < 0 ? null : likeSrc);
-  const recs = allFaceRecs(base);
+  const stayed = new Set([...there].map((i) => cornerKey(src.faces[i].map((v) => keep.get(v)!))));
+  const recs = allFaceRecs(base).map((r) => (stayed.has(cornerKey(r.v)) ? { ...r, sel: true } : r));
   const faces: FaceRec[] = [];
   for (const loop of loops) {
     const n = polygonNormal(loop.map((v) => vpos(base, v)));

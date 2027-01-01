@@ -38,7 +38,8 @@ export function planeView(pts: readonly Vec3[]): PlaneView | null {
   return { normal, pts: flat, size, to };
 }
 
-function extent(pts: readonly P2[]): number {
+/** Longest side of the box around flat points. */
+export function extent(pts: readonly P2[]): number {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;

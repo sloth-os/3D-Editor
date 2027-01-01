@@ -13,7 +13,7 @@ import {
 import { buildTopology, type Topology } from '../topology';
 import { computeVertexNormals, faceArea, faceCenter, faceNormal } from '../normals';
 import { edgeChains } from './chains';
-import { completeSelection, requireNonEmpty, selectedFaceList, vpos } from './util';
+import { completeSelection, pushTo, requireNonEmpty, selectedFaceList, UnionFind, vpos } from './util';
 
 /*
  * Finding elements: like the selected ones, on the way between two, around or inside a loop, every nth,
@@ -61,29 +61,50 @@ export function selectSimilar(
   const threshold = opts.threshold ?? 0.01;
   const topo = buildTopology(m);
   const s = completeSelection(m, sel, topo);
-  /** Finds the ids whose value is like one of the chosen. Numbers by size, directions by angle. */
-  const matching = <T>(
-    count: number,
-    chosen: number[],
-    value: (i: number) => T,
-    like: (a: T, b: T) => boolean,
-  ) => {
-    const wanted = chosen.map(value);
-    return Array.from({ length: count }, (_, i) => i).filter((i) => {
+  const ids = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
+  /** The ids whose number is like that of one of the chosen. */
+  const likeNumber = (count: number, chosen: number[], value: (i: number) => number, slack = threshold) => {
+    const spans = chosen
+      .map(value)
+      .map((b): [number, number] => {
+        const s = slack * Math.max(Math.abs(b), 1e-9) + 1e-9;
+        return [compare === 'LESS' ? -Infinity : b - s, compare === 'GREATER' ? Infinity : b + s];
+      })
+      .sort((a, b) => a[0] - b[0]);
+    // spans that overlap as one: then a number is in the last that begins before it, or in none
+    const joined: [number, number][] = [];
+    for (const [a, b] of spans) {
+      const last = joined[joined.length - 1];
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+      else joined.push([a, b]);
+    }
+    return ids(count).filter((i) => {
       const x = value(i);
-      return wanted.some((w) => like(x, w));
+      let [lo, hi] = [0, joined.length];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (joined[mid][0] <= x) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo > 0 && x <= joined[lo - 1][1];
     });
   };
-  const number = (a: number, b: number): boolean => {
-    const slack = threshold * Math.max(Math.abs(b), 1e-9) + 1e-9;
-    return compare === 'GREATER'
-      ? a >= b - slack
-      : compare === 'LESS'
-        ? a <= b + slack
-        : Math.abs(a - b) <= slack;
+  /** The ids whose direction is like that of one of the chosen (a threshold of 1 is half a turn). */
+  const likeDirection = (
+    count: number,
+    chosen: number[],
+    value: (i: number) => Vec3,
+    also: (i: number, c: number) => boolean = () => true,
+  ) => {
+    const least = threshold >= 1 ? -2 : Math.cos(threshold * Math.PI + 1e-6);
+    const wanted = chosen.map((c) => ({ c, d: value(c) }));
+    const own = new Set(chosen);
+    return ids(count).filter((i) => {
+      if (own.has(i)) return true;
+      const x = value(i);
+      return wanted.some((w) => dot(x, w.d) >= least && also(i, w.c));
+    });
   };
-  // a threshold of 1 is half a turn
-  const direction = (a: Vec3, b: Vec3): boolean => angle(a, b) <= threshold * Math.PI + 1e-6;
   if (mode === 'VERT') {
     const chosen = [...s.verts];
     requireNonEmpty(chosen.length, 'vertices');
@@ -91,12 +112,12 @@ export function selectSimilar(
     if (type === 'NORMAL') {
       const nr = computeVertexNormals(m);
       const at = (v: number): Vec3 => [nr[v * 3], nr[v * 3 + 1], nr[v * 3 + 2]];
-      return selectionFromVerts(m, matching(n, chosen, at, direction), topo);
+      return selectionFromVerts(m, likeDirection(n, chosen, at), topo);
     }
     const of = type === 'FACE' ? topo.vertFaces : topo.vertEdges;
     return selectionFromVerts(
       m,
-      matching(n, chosen, (v) => of[v].length, number),
+      likeNumber(n, chosen, (v) => of[v].length),
       topo,
     );
   }
@@ -116,7 +137,10 @@ export function selectSimilar(
         const l = Math.hypot(...d) || 1;
         return [d[0] / l, d[1] / l, d[2] / l];
       };
-      found = matching(n, chosen, unit, (a, b) => direction(a, b) || direction([-a[0], -a[1], -a[2]], b));
+      // an edge has no front: against the way of a chosen one is along it too
+      const back = (e: number): Vec3 => unit(e).map((x) => -x) as Vec3;
+      const along = likeDirection(2 * n, chosen, (e) => (e < n ? unit(e) : back(e - n)));
+      found = [...new Set(along.map((e) => e % n))];
     } else {
       const value = (e: number): number => {
         if (type === 'LENGTH') return Math.hypot(...vec(e));
@@ -127,7 +151,7 @@ export function selectSimilar(
         const [f, g] = topo.edgeFaces[e];
         return g === undefined ? 0 : angle(faceNormal(m, f), faceNormal(m, g));
       };
-      found = matching(n, chosen, value, number);
+      found = likeNumber(n, chosen, value);
     }
     return selectionFromEdges(
       m,
@@ -141,14 +165,20 @@ export function selectSimilar(
   if (type === 'NORMAL')
     return selectionFromFaces(
       m,
-      matching(n, chosen, (f) => faceNormal(m, f), direction),
+      likeDirection(n, chosen, (f) => faceNormal(m, f)),
     );
   if (type === 'COPLANAR') {
-    const size = Math.max(...m.positions.map(Math.abs), 1e-9);
-    const plane = (f: number) => ({ n: faceNormal(m, f), d: dot(faceNormal(m, f), faceCenter(m, f)) });
+    const size = m.positions.reduce((s, x) => Math.max(s, Math.abs(x)), 1e-9);
+    const normals = m.faces.map((_, f) => faceNormal(m, f));
+    const heights = normals.map((u, f) => dot(u, faceCenter(m, f)));
     return selectionFromFaces(
       m,
-      matching(n, chosen, plane, (a, b) => direction(a.n, b.n) && Math.abs(a.d - b.d) <= threshold * size),
+      likeDirection(
+        n,
+        chosen,
+        (f) => normals[f],
+        (f, c) => Math.abs(heights[f] - heights[c]) <= threshold * size,
+      ),
     );
   }
   const value = (f: number): number => {
@@ -165,10 +195,7 @@ export function selectSimilar(
     return l;
   };
   const exact = type === 'MATERIAL' || type === 'SIDES' || type === 'SMOOTH';
-  return selectionFromFaces(
-    m,
-    matching(n, chosen, value, exact && compare === 'EQUAL' ? (a, b) => a === b : number),
-  );
+  return selectionFromFaces(m, likeNumber(n, chosen, value, exact ? 0 : threshold));
 }
 
 /** Shortest way in a graph from one node to another, or null. */
@@ -292,47 +319,54 @@ export function regionToLoop(
   return { ...selectionFromEdges(m, keys, topo), faces: new Set() };
 }
 
-/** The faces on the smaller side of the selected loops (the larger with `bigger`). */
+/**
+ * The faces on the smaller side of the selected loops (the larger with `bigger`), in every connected body
+ * by itself: a loop around one cup does not select the cup beside it.
+ */
 export function loopToRegion(m: MeshData, sel: MeshSelection, bigger = false): MeshSelection {
   requireNonEmpty(sel.edges.size, 'edges');
   const topo = buildTopology(m);
   const part = new Array<number>(m.faces.length).fill(-1);
   const sizes: number[] = [];
-  const beside = new Set<number>();
   for (let f = 0; f < m.faces.length; f++) {
     if (part[f] >= 0) continue;
-    const id = sizes.length;
-    const stack = [f];
-    part[f] = id;
-    let count = 0;
-    while (stack.length) {
-      const g = stack.pop()!;
-      count++;
+    const line = [f];
+    part[f] = sizes.length;
+    for (const g of line)
       for (const e of topo.faceEdges[g]) {
-        if (sel.edges.has(edgeKey(...topo.edges[e]))) {
-          beside.add(id);
-          continue;
-        }
+        if (sel.edges.has(edgeKey(...topo.edges[e]))) continue;
         for (const h of topo.edgeFaces[e])
           if (part[h] < 0) {
-            part[h] = id;
-            stack.push(h);
+            part[h] = sizes.length;
+            line.push(h);
           }
       }
-    }
-    sizes.push(count);
+    sizes.push(line.length);
   }
-  const parts = [...beside].sort((a, b) => sizes[a] - sizes[b] || a - b);
-  if (parts.length < 2) throw new Error('The selected edges do not close around faces: select a whole loop');
-  // everything but the largest part, or only that
-  const chosen = new Set(bigger ? parts.slice(-1) : parts.slice(0, -1));
+  // the parts that meet at the loops belong to one body
+  const bodies = new UnionFind(sizes.length);
+  for (const k of sel.edges) {
+    const e = topo.edgeIndex.get(k);
+    const faces = e === undefined ? [] : topo.edgeFaces[e];
+    for (const f of faces) bodies.union(part[faces[0]], part[f]);
+  }
+  const body = new Map<number, number[]>();
+  sizes.forEach((_, i) => pushTo(body, bodies.find(i), i));
+  const chosen = new Set<number>();
+  for (const parts of body.values()) {
+    if (parts.length < 2) continue;
+    parts.sort((a, b) => sizes[a] - sizes[b] || a - b);
+    // everything but the largest part, or only that
+    for (const i of bigger ? parts.slice(-1) : parts.slice(0, -1)) chosen.add(i);
+  }
+  if (!chosen.size) throw new Error('The selected edges do not close around faces: select a whole loop');
   return selectionFromFaces(
     m,
     part.map((_, f) => f).filter((f) => chosen.has(part[f])),
   );
 }
 
-/** Takes elements out of the selection in a rhythm: `nth` go after every `skip` that stay. */
+/** Thins out the selection in a rhythm: `nth` elements stay, the next `skip` go. */
 export function selectNth(
   m: MeshData,
   sel: MeshSelection,
@@ -427,7 +461,12 @@ export function selectAxisSide(
   const verts = [...selectedVertexSet(m, sel)];
   if (opts.from === undefined) requireNonEmpty(verts.length, 'vertices');
   const values = verts.map((v) => at(vpos(m, v)));
-  const line = opts.from ?? (opts.sign === 'NEG' ? Math.max(...values) : Math.min(...values));
+  const line =
+    opts.from ??
+    values.reduce(
+      (a, b) => (opts.sign === 'NEG' ? Math.max(a, b) : Math.min(a, b)),
+      opts.sign === 'NEG' ? -Infinity : Infinity,
+    );
   const found: number[] = [];
   for (let v = 0; v < vertexCount(m); v++) {
     const d = at(vpos(m, v)) - line;

@@ -25,7 +25,7 @@ import type { OperatorRegistry } from './registry';
  */
 
 /** A distance of the world in the units of the object (the mean of its three scales). */
-export function lengthToLocal(t: EditTarget, d: number): number {
+function lengthToLocal(t: EditTarget, d: number): number {
   const s = Math.cbrt(Math.abs(determinant4(t.matrix)));
   return s > 1e-12 ? d / s : d;
 }
@@ -114,12 +114,17 @@ export function registerMeshCutOperators(reg: OperatorRegistry): void {
         fill: p.use_fill,
         clearInner: p.clear_inner,
         clearOuter: p.clear_outer,
-        threshold: lengthToLocal(t, p.threshold),
+        // (`no` is as long as a step of one unit along it in the object is in the world)
+        threshold: (p.threshold * Math.hypot(...p.plane_no)) / (Math.hypot(...no) || 1),
       });
       const warnings: string[] = [];
       if (r.whole) warnings.push(`${r.whole} faces could not be cut cleanly and stayed whole`);
       if (r.open)
         warnings.push(`${r.open} openings do not close, because the mesh is open there: no faces for them`);
+      if (r.closed && !p.clear_inner && !p.clear_outer)
+        warnings.push(
+          'use_fill without clear_inner or clear_outer puts a wall inside the body: clear a side to close what is left',
+        );
       return {
         mesh: r.mesh,
         selection: r.selection,

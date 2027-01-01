@@ -45,6 +45,45 @@ function loopsOf(m: MeshData, sel: MeshSelection): LoopWork {
   return { chains, inside };
 }
 
+/**
+ * Gives the vertices inside the chains a way of their own: each the mean of its neighbours' ways, so that
+ * they go with the border as a rubber sheet does.
+ */
+function spreadInwards(
+  m: MeshData,
+  sel: MeshSelection,
+  inside: ReadonlySet<number>,
+  shift: Map<number, Vec3>,
+): void {
+  const ids = [...inside, ...shift.keys()];
+  const at = new Map(ids.map((v, i) => [v, i]));
+  const n = inside.size;
+  const next: number[][] = Array.from({ length: n }, () => []);
+  for (const f of sel.faces) {
+    const face = m.faces[f] ?? [];
+    face.forEach((v, i) => {
+      const k = at.get(v)!;
+      if (k < n) next[k].push(at.get(face[(i + 1) % face.length])!, at.get(face.at(i - 1)!)!);
+    });
+  }
+  const way = new Float64Array(ids.length * 3);
+  for (let i = n; i < ids.length; i++) way.set(shift.get(ids[i])!, i * 3);
+  // successive over-relaxation: a sheet of k vertices across settles in some 6 k rounds
+  const across = Math.sqrt(n) + 1;
+  const over = 2 / (1 + Math.sin(Math.PI / (across + 1)));
+  const rounds = Math.min(1000, Math.ceil(20 + 6 * across));
+  for (let r = 0; r < rounds; r++)
+    for (let i = 0; i < n; i++) {
+      const l = next[i];
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (const w of l) sum += way[w * 3 + k];
+        way[i * 3 + k] += (sum / l.length - way[i * 3 + k]) * over;
+      }
+    }
+  for (let i = 0; i < n; i++) shift.set(ids[i], [way[i * 3], way[i * 3 + 1], way[i * 3 + 2]]);
+}
+
 /** Moves the chains, and what lies inside them by the way of its surroundings. */
 function apply(
   src: MeshData,
@@ -59,27 +98,7 @@ function apply(
     const q = vpos(src, v);
     shift.set(v, [(p[0] - q[0]) * influence, (p[1] - q[1]) * influence, (p[2] - q[2]) * influence]);
   }
-  if (work.inside.size) {
-    const next = new Map<number, number[]>();
-    for (const f of sel.faces) {
-      const face = src.faces[f] ?? [];
-      face.forEach((v, i) => {
-        if (work.inside.has(v)) {
-          pushTo(next, v, face[(i + 1) % face.length]);
-          pushTo(next, v, face[(i + face.length - 1) % face.length]);
-        }
-      });
-    }
-    for (const v of work.inside) shift.set(v, [0, 0, 0]);
-    const rounds = Math.min(400, 20 + 4 * work.inside.size);
-    for (let r = 0; r < rounds; r++)
-      for (const v of work.inside) {
-        const l = next.get(v)!;
-        const s: Vec3 = [0, 0, 0];
-        for (const w of l) for (let k = 0; k < 3; k++) s[k] += (shift.get(w)?.[k] ?? 0) / l.length;
-        shift.set(v, s);
-      }
-  }
+  if (work.inside.size) spreadInwards(src, sel, work.inside, shift);
   let moved = 0;
   for (const [v, d] of shift) {
     if (Math.hypot(...d) < 1e-12) continue;
