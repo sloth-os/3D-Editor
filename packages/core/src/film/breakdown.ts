@@ -259,8 +259,12 @@ export function filmScriptTiming(doc: SceneDoc): ScriptTiming {
   const voices = new Map(cast.map((r) => [r.name.toUpperCase(), r.voice]));
   const voiceOf = (speaker: string): VoiceSettings => voices.get(speaker) ?? defaultVoice();
   const spoken = new Map<string, number>();
-  for (const s of doc.listSounds())
-    if (s.speech && s.duration > 0) spoken.set(spokenKey(s.speech.speaker, s.speech.text), s.duration);
+  // of several that say a line the one the film plays counts
+  const played = new Set(doc.listStrips().map((s) => s.sound));
+  for (const s of doc.listSounds().sort((a, b) => Number(played.has(a.id)) - Number(played.has(b.id)))) {
+    const seconds = s.take ? s.take.to - s.take.from : s.duration;
+    if (s.speech && seconds > 0) spoken.set(spokenKey(s.speech.speaker, s.speech.text), seconds);
+  }
   return {
     rate: (speaker) => voiceOf(speaker).rate,
     spoken: (speaker, text, how) =>

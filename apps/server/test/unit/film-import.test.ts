@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   SceneDoc,
@@ -306,9 +309,6 @@ describe('what ffmpeg says of a sound', () => {
 describe.skipIf(!withFfmpeg)('with ffmpeg', () => {
   const ffmpegPath = defaultFfmpegPath();
   const made = async (args: string[], input: Uint8Array): Promise<Uint8Array> => {
-    const { mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
-    const path = await import('node:path');
-    const { tmpdir } = await import('node:os');
     const dir = await mkdtemp(path.join(tmpdir(), 'film-import-'));
     try {
       await writeFile(path.join(dir, 'in'), input);
@@ -370,5 +370,41 @@ describe.skipIf(!withFfmpeg)('with ffmpeg', () => {
     await expect(call(data(broken.slice(0, 40)), { ffmpegPath })).rejects.toThrow(
       /The picture cannot be read/,
     );
+  });
+});
+
+describe('a recorded voice', () => {
+  it('becomes the take of its line', async () => {
+    const c = await call({ ...data(wav()), scene: '3', line: 2, credit: 'Ann, own recording' });
+    expect(c.operator).toBe('sound.take');
+    expect(c.params).toMatchObject({ scene: '3', line: 2, credit: 'Ann, own recording' });
+    expect(base64Decode(String(c.params.data_base64))).toEqual(wav());
+    expect(c.file.seconds).toBe(0.5);
+  });
+
+  it('needs its scene and its line, and has to be a sound', async () => {
+    await expect(call({ ...data(wav()), line: 2 })).rejects.toThrow(/both `scene`.*and `line`/);
+    await expect(call({ ...data(wav()), scene: '3' })).rejects.toThrow(/both `scene`.*and `line`/);
+    await expect(call({ ...data(wav()), scene: '3', line: 1, kind: 'image' })).rejects.toThrow(
+      /Only a sound/,
+    );
+    await expect(call({ ...data(picture(2, 2)), scene: '3', line: 1 })).rejects.toThrow(/no sound file/);
+  });
+
+  it.skipIf(!withFfmpeg)('is converted when it is no WAV file', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'voice-'));
+    try {
+      await writeFile(path.join(dir, 'a.wav'), wav(1, 44100));
+      await runFfmpeg(defaultFfmpegPath(), ['-i', path.join(dir, 'a.wav'), path.join(dir, 'a.flac')]);
+      const c = await call(
+        { ...data(new Uint8Array(await readFile(path.join(dir, 'a.flac')))), scene: '3', line: 1 },
+        { ffmpegPath: defaultFfmpegPath() },
+      );
+      const info = wavInfo(base64Decode(String(c.params.data_base64)));
+      expect(info).toMatchObject({ rate: 48000, channels: 1 });
+      expect(info.frames / info.rate).toBeCloseTo(1, 2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

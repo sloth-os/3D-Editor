@@ -56,7 +56,10 @@ function changeShot(doc: SceneDoc, id: string, by: number, at: number | null): T
         Math.max(f.shot.frame_start, f.shot.frame_end - 1),
       );
       const line = lines(after);
-      if (line) refuse(`A line is being said there: ${quote(line.text)}. Choose a moment before or after it`);
+      // (a line that goes on over the cut keeps its flow: its picture just lasts longer)
+      const beyond = !!line && after >= f.shot.frame_end - 1 && line.to > f.shot.frame_end + 1;
+      if (line && !beyond)
+        refuse(`A line is being said there: ${quote(line.text)}. Choose a moment before or after it`);
       where = { after, still: (still.moves[after - still.from] ?? 0) < 1 };
     }
     if (!where)
