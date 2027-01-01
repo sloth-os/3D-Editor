@@ -223,6 +223,7 @@ export function writeRig(
       ...(soft ? { specular_factor: GENTLE_RIM.glint } : {}),
       ...(l.cone ? { spot_size: r4((l.cone * Math.PI) / 180), spot_blend: 0.5 } : {}),
       ...(l.figure_only ? { only: [...info.subjects] } : {}),
+      ...(l.pattern ? { pattern: l.pattern } : {}),
     };
     const where = {
       location: l.at.map((v, i) => r4(v - place.at[i])) as Vec3,

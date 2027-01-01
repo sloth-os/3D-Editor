@@ -3,11 +3,12 @@ import type { Vec2, Vec3 } from '../math/types';
 import { invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
-import { CLOUD_KINDS } from '../doc/types';
+import { CLOUD_KINDS, type WorldSettings } from '../doc/types';
 import { WIND_PROP, WIND_YAW_PROP } from '../instancing/sway';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { pollObjectMode, setSelection } from '../operators/helpers';
+import { jsonEqual } from '../util/json';
 import {
   DRESS_THEMES,
   DRESS_WHERE,
@@ -79,16 +80,23 @@ export function rewrite(
   const cameras = objectsOfSet(doc, set.root).some((q) => q.type === 'CAMERA');
   const made = writeSet(doc, plan, { name: set.name, cameras, extras, into: set, reset: o.reset });
   const now = readSet(doc, set.root)!;
-  if (o.world) placeWorld(doc, now);
+  if (o.world) placeWorld(doc, now, set);
   renewHours(doc, set.collection);
   setSelection(ctx, [set.root]);
   for (const w of plan.warnings) ctx.report('WARNING', w);
   return { plan, made, now };
 }
 
-/** Gives the sky of a set as it is now to who has it from it: its scenes without an hour of their own, else the project. */
-export function placeWorld(doc: SceneDoc, set: SetRecord): string[] {
-  const world = skyOfSet(doc, set) ?? {};
+/**
+ * Gives the sky of a set as it is now to who has it from it: its scenes without an hour of their own, else the
+ * project. `was`: the set before. What somebody has put before the sun (light.pattern_set) stays there unless the
+ * set brings something else.
+ */
+export function placeWorld(doc: SceneDoc, set: SetRecord, was: SetRecord): string[] {
+  const { sun_pattern = null, ...sky } = skyOfSet(doc, set) ?? {};
+  const world: Partial<WorldSettings> = jsonEqual(sun_pattern, was.info.world?.sun_pattern ?? null)
+    ? sky
+    : { ...sky, sun_pattern };
   const film = doc.getFilm();
   const playing = Object.entries(film.scenes).filter(([, s]) => s.set === set.collection && s.world);
   const mine = playing.filter(([, s]) => !s.hour);

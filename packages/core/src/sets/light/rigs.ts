@@ -1,4 +1,6 @@
+import type { LightPattern } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
+import { LIGHT_PATTERNS } from '../../render/light-pattern';
 import { hexLinear } from '../palette';
 import { cameraRotation } from '../planner';
 
@@ -45,6 +47,10 @@ export interface RigLamp {
   flicker?: Flicker;
   /** What it shines at: the face (0, default), or lower, in metres of a 1.7 m figure. */
   aim?: number;
+  /** So far beside the face its axis goes, towards the key side (same measure): which pane lights the face. */
+  aside?: number;
+  /** What it shines through (render/light-pattern.ts); what is not said is as usual for the kind. */
+  pattern?: Pick<LightPattern, 'kind'> & Partial<Omit<LightPattern, 'kind' | 'time' | 'image'>>;
 }
 
 export interface LightRig {
@@ -379,10 +385,135 @@ const RIGS: readonly LightRig[] = [
     'Light from the surface that moves like water, blue-green from everywhere',
     0.4,
     [
-      key(0.9, '#a8f0e4', { around: 24, up: 72, away: 3, size: 1.4, flicker: { share: 0.3, seconds: 0.9 } }),
+      key(1.15, '#a8f0e4', {
+        type: 'SPOT',
+        around: 24,
+        up: 52,
+        away: 3.4,
+        size: 0.06,
+        cone: 84,
+        figure_only: false,
+        aim: 0.5,
+        pattern: { kind: 'WATER', size: 0.34, strength: 0.9 },
+      }),
       fill(0.35, '#2f8fb0', { up: -10 }),
       rim(0.7, '#7fe0ff', { up: 55 }),
       eye(0.08, 7500),
+    ],
+  ),
+  rig(
+    'BLINDS',
+    'Through Blinds',
+    'Hard light between the slats of a blind, stripes over face and wall: a detective, a secret, film noir',
+    0.34,
+    [
+      key(1.5, 4300, {
+        type: 'SPOT',
+        around: 46,
+        up: 20,
+        away: 3,
+        size: 0.03,
+        cone: 52,
+        figure_only: false,
+        pattern: { kind: 'BLINDS', size: 0.21 },
+      }),
+      fill(0.1, 7500),
+      rim(0.8, 6800),
+      eye(0.05),
+    ],
+  ),
+  rig(
+    'DAPPLED',
+    'Under a Tree',
+    'Sun that falls through leaves in round spots and moves with the wind: a summer day, a first meeting',
+    0.5,
+    [
+      key(1.7, 5000, {
+        type: 'SPOT',
+        around: 38,
+        up: 40,
+        away: 4,
+        size: 0.06,
+        cone: 76,
+        figure_only: false,
+        aim: 0.5,
+        pattern: { kind: 'LEAVES', size: 0.15, softness: 0.2, seed: 7 },
+      }),
+      fill(0.2, 6800),
+      rim(0.6, 5200),
+      eye(0.08),
+    ],
+  ),
+  rig(
+    'NIGHT_WINDOW',
+    'Window at Night',
+    'Moonlight through a window throws its panes over figure and wall: a child awake, a house asleep',
+    0.3,
+    [
+      key(1.35, '#a9c6ff', {
+        type: 'SPOT',
+        around: 52,
+        up: 26,
+        away: 3.6,
+        size: 0.05,
+        cone: 50,
+        figure_only: false,
+        aim: 0.25,
+        aside: 0.33,
+        pattern: { kind: 'WINDOW', size: 1.9 },
+      }),
+      fill(0.14, '#6f95d8'),
+      rim(0.7, '#cfe0ff'),
+      eye(0.06, 8000),
+    ],
+  ),
+  rig(
+    'STAINED_GLASS',
+    'Church Window',
+    'The colours of a church window over figure and floor: awe, a wedding, a last farewell',
+    0.42,
+    [
+      key(2.6, 5600, {
+        type: 'SPOT',
+        around: 42,
+        up: 38,
+        away: 4,
+        size: 0.05,
+        cone: 56,
+        figure_only: false,
+        aim: -0.3,
+        aside: 0.36,
+        pattern: { kind: 'GLASS', size: 2.6 },
+      }),
+      fill(0.22, 4200),
+      rim(0.6, 5600),
+      eye(0.07),
+    ],
+  ),
+  rig(
+    'DANCE_FLOOR',
+    'Dance Floor',
+    'The wandering spots of a mirror ball between pink and blue light: a party, a school dance',
+    0.44,
+    [
+      key(0.8, '#ff6fc0', { around: 52, up: 26, size: 0.8, figure_only: false }),
+      fill(0.45, '#4fb4ff', { around: -58, up: 18, figure_only: false }),
+      rim(1, '#9a7bff'),
+      {
+        key: 'ball',
+        label: 'Mirror Ball',
+        role: 'ACCENT',
+        around: 20,
+        up: 62,
+        away: 2.2,
+        size: 0.03,
+        level: 1.2,
+        color: 6500,
+        type: 'POINT',
+        figure_only: false,
+        pattern: { kind: 'SPOTS', size: 0.55 },
+      },
+      eye(0.07),
     ],
   ),
 ];
@@ -479,6 +610,7 @@ export interface LaidLamp {
   figure_only: boolean;
   shadow: boolean;
   flicker?: Flicker;
+  pattern?: LightPattern;
 }
 
 const DEG = Math.PI / 180;
@@ -512,7 +644,12 @@ export function layRig(
     const size = l.size * k;
     const irradiance = l.level * o.intensity * KEY_IRRADIANCE;
     const at: Vec3 = [0, 1, 2].map((i) => s.face[i] + towards[i] * away) as Vec3;
-    const aim: Vec3 = [s.face[0], s.face[1], s.face[2] - (l.aim ?? 0) * k];
+    const past = (l.aside ?? 0) * k * o.side;
+    const aim: Vec3 = [
+      s.face[0] - Math.sin(from + o.side * l.around * DEG) * past,
+      s.face[1] + Math.cos(from + o.side * l.around * DEG) * past,
+      s.face[2] - (l.aim ?? 0) * k,
+    ];
     return {
       key: l.key,
       label: l.label,
@@ -529,8 +666,15 @@ export function layRig(
       figure_only: only,
       shadow: l.shadow !== false,
       ...(l.flicker ? { flicker: l.flicker } : {}),
+      ...(l.pattern ? { pattern: patternOf(l.pattern, k) } : {}),
     };
   });
+}
+
+/** What a lamp of a rig shines through, for a figure `k` times as tall. */
+function patternOf(p: NonNullable<RigLamp['pattern']>, k: number): LightPattern {
+  const all = { strength: 1, turn: 0, seed: 1, ...LIGHT_PATTERNS[p.kind].usual, ...p };
+  return { ...all, size: Math.round(all.size * k * 1e4) / 1e4 };
 }
 
 /** Difference of two angles, −π … π. */

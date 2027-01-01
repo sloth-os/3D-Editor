@@ -31,7 +31,7 @@ function cover(world: WorldSettings): { cover: number; sun: number } {
 }
 
 /** The world of a scene of the script, and how to write it; without a number the project's. */
-function worldOf(doc: SceneDoc, scene: string | undefined) {
+export function worldOf(doc: SceneDoc, scene: string | undefined) {
   if (scene === undefined)
     return { world: doc.getWorld(), write: (patch: Partial<WorldSettings>) => doc.updateWorld(patch) };
   const info = doc.getFilm().scenes[scene];

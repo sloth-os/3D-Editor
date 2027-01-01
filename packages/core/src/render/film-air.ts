@@ -1,4 +1,5 @@
 import { pooledFloat32 } from './buffers';
+import { patternAt, type LampPattern } from './light-pattern';
 import type { ShadowMap } from './shadows';
 import type { RenderView } from './view';
 
@@ -54,6 +55,8 @@ export interface BeamLight {
   /** Radius of the lamp (metres). */
   lens: number;
   map: ShadowMap;
+  /** What it shines through: its beam falls apart into many. */
+  pattern?: LampPattern | null;
   /** The look's `shafts` (0…1), and what the lamp asks for itself (LightData.beam). */
   strength: number;
   own: number;
@@ -89,6 +92,8 @@ const UNSEEN = 0.0008;
 export const AIR_GRID = { draft: 8, standard: 6, high: 4 } as const;
 const PLACES = { draft: 8, standard: 12, high: 18 } as const;
 
+/** Of the way from place to place, how much a pattern in the light is evened out over (the rays beside fill in). */
+const GRAIN = 0.12;
 /** Order of the places in a square of 4 × 4 rays, in sixteenths of a step. */
 const PATTERN = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((i) => (i + 0.5) / 16);
 
@@ -157,6 +162,8 @@ export function addBeams(
     return (m && z > m.base ? fog * Math.exp(-(z - m.base) / m.height) : fog) * Math.exp(-q * q);
   };
   const dustAt = (t: number): number => DUST * Math.exp(-t / DUST_REACH - fog * fog * t * t);
+  /** What a lamp's pattern lets through to the place asked, per colour. */
+  const through = new Float64Array(3);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const c = j * w + i;
@@ -177,9 +184,18 @@ export function addBeams(
       let bl = 0;
       for (const lamp of lights) {
         const D = lamp.direction;
-        let sum = 0;
+        const { pattern } = lamp;
+        through[0] = through[1] = through[2] = 1;
+        /** The sum of the places for red, green and blue: one and the same without a pattern. */
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
         if (lamp.kind === 'sun') {
           const way = Math.min(end, reach);
+          let nr = 0;
+          let ng = 0;
+          let nb = 0;
+          let lit = 0;
           let near = 0;
           let long = 0;
           for (let n = 0; n < places; n++) {
@@ -195,21 +211,34 @@ export function addBeams(
             suns.all += mist * way;
             dust.all += speck * way;
             if (lamp.map.film!.ahead(x, y, v) > 0) continue;
-            sum += mist;
-            near += speck;
-            long += k;
+            let share = 1;
+            if (pattern) {
+              patternAt(pattern, x, y, v, (GRAIN * (k * way)) / places, through);
+              share = Math.min(1, (through[0] + through[1] + through[2]) / 3);
+            }
+            sr += mist * through[0];
+            sg += mist * through[1];
+            sb += mist * through[2];
+            nr += speck * through[0];
+            ng += speck * through[1];
+            nb += speck * through[2];
+            lit += mist * share;
+            near += speck * share;
+            long += k * share;
           }
-          suns.lit += sum * way;
+          suns.lit += lit * way;
           dust.lit += near * way;
           const turn = -(dx * D[0] + dy * D[1] + dz * D[2]);
           between[c] = Math.max(0, 1 - long / places) ** 2;
           const back = (way / places) * SUN_GAIN * GAIN * lamp.strength;
-          sum *= back * airPhase(turn, SUN_EVEN);
-          near *= back * airPhase(turn, DUST_EVEN);
-          for (let k = 0; k < 3; k++) {
-            sunny[c * 3 + k] += lamp.color[k] * sum;
-            dusty[c * 3 + k] += lamp.color[k] * near;
-          }
+          const far = back * airPhase(turn, SUN_EVEN);
+          const specks = back * airPhase(turn, DUST_EVEN);
+          sunny[c * 3] += lamp.color[0] * (sr * far);
+          sunny[c * 3 + 1] += lamp.color[1] * (sg * far);
+          sunny[c * 3 + 2] += lamp.color[2] * (sb * far);
+          dusty[c * 3] += lamp.color[0] * (nr * specks);
+          dusty[c * 3 + 1] += lamp.color[1] * (ng * specks);
+          dusty[c * 3 + 2] += lamp.color[2] * (nb * specks);
           continue;
         } else {
           // the part of the ray the lamp can shine on
@@ -272,13 +301,21 @@ export function addBeams(
               thickness = Math.max(thickness, OWN_DUST);
               if (cone) k *= Math.max(1, far) * Math.exp(-far / OWN_REACH);
             }
-            sum += k * thickness * airPhase(fx * dx + fy * dy + fz * dz, own > 0 ? OWN_EVEN : undefined);
+            const back =
+              k * thickness * airPhase(fx * dx + fy * dy + fz * dz, own > 0 ? OWN_EVEN : undefined);
+            if (pattern) patternAt(pattern, x, y, v, GRAIN * da * past * (1 + u * u), through);
+            sr += back * through[0];
+            sg += back * through[1];
+            sb += back * through[2];
           }
-          sum *= (da / past) * gain;
+          const all = (da / past) * gain;
+          sr *= all;
+          sg *= all;
+          sb *= all;
         }
-        r += lamp.color[0] * sum;
-        g += lamp.color[1] * sum;
-        bl += lamp.color[2] * sum;
+        r += lamp.color[0] * sr;
+        g += lamp.color[1] * sg;
+        bl += lamp.color[2] * sb;
       }
       light[c * 3] = r;
       light[c * 3 + 1] = g;

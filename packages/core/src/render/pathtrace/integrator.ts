@@ -20,6 +20,7 @@ import {
 } from './lights';
 import { BLEND_BLEND, ShadingContext, SurfaceShader, type PTMaterial } from './material';
 import { Sampler } from './sampler';
+import { patternAt } from '../light-pattern';
 
 /*
  * Unidirectional path tracer with next-event estimation and multiple importance sampling
@@ -209,6 +210,8 @@ export class PathIntegrator {
   private shadowEntering = true;
   /** Scratch rgb of `thinTransmittance`. */
   private readonly thin = new Float64Array(3);
+  /** Scratch rgb of `patternAt`. */
+  private readonly let = new Float64Array(3);
 
   constructor(
     readonly scene: CompiledScene,
@@ -925,6 +928,17 @@ export class PathIntegrator {
     return true;
   }
 
+  /** Takes from lr/lg/lb what the pattern in the light of a lamp keeps from a place; false when nothing is left. */
+  private throughPattern(l: LampData, x: number, y: number, z: number): boolean {
+    if (!l.pattern) return true;
+    const t = this.let;
+    patternAt(l.pattern, x, y, z, 0, t);
+    this.lr *= t[0];
+    this.lg *= t[1];
+    this.lb *= t[2];
+    return this.lr + this.lg + this.lb > 0;
+  }
+
   /** Solid-angle pdf of `sampleLamp` for a direction that hits lamp `l` at distance t (non-delta lamps). */
   private lampPdf(
     l: LampData,
@@ -1211,7 +1225,8 @@ export class PathIntegrator {
         this.lampLimit = hitT;
         for (let i = 0; i < lamps.length; i++) {
           const l = lamps[i];
-          if (l.kind === LAMP_SUN || !this.hitLamp(l)) continue;
+          if (l.kind === LAMP_SUN || !this.hitLamp(l) || !this.throughPattern(l, prevX, prevY, prevZ))
+            continue;
           const t = this.lampT;
           let w = 1;
           if (!prevSingular) {
@@ -1314,9 +1329,13 @@ export class PathIntegrator {
             const pSel = prevTotal > 0 ? lights.probability(this.lampSel[i]) : 0;
             w = powerHeuristic(prevPdf, pSel / (2 * Math.PI * (1 - l.cosMax)));
           }
-          let cr = tpR * l.r * w;
-          let cg = tpG * l.g * w;
-          let cb = tpB * l.b * w;
+          this.lr = l.r;
+          this.lg = l.g;
+          this.lb = l.b;
+          if (!this.throughPattern(l, prevX, prevY, prevZ)) continue;
+          let cr = tpR * this.lr * w;
+          let cg = tpG * this.lg * w;
+          let cb = tpB * this.lb * w;
           if (scatters >= 2) {
             const mx = Math.max(cr, cg, cb);
             if (mx > clampK) {
@@ -1584,9 +1603,12 @@ export class PathIntegrator {
           const kind = this.scene.lightKinds[group];
           const ref = this.scene.lightRefs[group];
           let ok: boolean;
-          if (kind === GROUP_LAMP)
-            ok = this.sampleLamp(this.scene.lamps[ref], this.px, this.py, this.pz, smp.u0, smp.u1);
-          else if (kind === GROUP_MESH)
+          if (kind === GROUP_LAMP) {
+            const lamp = this.scene.lamps[ref];
+            ok =
+              this.sampleLamp(lamp, this.px, this.py, this.pz, smp.u0, smp.u1) &&
+              this.throughPattern(lamp, this.px, this.py, this.pz);
+          } else if (kind === GROUP_MESH)
             ok = this.sampleEmitter(ref, this.px, this.py, this.pz, smp.u0, smp.u1, uRest);
           else {
             ok = env.sample(smp.u0, smp.u1, uRest);

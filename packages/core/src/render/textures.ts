@@ -1,5 +1,12 @@
 import type { SceneDoc } from '../doc/scene-doc';
-import type { MaterialData, MaterialMapChannel, ObjectData, TextureSlot, WorldSettings } from '../doc/types';
+import type {
+  LightPattern,
+  MaterialData,
+  MaterialMapChannel,
+  ObjectData,
+  TextureSlot,
+  WorldSettings,
+} from '../doc/types';
 import { readImageInfo, sniffImageMime } from '../io/image-info';
 import { RADIANCE_MIME, decodeRadiance } from '../io/radiance';
 import type { Vec3 } from '../math/types';
@@ -97,11 +104,25 @@ export function decodedTextureBytes(): number {
   return keptBytes;
 }
 
-/** The pictures that stand behind and light the project, its film scenes and its shots (image ids). */
-export function worldPictures(doc: SceneDoc): Set<string> {
+/** The world of the project, and what its film scenes and shots say of theirs. */
+function worldsOf(doc: SceneDoc): (Partial<WorldSettings> | null)[] {
   const worlds: (Partial<WorldSettings> | null)[] = [doc.getWorld()];
   for (const scene of Object.values(doc.getFilm().scenes)) worlds.push(scene.world);
   for (const id of doc.shotFilmIds()) worlds.push(doc.getShotFilm(id).world);
+  return worlds;
+}
+
+/** The pictures that the suns of these worlds shine through (`WorldSettings.sun_pattern`; image ids). */
+export function sunPictures(doc: SceneDoc): Set<string> {
+  return new Set(worldsOf(doc).flatMap((w) => pictureOf(w?.sun_pattern) ?? []));
+}
+
+const pictureOf = (p: LightPattern | null | undefined): string | null =>
+  (p?.kind === 'IMAGE' && p.image) || null;
+
+/** The pictures that stand behind and light the project, its film scenes and its shots (image ids). */
+export function worldPictures(doc: SceneDoc): Set<string> {
+  const worlds = worldsOf(doc);
   const out = new Set<string>();
   if (worlds.some((w) => w?.environment === 'IMAGE'))
     for (const w of worlds) if (w?.environment_image) out.add(w.environment_image);
@@ -155,6 +176,12 @@ function materialPictureBytes(
     uses.set(image, list);
   };
   for (const sky of skies) add(sky, null);
+  const thrown = sunPictures(doc);
+  for (const l of doc.listLights()) {
+    const image = pictureOf(l.pattern);
+    if (image) thrown.add(image);
+  }
+  for (const image of thrown) add(image, 'colour');
   for (const m of materials)
     for (const [channel, s] of Object.entries(m.textures ?? {}) as [MaterialMapChannel, TextureSlot][]) {
       if (!s?.image || (s.procedural && typeof s.procedural === 'object')) continue;
@@ -173,7 +200,7 @@ function materialPictureBytes(
     const info = file && readImageInfo(file);
     const drawn =
       info?.mime === 'image/png' ||
-      (info?.mime === 'image/jpeg' && (maps || skies.has(image))) ||
+      (info?.mime === 'image/jpeg' && (maps || skies.has(image) || thrown.has(image))) ||
       (info?.mime === RADIANCE_MIME && skies.has(image));
     if (!info || !drawn) continue;
     const pixels = info.width * info.height;
@@ -256,7 +283,17 @@ export class TextureCache {
   /** The image with its mip levels for `use`. */
   mips(imageId: string | undefined, use: MipUse, threshold = 0.5): MipTexture | null {
     const d = this.entry(imageId);
-    if (!d) return null;
+    return d && this.levels(d, use, threshold);
+  }
+
+  /** A picture that a lamp throws (PNG or JPEG, whatever the materials of the project may show), or null. */
+  thrown(imageId: string): MipTexture | null {
+    const file = this.doc.getImageBytes(imageId);
+    const d = file && sniffImageMime(file) !== RADIANCE_MIME ? decodedOf(file) : null;
+    return d?.image ? this.levels(d, 'colour') : null;
+  }
+
+  private levels(d: Decoded, use: MipUse, threshold = 0.5): MipTexture {
     const cut = use === 'cutout' || use === 'mask';
     const at = cut ? Math.min(0.95, Math.max(0.05, threshold)) : 0.5;
     const key = cut ? `${use}:${at.toFixed(3)}` : use;

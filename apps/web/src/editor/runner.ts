@@ -118,6 +118,7 @@ const PROPERTY_EDITS = new Set([
   'armature.properties_set',
   'curve.properties_set',
   'light.properties_set',
+  'light.pattern_set',
   'camera.properties_set',
   'material.update',
   'material.procedural_set',

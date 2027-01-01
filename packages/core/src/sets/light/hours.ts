@@ -8,6 +8,7 @@ import type {
   ShotObject,
   WorldSettings,
 } from '../../doc/types';
+import { jsonEqual } from '../../util/json';
 import { applyExtras, skyFor, type SetExtras } from '../extras';
 import { LIGHTS, isDark, type SetLight } from '../kinds/light';
 import { SET_KINDS, planSet, type SetRequest } from '../plan';
@@ -543,7 +544,7 @@ function ownFields(
       ? Math.abs(a - b) < 1e-6
       : Array.isArray(a) && Array.isArray(b)
         ? a.every((v, i) => same(v, b[i]))
-        : a === b;
+        : jsonEqual(a, b);
   return omit(
     world,
     Object.keys(world).filter((k) => same(world[k as keyof WorldSettings], sky[k as keyof WorldSettings])),

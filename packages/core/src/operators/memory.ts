@@ -2239,6 +2239,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
       'curve.handle_type_set',
       'curve.switch_direction',
       'data.set_property',
+      'light.pattern_set',
       'light.properties_set',
       'material.preset_apply',
       'material.procedural_set',

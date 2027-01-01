@@ -1,5 +1,6 @@
 import type { Mat4 } from '../../math/types';
 import type { LightData } from '../../doc/types';
+import type { LampPattern } from '../light-pattern';
 import type { MeshGeometry } from './geometry';
 import { buildDistribution1D, sampleDiscrete, type Distribution1D } from './distribution';
 
@@ -61,6 +62,8 @@ export interface LampData {
   shadow: boolean;
   /** Scalar strength estimate for static light selection. */
   power: number;
+  /** What it shines through (light-pattern.ts). */
+  pattern?: LampPattern | null;
 }
 
 const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
