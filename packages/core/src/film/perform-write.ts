@@ -74,6 +74,8 @@ export const DOOR_DEG = 82;
 const DOOR_SWINGS_S = 1.4;
 /** So long after somebody has arrived a hand sets off (s). */
 const ARRIVES_S = 0.15;
+/** Who is late for a walk goes so much faster, and is there later for the rest of it. */
+const CATCHES_UP = 1.25;
 
 /** Somebody's body as far as it is written. */
 class BodyRun {
@@ -243,12 +245,10 @@ export class PerformWriter {
       r.waits = false;
       switch (a.type) {
         case 'WALK': {
+          const to = from > a.from ? Math.max(a.to, from + Math.round((a.to - a.from) / CATCHES_UP)) : a.to;
           const w = moveActor(doc, id, a.points, {
             frame_start: from,
-            frame_end: Math.max(
-              from + 4,
-              this.turnsThen(a) ? a.to - this.hurry(id, a.points, from, a.to) : a.to,
-            ),
+            frame_end: Math.max(from + 4, this.turnsThen(a) ? to - this.hurry(id, a.points, from, to) : to),
             gait: person && !a.backwards ? a.gait : 'auto',
             end_pose: 'stand',
             ...(a.style ? { style: a.style } : {}),

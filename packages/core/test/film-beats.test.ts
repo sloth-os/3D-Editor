@@ -27,6 +27,17 @@ describe('who does something', () => {
     expect(last('The old, rusty gate falls shut.').subject).toBe('The old, rusty gate');
   });
 
+  it.each([
+    ['Something scratches at the door.', 'the door', ''],
+    ['Somebody knocks at the door.', 'the door', ''],
+    ['Something moves behind the long curtain.', 'the long curtain', 'Something'],
+    ['Someone laughs outside.', '', ''],
+    ['Nobody is in the yard.', '', ''],
+    ['Something falls from the sky.', '', 'Something'],
+  ])('is nobody the script names, and the picture shows where: %s', (text, subject, happens) =>
+    expect(last(text)).toMatchObject({ by: null, subject, happens }),
+  );
+
   it('is a crew when several do it together', () => {
     const crew = (text: string) => [last(text).by, ...last(text).with];
     for (const text of [

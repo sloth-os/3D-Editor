@@ -79,8 +79,72 @@ async function mendsStatue(page: Page, review: string) {
   await expect(statue).toHaveCount(0);
 }
 
+/** The marks in the margin of the script page: the line, and what rests under the pointer. */
+const marked = (page: Page) =>
+  page
+    .getByTestId('script-page')
+    .locator('[data-change]')
+    .evaluateAll((ls) =>
+      (ls as HTMLElement[]).map((l) => [l.textContent?.replace(/[\u200b\n]/g, ''), l.title]),
+    );
+/** The panel tells what two changes of Ben's answer do to the shots, and fits these in one step. */
+async function fitsShots(page: Page): Promise<void> {
+  const rows = page.getByTestId('scene-rewritten').locator('li');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('Other words');
+  await expect(rows.nth(0).locator('del')).toHaveText('Not yet.');
+  await expect(rows.nth(1)).toContainText('New');
+  await expect(rows.nth(1)).toContainText('How long?');
+  await page.getByTestId('rewritten-look').click();
+  await expect(rows.nth(1).locator('small')).not.toHaveText('', { timeout: 60_000 });
+  expect(await overflow(page)).toBe(0);
+  const shots = page.getByTestId('scene-shot');
+  const before = await shots.allTextContents();
+  await page.getByTestId('rewritten-fit').click();
+  await expect(rows).toHaveCount(0, { timeout: 90_000 });
+  await expect(page.getByTestId('rewritten-fit')).toHaveCount(0);
+  expect((await shots.count()) >= before.length).toBe(true);
+  const after = await shots.allTextContents();
+  // all of it is one step, there and back
+  expect(await run(page, 'ed.undo', {})).toBe(true);
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => shots.allTextContents()).toEqual(before);
+  expect(await run(page, 'ed.redo', {})).toBe(true);
+  await expect(rows).toHaveCount(0);
+  await expect.poll(() => shots.allTextContents()).toEqual(after);
+}
+
 test.describe('on a wide screen', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('a line is written anew, marked in the margin, and the shots fitted to it', async ({ page }) => {
+    await newProject(page);
+    expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
+    expect(await run(page, 'film.shots_from_script', {})).toBe(true);
+    await page.getByTestId('workspace-story').click();
+    await expect(page.getByTestId('script-scene')).toHaveCount(1);
+    expect(await marked(page)).toEqual([]);
+
+    await page.getByTestId('script-page').getByText('Not yet.').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Wait for the wind.');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('anna');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('How long?');
+    await expect
+      .poll(() => marked(page))
+      .toEqual([
+        ['Not yet. Wait for the wind.', 'The shots have “Not yet.”'],
+        ['How long?', 'No shot has this yet'],
+      ]);
+    await expect(page.getByTestId('script-rewritten')).toBeVisible();
+    await fitsShots(page);
+    await expect.poll(() => marked(page)).toEqual([]);
+    await expect(page.getByTestId('script-rewritten')).toHaveCount(0);
+  });
 
   test('a script is typed, becomes cards, and a card gets a drawing', async ({ page }) => {
     await newProject(page);
@@ -275,6 +339,26 @@ test.describe('on a phone', () => {
     await page.getByTestId('film-check').tap();
     await expect.poll(() => page.getByTestId('finding').count(), { timeout: 60_000 }).toBeGreaterThan(0);
     await acceptFirst(page);
+  });
+
+  test('a scene that was rewritten is marked, and its shots fitted', async ({ page }) => {
+    await page.goto(`${PLAIN}/`);
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('viewport')).toBeVisible();
+    expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
+    expect(await run(page, 'film.shots_from_script', {})).toBe(true);
+    const later = SCRIPT.replace('Not yet.', 'Not yet. Wait for the wind.\n\nANNA\nHow long?');
+    expect(await run(page, 'film.script_set', { text: later })).toBe(true);
+    await page.getByTestId('workspace-select').selectOption('Story');
+    await expect.poll(async () => (await marked(page)).length).toBe(2);
+    // the marks stand within the page
+    const sheet = (await page.getByTestId('script').boundingBox())!;
+    const line = (await page.getByTestId('script-page').locator('[data-change]').first().boundingBox())!;
+    expect(line.x + line.width + 12).toBeLessThanOrEqual(sheet.x + sheet.width);
+    expect(await overflow(page)).toBe(0);
+    await page.getByTestId('bottom-tab-scenes').tap();
+    await fitsShots(page);
+    await expect.poll(() => marked(page)).toEqual([]);
   });
 
   test('the checks find a statue, go there and mend it', async ({ page }) => {

@@ -590,10 +590,8 @@
   font-size: 11px;
 }
 .scene-rewritten {
-  max-height: 320px;
-  margin: 0 0 6px;
+  margin: 8px 0 2px;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 .scene-rewritten button {
@@ -639,7 +637,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-top: 4px;
+  padding-bottom: 4px;
 }
 .scene-fit .btn {
   flex: 1 1 auto;

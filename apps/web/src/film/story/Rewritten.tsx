@@ -79,33 +79,6 @@ export function Rewritten({ s, scene, film }: { s: ProjectSession; scene: Script
   const known = told?.of === changes ? told : null;
   return (
     <Panel title={`Rewritten since its shots (${parts.length})`} id="story:rewritten">
-      <ul class="scene-rewritten" data-testid="scene-rewritten">
-        {parts.map((p, i) => {
-          const does = known?.parts[i];
-          return (
-            <li key={i} data-is={p.is}>
-              <button type="button" onClick={() => go(p)}>
-                <i>{IS[p.is as keyof typeof IS]}</i>
-                <span>
-                  {p.speaker && <b>{p.speaker} </b>}
-                  {p.text}
-                </span>
-                {p.was && <del>{p.was}</del>}
-                {does?.does && <small>{does.does}</small>}
-                {does?.not_done && <small class="not">{does.not_done}</small>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <Checkbox value={then} label="Then speak and act it" testId="rewritten-then" onChange={setThen} />
-      <Checkbox
-        value={remove}
-        label="Take out shots nothing is left of"
-        testId="rewritten-remove"
-        onChange={setRemove}
-      />
-      {known && known.left.length > 0 && <p class="hint">Nothing is left of {known.left.join(', ')}.</p>}
       <div class="scene-fit">
         <button
           type="button"
@@ -126,6 +99,32 @@ export function Rewritten({ s, scene, film }: { s: ProjectSession; scene: Script
           Fit the shots
         </button>
       </div>
+      <Checkbox value={then} label="Then speak and act it" testId="rewritten-then" onChange={setThen} />
+      <Checkbox
+        value={remove}
+        label={`Take out shots nothing is left of${known?.left.length ? `: ${known.left.join(', ')}` : ''}`}
+        testId="rewritten-remove"
+        onChange={setRemove}
+      />
+      <ul class="scene-rewritten" data-testid="scene-rewritten">
+        {parts.map((p, i) => {
+          const does = known?.parts[i];
+          return (
+            <li key={i} data-is={p.is}>
+              <button type="button" onClick={() => go(p)}>
+                <i>{IS[p.is as keyof typeof IS]}</i>
+                <span>
+                  {p.speaker && <b>{p.speaker} </b>}
+                  {p.text}
+                </span>
+                {p.was && <del>{p.was}</del>}
+                {does?.does && <small>{does.does}</small>}
+                {does?.not_done && <small class="not">{does.not_done}</small>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </Panel>
   );
 }

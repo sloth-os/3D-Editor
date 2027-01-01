@@ -16,6 +16,7 @@ import {
   isSurrounding,
   isVerbWord,
   scriptWords,
+  shownOfWhoever,
   shownThing,
   standsStill,
   unknownVerb,
@@ -684,6 +685,9 @@ export class BeatReader {
       // 'On the table lies a MAP'
       else if (beginsWithPlace(subject) && object) subject = object;
     }
+    // who or what does it is not said: 'Something scratches at the door'
+    const does = subject;
+    subject = (by ? null : shownOfWhoever(text, subject)) ?? subject;
     // what it tells of is 'it' in the next sentence: what is taken or seen, or what does something by itself
     const own = by || isSurrounding(lastOf(subject)) ? '' : subject;
     this.thing = own || object || things[0] || (verbs.length ? '' : shownThing(text)) || this.thing;
@@ -707,7 +711,7 @@ export class BeatReader {
       happens: by
         ? ''
         : kind === 'MOVE' || kind === 'IMPACT'
-          ? subject || things[0] || ''
+          ? does || things[0] || ''
           : whatHappens(text, verbs, subject),
       near,
       things,
