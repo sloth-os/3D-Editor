@@ -250,6 +250,33 @@ describe('texture.dress', () => {
     for (const m of doc.listMaterials()) expect(JSON.stringify(m)).toBe(before.get(m.id));
   }, 60_000);
 
+  it('gives land what it is made of: rock on a cliff, earth on a path, sand in a desert', () => {
+    const { doc, ok } = setup();
+    ok('set.create', { kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', name: 'Isle' });
+    ok('set.create', { kind: 'DESERT', name: 'Dunes', location: [400, 0, 0] });
+    const kinds = (on: string): Record<string, string> =>
+      Object.fromEntries(
+        ok('texture.dress', { on, resolution: 256 }).dressed.map((d: { material: string; kind: string }) => [
+          d.material,
+          d.kind,
+        ]),
+      );
+    expect(kinds('Isle')).toMatchObject({
+      'Isle Ground': 'GRASS',
+      'Isle Ground Rock': 'ROCK',
+      'Isle Ground Sand': 'SAND',
+      'Isle Ground Earth': 'SOIL',
+    });
+    expect(kinds('Dunes')).toMatchObject({ 'Dunes Ground': 'SAND' });
+    // a path that is worn into the land later is earth too
+    ok('set.create', { kind: 'MEADOW', name: 'Lea', location: [0, 400, 0], params: { path: 0 } });
+    const made = () => doc.listMaterials().map((m) => m.name);
+    expect(made()).not.toContain('Lea Ground Earth');
+    const path = [-8, 0, 8].map((x) => [x, 400 + x / 2]);
+    ok('set.ground', { set: 'Lea', kind: 'PATH', points: path, width: 2.4 });
+    expect(made()).toContain('Lea Ground Earth');
+  }, 90_000);
+
   it('goes by names, takes a wish, and leaves alone what it does not know', () => {
     const { doc, ok, fail, box } = setup();
     const wall = box('Wall', [0, 0, 0], [3, 0.2, 2]);

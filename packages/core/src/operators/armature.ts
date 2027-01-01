@@ -21,7 +21,9 @@ import { getModifierDef, modifierObjectParams, registerBuiltinModifiers } from '
 import { getConstraintTypeInfo } from '../constraints/catalogue';
 import { FrameState } from '../eval/frame-state';
 import { DESK_PROPS } from '../desk/props';
+import { worldBounds } from '../desk/physics/common';
 import { computePose } from '../armature/pose';
+import { humanSkeleton } from '../armature/human-skeleton';
 import { ikSettingsOf } from '../armature/ik';
 import { rollFromZAxis } from '../armature/bone-math';
 import {
@@ -360,7 +362,7 @@ export function findGroup(groups: VertexGroupData[], name: string, objectName: s
 }
 
 /** Vertex indices to act on: explicit list, else the edit-mode selection of this object, else all. */
-function targetVertices(
+export function targetVertices(
   ctx: OperatorContext,
   o: ObjectData,
   n: number,
@@ -694,7 +696,8 @@ function registerAddAndBoneOperators(reg: OperatorRegistry): void {
       label: 'Armature',
       description:
         'Add an armature object with one bone (named `bone_name`) from the armature origin straight up its +Z axis, ' +
-        '`radius` metres long. Add more bones with armature.bone_add / armature.chain_add, pose them with ' +
+        '`radius` metres long, or with `preset: HUMAN` a whole human skeleton on its feet, `height` metres tall, named ' +
+        'as poses, clips and motion capture expect it. Add more bones with armature.bone_add / armature.chain_add, pose them with ' +
         'pose.bone_transform_set, and bind meshes with object.parent_set(type="ARMATURE_AUTO"). Returns the ' +
         'object id/name, the armature data id and the bone names.',
       category: 'Add',
@@ -703,25 +706,50 @@ function registerAddAndBoneOperators(reg: OperatorRegistry): void {
         name: z.string().default('Armature').describe('Name of the new armature object (and its data)'),
         bone_name: z.string().min(1).default('Bone').describe('Name of the initial bone'),
         radius: z.number().positive().default(1).describe('Length of the initial bone in metres'),
+        preset: z
+          .enum(['BONE', 'HUMAN'])
+          .default('BONE')
+          .describe('BONE: one bone; HUMAN: hips, back, head, arms and legs, looking along −y'),
+        height: z.number().min(0.01).max(1000).default(1.7).describe('HUMAN: height of the body in metres'),
+        arms: z.enum(['A', 'T']).default('A').describe('HUMAN: arms down and out (A) or straight out (T)'),
+        inside: z
+          .string()
+          .optional()
+          .describe(
+            'HUMAN: the mesh of a body that stands upright; the skeleton takes its height and its place',
+          ),
         location: vec3.optional().describe('World location (default: the 3D cursor)'),
         rotation: vec3.optional().describe('Euler XYZ rotation in radians (default [0, 0, 0])'),
         scale: vec3.optional().describe('Scale (default [1, 1, 1])'),
       }),
       poll: (ctx) => (ctx.state.mode === 'OBJECT' ? true : 'Operator requires Object Mode'),
       execute(ctx, p) {
-        const bone = defaultBone(uniqueBoneName([], p.bone_name), [0, 0, 0], [0, 0, p.radius]);
-        const data = ctx.doc.addArmature({ name: p.name, bones: [bone] });
+        let { height, location } = p;
+        if (p.preset === 'HUMAN' && p.inside) {
+          const body = resolveObject(ctx, p.inside);
+          const box = worldBounds(ctx.doc, body, ctx.doc.worldMatrix(body.id));
+          if (!box || box.max[2] - box.min[2] < 0.01)
+            throw new OperatorError(`'${body.name}' is no body to stand in: name a mesh`, 'INVALID_PARAMS');
+          height = box.max[2] - box.min[2];
+          location ??= [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.min[2]];
+        }
+        const bones =
+          p.preset === 'HUMAN'
+            ? humanSkeleton(height, p.arms)
+            : [defaultBone(uniqueBoneName([], p.bone_name), [0, 0, 0], [0, 0, p.radius])];
+        const names = bones.map((b) => b.name);
+        const data = ctx.doc.addArmature({ name: p.name, bones });
         const id = ctx.doc.addObject({
           type: 'ARMATURE',
           name: p.name,
           data,
-          location: (p.location ?? ctx.state.cursorLocation) as Vec3,
+          location: (location ?? ctx.state.cursorLocation) as Vec3,
           rotation_euler: (p.rotation ?? [0, 0, 0]) as Vec3,
           scale: (p.scale ?? [1, 1, 1]) as Vec3,
-          pose: { bones: Object.fromEntries([[bone.name, defaultPoseBone()]]) },
+          pose: { bones: Object.fromEntries(names.map((n) => [n, defaultPoseBone()])) },
         });
         setSelection(ctx, [id], id);
-        return { object: id, name: ctx.doc.getObject(id)!.name, armature: data, bones: [bone.name] };
+        return { object: id, name: ctx.doc.getObject(id)!.name, armature: data, bones: names };
       },
     }),
   );

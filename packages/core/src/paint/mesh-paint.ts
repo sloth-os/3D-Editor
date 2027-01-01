@@ -5,6 +5,7 @@ import { describeUVs, usableForPaint } from '../mesh/uv-islands';
 import { unwrapMesh } from '../mesh/uv-unwrap';
 import {
   bleedPaint,
+  bleedTexels,
   blankPaint,
   copyPaint,
   decodePaint,
@@ -49,6 +50,59 @@ interface Drawn {
   pictures?: PaintPictures;
 }
 
+/**
+ * What a stroke changed: the covered texels (places in the atlas's lists) and their six values (keep, add)
+ * before and after it.
+ */
+export interface StrokePatch {
+  index: Int32Array;
+  was: Uint16Array;
+  now: Uint16Array;
+}
+
+/** What strokes of the documents open here changed: undone, they are taken back, not drawn anew. */
+const patches = new WeakMap<PaintStroke, StrokePatch>();
+/** Texels in patches kept for a painting: some 40 MB. */
+const PATCHED_TEXELS = 2_500_000;
+/** A stroke that a viewport has drawn already, by the painting it was drawn on. */
+const drawnAhead = new WeakMap<MeshPaint, { stroke: PaintStroke; patch: StrokePatch }>();
+
+/** Tells what the next stroke on a painting changes, when that was drawn already (`LivePainting`). */
+export function rememberDrawn(on: MeshPaint, drawn: { stroke: PaintStroke; patch: StrokePatch }): void {
+  drawnAhead.set(on, drawn);
+}
+
+function sameStroke(a: PaintStroke, b: PaintStroke): boolean {
+  return (
+    a.blend === b.blend &&
+    a.hardness === b.hardness &&
+    (a.grain ?? 0) === (b.grain ?? 0) &&
+    a.cell === b.cell &&
+    !a.mirror === !b.mirror &&
+    !a.dots === !b.dots &&
+    a.color.every((x, i) => x === b.color[i]) &&
+    a.points.byteLength === b.points.byteLength &&
+    a.points.every((x, i) => x === b.points[i])
+  );
+}
+
+/** Sets the texels of a patch to how they were, or are after it. */
+export function applyPatch(
+  p: PaintPixels,
+  atlas: Pick<SurfaceAtlas, 'texels' | 'bleedTo' | 'bleedFrom' | 'size'>,
+  { index }: Pick<StrokePatch, 'index'>,
+  values: Uint16Array,
+): void {
+  for (let i = 0; i < index.length; i++) {
+    const o = atlas.texels[index[i]!]! * 3;
+    for (let k = 0; k < 3; k++) {
+      p.keep[o + k] = values[i * 6 + k]!;
+      p.add[o + k] = values[i * 6 + 3 + k]!;
+    }
+  }
+  bleedTexels(p, atlas, index);
+}
+
 /** Pixels and pictures of paintings, made when they are first asked for. */
 const drawn = new WeakMap<MeshPaint, Drawn>();
 
@@ -89,18 +143,67 @@ export class MeshPaint {
     if (before && before.mesh === mesh && before.record.uvs === record.uvs && before.size === record.size) {
       const had = drawn.get(before);
       if (had?.atlas) d.atlas = had.atlas;
+      if (had?.pixels && before.record.base === record.base) this.goOn(before, had, d);
+    }
+  }
+
+  /** Where the painting before this one, whose key is `from`, differs: places in the atlas's lists. */
+  step: { from: string; index: Int32Array } | null = null;
+
+  /** Takes over the pixels of the painting before, when only the last strokes are others. */
+  private goOn(before: MeshPaint, had: Drawn, d: Drawn): void {
+    const [old, now] = [before.strokes, this.strokes];
+    let same = 0;
+    while (same < old.length && same < now.length && old[same] === now[same]) same++;
+    const undone = old.slice(same).map((s) => patches.get(s));
+    if (undone.some((p) => !p)) return;
+    // (not copied: the painting before is made anew if it is asked for)
+    const pixels = had.pixels!;
+    delete had.pixels;
+    d.pixels = pixels;
+    const atlas = this.atlas();
+    const changed: Int32Array[] = [];
+    for (const p of undone.reverse()) {
+      applyPatch(pixels, atlas, p!, p!.was);
+      changed.push(p!.index);
+    }
+    const ahead = drawnAhead.get(before);
+    now.slice(same).forEach((s, i) => {
+      let patch = patches.get(s);
       if (
-        had?.pixels &&
-        before.record.base === record.base &&
-        before.strokes.length <= strokes.length &&
-        before.strokes.every((s, i) => s === strokes[i])
+        !patch &&
+        ahead &&
+        !undone.length &&
+        i === 0 &&
+        now.length === same + 1 &&
+        sameStroke(ahead.stroke, s)
       ) {
-        // (its pixels are taken over, not copied: the painting before is made anew if it is asked for)
-        d.pixels = had.pixels;
-        delete had.pixels;
-        for (const s of strokes.slice(before.strokes.length)) draw(d.pixels, this.atlas(), s);
-        bleedPaint(d.pixels, this.atlas());
+        patch = ahead.patch;
+        patches.set(s, patch);
       }
+      if (patch) {
+        applyPatch(pixels, atlas, patch, patch.now);
+        changed.push(patch.index);
+      } else {
+        draw(pixels, atlas, s, (index) => changed.push(index));
+      }
+    });
+    {
+      let n = 0;
+      for (const c of changed) n += c.length;
+      const index = new Int32Array(n);
+      n = 0;
+      for (const c of changed) {
+        index.set(c, n);
+        n += c.length;
+      }
+      this.step = { from: before.key, index };
+      if (now.length > same && !now.slice(same).every((s) => patches.has(s))) bleedPaint(pixels, atlas);
+    }
+    let texels = 0;
+    for (let i = now.length - 1; i >= 0; i--) {
+      const p = patches.get(now[i]!);
+      if (p && (texels += p.index.length) > PATCHED_TEXELS) patches.delete(now[i]!);
     }
   }
 
@@ -134,9 +237,14 @@ export class MeshPaint {
   }
 }
 
-function draw(p: PaintPixels, atlas: SurfaceAtlas, s: PaintStroke): void {
+function draw(
+  p: PaintPixels,
+  atlas: SurfaceAtlas,
+  s: PaintStroke,
+  touched?: (index: Int32Array) => void,
+): void {
   if (s.blend === 'SOFTEN' || s.blend === 'SMEAR') bleedPaint(p, atlas);
-  drawStroke(p, atlas, s);
+  drawStroke(p, atlas, s, touched);
 }
 
 /** The painting of an evaluated mesh, as renderers find it: `mesh.paint`. */
@@ -211,13 +319,32 @@ export function paintSizeFor(mesh: MeshData, scale: Vec3): number {
   return size > 2.5 ? 2048 : 1024;
 }
 
+/** Paintings begun on a mesh, by size and scale: unwrapping it takes seconds, and is asked for again. */
+const begun = new WeakMap<MeshData, Map<string, PaintRecord>>();
+const begunKey = (scale: Readonly<Vec3>, size: number) => `${size}:${scale.join()}`;
+
+/** Tells what `beginPaint` gives for a mesh when that was reckoned elsewhere (a worker). */
+export function rememberBegun(mesh: MeshData, record: PaintRecord): void {
+  let of = begun.get(mesh);
+  if (!of) begun.set(mesh, (of = new Map()));
+  of.set(begunKey(record.scale, record.size), record);
+}
+
+/** The painting begun on a mesh, where that has been reckoned already. */
+export const begunPaint = (mesh: MeshData, scale: Vec3, size: number): PaintRecord | null =>
+  begun.get(mesh)?.get(begunKey(scale, size)) ?? null;
+
 /** A new painting of a mesh: on its own UV map where that serves, else on one made for it. */
 export function beginPaint(mesh: MeshData, scale: Vec3, size: number): PaintRecord {
+  const known = begunPaint(mesh, scale, size);
+  if (known) return known;
   const own = usableForPaint(describeUVs(mesh, scale));
   const uvs = own
     ? mesh.uvs!
     : unwrapMesh(mesh, null, { scale, margin: Math.max(0.004, 6 / size) }).mesh.uvs!;
-  return { size, scale, uvs: encodeFloat32(flatUVs(uvs)) };
+  const record = { size, scale, uvs: encodeFloat32(flatUVs(uvs)) };
+  rememberBegun(mesh, record);
+  return record;
 }
 
 /** The strokes drawn into the base picture. */

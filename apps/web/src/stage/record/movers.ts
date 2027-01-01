@@ -28,6 +28,7 @@ export interface HandInput {
   /** How far the view was turned since the last moment, in pictures' heights. */
   look: readonly [number, number];
   fast: boolean;
+  slow?: boolean;
   /** Where the pointer holds the object, in world space. */
   point: Vec3 | null;
 }
@@ -94,7 +95,26 @@ export class ObjectMover implements Mover {
 }
 
 const FAST = 2.5;
+const SLOW = 0.3;
 const PITCH = Math.PI * 0.98;
+/** Metres from the floor to the eyes of who stands. */
+export const EYES = 1.65;
+/** Metres a second, at the ends of the wheel. */
+const PACES = [0.05, 100] as const;
+
+/** How a camera is carried, beside what the hand does. */
+export interface Carrying {
+  /** Metres a second. */
+  pace: number;
+  /** The way ahead is where it looks, also up and down; else along the floor. */
+  free: boolean;
+  /** Height of the floor under a place; it is then carried at the height of the eyes. */
+  floor: ((at: Vec3) => number | null) | null;
+}
+
+/** The next pace of a turn of the wheel. */
+export const nextPace = (pace: number, up: boolean): number =>
+  Math.max(PACES[0], Math.min(PACES[1], Math.round(pace * (up ? 1.2 : 1 / 1.2) * 100) / 100));
 
 /** A camera carried by somebody: it is walked and turned, with the weight of what is carried. */
 export class CameraMover implements Mover {
@@ -107,7 +127,7 @@ export class CameraMover implements Mover {
     private readonly o: Placed,
     /** The height of its picture as an angle. */
     private readonly fov: number,
-    private readonly metresPerSecond = 1.4,
+    readonly carrying: Carrying = { pace: 1.4, free: false, floor: null },
   ) {
     this.at = [...o.location];
     this.turn = [...o.rotation_euler];
@@ -121,16 +141,24 @@ export class CameraMover implements Mover {
     const follow = eased(dt, 0.09);
     turn[0] += (goal[0] - turn[0]) * follow;
     turn[2] += (goal[1] - turn[2]) * follow;
-    // forward along the floor, however far down it looks
+    // forward along the floor, however far down it looks, unless it flies
+    const { pace, free, floor } = this.carrying;
     const [sin, cos] = [Math.sin(turn[2]), Math.cos(turn[2])];
-    const v = this.metresPerSecond * (input.fast ? FAST : 1);
+    const v = pace * (input.fast ? FAST : 1) * (input.slow ? SLOW : 1);
     const [right, ahead] = input.move;
-    const want = [(cos * right - sin * ahead) * v, (sin * right + cos * ahead) * v, input.lift * v * 0.6];
-    const gain = eased(dt, 0.22);
+    const [flat, up] = free && !floor ? [Math.sin(turn[0]), -Math.cos(turn[0])] : [1, 0];
+    const want = [
+      (cos * right - sin * ahead * flat) * v,
+      (sin * right + cos * ahead * flat) * v,
+      floor ? 0 : (input.lift * (free ? 1 : 0.6) + ahead * up) * v,
+    ];
+    const gain = eased(dt, free ? 0.12 : 0.22);
     for (let i = 0; i < 3; i++) {
       speed[i] += (want[i] - speed[i]) * gain;
       at[i] += speed[i] * dt;
     }
+    const ground = floor?.([...at]);
+    if (ground !== null && ground !== undefined) at[2] += (ground + EYES - at[2]) * eased(dt, 0.12);
   }
   values(): number[] {
     return [...this.at, ...this.turn];

@@ -39,6 +39,11 @@ export const SET_TOKENS = {
   // land
   ground: t('Ground', '#8c9a58', 0.95),
   ground_b: t('Ground Patches', '#a39a5c', 0.95),
+  // what covers the ground: the colour is that of the ground, the shades of its vertices do the rest
+  ground_turf: t('Ground Turf', '#8c9a58', 0.95),
+  ground_stone: t('Ground Rock', '#8c9a58', 0.9),
+  ground_sand: t('Ground Sand', '#8c9a58', 0.95),
+  ground_earth: t('Ground Earth', '#8c9a58', 0.95),
   path: t('Path', '#b39570', 0.95),
   bank: t('Bank', '#8f7a5c', 0.95),
   sand: t('Sand', '#d8c08e', 0.95),

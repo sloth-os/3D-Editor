@@ -116,6 +116,46 @@ export interface RigPlace {
   follows: { id: string; at: Vec3 } | null;
 }
 
+/** Share of a figure that has to be oilcloth or varnish before the lamp behind it is made gentler (boots: 0.13). */
+const SHINY_SHARE = 0.2;
+/** How much larger that lamp is then, and how much of it shows in highlights. */
+const GENTLE_RIM = { size: 2.2, glint: 0.3 };
+
+/** The share of a figure's surface with a clear coat, or so smooth that a lamp mirrors itself in it. */
+export function shinyShare(doc: SceneDoc, figure: string): number {
+  const shiny = new Map<string | null, boolean>([[null, false]]);
+  const isShiny = (id: string | null): boolean => {
+    const known = shiny.get(id);
+    if (known !== undefined) return known;
+    const m = doc.getMaterial(id!);
+    const is =
+      !!m && m.metallic < 0.5 && (m.roughness < 0.3 || (m.coat_weight >= 0.3 && m.coat_roughness <= 0.4));
+    shiny.set(id, is);
+    return is;
+  };
+  let all = 0;
+  let bright = 0;
+  for (const id of [figure, ...doc.childIds(figure)]) {
+    const o = doc.getObject(id);
+    const mesh = o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
+    if (!mesh) continue;
+    const slots = o!.material_slots.map(isShiny);
+    const p = mesh.positions;
+    mesh.faces.forEach((f, i) => {
+      let area = 0;
+      for (let k = 1; k + 1 < f.length; k++) {
+        const [a, b, c] = [f[0] * 3, f[k] * 3, f[k + 1] * 3];
+        const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
+        const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+        area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      }
+      all += area;
+      if (slots[mesh.faceMaterials[i] ?? 0]) bright += area;
+    });
+  }
+  return all > 0 ? bright / all : 0;
+}
+
 /** Makes a rig of lamps laid in the world, or makes `into` again. */
 export function writeRig(
   doc: SceneDoc,
@@ -167,16 +207,20 @@ export function writeRig(
     });
   const old = new Map(into?.lamps.map((l) => [l.key, l]) ?? []);
   const collection = doc.getObject(root)!.collection;
+  // a small lamp behind somebody in a raincoat is seen in the wet cloth as a white patch
+  const gentle =
+    lamps.some((l) => l.role === 'RIM') && info.subjects.some((id) => shinyShare(doc, id) > SHINY_SHARE);
   for (const l of lamps) {
+    const soft = gentle && l.role === 'RIM';
+    const size = r4(l.size * (soft ? GENTLE_RIM.size : 1));
     const light: Partial<LightData> & { type: LightData['type'] } = {
       name: `${place.name} ${l.label}`,
       type: l.type,
       energy: r4(l.energy),
       color: l.color.map(r4) as Vec3,
       use_shadow: l.shadow,
-      ...(l.type === 'AREA'
-        ? { shape: 'DISK' as const, size: r4(l.size) }
-        : { shadow_soft_size: r4(l.size) }),
+      ...(l.type === 'AREA' ? { shape: 'DISK' as const, size } : { shadow_soft_size: size }),
+      ...(soft ? { specular_factor: GENTLE_RIM.glint } : {}),
       ...(l.cone ? { spot_size: r4((l.cone * Math.PI) / 180), spot_blend: 0.5 } : {}),
       ...(l.figure_only ? { only: [...info.subjects] } : {}),
     };

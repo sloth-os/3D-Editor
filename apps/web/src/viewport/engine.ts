@@ -1583,8 +1583,11 @@ export class ViewportEngine {
     }
   }
 
-  /** World-space bounding sphere of objects (all visible when ids omitted). */
-  boundsOf(ids?: string[]): THREE.Sphere | null {
+  /**
+   * World-space bounding sphere of objects (all visible when ids omitted); with `bones`, a skeleton counts
+   * as large as its bones, else as the place where it stands.
+   */
+  boundsOf(ids?: string[], bones = false): THREE.Sphere | null {
     if (!this.ev) this.sync();
     const box = new THREE.Box3();
     const list = ids
@@ -1599,6 +1602,10 @@ export class ViewportEngine {
             for (const y of [b.min[1], b.max[1]])
               for (const z of [b.min[2], b.max[2]])
                 box.expandByPoint(new THREE.Vector3(...transformPoint3(o.worldMatrix, [x, y, z])));
+      } else if (bones && o.pose?.bones.size) {
+        for (const b of o.pose.bones.values())
+          for (const p of [b.head, b.tail])
+            box.expandByPoint(new THREE.Vector3(...transformPoint3(o.worldMatrix, p)));
       } else box.expandByPoint(new THREE.Vector3(o.worldMatrix[12], o.worldMatrix[13], o.worldMatrix[14]));
     }
     if (box.isEmpty()) return null;

@@ -198,6 +198,17 @@
 }
 
 @media (pointer: coarse) {
+  .fly-say small {
+    display: none;
+  }
+  .fly-bar {
+    justify-content: center;
+    inset: auto 8px 8px;
+  }
+  .fly-bar .btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
   .stage-panel .btn {
     min-height: 34px;
   }
@@ -488,6 +499,51 @@
 }
 .take-layer[data-phase='RUN'] .take-bar i {
   animation: take-blink 1s infinite;
+}
+.fly-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: none;
+  border: 2px solid rgba(94, 167, 255, 0.55);
+}
+.fly-bar {
+  cursor: default;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fly-say {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: 6px;
+}
+.fly-say span {
+  min-width: 56px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.fly-say small {
+  color: #b8b8b8;
+  font-size: 11px;
+}
+.fly-stick {
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  margin: -54px 0 0 -54px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(20, 20, 20, 0.25);
+  pointer-events: none;
+}
+.fly-stick i {
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
 }
 @keyframes take-blink {
   50% {

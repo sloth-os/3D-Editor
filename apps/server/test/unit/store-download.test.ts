@@ -14,6 +14,7 @@ import {
   type DownloadContext,
 } from '../../src/store/download';
 import type { DownloadPlan } from '../../src/store/providers/types';
+import { fbxCrate } from '../../../../packages/core/test/fbx-fixture';
 import { bytes, cubeGlb, cubeGltf, fakeFetch, makeZip, md5, tempDir, type Route } from './store-fixtures';
 
 /*
@@ -490,6 +491,25 @@ describe('downloadPlan: archives', () => {
     expect(await codeOf(downloadPlan(plan, await sub(), none.ctx))).toMatch(
       /^NOT_DOWNLOADABLE: .*no glTF, GLB or OBJ/,
     );
+  });
+
+  it('takes an FBX file with the pictures it names, whatever folder they are in', async () => {
+    const { ctx } = ctxOf({
+      [`${H}/m.zip`]: archive([
+        { name: 'source/crate.fbx', data: fbxCrate('work\\wood.png') },
+        { name: 'textures/Wood.png', data: cube.png },
+        { name: 'textures/other.png', data: cube.png },
+        { name: 'crate.obj', data: enc('v 0 0 0') },
+      ]),
+    });
+    const content = await downloadPlan(plan, dir, ctx);
+    expect(content.meta).toEqual({ format: 'fbx', main: 'crate.fbx' });
+    expect(content.files.map((x) => [x.path, x.type])).toEqual([
+      ['crate.fbx', 'application/x-fbx'],
+      ['wood.png', 'image/png'],
+    ]);
+    const wrong = ctxOf({ [`${H}/m.zip`]: archive([{ name: 'a.fbx', data: enc('<html>') }]) });
+    expect(await codeOf(downloadPlan(plan, await sub(), wrong.ctx))).toMatch(/^UPSTREAM: .*not an FBX file/);
   });
 
   it('maps damaged archives to UPSTREAM and oversized ones to NOT_DOWNLOADABLE', async () => {

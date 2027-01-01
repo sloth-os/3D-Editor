@@ -150,6 +150,26 @@ describe('light_rig.add, update, remove', () => {
     expect(now[1] - was[1]).toBeCloseTo(1, 4);
   });
 
+  it('puts a large lamp that glints little behind somebody in shiny clothes', () => {
+    const { doc, run } = stage();
+    const rim = (...wears: string[]) => {
+      const clothes = [...wears, 'trousers'].map((item) => ({ item }));
+      run('character.dress', { actor: 'Mira', clothes });
+      const r = run('light_rig.add', { rig: 'THREE_POINT', subject: 'Mira' });
+      const lamp = r.lamps.find((l: { role: string }) => l.role === 'RIM').object;
+      const light = doc.getLight(doc.getObject(lamp)!.data!)!;
+      run('light_rig.remove', { name: r.name });
+      return light;
+    };
+    const wool = rim('sweater', 'wellies');
+    expect(wool.specular_factor).toBeUndefined();
+    const oilcloth = rim('raincoat');
+    expect(oilcloth.specular_factor).toBeCloseTo(0.3, 9);
+    expect(oilcloth.size).toBeGreaterThan(wool.size * 2);
+    // the light on hair and shoulders is the same
+    expect(oilcloth.energy).toBeCloseTo(wool.energy, 6);
+  });
+
   it('burns in its shot alone when it is for a shot', () => {
     const { doc, run, a, b } = stage();
     const [darkA, darkB] = [luma(doc, a, 12), luma(doc, b, 36)];

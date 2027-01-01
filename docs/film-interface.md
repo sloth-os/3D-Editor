@@ -13,20 +13,20 @@ The tabs at the top follow the way a film is made, from left to right; on a phon
 workspace chooses the tab the area under the viewport opens on, the panels in the right column and,
 where it helps, how the viewport looks. Everything else stays where you put it.
 
-| Workspace | For                                            | Below the viewport                                             | Right column                                          | Entering it                          |
-| --------- | ---------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Director (Shots)                           |                                      |
-| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                              |                                      |
-| Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                  |                                      |
-| Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                            |                                      |
-| Shading   | Materials                                      | every tab, opens on the UV Editor                              | Properties                                            | Material Preview                     |
-| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion |                                      |
-| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                    |                                      |
-| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                               |                                      |
-| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                           | Rendered, the shot's camera and look |
-| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots), Review                    | The film                             |
-| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render)               | The film                             |
-| Scripting | The console and the log of what the editor did | every tab, opens on the Console                                | Properties                                            |                                      |
+| Workspace | For                                            | Below the viewport                                             | Right column                                                   | Entering it                          |
+| --------- | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
+| Story     | The script and what it needs                   | Sequence, Timeline, Assets, Media, Info                        | **Scene**, Director (Shots)                                    |                                      |
+| Director  | Blocking: actors, cameras, shots               | every tab, opens on Sequence                                   | Director                                                       |                                      |
+| Layout    | Building and placing                           | every tab, opens on the Timeline                               | Sets, **Properties**                                           |                                      |
+| Modeling  | Shapes                                         | every tab, opens on the Timeline                               | Properties                                                     |                                      |
+| Shading   | Materials                                      | every tab, opens on the UV Editor                              | **Properties**, Paint                                          | Material Preview                     |
+| Character | Bodies, faces, clothes, poses                  | Dope Sheet, Graph Editor, Clips, Timeline, Assets, Info        | Properties, Director, Creator, Face, **Pose**, Motion, Weights |                                      |
+| Animation | Keys and curves                                | every tab, opens on the Dope Sheet                             | Properties, Face, **Pose**, Motion                             |                                      |
+| FX        | Particles, weather, simulations                | Timeline, Dope Sheet, Info                                     | **Effects**, Properties                                        |                                      |
+| Lighting  | Light and the look of the picture              | Timeline, Dope Sheet, Media, Info                              | **Look**, Light, Properties                                    | Rendered, the shot's camera and look |
+| Edit      | The cut, sound, titles                         | **Edit**, Mixer, Timeline, Sequence, Assets, Dope Sheet, Media | **Clip**, Director (Shots), Review                             | The film                             |
+| Deliver   | Checks and the finished file                   | **Edit**, Sequence, Info, Diagnostics                          | **Export**, Review, Properties (Render)                        | The film                             |
+| Scripting | The console and the log of what the editor did | every tab, opens on the Console                                | Properties                                                     |                                      |
 
 Three workspaces have pages that stand in place of the viewport, on tabs above it:
 
@@ -264,6 +264,158 @@ keys or by frames, and the paths of the chosen bones or objects with a dot for e
 close together are slow. **On twos** holds each pose for two frames
 ([film-animation.md](film-animation.md)).
 
+## Texture Paint
+
+A brush on the surface itself, whatever pose it is in. Click a mesh, then choose **Texture Paint**
+in the list of modes over the viewport, or **Paint** in the panel **Paint** of the Shading
+workspace. The viewport changes to Material Preview while the mode is on, because colours are only
+seen there, and goes back when you leave it.
+
+The first time a mesh is painted its surface is unwrapped; that takes up to some seconds for a head
+or a coat, and the bar says so. The ring lies on the surface where the brush will paint; the thinner
+ring inside is the part that is fully covered.
+
+| To                         | Mouse or pen                                   | Touch             | Keys                            |
+| -------------------------- | ---------------------------------------------- | ----------------- | ------------------------------- |
+| Paint                      | drag over the surface                          | one finger        | B takes the brush               |
+| Turn, move, zoom the view  | the middle button, the wheel; drag beside it   | two fingers       |                                 |
+| Change the size            | the slider **Size**                            | the slider        | F, move sideways, click; [ or ] |
+| Change the strength        | the slider **Strength**                        | the slider        | Shift + F                       |
+| Erase                      | the eraser; the other end of the pen           | the eraser        | E; Ctrl while painting          |
+| Even colours out           | the drop                                       | the drop          | Shift while painting            |
+| Drag colours along         | the wave                                       | the wave          |                                 |
+| Take a colour              | the pipette, then the surface                  | the pipette       | S over the colour               |
+| Go back to the last colour | the round button beside the colour             | the round button  | X                               |
+| Fill                       | the bucket: a piece, a material, or everything | the bucket        | K                               |
+| Paint both sides           | the mirror                                     | the mirror        | M                               |
+| Leave                      | the list of modes                              | the list of modes | Tab                             |
+
+- A stroke is one step of the undo. What is seen while the brush moves is what is stored, and what
+  the film shows. Undoing it takes back only its own pixels, however large the picture is.
+- **Another mesh** under the brush becomes the active one: a whole character can be painted part by
+  part without leaving the mode.
+- **A second finger** says that the first was not meant to paint: what it has drawn is taken back
+  and the view moves. After a pen has touched the screen, fingers only move the view.
+- **Pen pressure** changes the size, the strength, or both; the panel has the switches.
+- **Colours** holds the colours of the project, those painted with first, then those of the
+  materials.
+- Going over a place again with Soften or Smear changes it further. With the other brushes a stroke
+  covers a place once, as strongly as the strongest touch, however often it crosses itself.
+
+The panel **Paint** has what the bar leaves out: Mix, Darken or Lighten, a grain like chalk, what
+the bucket takes, and two rows of small pictures. **Lay on** covers a part of the mesh without a
+brush, in the colour in use and as strongly as the brush: what looks up, the lower edge, hollows,
+edges, patches, or a gradient to the previous colour (`texture.paint_fill`,
+`texture.paint_gradient`). **Bake** writes shade, grime, wear or the light of the scene into the
+painting (`texture.bake`); the page stands still for some seconds while it does. What painting means
+and its operators: [film-textures.md](film-textures.md#painting).
+
+## Weight Paint
+
+Which bones a skin follows, painted on the figure as it stands. The mode is in the mode list for a
+mesh that follows a skeleton; the Character workspace has the **Weights** panel beside it.
+
+The mesh shows the weights of one bone: dark blue 0, green a half, red 1, grey what no bone holds at
+all. The skeleton is drawn over it, the bone being painted in orange.
+
+| To                           | Mouse and pen                                       | Touch                  | Keys       |
+| ---------------------------- | --------------------------------------------------- | ---------------------- | ---------- |
+| Take a bone                  | the list in the bar or the panel; the bone tool     | the same; tap the bone | S under it |
+| Paint, add, subtract, smooth | the tools; Ctrl takes away, Shift smooths           | the tools              | B, A, D, O |
+| Set size and strength        | the sliders                                         | the sliders            | F, Shift+F |
+| Paint both sides at once     | **Mirror X**: Arm.L here is Arm.R there             | the same               | M          |
+| Reach through the limb       | **Through**: also what lies behind                  | the same               | T          |
+| Let the other bones share    | **Sum 1**: the weights of each vertex stay 1        | the same               | N          |
+| Bend the bone while painting | **Bend** turns it; the letter says about which axis | the same               |            |
+| Put it straight again        | click the value, or **Straight**                    | the same               | Alt+R      |
+
+- Beside the brush stand the number of the vertex under it and its weights, the largest first; while
+  the brush is down only the weight of the bone being painted.
+- The bend is only shown: the pose of the figure stays what it was. The skin follows when the brush
+  is lifted.
+- The Weights panel lists the bones with the number of vertices each holds. A lock keeps a bone's
+  weights as they are while others are painted. It also smooths a whole skin, copies one side to the
+  other, keeps the four strongest bones of each vertex, makes the sums 1, and binds a mesh that has
+  no weights yet.
+- A stroke is one `object.vertex_group_stroke` and one undo step, vertex for vertex what was shown.
+
+## Armature Edit Mode
+
+Bones by hand, at rest: joints are taken hold of and dragged. Tab begins and ends it for a skeleton,
+or **Edit Skeleton** in the mode list. While it is on, the figure is shown at rest; its pose and its
+keys stay as they are.
+
+The left side of the body is drawn blue, the right red, the middle yellow, the active bone orange. A
+dashed line leads from a bone to a parent it does not touch.
+
+| To                        | Mouse                                                | Touch                       | Keys                                                      |
+| ------------------------- | ---------------------------------------------------- | --------------------------- | --------------------------------------------------------- |
+| Choose a joint or a bone  | click it; Shift + click or a box for several         | tap it                      | A all, Alt + A none, L the chain, \[ and \] parent, child |
+| Move, turn, scale         | drag it; the gizmo of the tools                      | drag a joint, a chosen bone | G, R, S; then X, Y or Z, again for the bone's own axis    |
+| Grow a new bone           | the tool with the plus, then drag out of a joint     | the same                    | E, then click                                             |
+| Give an exact value       |                                                      |                             | a number while it moves, then Enter                       |
+| Snap, go slowly           | Ctrl: to a joint near the pointer, or by 5 cm; Shift |                             |                                                           |
+| Copy, divide, delete      | the menu **Bones**, the bar                          | the bar                     | Shift + D; the menu; X, or Ctrl + X to close the gap      |
+| Turn about its own length | **Roll** in the bar                                  | the same                    | Ctrl + R                                                  |
+| Hang on another bone      | **Parent** and **Joined** in the bar                 | the same                    | Ctrl + P on the active bone, Alt + P on none              |
+| Do the same on both sides | **Mirror X**                                         | the same                    | M                                                         |
+| Show all names            | the button with letters                              | the same                    | N                                                         |
+
+- Where bones are joined, the tip of one and the head of the next are one joint and move together.
+- **Mirror X** is on by itself when the skeleton has bones named for a side (Arm.L, Arm.R): what is
+  done to one is done to the other, names too. A bone that grows sideways out of the middle becomes
+  a pair.
+- The red X axis of the active bone is the one an elbow or a knee should bend about. **Roll** turns
+  it; the menu also turns the blue Z axis to the view, to the front, or up.
+- **Left to Right** makes the right side the mirror image of the left.
+- The Data tab of the properties opens beside it, with every bone, its name, its parent and its
+  numbers.
+- Every gesture is one operator (`armature.bones_set` for most) and one undo step, and stores what
+  the drag showed.
+
+### An example: from nothing to a walking figure
+
+1. Select the mesh of a body that stands upright, its arms down or out. **Add › Human Skeleton**
+   puts bones from the hips to the toes into it, as tall as the body, in its place.
+2. Press Tab. Drag the joints to the middle of the knees, elbows and wrists of the mesh; the other
+   side goes along. Tab again.
+3. In the Character workspace select the mesh and press **Bind** in the **Weights** panel. Weight
+   Paint corrects where the skin follows the wrong bone.
+4. Select the skeleton. The **Motion** panel shows **Moves**: take **Walk** and press the button. It
+   walks from the current frame on, with its feet planted, in keys that can be changed.
+
+A skeleton of another build is drawn the same way from **Add › Armature**, which is one bone. Moves
+are offered for every skeleton whose hips, thighs and shins can be told by their names.
+
+## UV Editor
+
+The map of the active mesh: how its surface lies flat in the picture. It is the tab the Shading
+workspace opens on. A click on the map begins Edit Mode; what is chosen on the map is chosen in the
+viewport and the other way round.
+
+| To                       | Mouse                                         | Touch                  | Keys                                      |
+| ------------------------ | --------------------------------------------- | ---------------------- | ----------------------------------------- |
+| Choose an island, a face | click; **Islands** or **Faces** says which    | tap                    | L the island under the pointer            |
+| Choose several           | Shift + click, a box, Shift + box             | **UV** › Select All    | A all, Alt + A none                       |
+| Move                     | drag what is chosen                           | drag it                | G                                         |
+| Turn, scale              | the round handle; the corners                 | the handles            | R, S                                      |
+| Give an exact value      |                                               |                        | X or Y for one axis, a number, then Enter |
+| Snap, go slowly          | Ctrl, Shift while dragging                    |                        |                                           |
+| Move and zoom the map    | the middle or right button; the wheel         | one finger beside; two | Home shows all of it                      |
+| Unwrap, pack             | the buttons                                   | the buttons            | U, P                                      |
+| Mark or clear seams      | choose edges in the viewport, then the button | the same               |                                           |
+
+- **Unwrap** cuts along the marked seams, or by itself where none are marked (`uv.unwrap`). Seams
+  are red, in the viewport and on the map.
+- **Squares** draws a chessboard on the model through the map: where the squares are drawn out, a
+  picture will be. Each part of the map has a colour of its own.
+- **Stretch** colours the map: green fits, blue faces have too few pixels for their size, red ones
+  too many.
+- Faces that are moved without the rest of their island are cut off from it.
+- **In Texture Paint** the tab shows the painting on the map it is painted on, and the brush works
+  there as on the model. Its size there is one on the surface, so it reaches over the edge of an
+  island to what lies beside it on the model.
+
 ## Graph Editor
 
 The curves of what is selected, over the same time as the Timeline; in Pose Mode those of the chosen
@@ -325,13 +477,16 @@ The panel **Motion** of the Character and Animation workspaces.
 click plays one on what is selected from the current frame on. **Save clip** keeps the motion
 between two frames as a new one, clips and keys together.
 
+**Moves** is there for a skeleton made by hand: a walk, a run, or a clip of the motion library,
+fitted to its size and build (`mocap.retarget`).
+
 **Record** turns what a hand does into keys while the film plays:
 
-| Button           | For         | How                                                                                                                                                                                         |
-| ---------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move by hand     | any object  | Take hold of it in the viewport: the film starts, the object follows along the ground or in the plane of the picture, letting go ends the take                                              |
-| Carry the camera | a camera    | After a count of three: drag to look, W A S D to walk, Q and E down and up, Shift faster. With two thumbs: the left half of the picture walks, the right half looks. A gamepad: both sticks |
-| Walk it          | a character | After the count: W A S D or the arrows, a finger as a stick, or a gamepad; Shift runs. Its steps are planted when the take is stored                                                        |
+| Button           | For         | How                                                                                                                                                                                                                                                 |
+| ---------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Move by hand     | any object  | Take hold of it in the viewport: the film starts, the object follows along the ground or in the plane of the picture, letting go ends the take                                                                                                      |
+| Carry the camera | a camera    | After a count of three: drag to look, W A S D to walk, Q and E down and up, Shift faster, Alt slower, the wheel for the pace, G along the ground. With two thumbs: the left half of the picture walks, the right half looks. A gamepad: both sticks |
+| Walk it          | a character | After the count: W A S D or the arrows, a finger as a stick, or a gamepad; Shift runs. Its steps are planted when the take is stored                                                                                                                |
 
 While a character is walked the view goes along with it, unless it looks through the camera.
 
@@ -475,6 +630,32 @@ The panel **Light** of the Lighting workspace, for the film, the scene or the sh
   shot changed it; a click on **Shot** takes that back.
 
 What these panels do needs no form of the last operation: it is changed in the panel itself.
+
+## Flying through the scene
+
+Shift and the key under Escape over the viewport, or **View › Fly**. The view is carried like a
+camera in the hand; when it looks through a camera, that camera is carried.
+
+| To                         | Mouse and keys                               | Touch                                   |
+| -------------------------- | -------------------------------------------- | --------------------------------------- |
+| Move                       | W A S D or the arrows, ahead where one looks | a thumb on the left half of the picture |
+| Go down, up                | Q, E                                         | the arrows in the bar                   |
+| Look                       | the mouse                                    | a thumb on the right half               |
+| Go faster, slower          | the wheel sets the pace, Shift, Alt          | + and − in the bar                      |
+| Keep to the ground         | G: at the height of the eyes, 1.65 m         | **Ground**                              |
+| Record the way of a camera | R                                            | **Record**                              |
+| Stay there                 | a click, Enter                               | **Stay**                                |
+| Go back to where one was   | Escape, a right click                        | **Back**                                |
+
+- The pace is shown in metres a second and kept for the next flight.
+- On the ground one walks on whatever is shown there and climbs steps up to half a metre; under
+  nothing the ground is at height 0.
+- A camera is stored when one stays: one undo step, keyed at the frame where its place or its
+  direction has keys already. A flight straightens a camera that is tilted sideways.
+- **Record** begins a take where the camera is, with the keys that are held: the film plays and the
+  way becomes keys, as under [Motion](#motion). The wheel, G, Shift and Alt go on working. A click
+  or Enter ends the take, Escape throws it away.
+- A gamepad flies too: the sticks move and look, the shoulder buttons go down and up.
 
 ## What the viewport shows of the film
 
@@ -987,11 +1168,13 @@ commits it in batches; changes others make to the text meanwhile are merged into
   them.
 - Voices and sounds are not recorded from the microphone: record them elsewhere and bring the file
   in ([Bringing files in](#bringing-files-in)).
-- Textures and weights are not painted and surfaces are not unwrapped by hand in these panels; props
-  are scattered over an area by a form, not with a brush.
+- Props are scattered over an area by a form, not with a brush.
+- Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
+  people may paint the same mesh, but a stroke is seen by the other one when it ends.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the
   first of a set takes some seconds.
-- Of motion capture files, BVH is read (`mocap.import`; docs/film-animation.md), FBX is not.
+- Of motion capture files, BVH and FBX are read (`mocap.import`; docs/film-animation.md). An FBX
+  file dropped with its pictures takes them along; one without a mesh becomes a clip.
 - The media browser hears one sound at a time, whole; it does not cut sounds or pictures.
 - A setting that takes values of several quite different shapes is a text field for JSON; it says
   when what is typed cannot be read yet.

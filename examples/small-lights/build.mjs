@@ -1111,8 +1111,14 @@ stage('credits', async () => {
 stage('sound', async () => {
   const s = await shots();
   const into = (shot, share) => Math.round(share * (s[shot].to - s[shot].from));
-  const place = (generator, shot, share, params, more = {}) =>
-    op('sound.place', { generator, params, shot, frame: into(shot, share), ...more });
+  // (run again, the stage first takes away what it placed the last time)
+  let before = (await op('film.describe', { detail: false })).strips.map((x) => x.name);
+  const place = async (generator, shot, share, params, more) => {
+    const old = before.filter((name) => name.replace(/\.\d+$/, '') === more.name);
+    if (old.length) await op('film.strip_remove', { strip: old });
+    before = before.filter((name) => !old.includes(name));
+    await op('sound.place', { generator, params, shot, frame: into(shot, share), ...more });
+  };
   await op('sound.design', { levels: { CLOTHES: -5 } });
   await place(
     'ambience.wind',
@@ -1230,7 +1236,8 @@ stage('music', async () => {
     ],
   });
   tell(`  ${JSON.stringify(r).slice(0, 1500)}`);
-  await op('sound.mix_settings', { loudness: -16, peak: -1.5, music: 1.5, effects: 1.5, ambience: 1 });
+  // (the encoder of the finished file adds up to 1.2 dB to the peaks)
+  await op('sound.mix_settings', { loudness: -16, peak: -2, music: 1.5, effects: 1.5, ambience: 1 });
 });
 
 stage('finished', async () => {

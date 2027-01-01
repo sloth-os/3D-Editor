@@ -15,17 +15,10 @@ import {
   type Vec3,
 } from '@3d-editor/core';
 import type { ViewportEngine } from '../viewport/engine';
-import type { ModalKind, ModalResult, ModalTool } from '../viewport/modal-transform';
+import type { ModalKind, ModalResult } from '../viewport/modal-transform';
 import type { ProjectSession } from '../project/session';
+import { TransformGesture, type AxisIndex, type Turn } from './gesture';
 import type { ScreenPoint } from './hooks';
-
-type Axis = 'X' | 'Y' | 'Z';
-const INDEX: Record<Axis, 0 | 1 | 2> = { X: 0, Y: 1, Z: 2 };
-const WORLD: Vec3[] = [
-  [1, 0, 0],
-  [0, 1, 0],
-  [0, 0, 1],
-];
 
 /** Whether a move of the bone takes hold of its head (hips, hands, feet) or of its tip (the others). */
 export const heldByHead = (edit: PoseEdit, bone: string): boolean =>
@@ -56,50 +49,33 @@ export function editPose(
 }
 
 /**
- * Moving, turning and scaling chosen bones with the mouse, the gizmo or numbers. What is shown is the
- * preview of the evaluator with exactly the channels the operator then stores, in one step for all bones.
+ * Posing chosen bones. What is shown is the preview of the evaluator with exactly the channels the operator
+ * then stores, in one step for all bones.
  */
-export class PoseTransform implements ModalTool {
-  current: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+export class PoseTransform extends TransformGesture {
   private readonly base: NonNullable<ReturnType<typeof editPose>>;
   private readonly bones: string[];
   private readonly toArmature: Mat4;
-  private readonly pivot: Vec3;
-  private readonly pivotScreen: ScreenPoint;
-  private readonly start: ScreenPoint;
-  private last: ScreenPoint;
-  private axis: Axis | null = null;
-  private plane = false;
-  /** Which axes a constraint names: the bone's own first, then the world's. */
-  private own = true;
-  private numeric = '';
-  private angle = 0;
-  private lastAngle: number;
-  private slow: ScreenPoint | null = null;
   /** How many bones a move bends; null: as the bone has it. */
   private reach: number | null = null;
   private gesture: PoseGesture | null = null;
-  private summary = '';
 
   constructor(
-    readonly engine: ViewportEngine,
+    engine: ViewportEngine,
     readonly session: ProjectSession,
     readonly object: string,
     bones: readonly string[],
-    readonly kind: ModalKind,
+    kind: ModalKind,
     mouse: ScreenPoint,
     private readonly pins: readonly string[],
   ) {
+    super(engine, kind, mouse, true);
     const base = editPose(session, object, session.state.$frame.peek());
     this.bones = base ? bones.filter((b) => base.edit.has(b)) : [];
     this.base = base!;
     this.toArmature = base ? invert4(base.world) : this.current;
     const active = this.bones[this.bones.length - 1];
-    this.pivot = active ? this.place(active) : [0, 0, 0];
-    this.pivotScreen = engine.project(this.pivot);
-    this.start = { ...mouse };
-    this.last = { ...mouse };
-    this.lastAngle = Math.atan2(mouse.y - this.pivotScreen.y, mouse.x - this.pivotScreen.x);
+    this.about(active ? this.place(active) : [0, 0, 0]);
   }
 
   private place(bone: string): Vec3 {
@@ -114,27 +90,6 @@ export class PoseTransform implements ModalTool {
     return !this.bones.length;
   }
 
-  /** X, Y, Z: along the bone's own axis, pressed again the world's, then free again. */
-  setAxis(axis: Axis, plane: boolean): void {
-    if (this.axis !== axis || this.plane !== plane) {
-      this.axis = axis;
-      this.plane = plane;
-      this.own = true;
-    } else if (this.own) this.own = false;
-    else this.axis = null;
-    this.update(this.last, { ctrl: false, shift: false });
-  }
-
-  typeKey(key: string): boolean {
-    if (/^[0-9]$/.test(key) || key === '.') this.numeric += key;
-    else if (key === '-')
-      this.numeric = this.numeric.startsWith('-') ? this.numeric.slice(1) : `-${this.numeric}`;
-    else if (key === 'Backspace') this.numeric = this.numeric.slice(0, -1);
-    else return false;
-    this.update(this.last, { ctrl: false, shift: false });
-    return true;
-  }
-
   /** The wheel lengthens or shortens the chain a move bends. */
   wheel(up: boolean): void {
     if (this.kind !== 'translate') return;
@@ -145,134 +100,47 @@ export class PoseTransform implements ModalTool {
     const now = this.reach ?? (limb ? 2 : 1);
     const longest = edit.chain(limb ? limb.lower : bone, 12).length;
     this.reach = Math.max(1, Math.min(longest, now + (up ? 1 : -1)));
-    this.update(this.last, { ctrl: false, shift: false });
+    this.again();
   }
 
-  /** An axis of the constraint in world space. */
-  private axisVec(i: 0 | 1 | 2): Vec3 {
-    if (!this.own) return WORLD[i];
+  protected ownAxis(i: AxisIndex): Vec3 {
     const m = multiply4(this.base.world, this.base.edit.pose.bones.get(this.bones.at(-1)!)!.matrix);
-    const v: Vec3 = [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
-    const n = Math.hypot(...v) || 1;
-    return v.map((x) => x / n) as Vec3;
+    return [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
   }
 
-  update(mouse: ScreenPoint, mods: { ctrl: boolean; shift: boolean }): void {
-    let m = mouse;
-    if (mods.shift) {
-      this.slow ??= { ...this.last };
-      m = {
-        x: this.slow.x + (mouse.x - this.slow.x) * 0.1,
-        y: this.slow.y + (mouse.y - this.slow.y) * 0.1,
-      };
-    } else this.slow = null;
-    this.last = { ...mouse };
-    const typed = this.numeric && !/^-?\.?$/.test(this.numeric) ? Number(this.numeric) : null;
-    if (this.kind === 'translate') this.move(m, typed, mods.ctrl);
-    else if (this.kind === 'rotate') this.turn(m, typed, mods.ctrl);
-    else this.size(m, typed, mods.ctrl);
-    this.show();
+  protected moved(d: Vec3): void {
+    this.gesture = {
+      kind: 'translate',
+      delta: transformDirection3(this.toArmature, d),
+      ...(this.reach ? { reach: this.reach } : {}),
+    };
   }
 
-  private move(m: ScreenPoint, typed: number | null, snap: boolean): void {
-    const e = this.engine;
-    const pivot = new THREE.Vector3(...this.pivot);
-    let d: Vec3 = [0, 0, 0];
-    const k = this.axis ? INDEX[this.axis] : null;
-    if (typed !== null) {
-      const a = this.axisVec(k !== null && this.plane ? ((k ? 0 : 1) as 0 | 1) : (k ?? 0));
-      d = a.map((v) => v * typed) as Vec3;
-    } else if (k !== null && !this.plane) {
-      const axis = new THREE.Vector3(...this.axisVec(k));
-      const t = along(e, m, pivot, axis) - along(e, this.start, pivot, axis);
-      d = axis.multiplyScalar(snap ? Math.round(t / 0.05) * 0.05 : t).toArray();
-    } else {
-      const normal = k !== null ? new THREE.Vector3(...this.axisVec(k)) : null;
-      const at = (p: ScreenPoint) =>
-        normal
-          ? e
-              .rayAt(p.x, p.y)
-              .ray.intersectPlane(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(normal, pivot),
-                new THREE.Vector3(),
-              )
-          : e.viewPlanePoint(p.x, p.y, pivot);
-      const [a, b] = [at(this.start), at(m)];
-      if (a && b) d = b.sub(a).toArray();
-      if (snap) d = d.map((v) => Math.round(v / 0.05) * 0.05) as Vec3;
-    }
-    this.current = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d[0], d[1], d[2], 1];
-    this.fromCurrent();
-  }
-
-  private turn(m: ScreenPoint, typed: number | null, snap: boolean): void {
-    const a = Math.atan2(m.y - this.pivotScreen.y, m.x - this.pivotScreen.x);
-    const by = a - this.lastAngle;
-    this.angle += Math.atan2(Math.sin(by), Math.cos(by));
-    this.lastAngle = a;
-    const viewer = new THREE.Vector3();
-    this.engine.camera.getWorldDirection(viewer).negate();
-    const k = this.axis ? INDEX[this.axis] : null;
-    const axis = k !== null ? new THREE.Vector3(...this.axisVec(k)) : viewer.clone();
-    let angle = -this.angle;
-    if (k !== null && axis.dot(viewer) < 0) angle = -angle;
-    if (typed !== null) angle = THREE.MathUtils.degToRad(typed);
-    else if (snap) angle = THREE.MathUtils.degToRad(Math.round(THREE.MathUtils.radToDeg(angle) / 5) * 5);
-    this.gesture =
-      k !== null && this.own
-        ? { kind: 'rotate', own: k, angle }
-        : { kind: 'rotate', axis: transformDirection3(this.toArmature, axis.toArray()), angle };
-    this.summary = `Turn ${THREE.MathUtils.radToDeg(angle).toFixed(1)}°`;
-  }
-
-  private size(m: ScreenPoint, typed: number | null, snap: boolean): void {
-    const far = (p: ScreenPoint) => Math.hypot(p.x - this.pivotScreen.x, p.y - this.pivotScreen.y);
-    let f = typed ?? far(m) / Math.max(8, far(this.start));
-    if (snap && typed === null) f = Math.round(f * 10) / 10;
-    const k = this.axis ? INDEX[this.axis] : null;
-    this.scaleBy(k === null ? [f, f, f] : (WORLD[k].map((on) => (!on === this.plane ? f : 1)) as Vec3));
-  }
-
-  private scaleBy(factors: Vec3): void {
-    this.gesture = { kind: 'resize', factors };
-    this.summary = `Scale ${factors.map((v) => v.toFixed(2)).join(' × ')}`;
-  }
-
-  /** The gesture `current` says, a matrix in world space, as the gizmo gives it. */
-  private fromCurrent(): void {
-    const c = this.current;
-    if (this.kind === 'translate') {
-      const d: Vec3 = [c[12], c[13], c[14]];
+  protected turned(t: Turn): void {
+    if ('own' in t) this.gesture = { kind: 'rotate', own: t.own, angle: t.angle };
+    else if ('axis' in t)
       this.gesture = {
-        kind: 'translate',
-        delta: transformDirection3(this.toArmature, d),
-        ...(this.reach ? { reach: this.reach } : {}),
+        kind: 'rotate',
+        axis: transformDirection3(this.toArmature, t.axis),
+        angle: t.angle,
       };
-      this.summary = `Move ${Math.hypot(...d).toFixed(3)} m`;
-    } else if (this.kind === 'rotate') {
+    else {
       const w = rotationOnly(this.base.world);
-      this.gesture = { kind: 'rotate', matrix: multiply4(invert4(w), multiply4(c, w)) };
-      const angle = Math.acos(Math.max(-1, Math.min(1, (c[0] + c[5] + c[10] - 1) / 2)));
-      this.summary = `Turn ${THREE.MathUtils.radToDeg(angle).toFixed(1)}°`;
-    } else this.scaleBy([c[0], c[5], c[10]]);
+      this.gesture = { kind: 'rotate', matrix: multiply4(invert4(w), multiply4(t.matrix, w)) };
+    }
   }
 
-  /** Shows `current`, set by the gizmo. */
-  preview(): void {
-    this.fromCurrent();
-    this.show();
+  protected sized(factors: Vec3): void {
+    this.gesture = { kind: 'resize', factors };
   }
 
-  private show(): void {
+  protected show(): void {
     if (!this.gesture) return;
     applyPoseGesture(this.base.edit, this.bones, this.gesture, { pinned: this.pins });
     this.engine.setPreview({ poses: new Map([[this.object, Object.fromEntries(this.base.edit.changed)]]) });
     const names = this.bones.length > 2 ? `${this.bones.length} bones` : this.bones.join(', ');
-    const axis = this.axis
-      ? `  ${this.plane ? 'locking' : 'along'} ${this.own ? "the bone's" : 'the world’s'} ${this.axis}`
-      : '';
     const chain = this.reach ? `  chain of ${this.reach}` : '';
-    this.session.view.hud.value = `${this.summary}  ${names}${axis}${chain}${this.numeric ? `  [${this.numeric}]` : ''}`;
+    this.session.view.hud.value = `${this.summary}  ${names}${chain}${this.note()}`;
   }
 
   finish(confirm: boolean): ModalResult | null {
@@ -299,15 +167,5 @@ export class PoseTransform implements ModalTool {
   }
 }
 
-const rotationOnly = (m: Readonly<Mat4>): Mat4 =>
+export const rotationOnly = (m: Readonly<Mat4>): Mat4 =>
   new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(m as number[])).toArray() as Mat4;
-
-/** How far along a line through `at` the place nearest to the pointer lies. */
-function along(e: ViewportEngine, p: ScreenPoint, at: THREE.Vector3, axis: THREE.Vector3): number {
-  const { origin, direction } = e.rayAt(p.x, p.y).ray;
-  const w = at.clone().sub(origin);
-  const b = axis.dot(direction);
-  const denom = 1 - b * b;
-  if (denom < 1e-4) return 0;
-  return (b * direction.dot(w) - axis.dot(w)) / denom;
-}

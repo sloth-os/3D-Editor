@@ -48,6 +48,8 @@ export interface ModalResult {
 /** A transform that runs while the pointer moves: of objects and mesh elements here, of bones in Pose Mode. */
 export interface ModalTool {
   readonly kind: ModalKind;
+  /** Not a transform: G, R and S do not turn it into one. */
+  readonly alone?: boolean;
   /** The transform shown, in world space about its pivot; the gizmo sets it and calls {@link preview}. */
   current: Mat4;
   readonly isEmpty: boolean;

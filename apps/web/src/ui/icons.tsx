@@ -18,6 +18,17 @@ const P = (d: string) => (props: JSX.SVGAttributes<SVGSVGElement>) => (
 );
 
 export const Icons = {
+  eraser: P('M5.5 13 2 9.5 9 2.5 13.5 7l-6 6zM5.5 6 10 10.5M7 13h7'),
+  bucket: P('M3 7.5 8 2.5l5.5 5.5L8 13zM3 7.5h10M6 1.5 9 4.5M14 11c.8 1.2.8 2.3 0 2.5-.8-.2-.8-1.3 0-2.5z'),
+  pipette: P('M9 4.5 11.5 7M10.2 5.7 13 3a1.4 1.4 0 0 0-2-2L8.3 3.8M8.5 5 3 10.5 2 14l3.5-1L11 7.5'),
+  smear: P('M2 11c2-6 4 3 6-2s4 2 6-4M2 14h8'),
+  soften: P('M8 1.8c3 3.6 4.2 5.4 4.2 7.4a4.2 4.2 0 0 1-8.4 0c0-2 1.2-3.8 4.2-7.4z'),
+  through: P('M8 1.5v3M8 6.5v3M8 11.5v3M2.5 5.5h11v5h-11z'),
+  locked: P('M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5'),
+  unlocked: P('M3.5 7.5h9v6h-9zM5.5 7.5V4.5a2.5 2.5 0 0 1 4.8-1'),
+  mirror: P('M8 1.5v13M6 4 1.5 12H6zM10 4l4.5 8H10z'),
+  swap: P('M3 5h9M9.5 2.5 12 5 9.5 7.5M13 11H4M6.5 8.5 4 11l2.5 2.5'),
+  pen: P('M2 14l1-3.5L11 2.5l2.5 2.5-8 8zM9.5 4 12 6.5'),
   cube: P('M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8zM2 4.8 8 8l6-3.2M8 8v6.5'),
   mesh: P('M2 3h12v10H2zM2 8h12M8 3v10M5 3v10M11 3v10'),
   empty: P('M8 2v12M2 8h12M4 4l8 8M12 4l-8 8'),
@@ -104,6 +115,9 @@ export const Icons = {
   /** Armature object (rig). */
   armature: P(`${circle(8, 3.5, 1.5)}M8 5v4.5M4.5 7h7M8 9.5 5.5 14M8 9.5l2.5 4.5`),
   /** Bone (octahedral). */
+  grow: P('M2 14 3.2 9.8 8 5.5 5.8 11.4zM11.5 1.5v6M8.5 4.5h6'),
+  letters: P('M2 13 6 3l4 10M3.4 9.6h5.2M11.5 13V8.5M11.5 6v.2M14 13V6'),
+  divide: P('M2 14 14 2M5.5 6.5l4 4M8.5 3.5l4 4'),
   bone: P('M3 13 4.2 8.8 13 3 7.2 11.8zM4.2 8.8l3 3'),
   /** Object constraint. */
   constraint: P('M2.5 8.5h5v5h-5zM8.5 2.5h5v5h-5zM7.5 8.5l1-1'),

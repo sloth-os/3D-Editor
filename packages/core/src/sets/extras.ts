@@ -3,6 +3,7 @@ import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
 import { clouds, coverSun } from './kinds/land';
 import { cloudColor, hasStars, isDark, nightSky, placeLight, type SetLight } from './kinds/light';
+import { coverOf, openGround } from './ground-stuff';
 import { hexLinear, mixHex, type SetToken } from './palette';
 import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
 import { Planner, facing, titleOf } from './planner';
@@ -461,6 +462,34 @@ const isRoom = (p: SetPlan): boolean =>
 
 // ---------------------------------------------------------------- ground works
 
+/** The slots of a ground some of whose faces get another cover: those with more than half of it. */
+function coveredBy(
+  plan: SetPlan,
+  s: SetSurface,
+  token: string,
+  share: Float32Array,
+): Pick<SetSurface, 'slots' | 'face_slots'> {
+  const slots = [...s.slots];
+  const face_slots = [...s.face_slots];
+  const slot = coverOf(token);
+  if (
+    s.key !== 'ground' ||
+    slots[0] !== 'ground' ||
+    openGround(plan.kind, plan.variant, plan.params.season) === 'SNOW'
+  )
+    return { slots, face_slots };
+  let to = slots.indexOf(slot);
+  s.faces.forEach((f, i) => {
+    if (f.reduce((a, v) => a + share[v], 0) <= f.length / 2) return;
+    if (to < 0) {
+      to = slots.push(slot) - 1;
+      plan.palette[slot] = plan.palette.ground;
+    }
+    face_slots[i] = to;
+  });
+  return { slots, face_slots };
+}
+
 function shapeGround(plan: SetPlan, g: GroundWork): void {
   const old = new PlanGround(plan);
   const s = old.surface;
@@ -501,6 +530,8 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
     g.kind === 'STREAM' ? 'bank' : g.kind === 'PATH' || g.kind === 'ROAD' ? 'path' : null;
   const paint = token ? hexLinear(plan.palette[token] ?? '#b09a70') : null;
   const limit = (way ? half + 3 + g.height : half * 1.6) + 0.5;
+  // how much of the work's own earth lies at each point
+  const earth = new Float32Array(positions.length / 3);
   for (let i = 0; i < positions.length; i += 3) {
     const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]];
     const d = away(x, y);
@@ -509,6 +540,7 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
     if (paint) {
       const edge = half + 0.25 * noise.noise3(x / 1.3, y / 1.3, 4);
       const m = 0.95 * smoothstep(edge + 0.3, edge - 0.2, d);
+      earth[i / 3] = m;
       const worn = 0.92 + 0.08 * noise.noise3(x / 0.9, y / 0.9, 7);
       for (let k = 0; k < 3; k++) {
         const want = clampNum((paint[k] * worn) / Math.max(1e-4, ground[k]), 0, 1);
@@ -517,7 +549,7 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
     }
   }
   const at = plan.surfaces.indexOf(s);
-  plan.surfaces[at] = { ...s, positions, shades };
+  plan.surfaces[at] = { ...s, positions, shades, ...(token ? coveredBy(plan, s, token, earth) : {}) };
   const now = new PlanGround(plan);
   const lift = (x: number, y: number): number => {
     if (away(x, y) > limit) return 0;

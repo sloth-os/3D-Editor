@@ -1,4 +1,10 @@
-import type { MeshPaint } from '@3d-editor/core';
+import {
+  bleedTargets,
+  byteTable,
+  type MeshPaint,
+  type PaintPixels,
+  type SurfaceAtlas,
+} from '@3d-editor/core';
 import * as THREE from 'three';
 import type { ShaderSource } from './procedural-glsl';
 
@@ -11,6 +17,8 @@ interface PaintTextures {
   paint: MeshPaint;
   keep: THREE.DataTexture;
   add: THREE.DataTexture;
+  /** The bytes are the viewport's own (else those of the painting, which films read too). */
+  own: boolean;
 }
 
 /** The pictures on the graphics card, by mesh datablock, those used last at the end. */
@@ -26,6 +34,7 @@ function texture(): THREE.DataTexture {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = 4;
+  t.onUpdate = () => (t.userData.sent = t.version);
   return t;
 }
 
@@ -37,9 +46,14 @@ export function paintTextures(paint: MeshPaint): PaintTextures {
   if (!t || t.paint.size !== paint.size) {
     t?.keep.dispose();
     t?.add.dispose();
-    t = { paint, keep: texture(), add: texture() };
+    t = { paint, keep: texture(), add: texture(), own: false };
     fill(t, paint);
-  } else if (t.paint !== paint) fill(t, paint);
+  } else if (t.paint !== paint) {
+    // where the painting went on by a stroke, or back by one, only its texels change
+    if (paint.step?.from === t.paint.key) drawTexels(t, paint.pixels(), paint.atlas(), paint.step.index);
+    else fill(t, paint);
+    t.paint = paint;
+  }
   uploaded.set(id, t);
   for (const [old, o] of uploaded) {
     if (uploaded.size <= KEPT) break;
@@ -53,14 +67,66 @@ export function paintTextures(paint: MeshPaint): PaintTextures {
 function fill(t: PaintTextures, paint: MeshPaint): void {
   const { keep, add } = paint.pictures();
   t.paint = paint;
+  t.own = false;
   for (const [to, from] of [
     [t.keep, keep],
     [t.add, add],
   ] as const) {
     const data = new Uint8Array(from.data.buffer, from.data.byteOffset, from.data.byteLength);
+    to.clearUpdateRanges();
     to.image = { data, width: from.width, height: from.height };
     to.needsUpdate = true;
   }
+}
+
+/** Shows other colours at some covered texels (places in the atlas's lists): only their rows go to the card. */
+function drawTexels(t: PaintTextures, p: PaintPixels, atlas: SurfaceAtlas, index: Int32Array): void {
+  if (!index.length) return;
+  if (!t.own) {
+    for (const x of [t.keep, t.add]) x.image = { ...x.image, data: (x.image.data as Uint8Array).slice() };
+    t.own = true;
+  }
+  const { size } = p;
+  const table = byteTable();
+  const { start, to } = bleedTargets(atlas);
+  const low = new Int32Array(size).fill(size);
+  const high = new Int32Array(size).fill(-1);
+  const keep = t.keep.image.data as Uint8Array;
+  const add = t.add.image.data as Uint8Array;
+  const put = (texel: number, from: number) => {
+    for (let k = 0; k < 3; k++) {
+      keep[texel * 4 + k] = table[p.keep[from + k]];
+      add[texel * 4 + k] = table[p.add[from + k]];
+    }
+    const y = Math.floor(texel / size);
+    const x = texel - y * size;
+    if (x < low[y]) low[y] = x;
+    if (x > high[y]) high[y] = x;
+  };
+  for (const k of index) {
+    const from = atlas.texels[k] * 3;
+    put(atlas.texels[k], from);
+    for (let i = start[k]; i < start[k + 1]; i++) put(to[i], from);
+  }
+  for (const x of [t.keep, t.add]) {
+    // (a picture that waits to be sent whole takes these along)
+    const whole = x.version > (x.userData.sent ?? -1) && !x.updateRanges.length;
+    if (!whole)
+      for (let y = 0; y < size; y++)
+        if (high[y] >= 0) x.addUpdateRange((y * size + low[y]) * 4, (high[y] - low[y] + 1) * 4);
+    x.needsUpdate = true;
+  }
+}
+
+/** Told what of a painting is shown anew while a brush moves: places in the atlas's lists. */
+export const paintListeners = new Set<
+  (paint: MeshPaint, p: PaintPixels, atlas: SurfaceAtlas, index: Int32Array) => void
+>();
+
+/** What a brush has changed on a painting that is shown, before the document has it. */
+export function showStroke(paint: MeshPaint, p: PaintPixels, atlas: SurfaceAtlas, index: Int32Array): void {
+  drawTexels(paintTextures(paint), p, atlas, index);
+  for (const f of paintListeners) f(paint, p, atlas, index);
 }
 
 const PAINT_ANCHOR = '#include <color_fragment>';

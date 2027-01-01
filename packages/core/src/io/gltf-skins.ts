@@ -2,10 +2,9 @@ import type { Mat4, Quat, Vec3 } from '../math/types';
 import { compose4, decompose4, identity4, invert4, multiply4 } from '../math/mat4';
 import { eulerFromQuat, normalizeQuat, quatFromEuler, slerpQuat } from '../math/quat';
 import type { ActionChannel, BoneData, Interpolation, Keyframe, VertexGroupData } from '../doc/types';
-import { defaultBone } from '../doc/defaults';
-import { boneRestMatrix } from '../armature/bone-math';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { M_Y_TO_Z } from './axes';
+import { drawBones } from './bones';
 import type { GltfNode, GltfRoot } from './gltf-types';
 
 /*
@@ -18,7 +17,7 @@ import type { GltfNode, GltfRoot } from './gltf-types';
 /** Turns between two keys that are further apart get frames in between: Euler keys do not go the straight way. */
 const FAR_TURN = (5 * Math.PI) / 180;
 /** Bytes of vertex groups one import may make (a weight for every vertex and bone). */
-const MAX_GROUP_BYTES = 400 * 1024 * 1024;
+export const MAX_GROUP_BYTES = 400 * 1024 * 1024;
 
 export interface RigBoneOf {
   node: number;
@@ -170,61 +169,33 @@ export function rigsOfSkins(
         bound.set(n, p === null ? world(n) : multiply4(bound.get(p)!, matrixOf(local[n])));
       }
 
-    const kids = new Map<number, number[]>(order.map((n) => [n, []]));
-    for (const n of order) if (up(n) !== null) kids.get(up(n)!)!.push(n);
-    const under = (n: number): number => kids.get(n)!.reduce((s, k) => s + 1 + under(k), 0);
-    const heads = order.map((n) => headOf(bound.get(n)!));
-    const size = Math.max(
-      1e-3,
-      ...[0, 1, 2].map((k) => Math.max(...heads.map((h) => h[k])) - Math.min(...heads.map((h) => h[k]))),
+    const at = new Map(order.map((n, i) => [n, i]));
+    const { bones, rests } = drawBones(
+      order.map((n) => {
+        const p = up(n);
+        return {
+          name: nodes[n].name?.trim() || `Bone${n}`,
+          parent: p === null ? null : at.get(p)!,
+          head: headOf(bound.get(n)!),
+          deform: g.skins.some((s) => skins[s].joints.includes(n)),
+        };
+      }),
     );
-    const names = new Set<string>();
-    const nameOf = new Map<number, string>();
-    for (const n of order) {
-      const base = nodes[n].name?.trim() || `Bone${n}`;
-      let name = base;
-      for (let i = 1; names.has(name); i++) name = `${base}.${String(i).padStart(3, '0')}`;
-      names.add(name);
-      nameOf.set(n, name);
-    }
-    const way = new Map<number, Vec3>();
     const of = new Map<number, RigBoneOf>();
-    const bones = order.map((n): BoneData => {
-      const head = headOf(bound.get(n)!);
-      const p = up(n);
-      // it points to the child most hangs on, a hand between its fingers, an end on as its parent
-      const below = kids.get(n)!.filter((k) => dist(headOf(bound.get(k)!), head) > 0.004 * size);
-      const most = Math.max(0, ...below.map(under));
-      const to = below.filter((k) => under(k) === most).map((k) => headOf(bound.get(k)!));
-      let dir: Vec3 = [0, 1, 2].map((c) => to.reduce((s, h) => s + h[c] / to.length, 0) - head[c]) as Vec3;
-      if (!to.length || Math.hypot(...dir) < 0.004 * size) {
-        const above = p === null ? null : way.get(p)!;
-        dir = above ? (above.map((v) => v * 0.5) as Vec3) : [0, 0, 0.05 * size];
-      }
-      if (Math.hypot(...dir) < 0.004 * size) dir = [0, 0, 0.01 * size];
-      way.set(n, dir);
-      const tail: Vec3 = [head[0] + dir[0], head[1] + dir[1], head[2] + dir[2]];
-      const rest = boneRestMatrix(head, tail, 0).matrix;
+    order.forEach((n, i) => {
       const J = bound.get(n)!;
+      const p = up(n);
       const gp = parent.get(n);
       const above = p === null && gp !== undefined ? world(gp) : p === null ? M_Y_TO_Z : bound.get(p)!;
       of.set(n, {
         node: n,
-        name: nameOf.get(n)!,
-        to: multiply4(invert4(rest), J),
-        from: multiply4(invert4(J), rest),
+        name: bones[i].name,
+        to: multiply4(invert4(rests[i]), J),
+        from: multiply4(invert4(J), rests[i]),
         back: multiply4(invert4(J), above),
         above,
         local: local[n],
       });
-      const long = Math.hypot(...dir);
-      return {
-        ...defaultBone(nameOf.get(n)!, head, tail),
-        parent: p === null ? null : nameOf.get(p)!,
-        use_deform: g.skins.some((s) => skins[s].joints.includes(n)),
-        head_radius: 0.1 * long,
-        tail_radius: 0.05 * long,
-      };
     });
     const first = skins[g.skins[0]];
     const top = parent.get(order[0]);
@@ -237,8 +208,6 @@ export function rigsOfSkins(
     };
   });
 }
-
-const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The pose of a bone when its joint has these values below its parent. */
 export function poseOfJoint(

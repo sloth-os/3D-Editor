@@ -337,13 +337,15 @@ and writes ordinary strips. What it makes, by `parts`:
   it. Weather nobody mentions any more goes on more softly in the next scene of the same night,
   unless its words or its set tell otherwise. The sea that is outside in one scene is heard through
   the walls in the next.
-- **Ground** is found under the foot: the material of the set there, then the set's kind, then the
-  place. Grass in heavy rain is mud. **Shoes** and weight come from the figure.
+- **Ground** is found under the foot: the material of the set there (rock, sand, turf, a path of
+  earth), then the set's kind, then the place. Grass and earth in heavy rain are mud. **Shoes** and
+  weight come from the figure.
 - **Distance and direction** are those from the camera of the shot. Level, side and high tones
   follow while somebody walks. What the script names is never pushed far down.
 - **Thunder** follows its flash by three seconds for each kilometre between the bolt and the camera,
-  and is a crack near by and a roll far away. What the script names and the picture shows
-  ("lightning strikes the tower") is heard once: where it is seen.
+  and is a crack near by and a roll far away. Several bolts that strike in one moment are one clap.
+  What the script names and the picture shows ("lightning strikes the tower") is heard once: where
+  it is seen.
 - **Cuts.** The beds of two scenes overlap by a quarter of a second on either side of the cut and
   cross over; a transition gets its whole length. Steps belong to their shot and move with it.
 - **Rooms.** Every scene gets the room its place has (`room` of the scene), in which its voices and

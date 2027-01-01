@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math/types';
 import type { PaintOnMesh } from '../paint/mesh-paint';
+import { traceTable } from './trace-table';
 
 /** Per-edge attributes (only edges with non-default values are stored). */
 export interface EdgeAttr {
@@ -60,7 +61,7 @@ export function createMesh(init: Partial<MeshData> = {}): MeshData {
 export function cloneMesh(m: MeshData): MeshData {
   const edgeAttrs: Record<string, EdgeAttr> = {};
   for (const k in m.edgeAttrs) edgeAttrs[k] = { ...m.edgeAttrs[k] };
-  return {
+  const out: MeshData = {
     positions: m.positions.slice(),
     faces: m.faces.map((f) => f.slice()),
     faceMaterials: m.faceMaterials.slice(),
@@ -70,6 +71,8 @@ export function cloneMesh(m: MeshData): MeshData {
     edgeAttrs,
     looseEdges: m.looseEdges.slice(),
   };
+  traceTable.copied(m, out);
+  return out;
 }
 
 export function vertexCount(m: MeshData): number {
@@ -91,6 +94,7 @@ export function addVertex(m: MeshData, p: Readonly<Vec3>, color?: readonly numbe
   const i = m.positions.length / 3;
   m.positions.push(p[0], p[1], p[2]);
   if (m.colors) m.colors.push(...(color ?? [1, 1, 1, 1]));
+  traceTable.added(m);
   return i;
 }
 

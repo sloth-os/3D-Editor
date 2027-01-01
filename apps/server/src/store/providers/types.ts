@@ -87,7 +87,7 @@ export interface PlannedFile {
 
 /** How to download a model: its files, or a ZIP archive holding them. */
 export interface DownloadPlan {
-  format: 'glb' | 'gltf' | 'obj';
+  format: 'glb' | 'gltf' | 'fbx' | 'obj';
   /** Path of the main file. */
   main: string;
   /** The files (main first). Empty with `archive`. */
@@ -97,7 +97,7 @@ export interface DownloadPlan {
    * libraries and textures) it names, relative to its URL: for sources that do not list them.
    */
   discover?: boolean;
-  /** A ZIP archive with the model (the main file is found in it: .gltf, else .glb, else .obj). */
+  /** A ZIP archive with the model (the main file is found in it: .gltf, else .glb, else .fbx, else .obj). */
   archive?: { url: string; bytes?: number | null };
   /** Headers of the downloads (only sent to `headersHost`). */
   headers?: Record<string, string>;

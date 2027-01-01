@@ -1,11 +1,31 @@
 import { effect, signal } from '@preact/signals';
-import { FrameState, cameraFovY, resampleTake, type Mat4, type ObjectData, type Vec3 } from '@3d-editor/core';
+import {
+  FrameState,
+  cameraFovY,
+  decompose4,
+  invert4,
+  multiply4,
+  resampleTake,
+  type Mat4,
+  type ObjectData,
+  type Vec3,
+} from '@3d-editor/core';
 import * as THREE from 'three';
 import { toast } from '../../app/store';
 import { run, viewport } from '../../editor/editor';
 import type { ProjectSession } from '../../project/session';
 import type { ViewportEngine } from '../../viewport/engine';
-import { ActorMover, CameraMover, ObjectMover, type HandInput, type Mover, type TakeSamples } from './movers';
+import { floorOf } from '../fly/ground';
+import { Hands, giveMouseBack, layerButton as button, mouseTaken } from './hands';
+import {
+  ActorMover,
+  CameraMover,
+  ObjectMover,
+  nextPace,
+  type Carrying,
+  type Mover,
+  type TakeSamples,
+} from './movers';
 
 /*
  * Recording (docs/film-interface.md): the film plays while a hand moves an object, carries a camera or
@@ -38,33 +58,26 @@ export interface Take {
 export const currentTake = signal<Take | null>(null);
 
 const COUNT = 3;
-const KEYS: Record<string, [number, number, number]> = {
-  KeyW: [0, 1, 0],
-  ArrowUp: [0, 1, 0],
-  KeyS: [0, -1, 0],
-  ArrowDown: [0, -1, 0],
-  KeyA: [-1, 0, 0],
-  ArrowLeft: [-1, 0, 0],
-  KeyD: [1, 0, 0],
-  ArrowRight: [1, 0, 0],
-  KeyE: [0, 0, 1],
-  PageUp: [0, 0, 1],
-  KeyQ: [0, 0, -1],
-  PageDown: [0, 0, -1],
-};
-/** Pixels of a full push of the stick under a finger. */
-const STICK = 60;
-
 let recorder: Recorder | null = null;
 
+/** A camera that is flown already (fly/fly.ts): it goes on from there, at once. */
+export interface FlownCamera {
+  /** Where it is in the world. */
+  world: Mat4;
+  pace: number;
+  ground: boolean;
+  /** Keys that are down. */
+  held: readonly string[];
+}
+
 /** Makes ready to record; it starts with the hand on the picture, or after a count. */
-export function startTake(s: ProjectSession, setup: TakeSetup): void {
+export function startTake(s: ProjectSession, setup: TakeSetup, flown?: FlownCamera): void {
   endTake(false);
   const engine = viewport.engine;
   const o = s.doc.getObject(setup.object);
   const host = engine?.canvas.parentElement;
   if (!engine || !o || !host) return;
-  recorder = new Recorder(s, engine, o, setup, host);
+  recorder = new Recorder(s, engine, o, setup, host, flown);
 }
 
 /** Ends the take: stored, or thrown away. */
@@ -84,21 +97,18 @@ class Recorder {
   private readonly start: Mat4;
   private readonly before: { frame: number; camera: boolean; follow: boolean };
   private readonly disposers: (() => void)[] = [];
-  private readonly held = new Set<string>();
   private phase: Take['phase'] = 'READY';
   private raf = 0;
   /** Clock time of the start, or of the end of the count. */
   private t0 = 0;
   private last = 0;
-  private fast = false;
-  private look: [number, number] = [0, 0];
+  private readonly hands: Hands;
+  /** How the camera is carried; the wheel and G change it. */
+  private readonly carrying: Carrying | null = null;
   private point: Vec3 | null = null;
   private grip: { plane: THREE.Plane; offset: THREE.Vector3 } | null = null;
-  private readonly fingers = new Map<
-    number,
-    { x0: number; y0: number; x: number; y: number; stick: boolean }
-  >();
   private done = false;
+  private floor: Carrying['floor'] = null;
   /** What the view looked at before. */
   private readonly target: THREE.Vector3;
 
@@ -107,7 +117,8 @@ class Recorder {
     private readonly engine: ViewportEngine,
     private readonly o: ObjectData,
     private readonly setup: TakeSetup,
-    host: HTMLElement,
+    private readonly host: HTMLElement,
+    flown?: FlownCamera,
   ) {
     const scene = s.doc.getScene();
     const v = s.view;
@@ -133,28 +144,33 @@ class Recorder {
     if (setup.kind === 'CAMERA') {
       const cam = o.data ? s.doc.getCamera(o.data) : null;
       const r = s.doc.getRender();
-      this.mover = new CameraMover(own, cam ? cameraFovY(cam, r.resolution_x / r.resolution_y) : 0.8);
+      const parent = state.parent(o.id);
+      this.floor = floorOf(engine, parent);
+      this.carrying = flown
+        ? { pace: flown.pace, free: true, floor: flown.ground ? this.floor : null }
+        : { pace: 1.4, free: false, floor: null };
+      let from = own;
+      if (flown) {
+        const at = decompose4(multiply4(invert4(parent), flown.world));
+        from = { ...own, location: at.location, rotation_euler: at.rotation };
+      }
+      this.mover = new CameraMover(
+        from,
+        cam ? cameraFovY(cam, r.resolution_x / r.resolution_y) : 0.8,
+        this.carrying,
+      );
     } else if (setup.kind === 'ACTOR')
       this.mover = new ActorMover(s.doc, own, this.from, () => this.heading(), this.height());
     else this.mover = new ObjectMover(own, state.parent(o.id), this.reach() * 0.3);
 
     const { layer } = this;
+    this.hands = new Hands(layer, setup.kind === 'ACTOR');
     layer.className = 'take-layer';
     layer.dataset.testid = 'take-layer';
     const bar = document.createElement('div');
     bar.className = 'take-bar';
     bar.setAttribute('role', 'status');
     const dot = document.createElement('i');
-    const button = (label: string, testId: string, on: () => void) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn';
-      b.textContent = label;
-      b.dataset.testid = testId;
-      b.addEventListener('pointerdown', (e) => e.stopPropagation());
-      b.addEventListener('click', on);
-      return b;
-    };
     bar.append(
       dot,
       this.text,
@@ -170,6 +186,13 @@ class Recorder {
     listen('pointerup', this.onUp);
     listen('pointercancel', this.onUp);
     listen('contextmenu', (e) => e.preventDefault());
+    if (setup.kind === 'CAMERA') {
+      window.addEventListener('wheel', this.onWheel, { capture: true, passive: false });
+      // (after a flight the browser holds the mouse for the picture)
+      window.addEventListener('pointerdown', this.onLockedDown, true);
+      document.addEventListener('mousemove', this.onLockedMove);
+      document.addEventListener('pointerlockchange', this.onLock);
+    }
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKeyUp, true);
     window.addEventListener('blur', this.onBlur);
@@ -180,7 +203,11 @@ class Recorder {
       }),
     );
     this.show();
-    if (setup.kind !== 'OBJECT') this.count();
+    if (flown) {
+      for (const k of flown.held) this.hands.held.add(k);
+      this.begin(performance.now());
+      this.engine.setPreview(this.mover.preview());
+    } else if (setup.kind !== 'OBJECT') this.count();
   }
 
   // ------------------------------------------------------------------ where things are
@@ -210,21 +237,12 @@ class Recorder {
 
   // ------------------------------------------------------------------ the hand
 
-  private at(e: PointerEvent): { x: number; y: number } {
-    const r = this.layer.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  }
-
   private onDown = (e: PointerEvent): void => {
     e.preventDefault();
     e.stopPropagation();
     this.layer.setPointerCapture?.(e.pointerId);
-    const p = this.at(e);
-    const touch = e.pointerType === 'touch';
-    // under fingers the left half of the picture walks, the right half looks
-    const stick = touch && (this.setup.kind === 'ACTOR' || p.x < this.layer.clientWidth / 2);
-    this.fingers.set(e.pointerId, { x0: p.x, y0: p.y, x: p.x, y: p.y, stick });
-    if (this.setup.kind !== 'OBJECT' || this.fingers.size > 1) return;
+    const p = this.hands.down(e);
+    if (this.setup.kind !== 'OBJECT' || this.hands.fingers.size > 1) return;
     const m = this.start;
     const origin = new THREE.Vector3(m[12], m[13], m[14]);
     const ray = this.engine.rayAt(p.x, p.y).ray;
@@ -239,17 +257,9 @@ class Recorder {
   };
 
   private onMove = (e: PointerEvent): void => {
-    const f = this.fingers.get(e.pointerId);
-    if (!f) return;
-    const p = this.at(e);
-    if (!f.stick) {
-      const h = this.layer.clientHeight || 1;
-      this.look[0] += (p.x - f.x) / h;
-      this.look[1] += (p.y - f.y) / h;
-    }
-    f.x = p.x;
-    f.y = p.y;
-    if (this.grip && this.fingers.keys().next().value === e.pointerId) {
+    const p = this.hands.move(e);
+    if (!p) return;
+    if (this.grip && this.hands.fingers.keys().next().value === e.pointerId) {
       const hit = this.engine.rayAt(p.x, p.y).ray.intersectPlane(this.grip.plane, new THREE.Vector3());
       const far = this.engine.camera.position;
       if (hit && hit.distanceTo(far) < 200 * this.reach())
@@ -260,58 +270,48 @@ class Recorder {
   };
 
   private onUp = (e: PointerEvent): void => {
-    if (!this.fingers.delete(e.pointerId)) return;
-    if (this.setup.kind === 'OBJECT' && !this.fingers.size && this.phase === 'RUN') endTake(true);
+    if (!this.hands.up(e)) return;
+    if (this.setup.kind === 'OBJECT' && !this.hands.fingers.size && this.phase === 'RUN') endTake(true);
   };
 
   private onKey = (e: KeyboardEvent): void => {
     if ((e.target as HTMLElement | null)?.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
-    this.fast = e.shiftKey;
+    const moves = this.hands.keyDown(e);
     if (e.key === 'Escape') endTake(false);
     else if (e.key === 'Enter' || e.key === ' ') {
       if (this.phase === 'RUN') endTake(true);
       else if (this.phase === 'COUNT') this.begin(performance.now());
       else return;
-    } else if (KEYS[e.code]) this.held.add(e.code);
-    else if (e.key !== 'Shift') return;
+    } else if (this.carrying && e.code === 'KeyG' && !e.repeat) {
+      this.carrying.floor = this.carrying.floor ? null : this.floor;
+    } else if (!moves) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  private onKeyUp = (e: KeyboardEvent): void => {
-    this.fast = e.shiftKey;
-    this.held.delete(e.code);
-  };
-  private onBlur = (): void => this.held.clear();
+  private onKeyUp = (e: KeyboardEvent): void => this.hands.keyUp(e);
+  private onBlur = (): void => this.hands.release();
 
-  private input(): HandInput {
-    let [x, y, lift] = [0, 0, 0];
-    for (const k of this.held) {
-      const [a, b, c] = KEYS[k];
-      x += a;
-      y += b;
-      lift += c;
-    }
-    for (const f of this.fingers.values())
-      if (f.stick) {
-        x += (f.x - f.x0) / STICK;
-        y -= (f.y - f.y0) / STICK;
-      }
-    let fast = this.fast;
-    const look: [number, number] = [...this.look];
-    this.look = [0, 0];
-    for (const pad of navigator.getGamepads?.() ?? []) {
-      if (!pad?.connected || pad.axes.length < 2) continue;
-      const dead = (v = 0) => (Math.abs(v) < 0.14 ? 0 : v);
-      x += dead(pad.axes[0]);
-      y -= dead(pad.axes[1]);
-      look[0] += dead(pad.axes[2]) * 0.03;
-      look[1] += dead(pad.axes[3]) * 0.03;
-      lift += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0);
-      fast ||= !!pad.buttons[0]?.pressed;
-    }
-    const l = Math.max(1, Math.hypot(x, y));
-    return { move: [x / l, y / l], lift, look, fast, point: this.point };
-  }
+  private onWheel = (e: WheelEvent): void => {
+    if (!mouseTaken(this.host) && !this.layer.contains(e.target as Node)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!this.carrying) return;
+    this.carrying.pace = nextPace(this.carrying.pace, e.deltaY < 0);
+    this.show();
+  };
+  private onLockedMove = (e: MouseEvent): void => {
+    if (mouseTaken(this.host)) this.hands.turnHeld(e);
+  };
+  private onLockedDown = (e: PointerEvent): void => {
+    if (!mouseTaken(this.host)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    endTake(true);
+  };
+  /** Escape is the browser's while it holds the mouse. */
+  private onLock = (): void => {
+    if (!document.pointerLockElement && !this.done && document.hasFocus()) endTake(false);
+  };
 
   // ------------------------------------------------------------------ the take
 
@@ -327,7 +327,7 @@ class Recorder {
     this.phase = 'RUN';
     this.t0 = now;
     this.last = now;
-    this.look = [0, 0];
+    this.hands.still();
     this.s.view.recording.value = true;
     this.s.view.playing.value = true;
     this.samples.push({ frame: this.from, values: this.mover.values() });
@@ -356,7 +356,7 @@ class Recorder {
     // (after a hitch it goes on from where it was, it does not leap)
     const passed = (now - this.last) / 1000;
     this.last = now;
-    const input = this.input();
+    const input = { ...this.hands.read(), point: this.point };
     const dt = passed * this.setup.speed;
     for (let left = Math.min(dt, 0.5); left > 1e-6; left -= 0.02)
       this.mover.step(Math.min(left, 0.02), left === Math.min(dt, 0.5) ? input : { ...input, look: [0, 0] });
@@ -393,10 +393,14 @@ class Recorder {
       kind === 'OBJECT'
         ? 'Drag in the picture: it follows while you hold, letting go ends the take'
         : kind === 'CAMERA'
-          ? 'Drag to look, W A S D to walk, Q E down and up, Shift faster'
+          ? 'Drag to look, W A S D to walk, Q E down and up, Shift faster, Alt slower, G on the ground'
           : 'W A S D or the arrows walk it, Shift runs';
     const text =
-      this.phase === 'READY' ? how : this.phase === 'COUNT' ? `${left}   ${how}` : `Recording  ${seconds} s`;
+      this.phase === 'READY'
+        ? how
+        : this.phase === 'COUNT'
+          ? `${left}   ${how}`
+          : `Recording  ${seconds} s${this.carrying ? `   ${this.carrying.pace} m/s` : ''}`;
     if (this.text.textContent !== text) this.text.textContent = text;
     this.layer.dataset.phase = this.phase;
     const now = currentTake.peek();
@@ -413,6 +417,11 @@ class Recorder {
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('wheel', this.onWheel, true);
+    window.removeEventListener('pointerdown', this.onLockedDown, true);
+    document.removeEventListener('mousemove', this.onLockedMove);
+    document.removeEventListener('pointerlockchange', this.onLock);
+    giveMouseBack(this.host);
     this.layer.remove();
     const v = s.view;
     v.playing.value = false;

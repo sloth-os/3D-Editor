@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import * as THREE from 'three';
+import { isDeskRuntime } from '../app/runtime';
 import {
   FrameState,
   defineOperator,
@@ -171,11 +172,14 @@ export function registerUiOperators(reg: OperatorRegistry): void {
         'with its new value.',
       category: 'View',
       uiOnly: true,
-      schema: z.object({}),
+      schema: z.object({
+        camera: z.string().optional().describe('Id of the camera to move (default: the camera of the scene)'),
+      }),
       poll: (ctx) => (ctx.doc.getScene().camera ? true : 'No active camera'),
-      execute(ctx) {
+      execute(ctx, p) {
         const e = engine();
-        const camId = ctx.doc.getScene().camera!;
+        const named = p.camera ? ctx.doc.getObject(p.camera) : null;
+        const camId = named?.type === 'CAMERA' ? named.id : ctx.doc.getScene().camera!;
         // the view, also while an animated view change is still on its way there
         const cam = viewportCamera(e.pose, e.width / Math.max(1, e.height));
         // in the space of the parent as the scene shows it at the current frame (a bone's posed
@@ -251,11 +255,12 @@ export function registerUiOperators(reg: OperatorRegistry): void {
             if (!box.isEmpty()) return e.frameSphere(box.getBoundingSphere(new THREE.Sphere()));
           }
         }
-        const posed = ctx.state.mode === 'POSE' ? viewport.interaction?.stage?.sphere() : null;
+        const it = viewport.interaction;
+        const posed = ctx.state.mode === 'POSE' ? it?.stage?.sphere() : it?.tools?.sphere();
         e.frameSphere(
           posed
             ? new THREE.Sphere(new THREE.Vector3(...posed.center), posed.radius)
-            : e.boundsOf(ctx.state.selectedIds.length ? ctx.state.selectedIds : undefined),
+            : e.boundsOf(ctx.state.selectedIds.length ? ctx.state.selectedIds : undefined, !isDeskRuntime()),
         );
       },
     }),
@@ -591,7 +596,7 @@ export function registerUiOperators(reg: OperatorRegistry): void {
       id: 'wm.import',
       label: 'Import…',
       description:
-        'Choose files to bring in: models (glTF/GLB, OBJ, STL, PLY), pictures, sounds, fonts, scripts, subtitles, look-up tables.',
+        'Choose files to bring in: models (glTF/GLB, FBX, OBJ, STL, PLY), pictures, sounds, fonts, scripts, subtitles, look-up tables.',
       category: 'File',
       ...ui,
       schema: z.object({}),

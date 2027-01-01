@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import type { ProjectSession } from '../project/session';
 import { telemetry } from '../telemetry/telemetry';
-import { BOTTOM_EDITORS, SIDE_PANELS, type Workspace } from './workspaces';
+import { BOTTOM_EDITORS, SIDE_PANELS, WORKSPACES, type Workspace } from './workspaces';
 
 /*
  * Panels that join the workspaces from outside the shell (docs/film-interface.md, "For those who build
@@ -81,6 +81,18 @@ export function mainShown(workspace: Workspace): string | null {
 /** Shows a main panel of a workspace, or its viewport (null). */
 export function showMain(workspace: Workspace, id: string | null): void {
   chosenMain.value = { ...chosenMain.peek(), [workspace]: id };
+}
+
+/** The panel chosen in the right column of each workspace, kept while the page is open. */
+export const chosenSide = signal<Partial<Record<Workspace, string>>>({});
+
+/** Brings a panel of the right column forward in a workspace; nothing happens where it is not offered. */
+export function showSide(workspace: Workspace, id: string): void {
+  if (
+    WORKSPACES[workspace].side.some((p) => p === id) ||
+    panelsOf(workspace, 'right').some((p) => p.id === id)
+  )
+    chosenSide.value = { ...chosenSide.peek(), [workspace]: id };
 }
 
 /** `tabs` with `more` among them, each before the tab it names, at the end without one. */

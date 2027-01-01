@@ -25,7 +25,7 @@ export const STORE_CATEGORIES = [
 export type StoreCategory = (typeof STORE_CATEGORIES)[number];
 
 /** File formats a store model comes in ('builtin': built by code, nothing to download). */
-export const STORE_FORMATS = ['builtin', 'glb', 'gltf', 'obj'] as const;
+export const STORE_FORMATS = ['builtin', 'glb', 'gltf', 'fbx', 'obj'] as const;
 export type StoreFormat = (typeof STORE_FORMATS)[number];
 
 /** How store.add places and sizes a built-in model (sizes in metres; the largest given wins over scale). */

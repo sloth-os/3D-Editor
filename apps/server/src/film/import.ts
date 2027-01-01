@@ -17,6 +17,7 @@ import {
   readImageInfo,
   cuesInSeconds,
   readSubtitles,
+  looksLikeFbx,
   sniffImageMime,
   soundMime,
   wavInfo,
@@ -101,6 +102,7 @@ const BY_ENDING: Readonly<Record<string, MediaKind>> = {
   srt: 'subtitles',
   vtt: 'subtitles',
   bvh: 'motion',
+  fbx: 'motion',
 };
 
 const ascii = (b: Uint8Array, at: number, n: number): string =>
@@ -143,7 +145,7 @@ export function mediaKindOf(b: Uint8Array, name = ''): MediaKind | null {
   const start = new TextDecoder().decode(b.subarray(0, 4000)).replace(/^\uFEFF/, '');
   if (/^WEBVTT/.test(start) || /^\s*\d+\s*\r?\n\s*\d{1,2}:\d{2}:\d{2}[,.]\d+\s*-->/.test(start))
     return 'subtitles';
-  if (looksLikeBvh(start)) return 'motion';
+  if (looksLikeBvh(start) || looksLikeFbx(b)) return 'motion';
   if (/^\s*(#|TITLE|LUT_[13]D_SIZE|DOMAIN_)/m.test(start) && /LUT_[13]D_SIZE\s+\d+/.test(start)) return 'lut';
   if (BY_ENDING[ending]) return BY_ENDING[ending];
   if (/^\s*(INT|EXT|EST|INT\.?\/EXT|I\/E)[. ]/im.test(start) || /^Title:/im.test(start)) return 'script';
@@ -350,12 +352,17 @@ export async function mediaCall(
     }
   };
 
+  if (kind === 'motion' && looksLikeFbx(bytes)) {
+    notes.push('only the motion was taken: import_model brings in the figure and its meshes');
+    return call({ data: base64Encode(bytes), ...(name ? { name: name.slice(0, 200) } : {}) });
+  }
+
   if (TEXT_KINDS.includes(kind)) {
     const text = req.text ?? new TextDecoder().decode(bytes);
     // eslint-disable-next-line no-control-regex
     if (/[\0-\x08]/.test(text.slice(0, 4000)))
       throw new ToolError(
-        `This is no text file, so it cannot be ${kind === 'lut' ? 'a .cube table' : kind === 'motion' ? 'motion capture: BVH files are read' : `a ${kind}`}.`,
+        `This is no text file, so it cannot be ${kind === 'lut' ? 'a .cube table' : kind === 'motion' ? 'motion capture: BVH and FBX files are read' : `a ${kind}`}.`,
         'INVALID_PARAMS',
       );
     if (kind === 'script') return call({ text });

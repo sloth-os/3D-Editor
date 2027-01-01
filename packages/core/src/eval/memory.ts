@@ -1,6 +1,8 @@
 import { THROWN_FACES } from '../fx/water/thrown';
 import type { CurveData, ModifierData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
+import { REMESH_MAX_FACES, REMESH_MAX_POINTS } from '../modifiers/remesh';
+import { SKIN_MAX_POINTS } from '../modifiers/skin';
 import { waterCells } from '../fx/water/mesh';
 import { roundBevelProfile, type BevelFillType } from '../curve/bevel';
 import { glyphOutline } from '../curve/font';
@@ -38,9 +40,13 @@ export interface MeshSize {
   /** Face corners: the sum of the faces' vertex counts. */
   corners: number;
   vertices: number;
-  /** Size of the bounding box (Array with FIT_LENGTH), when known. */
+  /** Size of the bounding box (the modifiers of `sizedByExtent`), when known. */
   extent?: readonly [number, number, number];
 }
+
+/** Whether the size of what a modifier makes depends on the bounding box of its input. */
+export const sizedByExtent = (type: string): boolean =>
+  type === 'ARRAY' || type === 'REMESH' || type === 'SKIN';
 
 /** The size of `m` for {@link estimateModifier}. */
 export function meshSize(m: MeshData, withExtent = false): MeshSize {
@@ -120,6 +126,8 @@ export const MODIFIER_BYTES_PER_RESULT_FACE = {
   OCEAN: 600,
   /** Boolean: faces of both operands. */
   BOOLEAN: 4000,
+  /** Remesh: REMESH_MEASURE measured; the grid's points come on top. */
+  REMESH: 1500,
 } as const;
 
 /** Peak heap per face of the input (bytes): every modifier copies its input, most build its topology. */
@@ -146,6 +154,9 @@ export const MODIFIER_BYTES_PER_INPUT_FACE: Readonly<Record<string, number>> = {
   ARMATURE: 600,
   CURVE: 600,
   SHRINKWRAP: 600,
+  HOOK: 400,
+  /** CORRECTIVE_MEASURE measured. */
+  SMOOTH_CORRECTIVE: 900,
   /** 197 measured. */
   BUILD: 200,
 };
@@ -331,6 +342,34 @@ function estimateParsed(
       const s = Math.max(1, Math.round(num(p.segments, 1)));
       const b = bevelBound(input, s);
       return { result: b.result, bytes: perInput + K.BEVEL_ADDED * b.added, lower: 'segments' };
+    }
+    case 'REMESH': {
+      const h = num(p.voxel_size, 0.1);
+      const e = input.extent;
+      if (!e || F === 0) return none;
+      const n = e.map((x) => x / h + 4);
+      const points = n[0] * n[1] * n[2];
+      if (points > REMESH_MAX_POINTS) return { ...none, failsByItself: true };
+      // the skin of a body that is folded twice over its bounding box
+      const faces = Math.min(REMESH_MAX_FACES, 4 * (n[0] * n[1] + n[1] * n[2] + n[2] * n[0]));
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: 2 * points + K.REMESH * (faces + F),
+        lower: 'the detail: a larger voxel_size',
+      };
+    }
+    case 'SKIN': {
+      if (V === 0) return none;
+      const r = num(p.radius, 0.1);
+      const h = num(p.resolution, 0) || r / 3;
+      const length = V * Math.hypot(...(input.extent ?? [100 * r, 0, 0]));
+      const points = Math.min(SKIN_MAX_POINTS, (length / h + 4) * (3 * (r / h) + 4) ** 2);
+      const faces = points / 2;
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.REMESH * faces,
+        lower: 'the detail: a larger resolution',
+      };
     }
     case 'BOOLEAN': {
       const other = typeof p.object === 'string' ? (ctx.operandFaces?.(p.object) ?? 0) : 0;
@@ -878,7 +917,7 @@ function guarded(def: ModifierDef): ModifierDef {
         const estimate = estimateParsed(
           def.type,
           params as Record<string, unknown>,
-          meshSize(mesh, def.type === 'ARRAY'),
+          meshSize(mesh, sizedByExtent(def.type)),
           {
             forRender: ctx.forRender,
             operandFaces: (id) => ctx.getObjectMesh(id)?.mesh.faces.length ?? null,
