@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EvaluatedScene } from '@3d-editor/core';
+import { patternKey, patternProgram, patternedLights } from './light-patterns';
 
 /*
  * Lamps that light a figure alone (LightData.only, what light rigs are made of) in the WebGL renders, as
@@ -7,11 +8,14 @@ import type { EvaluatedScene } from '@3d-editor/core';
  * set of figures is a number, which a point or spot lamp carries in its `decay` (16 × number + decay) and
  * area lamps in an array of their own, and every material has the numbers of the sets its object is in.
  * Programs are only changed while the scene has such lamps.
+ *
+ * What lamps shine through (light-patterns.ts) goes the same way: 512 × its number in the `decay`.
  */
 
 const STEP = 16;
 /** Sets that are told apart; lamps of later ones light everything. */
 const MOST = 24;
+const PATTERN_STEP = 512;
 /** Numbers of the area lamps, in the order three.js lists them. */
 const rectLinks = { value: new Float32Array(64) };
 let linking = false;
@@ -36,7 +40,7 @@ export function linkedLights(chunk: string): string | null {
     ],
     [
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
-      'getPointLightInfo( pointLight, geometryPosition, directLight );\ndirectLight.color *= litBy( floor( pointLights[ i ].decay / 16.0 ) );',
+      'getPointLightInfo( pointLight, geometryPosition, directLight );\ndirectLight.color *= litBy( mod( floor( pointLights[ i ].decay / 16.0 ), 32.0 ) );',
     ],
     [
       'spotLight = spotLights[ i ];',
@@ -44,7 +48,7 @@ export function linkedLights(chunk: string): string | null {
     ],
     [
       'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-      'getSpotLightInfo( spotLight, geometryPosition, directLight );\ndirectLight.color *= litBy( floor( spotLights[ i ].decay / 16.0 ) );',
+      'getSpotLightInfo( spotLight, geometryPosition, directLight );\ndirectLight.color *= litBy( mod( floor( spotLights[ i ].decay / 16.0 ), 32.0 ) );',
     ],
     [
       'rectAreaLight = rectAreaLights[ i ];',
@@ -57,7 +61,18 @@ export function linkedLights(chunk: string): string | null {
   return out;
 }
 
-/** Lets a lit material look at the links, after its own `onBeforeCompile`. */
+/** The falloff of a lamp that carries a number in its `decay`, when its figures are not asked for. */
+function plainDecay(chunk: string): string {
+  let out = chunk;
+  for (const kind of ['point', 'spot'])
+    out = out.replace(
+      `${kind}Light = ${kind}Lights[ i ];`,
+      (line) => `${line}\n${kind}Light.decay = mod( ${kind}Light.decay, 16.0 );`,
+    );
+  return out;
+}
+
+/** Lets a lit material look at the links and patterns of lamps, after its own `onBeforeCompile`. */
 export function installLightLinks(material: THREE.Material): void {
   const links = { value: 0 };
   material.userData.lightLinks = links;
@@ -65,17 +80,25 @@ export function installLightLinks(material: THREE.Material): void {
   const key = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    if (!linking) return;
-    const chunk = linkedLights(THREE.ShaderChunk.lights_fragment_begin);
+    const patterns = patternKey() !== '';
+    if (!linking && !patterns) return;
+    const plain = THREE.ShaderChunk.lights_fragment_begin;
+    const linked = linking ? linkedLights(plain) : plainDecay(plain);
+    const chunk = linked && patterns ? patternedLights(linked) : linked;
     const at = '#include <lights_pars_begin>';
     if (!chunk || !shader.fragmentShader.includes(at)) return;
-    shader.uniforms.lightLinks = links;
-    shader.uniforms.rectLinks = rectLinks;
+    let own = '';
+    if (linking) {
+      shader.uniforms.lightLinks = links;
+      shader.uniforms.rectLinks = rectLinks;
+      own += LINK_GLSL;
+    }
+    if (patterns) own += patternProgram(shader.uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace(at, `${at}\n${LINK_GLSL}`)
+      .replace(at, `${at}\n${own}`)
       .replace('#include <lights_fragment_begin>', chunk);
   };
-  material.customProgramCacheKey = () => `${key.call(material)}${linking ? '|links' : ''}`;
+  material.customProgramCacheKey = () => `${key.call(material)}${linking ? '|links' : ''}${patternKey()}`;
 }
 
 /** The sets of figures the lamps of a scene are kept to, and the sets each object is in, as bits. */
@@ -121,8 +144,9 @@ export function setLinking(on: boolean): boolean {
   return changed;
 }
 
-/** Gives a point or spot lamp its number. */
-export const linkedDecay = (decay: number, set: number): number => decay + STEP * set;
+/** Gives a point or spot lamp the numbers of its figures and of its pattern. */
+export const linkedDecay = (decay: number, set: number, pattern = 0): number =>
+  decay + STEP * set + PATTERN_STEP * pattern;
 
 /** Tells the materials the numbers of the area lamps, in the order three.js finds them in the scene. */
 export function listRectLinks(scene: THREE.Object3D, set: (light: THREE.Light) => number): void {

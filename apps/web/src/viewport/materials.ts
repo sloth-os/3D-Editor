@@ -7,6 +7,7 @@ import {
   orcoMesh,
   proceduralSurface,
   sceneOrcoDependencies,
+  thrownPictures,
   type EvaluatedScene,
   type MaterialData,
   type MaterialMapChannel,
@@ -128,12 +129,16 @@ export class TextureCache {
     return this.laid(entry, lay);
   }
 
-  /** Resolves once the images of all materials are decoded: a picture taken then shows them. Null: they are. */
+  /**
+   * Resolves once the images of all materials, and those that lamps throw, are decoded: a picture taken then
+   * shows them. Null: they are.
+   */
   ready(doc: SceneDoc): Promise<unknown> | null {
     for (const m of doc.listMaterials())
       for (const [channel, slot] of Object.entries(m.textures))
         if (slot && !slot.procedural && slot.image)
           this.get(doc, slot.image, channel === 'base_color' || channel === 'emission');
+    for (const image of thrownPictures(doc)) this.get(doc, image, true);
     return this.pending.size ? Promise.all(this.pending) : null;
   }
 

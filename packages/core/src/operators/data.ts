@@ -6,7 +6,7 @@ import { OperatorError, type OperatorContext } from './context';
 import { rekeyAnimated } from './anim';
 import type { AnimTargetType } from '../doc/types';
 import { resolveDatablock } from './datablocks';
-import { cameraFields, checkCameraFields, LIGHT_TYPES, lightFields } from './light-camera';
+import { cameraFields, checkCameraFields, LIGHT_TYPES, lightFields, lightPatternField } from './light-camera';
 
 const KINDS = [
   'objects',
@@ -21,6 +21,8 @@ const KINDS = [
   'world',
 ] as const;
 
+type Kind = (typeof KINDS)[number];
+
 /** Fields that must not be changed through the generic property setter. */
 const READONLY = new Set(['id', 'data', 'modifiers']);
 
@@ -28,8 +30,9 @@ const READONLY = new Set(['id', 'data', 'modifiers']);
  * Value schemas of light and camera fields: data.set_property validates them like
  * light.properties_set / camera.properties_set (enums, ranges), not only by JavaScript type.
  */
-const FIELD_SCHEMAS: Partial<Record<DatablockKind, Record<string, z.ZodType>>> = {
-  lights: { ...lightFields, type: z.enum(LIGHT_TYPES) },
+const FIELD_SCHEMAS: Partial<Record<Kind, Record<string, z.ZodType>>> = {
+  lights: { ...lightFields, type: z.enum(LIGHT_TYPES), pattern: lightPatternField },
+  world: { sun_pattern: lightPatternField },
   cameras: (() => {
     const { angle: _a, dof: _d, ...stored } = cameraFields;
     return { ...stored, type: z.enum(['PERSP', 'ORTHO']) };
@@ -39,6 +42,7 @@ const FIELD_SCHEMAS: Partial<Record<DatablockKind, Record<string, z.ZodType>>> =
 /** Fields that a datablock has only once they are changed, with what they are until then. */
 const OPTIONAL_FIELDS: Partial<Record<DatablockKind, Record<string, unknown>>> = {
   objects: { visible_shadow: true, behind_clouds: false },
+  lights: { pattern: null },
 };
 
 /** Hints for fields that are set through other operators. */
@@ -49,7 +53,14 @@ const OTHER_OPERATOR: Partial<Record<DatablockKind, Record<string, string>>> = {
   },
 };
 
-function validateFields(ctx: OperatorContext, kind: DatablockKind, values: Record<string, unknown>): void {
+/** Numbers of a value made of several that a new one sets otherwise. */
+function changedInside(old: unknown, now: unknown): string[] {
+  if (!old || !now || typeof old !== 'object' || typeof now !== 'object') return [];
+  const before = old as Record<string, unknown>;
+  return Object.entries(now).flatMap(([k, v]) => (typeof v === 'number' && before[k] !== v ? [k] : []));
+}
+
+function validateFields(ctx: OperatorContext, kind: Kind, values: Record<string, unknown>): void {
   const schemas = FIELD_SCHEMAS[kind];
   if (!schemas) return;
   for (const [k, v] of Object.entries(values)) {
@@ -115,8 +126,10 @@ export function registerDataOperators(reg: OperatorRegistry): void {
             throw new OperatorError(`Field '${k}' cannot be set directly`, 'INVALID_PARAMS');
         if (p.kind === 'scene') ctx.doc.updateScene(p.values);
         else if (p.kind === 'render') ctx.doc.updateRender(p.values);
-        else if (p.kind === 'world') ctx.doc.updateWorld(p.values);
-        else {
+        else if (p.kind === 'world') {
+          validateFields(ctx, 'world', p.values);
+          ctx.doc.updateWorld(p.values);
+        } else {
           if (!p.target) throw new OperatorError('target is required', 'INVALID_PARAMS');
           const resolved = resolveDatablock(ctx.doc, p.kind, p.target);
           if (resolved.warning) ctx.report('WARNING', resolved.warning);
@@ -161,6 +174,7 @@ export function registerDataOperators(reg: OperatorRegistry): void {
           const animType = ANIM_TYPE[p.kind];
           if (animType) {
             const animatable = Object.keys(values).filter((k) => k in (ANIMATABLE[animType] ?? {}));
+            animatable.push(...changedInside(current.pattern, values.pattern).map((k) => `pattern.${k}`));
             if (animatable.length) rekeyAnimated(ctx, animType, id, animatable);
           }
           return { kind: p.kind, target: id };

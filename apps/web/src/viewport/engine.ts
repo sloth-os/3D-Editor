@@ -2255,6 +2255,7 @@ export class ViewportEngine {
       castShadows: shading === 'RENDERED' && render.use_shadows,
       imagesRevision: this.imagesRevision,
       overlays: false,
+      final: true,
     });
     this.finalShading = true;
     try {

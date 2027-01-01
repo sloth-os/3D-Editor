@@ -668,6 +668,12 @@ its colours and its sun, and under **Clouds** their kind, amount, size and seed,
 carries them ([Clouds](film-look.md#clouds)). Every change is seen in Rendered shading; clouds take
 a second or two to draw and come coarse at first.
 
+**Shines Through**, in the Object Data tab of a lamp and, for the sun of the sky, in the World tab,
+puts something into the light: leaves, blinds, the bars of a cell, a window, moving water, a picture
+of the project ([Light through a pattern](film-sets.md#light-through-a-pattern)). Its size,
+softness, strength and turn are dragged while the spots and stripes move in Rendered shading; turn
+the lamp itself to lay a window or a picture where it belongs.
+
 ## Flying through the scene
 
 Shift and the key under Escape over the viewport, or **View › Fly**. The view is carried like a
@@ -707,6 +713,9 @@ film. What stays different:
 | Soft shadows and light that is thrown back       | Shadow maps, and an even light from the sky             |
 | Mirrors and water show what is round them        | They show the sky, and what lies behind glass and water |
 | Stars and moons of a set stand behind the clouds | They stand before them                                  |
+| Every light can shine through a pattern          | The first eight that have one do                        |
+| Patterns fall on smoke, rain and other sprites   | On things and people only                               |
+| Beams of lamps and shafts of sun in the air      | Left out                                                |
 | Depth of field, motion blur                      | Sharp                                                   |
 | Lens fringes and bending, sharpening, grain      | Left out                                                |
 | Ink lines and the grain of a painted look        | Left out                                                |

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preac
 import * as Y from 'yjs';
 import { signal } from '@preact/signals';
 import {
+  LIGHT_PATTERNS,
   SceneDoc,
   SceneEvaluator,
   base64Encode,
@@ -12,6 +13,7 @@ import {
   edgeKey,
   defaultRigidBody,
   emptySelection,
+  encodePNG,
   encodeRadiance,
   fcurveKey,
   meshStats,
@@ -748,6 +750,18 @@ describe('Scene, World and Render tabs', () => {
     fireEvent.change(byTestId(container, 'world-clouds-kind')!, { target: { value: '' } });
     expect(w().clouds).toBe(null);
     expect(byTestId(container, 'world-clouds-amount')).toBeNull();
+    // what the sun of the sky shines through: a kind brings its size, and the fields change it
+    expect(w()).not.toHaveProperty('sun_pattern');
+    expect(byTestId(container, 'light-pattern-size')).toBeNull();
+    fireEvent.change(byTestId(container, 'light-pattern-kind')!, { target: { value: 'CLOUDS' } });
+    expect(w().sun_pattern).toMatchObject({ kind: 'CLOUDS', size: LIGHT_PATTERNS.CLOUDS.usual.size });
+    typeNumber(byTestId(container, 'light-pattern-size')!, '45');
+    typeNumber(byTestId(container, 'light-pattern-speed')!, '2');
+    expect(w().sun_pattern).toMatchObject({ kind: 'CLOUDS', size: 45, speed: 2 });
+    act(() => void s.undo.undo());
+    expect(w().sun_pattern!.speed).not.toBe(2);
+    fireEvent.change(byTestId(container, 'light-pattern-kind')!, { target: { value: '' } });
+    expect(w().sun_pattern).toBe(null);
     // the Mist panel starts closed while there is no mist
     expect(byTestId(container, 'world-mist-distance')).toBeNull();
     fireEvent.click([...container.querySelectorAll('.panel-header')].find((h) => h.textContent === '▸Mist')!);
@@ -1441,6 +1455,88 @@ describe('animated fields', () => {
     expect(cls(container, 'loc-2')).toContain('driven');
     expect(cls(container, 'loc-0')).not.toContain('driven');
     expect(component(container, 'loc-2')).toBeCloseTo(1.5, 3);
+  });
+});
+
+describe('Object Data tab: what a light shines through', () => {
+  const lamp = () => {
+    const { object } = ok('object.light_add', { type: 'SPOT' }) as { object: string };
+    activePropertiesTab.value = 'data';
+    const { container } = render(<Properties session={s} />);
+    const data = s.doc.getObject(object)!.data!;
+    return { object, data, container, pattern: () => s.doc.getLight(data)!.pattern };
+  };
+
+  it('is chosen, changed and taken away, each in one undo step', () => {
+    const { container, pattern } = lamp();
+    const kind = byTestId(container, 'light-pattern-kind') as HTMLSelectElement;
+    // (a picture is offered once the project has one)
+    expect([...kind.options].map((o) => o.value)).not.toContain('IMAGE');
+    expect(byTestId(container, 'light-pattern-size')).toBeNull();
+    fireEvent.change(kind, { target: { value: 'LEAVES' } });
+    expect(pattern()).toMatchObject({ kind: 'LEAVES', strength: 1 });
+    typeNumber(byTestId(container, 'light-pattern-size')!, '0.8');
+    typeNumber(byTestId(container, 'light-pattern-turn')!, '90');
+    typeNumber(byTestId(container, 'light-pattern-seed')!, '12');
+    expect(pattern()).toMatchObject({ size: 0.8, seed: 12 });
+    expect(pattern()!.turn).toBeCloseTo(Math.PI / 2);
+    // what is dragged is seen while it is dragged, and is one step back
+    dragNumber(byTestId(container, 'light-pattern-softness')!, 40, () =>
+      expect(pattern()!.softness).not.toBe(LIGHT_PATTERNS.LEAVES.usual.softness),
+    );
+    expect(pattern()!.softness).not.toBe(LIGHT_PATTERNS.LEAVES.usual.softness);
+    act(() => void s.undo.undo());
+    expect(pattern()).toMatchObject({ softness: LIGHT_PATTERNS.LEAVES.usual.softness, seed: 12 });
+    // slats stand still and look the same with every seed
+    fireEvent.change(kind, { target: { value: 'BLINDS' } });
+    expect(byTestId(container, 'light-pattern-speed')).toBeNull();
+    expect(byTestId(container, 'light-pattern-seed')).toBeNull();
+    fireEvent.change(kind, { target: { value: '' } });
+    expect(pattern()).toBe(null);
+    act(() => void s.undo.undo());
+    expect(pattern()!.kind).toBe('BLINDS');
+  });
+
+  it('throws a picture of the project', () => {
+    const add = (name: string) =>
+      s.doc.addImage({
+        name,
+        mime: 'image/png',
+        width: 2,
+        height: 2,
+        data: encodePNG({ width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) }),
+      });
+    const [one, two] = [add('Moon'), add('Ship')];
+    const { container, pattern } = lamp();
+    fireEvent.change(byTestId(container, 'light-pattern-kind')!, { target: { value: 'IMAGE' } });
+    expect(pattern()).toMatchObject({ kind: 'IMAGE', image: one });
+    fireEvent.change(byTestId(container, 'light-pattern-image')!, { target: { value: two } });
+    expect(pattern()).toMatchObject({ kind: 'IMAGE', image: two });
+  });
+
+  it('keys a value that is keyed at the frame it is set at', () => {
+    const { object, data, container } = lamp();
+    fireEvent.change(byTestId(container, 'light-pattern-kind')!, { target: { value: 'BARS' } });
+    ok('anim.keyframes_insert_many', {
+      target_type: 'light',
+      target: object,
+      path: 'pattern.strength',
+      index: 0,
+      frames: [1, 41],
+      values: [0, 1],
+      interpolation: 'LINEAR',
+    });
+    act(() => void (s.state.frame = 21));
+    const field = () => byTestId(container, 'light-pattern-strength')!;
+    expect(field().className).toContain('animated');
+    expect(Number.parseFloat(field().textContent)).toBeCloseTo(0.5);
+    typeNumber(field(), '0.2');
+    const keys = s.doc.listFCurves(data)[0]!.keyframes;
+    expect(keys.map((k) => [k.frame, k.value])).toEqual([
+      [1, 0],
+      [21, 0.2],
+      [41, 1],
+    ]);
   });
 });
 

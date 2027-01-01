@@ -4,6 +4,7 @@ import { LIGHT_PATTERN_KINDS, type LightData, type LightPattern } from '../doc/t
 import { worldOf } from '../look/world-clouds';
 import { LIGHT_PATTERNS, letThrough } from '../render/light-pattern';
 import { TextureCache } from '../render/textures';
+import { rekeyAnimated } from './anim';
 import { OperatorError, type OperatorContext } from './context';
 import { resolveDatablock } from './datablocks';
 import { dataTargets, targetParams } from './light-camera';
@@ -20,6 +21,9 @@ const kindLines = LIGHT_PATTERN_KINDS.map((k) => {
   const { says, piece, usual } = LIGHT_PATTERNS[k];
   return `${k}: ${says.charAt(0).toLowerCase()}${says.slice(1)} (size: ${piece}, ${usual.size})`;
 }).join('; ');
+
+/** What of a pattern can be keyed (anim/properties.ts). */
+const KEYED = ['size', 'strength', 'turn'] as const;
 
 /** What a pattern is before anybody has said anything of it. */
 const START = { strength: 1, turn: 0, seed: 1 };
@@ -72,7 +76,8 @@ export function registerLightPatternOperators(reg: OperatorRegistry): void {
         `${kindLines}. Works for every type of light and for the sun of the sky (sky_sun); one window or picture ` +
         'lies round the axis of the light, so turn the light to move it. Another kind brings its own size, softness ' +
         'and speed; else what is not given stays as it is. Leaves, water, clouds and spots move by themselves while ' +
-        'the film runs. Keys: pattern.strength, pattern.size and pattern.turn of the light. Returns { lights: [{ ' +
+        'the film runs. Keys: pattern.strength, pattern.size and pattern.turn of the light (sun_pattern.strength … of ' +
+        'the world for sky_sun). Returns { lights: [{ ' +
         'object, light, pattern, lets_through: share of the light that arrives in the mean }] }: raise `energy` when ' +
         'a pattern takes too much.',
       category: 'Data',
@@ -193,7 +198,26 @@ export function registerLightPatternOperators(reg: OperatorRegistry): void {
             );
           return { t, pattern, through: through ?? 1 };
         });
-        for (const m of made) if (m.pattern || m.t.old) m.t.write(m.pattern);
+        // a value that is keyed gets its key at this frame, else the keys would hide what was set
+        const keyed = KEYED.filter((k) => given[k] !== undefined);
+        for (const m of made) {
+          if (m.pattern || m.t.old) m.t.write(m.pattern);
+          if (!m.pattern || !keyed.length) continue;
+          if (m.t.light)
+            rekeyAnimated(
+              ctx,
+              'light',
+              m.t.light,
+              keyed.map((k) => `pattern.${k}`),
+            );
+          else if (scene === undefined)
+            rekeyAnimated(
+              ctx,
+              'world',
+              'world',
+              keyed.map((k) => `sun_pattern.${k}`),
+            );
+        }
         return {
           lights: made.map(({ t, pattern, through }) => ({
             object: t.name,
