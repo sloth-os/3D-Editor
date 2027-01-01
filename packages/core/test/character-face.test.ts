@@ -319,6 +319,23 @@ describe('character.look_at', () => {
     expect(degrees(forward(doc, 'eye.L', 9), forward(doc, 'eye.L', 30))).toBeLessThan(46);
   });
 
+  it('turns no head round like an owl: face and eyes stop, and it says that the body has to turn', () => {
+    const { doc, run } = mila();
+    const face = (f: number): Vec3 => {
+      const m = new FrameState(doc, f).boneMatrix(ids.character, 'head')!.matrix;
+      return [m[8], m[9], m[10]];
+    };
+    const ahead = face(1);
+    const side = run('character.look_at', { character: 'Mila', point: [3, -0.3, 1], from: 10 });
+    expect(side.warnings).toBeUndefined();
+    expect(degrees(ahead, face(30))).toBeGreaterThan(75);
+    const r = run('character.look_at', { character: 'Mila', point: [0.3, 3, 1], from: 50 });
+    expect(r.warnings.join()).toMatch(/17\d° round .* stops at 110°.*desk\.actor_face/);
+    const turned = degrees(ahead, face(70));
+    expect(turned).toBeGreaterThan(95);
+    expect(turned).toBeLessThan(118);
+  });
+
   it('refuses two targets, itself, nothing to turn and a camera there is none of', () => {
     const { run } = mila();
     const look = (p: object) => () => run('character.look_at', { character: 'Mila', from: 1, ...p });

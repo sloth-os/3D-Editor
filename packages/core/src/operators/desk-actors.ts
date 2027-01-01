@@ -14,7 +14,7 @@ import {
 } from '../desk/characters';
 import { keyPose } from '../desk/characters/actor';
 import { holdObject, lookAtObject, mountActor } from '../desk/characters/attach';
-import { hasHandle } from '../desk/characters/handles';
+import { heldUpright } from '../desk/characters/handles';
 import { actorPosition } from '../desk/characters/locomotion';
 import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
@@ -119,7 +119,8 @@ const poseEnum = z
       'hands_on_hips, carry, throw, kick, jump, look_up, ride, sit_ground; quadrupeds: stand, walk, trot, gallop, ' +
       'sit, lie, eat, look_up',
   );
-const frameSchema = z.number().int().describe('Scene frame');
+/** Between two frames (the arrival of a move) it is the nearer one. */
+const frameSchema = z.number().overwrite(Math.round).describe('Scene frame');
 const facingSchema = z
   .number()
   .min(-3600)
@@ -431,8 +432,8 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           .boolean()
           .optional()
           .describe(
-            'It hangs upright from the hand by the handle on its top (default in the project of a film: what is ' +
-              'called a lantern, a bucket, a basket, a bag …)',
+            'It stays upright in a hand closed round its handle or its stick (default in the project of a film: what ' +
+              'is called a lantern, a bucket, a basket, a bag …, an umbrella, a broom, a flag …)',
           ),
       }),
       execute(ctx, p) {
@@ -442,7 +443,7 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           hand: p.hand,
           frame: p.frame,
           release_frame: p.release_frame,
-          hang: p.hang ?? (isFilm(ctx.doc) && hasHandle(ctx.doc.getObject(prop)!.name)),
+          hang: p.hang ?? (isFilm(ctx.doc) && heldUpright(ctx.doc.getObject(prop)!.name)),
         });
         refreshAttached(ctx.doc, id);
         for (const w of r.warnings) ctx.report('WARNING', w);

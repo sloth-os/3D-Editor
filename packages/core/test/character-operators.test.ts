@@ -9,6 +9,7 @@ import { FrameState } from '../src/eval/frame-state';
 import { SceneEvaluator } from '../src/eval/evaluate';
 import type { Vec3 } from '../src/math/types';
 import { createEditorState, createOperatorRegistry, type OperatorContext } from '../src/operators';
+import { estimateOperator } from '../src/operators/memory';
 
 /*
  * The operators of film characters: what they make, change and refuse, one undo step each, and that
@@ -257,6 +258,27 @@ describe('a character on the desk', () => {
     for (const id of [who.character, ...who.parts.map((p: { id: string }) => p.id)])
       expect(t.doc.getObject(id)!.collection).toBe(set);
     expect(t.doc.getObject(bag)!.collection).toBe(before);
+  });
+
+  it('copied or deleted by its armature, its body and clothes go along', () => {
+    const { doc, ctx, run, create } = scene();
+    const r = create({ name: 'Twin' });
+    const bag = run('object.empty_add', {}).object;
+    doc.updateObject(bag, { parent: r.character });
+    const needs = () => estimateOperator('object.duplicate', ctx, { linked: false, offset: [0, 0, 0] })!;
+    run('object.select', { objects: [r.character, ...r.parts.map((p: { id: string }) => p.id)] });
+    const whole = needs();
+    run('object.select', { objects: ['Twin'] });
+    // what goes along is counted before it is copied
+    expect(needs()).toEqual(whole);
+    expect(whole.bytes).toBeGreaterThan(5e6);
+    expect(run('object.duplicate').objects).toHaveLength(r.parts.length + 1);
+    const copy = doc.listObjects().find((o) => o.type === 'ARMATURE' && o.id !== r.character)!;
+    expect(characterParts(doc, copy.id).size).toBe(r.parts.length);
+    run('object.select', { objects: ['Twin'] });
+    expect(run('object.delete')).toEqual({ deleted: r.parts.length + 1 });
+    expect(doc.getObject(bag)).toBeDefined();
+    expect(characterParts(doc, copy.id).size).toBe(r.parts.length);
   });
 
   it('copied, the copy follows itself', () => {

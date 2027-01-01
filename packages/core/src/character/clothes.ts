@@ -41,6 +41,8 @@ import type { WeightStyle } from './weights';
 interface Opening {
   /** Distance inside the garment (m): positive where there is cloth. */
   g: (p: Readonly<Vec3>) => number;
+  /** How far under the cloth a place lies from here, where that is more than `g`. */
+  deep?: (p: Readonly<Vec3>) => number;
   /** Its band: how far it reaches back over the cloth, how far it stands out, whether in the trim colour. */
   band: { height: number; stand: number; trim: boolean; ribs?: boolean } | null;
 }
@@ -368,6 +370,11 @@ function top(
   };
   const bottomEdge = (p: Readonly<Vec3>) => (p[2] > hem ? p[2] - hem : Math.max(p[2] - hem, -offArm(p)));
   const neckEdge = (p: Readonly<Vec3>) => Math.max(neckline(p), m.neckBase - 0.06 * h - p[2]);
+  // from there it goes out to the shoulder, and then down to the armpit
+  const neckDeep = (p: Readonly<Vec3>) => {
+    const [out, down] = [neckline(p), m.neckBase - 0.06 * h - p[2]];
+    return out > 0 && down > 0 ? out + down : Math.max(out, down);
+  };
   const openings: Opening[] = [];
   if (cut.open) {
     // one line round the hem, up the front and round the neck
@@ -379,6 +386,7 @@ function top(
     const softMin = (a: number, b: number) => -smoothMax(-a, -b, 0.035 * h);
     openings.push({
       g: (p) => softMin(softMin(bottomEdge(p), gap(p)), neckEdge(p)),
+      deep: (p) => softMin(softMin(bottomEdge(p), gap(p)), neckDeep(p)),
       band: band(cut.bands?.hem, { height: 0.014, stand: 0.0012 }),
     });
   } else
@@ -386,7 +394,11 @@ function top(
       // the hem ends the trunk: an arm that reaches as low is no part of it
       { g: bottomEdge, band: band(cut.bands?.hem, { height: 0.014, stand: 0.0009 }) },
       // a round neckline about the root of the neck, a little lower in front
-      { g: neckEdge, band: band(cut.bands?.neck, { height: 0.011, stand: 0.0014, trim: true }) },
+      {
+        g: neckEdge,
+        deep: neckDeep,
+        band: band(cut.bands?.neck, { height: 0.011, stand: 0.0014, trim: true }),
+      },
     );
   if (end !== null) {
     const at = end * lengthOf(arm);
@@ -581,7 +593,7 @@ export function garmentOf(
 /** How deep under a garment a place lies (m): negative when it does not cover it. */
 export function coveredBy(g: Garment, p: Readonly<Vec3>): number {
   let d = Infinity;
-  for (const o of g.openings) d = Math.min(d, o.g(p));
+  for (const o of g.openings) d = Math.min(d, (o.deep ?? o.g)(p));
   return g.field.value(p[0], p[1], p[2]) < 0 ? d : -Infinity;
 }
 

@@ -46,6 +46,7 @@ export function parseBvh(text: string): Bvh {
     throw new BvhError(
       'This is no BVH file: one begins with the word HIERARCHY and a skeleton, then MOTION and the frames',
     );
+  text = withDecimalPoints(text);
   const split = /^[ \t]*MOTION[ \t\r]*$/im.exec(text);
   if (!split) throw new BvhError('The file has a skeleton but no MOTION part: it is cut off');
   const joints = readHierarchy(text.slice(0, split.index));
@@ -61,11 +62,24 @@ export function parseBvh(text: string): Bvh {
     throw new BvhError(`The file says its frames are ${head[2]} seconds apart, which cannot be`);
   if (said * width > MAX_BVH_VALUES)
     throw new BvhError(`${said} frames of ${width} channels are too many: cut the take into parts`);
-  const values = new Float64Array(said * width);
+  // a number takes two characters at least: what the head says alone reserves no memory
+  const values = new Float64Array(Math.min(said * width, Math.ceil(text.length / 2)));
   const count = readNumbers(text, split.index + split[0].length + head[0].length, values);
   const frames = Math.floor(count / width);
   if (!frames) throw new BvhError('The file has no complete frame');
   return { joints, width, frames, frameTime, values: values.subarray(0, frames * width) };
+}
+
+/** Files written where numbers have a decimal comma (`Frame Time: 0,0083`), with points instead. */
+function withDecimalPoints(text: string): string {
+  const seconds = /^[ \t]*Frame[ \t]*Time[ \t]*:[ \t]*\d*,\d/im.test(text);
+  const commas =
+    seconds ||
+    (text.match(/^[ \t]*OFFSET[ \t].*$/gim) ?? []).some((line) => {
+      const numbers = line.trim().split(/\s+/).slice(1);
+      return numbers.length === 3 && numbers.some((n) => /^[-+]?\d*,\d/.test(n));
+    });
+  return commas ? text.replace(/(\d),(?=\d)/g, '$1.') : text;
 }
 
 function readHierarchy(text: string): BvhJoint[] {

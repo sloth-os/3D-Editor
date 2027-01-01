@@ -80,6 +80,7 @@ export const HAND_PLACES = [
   'nose',
   'eye',
   'brow',
+  'face',
   'temple',
   'ear',
   'crown',

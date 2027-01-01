@@ -101,6 +101,25 @@ describe('reading BVH', () => {
     expect(parseBvh(`\uFEFF${PLAIN.replace(/\n/g, '\r\n')}`).frames).toBe(2);
   });
 
+  it('reads numbers with a decimal comma, and tabs', () => {
+    const plain = PLAIN.replace('1 2 3', '1.25 2.5 -3.75').replace('0 45 0\n', '0 45.5 0\n');
+    const [skeleton, motion] = plain.replace(/(\d)\.(\d)/g, '$1,$2').split('MOTION');
+    const b = parseBvh(`${skeleton}MOTION${motion.replace(/ (?=[-\d])/g, '\t')}`);
+    expect(b.joints[1].offset).toEqual([1.25, 2.5, -3.75]);
+    expect([...b.values]).toEqual([...parseBvh(plain).values]);
+    expect(b.frameTime).toBe(parseBvh(plain).frameTime);
+    // offsets in whole numbers say nothing about the sign: the time between frames does
+    const whole = PLAIN.replace(/Frame Time: .*/, 'Frame Time: 0,0083333').replace('0 45 0\n', '0 45,5 0\n');
+    expect(parseBvh(whole).frameTime).toBeCloseTo(1 / 120, 6);
+    expect(Math.max(...parseBvh(whole).values)).toBe(Math.max(45.5, ...parseBvh(PLAIN).values));
+  });
+
+  it('reserves no more memory than the numbers of the file take, whatever its head says', () => {
+    const b = parseBvh(PLAIN.replace('Frames: 2', 'Frames: 4000000'));
+    expect(b.frames).toBe(2);
+    expect(b.values.buffer.byteLength).toBeLessThan(8 * PLAIN.length);
+  });
+
   it('says what is wrong with a file that is none, or is cut off', () => {
     expect(() => parseBvh('solid cube')).toThrow(/HIERARCHY/);
     expect(() => parseBvh(PLAIN.slice(0, 120))).toThrow(/MOTION|cut off/);
@@ -127,6 +146,9 @@ describe('reading BVH', () => {
     expect(plain.get('chest')).toBe('Spine2');
     expect(plain.get('upper_arm.L')).toBe('LeftArm');
     expect([...names((n) => `mixamorig:${n}`).keys()]).toEqual([...plain.keys()]);
+    // the name of the performer before every bone, or before the root only
+    expect([...names((n) => `Skeleton 001_${n}`).keys()]).toEqual([...plain.keys()]);
+    expect([...names((n) => (n === 'Hips' ? 'Mara 02 Hips' : n)).keys()]).toEqual([...plain.keys()]);
     const joints: Record<string, string> = {
       UpLeg: 'Hip',
       Leg: 'Knee',

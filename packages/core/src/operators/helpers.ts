@@ -9,6 +9,7 @@ import { vertexCount } from '../mesh/types';
 import type { MeshSelection } from '../mesh/selection';
 import { flushSelection, selectedVertexSet } from '../mesh/selection';
 import { carryVertexLayers, tracingVertices, vertexTraceOf } from '../mesh/trace';
+import { DESK_PROPS } from '../desk/props';
 import { FrameState } from '../eval/frame-state';
 import type { EditorMode, OperatorContext } from './context';
 import { OperatorError } from './context';
@@ -30,10 +31,15 @@ export function selectedObjects(ctx: OperatorContext): ObjectData[] {
 /** Custom property of a lamp that is a part of the prop it hangs under: it is copied and deleted with it. */
 export const PART_LAMP = 'part_lamp';
 
-/** Objects and the lamps that are parts of them. */
-export function withPartLamps(doc: SceneDoc, ids: readonly string[]): string[] {
+/** Objects and what is a part of them: the lamps of a prop, the body and the clothes of a figure. */
+export function withParts(doc: SceneDoc, ids: readonly string[]): string[] {
   const all = new Set(ids);
-  for (const o of doc.listObjects())
+  const objects = doc.listObjects();
+  for (const o of objects) {
+    const figure = o.type !== 'ARMATURE' && o.custom_props?.[DESK_PROPS.actor];
+    if (figure && figure === o.parent && all.has(figure)) all.add(o.id);
+  }
+  for (const o of objects)
     if (o.type === 'LIGHT' && o.custom_props?.[PART_LAMP] && o.parent && all.has(o.parent)) all.add(o.id);
   return [...all];
 }

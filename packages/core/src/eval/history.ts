@@ -134,7 +134,7 @@ export class SceneHistory {
           return r ? { path: r.path, matrix: r.matrix } : null;
         },
         getObjectType: (d) => fs.byId.get(d)?.type ?? null,
-        vertexGroups: this.doc.getVertexGroups(o.data),
+        vertexGroups: fs.vertexGroups(o.data),
       }).mesh;
     return { mesh, matrix };
   }

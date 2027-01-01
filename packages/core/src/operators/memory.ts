@@ -16,6 +16,7 @@ import type { MeshData } from '../mesh/types';
 import { isModifierEnabled, modifierDisabledReason } from '../modifiers';
 import { MAX_GENERATED_FACES } from '../generate/types';
 import type { OperatorContext } from './context';
+import { withParts } from './helpers';
 import { GENERATOR_LOWER, generatorFaces } from './memory-generators';
 import { instanceBound } from './memory-instances';
 import {
@@ -1472,7 +1473,7 @@ const ANIMATION_DATA_TYPE: Partial<Record<ObjectData['type'], string>> = {
 };
 
 /**
- * object.duplicate: a copy of every selected object (each linked duplicate too, with its modifiers
+ * object.duplicate: a copy of every selected object and of its parts (helpers.ts withParts; each linked duplicate too, with its modifiers
  * and settings) and, with linked false, of every datablock they use, once each as object.ts copies
  * shared data once: the meshes decoded, copied and stored (objectMeshes), the curves, lights,
  * cameras and armatures with their JSON (memory-objects.ts datablockExtraJsonChars); and the
@@ -1480,10 +1481,10 @@ const ANIMATION_DATA_TYPE: Partial<Record<ObjectData['type'], string>> = {
  * duplicated object and copied datablock, memory-keyframes.ts copiedAnimationWrites). What to lower
  * names what takes most of it: the selected objects, the meshes copied or the animation.
  */
-const duplicate: Estimator = (ctx, p) => {
-  const selected = ctx.state.selectedIds
-    .map((id) => ctx.doc.getObject(id))
-    .filter((o): o is ObjectData => !!o);
+const duplicate: Estimator = (given, p) => {
+  const selectedIds = withParts(given.doc, given.state.selectedIds);
+  const ctx = { ...given, state: { ...given.state, selectedIds } };
+  const selected = selectedIds.map((id) => ctx.doc.getObject(id)).filter((o): o is ObjectData => !!o);
   if (!selected.length) return null;
   const datablocks: Partial<Record<CountedKind, number>> = {};
   const seen = new Set<string>();

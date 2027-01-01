@@ -10,6 +10,7 @@ import { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
 import { poseBonePath } from '../../armature/edit';
 import { refreshAttached } from '../../desk/characters';
+import { freeHeldArm, steadyHead, type HeadSpans } from '../../desk/characters/attach';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import { SIDES, requireActor, vadd, vscale, vsub, type ActorMeta } from '../../desk/characters/rig';
 import { addFaceEvents } from '../../character/face-actions';
@@ -250,7 +251,11 @@ export function mixPoses(
   if (w <= 0) return a;
   if (w >= 1) return b;
   const rot: Record<string, Vec3> = { ...a.rot };
-  for (const [bone, r] of Object.entries(b.rot)) rot[bone] = mixEuler(a.rot[bone] ?? [0, 0, 0], r, w);
+  // a limb whose curve has gone round once in a clip before does not turn back: it goes the short way
+  for (const [bone, r] of Object.entries(b.rot)) {
+    const was = a.rot[bone] ?? [0, 0, 0];
+    rot[bone] = mixEuler(was, nearestEuler(r, was), w);
+  }
   const hips = vadd(vscale(a.hips, 1 - w), vscale(b.hips, w));
   if (!legs) return { rot, hips: a.hips };
   const body = perf.body;
@@ -298,6 +303,8 @@ export function mixPoses(
 
 // ------------------------------------------------------------------ writing
 
+const TURN = 2 * Math.PI;
+
 /** Puts values, one a frame from `from` on, on a channel of an object in place of its keys there. */
 export function writeValues(
   doc: SceneDoc,
@@ -336,7 +343,17 @@ export function writeValues(
         handle_right_type: 'FREE',
       };
     }
-    keys = [...cut.filter((k) => k.frame < from - 1e-3), ...fresh, ...cut.filter((k) => k.frame > to + 1e-3)];
+    const later = cut.filter((k) => k.frame > to + 1e-3);
+    // the angles of a limb may end a whole turn from where they were: what follows goes on from there
+    const turn =
+      later.length && /^pose\.bones\[.*rotation_euler$/.test(target.path)
+        ? TURN * Math.round((values[values.length - 1] - later[0].value) / TURN)
+        : 0;
+    keys = [
+      ...cut.filter((k) => k.frame < from - 1e-3),
+      ...fresh,
+      ...(turn ? later.map((k) => ({ ...k, value: k.value + turn })) : later),
+    ];
   }
   doc.setFCurve({
     ...(old ?? emptyCurve(ref)),
@@ -776,11 +793,46 @@ export function applyClip(
       events.push(
         ...faceEventsOf(def, (t) => from + c * one + frameOf(t), end, fps, k).filter((e) => e.frame < end),
       );
+    // what goes round ends with the last round, and so does its face; who sleeps goes on
+    const rest = events.findLast((e) => e.type === 'expression');
+    if (clip.loop && (clip.to ?? 'stand') === 'stand' && rest?.type === 'expression' && rest.hold === null)
+      rest.hold = Math.max(1, end - rest.frame - rest.in);
     const w = addFaceEvents(doc, meta.id, events);
     if (w) out.face = true;
   }
+  // a cup that is drunk from, a telephone: the arm that has it leaves its carrying posture for the clip
+  if (layer !== 'lower' && clip.tags.includes('prop'))
+    for (const S of SIDES) if (clip[`arm${S}`]) freeHeldArm(doc, meta.id, S, from, end);
+  if (layer !== 'lower')
+    steadyHead(
+      doc,
+      meta.id,
+      onTheHead(body, def, cycles, (c, t) => Math.min(end, from + c * one + frameOf(t))),
+    );
   refreshAttached(doc, meta.id);
   return out;
+}
+
+/** When a clip has hands on the head, in frames. */
+function onTheHead(
+  body: ActBody,
+  clip: HumanClip,
+  cycles: number,
+  frame: (cycle: number, t: number) => number,
+): HeadSpans {
+  const spans: [number, number][] = [];
+  for (const S of SIDES) {
+    const keys = clip[`arm${S}`] ?? [];
+    const on = keys.map((k) => body.places.get(`${k.to}.${S}`)?.bone === 'head');
+    for (let i = 0; i < keys.length; i++) {
+      if (!on[i]) continue;
+      const a = i;
+      while (on[i + 1]) i++;
+      const ends = i + 1 < keys.length ? keys[i].t : clip.seconds;
+      for (let c = 0; c < cycles; c++) spans.push([frame(c, keys[a].t), frame(c, ends)]);
+    }
+  }
+  return spans;
 }
 
 /** Frames of a clip at a frame rate. */

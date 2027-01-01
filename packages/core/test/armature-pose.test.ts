@@ -645,6 +645,33 @@ describe('bone constraints', () => {
     expect(copied.errors!.join()).toMatch(/FOLLOW_PATH is not supported on bones/);
   });
 
+  it('limits a turn past 90° about the bone in an order that has its axis at an end', () => {
+    const turned = (euler_order: string) =>
+      computePose(
+        rig(),
+        {
+          Follower: poseBone({
+            rotation_euler: [0, 2.5, 0],
+            constraints: [
+              constraint('LIMIT_ROTATION', {
+                ...{ use_limit_x: true, min_x: -0.5, max_x: 0.5, use_limit_z: true, min_z: -0.5, max_z: 0.5 },
+                ...{ use_limit_y: true, min_y: -1.8, max_y: 1.8, euler_order },
+              }),
+            ],
+          }),
+        },
+        ctx(),
+      ).bones.get('Follower')!;
+    // it stays upright and stops where the limit is
+    for (const order of ['ZXY', 'YXZ']) {
+      expectVec(turned(order).tail, [0, 0, 1]);
+      const plain = computePose(rig(), { Follower: poseBone({ rotation_euler: [0, 1.8, 0] }) }, ctx());
+      expectVec(turned(order).matrix, plain.bones.get('Follower')!.matrix);
+    }
+    // (Y in the middle reads it as half turns about the others, as Blender does)
+    expect(turned('AUTO').tail[2]).toBeLessThan(0.95);
+  });
+
   it('tracks with TRACK_TO, its up axis as near the world up as the aim allows, where DAMPED_TRACK rolls', () => {
     // a bone pitched forward turned to a point behind it and to its side (a head bowed in a brace looking back: the
     // desk's people look with TRACK_TO on the neck and head, the face +Z and the crown +Y)

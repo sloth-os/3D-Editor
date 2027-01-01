@@ -294,8 +294,9 @@ Fields given beside a preset change it: `{"preset": "tom", "build": {"legs": 0.3
 The desk's poses bring hand shapes of their own: `point` points, `run` makes fists, `sit` lays the
 hands flat on the thighs. Shape the hands after posing. A hand that takes a prop with
 `desk.actor_hold` closes round it by itself, as far as the prop is thick, and opens when it lets go;
-a wide flat prop lies on the open hand, and a lantern, a bucket or a bag hangs upright by its handle
-(`hang`). While a hand holds something, `character.hands` does not show on it, and says so.
+a wide flat prop lies on the open hand, a lantern, a bucket or a bag hangs upright by its handle, and
+an umbrella, a broom or a flag is held by its stick (`hang`). A clip about something in the hand
+(`drink`, `phone`, `read`, `eat`) moves the hand that holds it: the cup goes to the mouth. While a hand holds something, `character.hands` does not show on it, and says so.
 
 ## Acting with the face
 
@@ -365,7 +366,10 @@ ahead again.
 
 The eyes jump in 2 frames, the head starts 2 to 3 frames after them and takes 8, and the lids go
 with the eyes. The look follows a target that moves, and of a swarm of lights its lamp. Eyes turn
-36° to the side and 26° up or down at the most; the rest is the head's. `head: 0.75` is how people
+36° to the side and 26° up or down at the most; the rest is the head's, which stops 110° round from
+the chest: what lies farther behind needs a turn of the body (`desk.actor_face`), and the result
+says so. While a hand is on the head (a phone, a face in the hands) the eyes look and the head
+stays with the hand. `head: 0.75` is how people
 look at what is not worth a turn: the eyes go farther than the face; high up it keeps the chin down.
 A look at a place makes an empty there, which can be moved and keyed.
 
@@ -432,8 +436,10 @@ property `film_face` of the armature.
   single place (a shopkeeper, a double far out in a boat), select it and move it to the collection
   of the set with `object.move_to_collection`: its parts go along, and only the shots of that set
   show it. For cameras and checks of all other shots it is not there either.
-- **Copies.** `object.duplicate` of a character with its parts gives a second one, independent of
-  the first.
+- **Copies and goodbyes.** `object.duplicate` of a character (its armature selected) copies body,
+  clothes and hair along and gives a second one, independent of the first. `object.delete` takes
+  them all away. Who looked at it then has constraints without a target: they do nothing, the
+  picture reports them as errors, and a new `character.look_at` takes their place.
 - **Briefs.** `desk.update_from_brief` gives mannequins and store figures new looks and leaves
   characters alone: `character.dress` and `character.update` change those.
 
@@ -444,9 +450,9 @@ in `character_part`. The same spec always gives the same meshes.
 
 At `detail` 1 a dressed character has 23,000 to 42,000 vertices (0: 12,000 to 23,000, 2: 45,000 to
 75,000) and takes two to four seconds to build. Dots cost the most: up to 30,000 faces on a long
-coat. Posing, shaping and binding takes 10 to 30 milliseconds a frame. The shape keys of the head
-are 2.6 megabytes of the saved project (0: 1.4, 2: 4.6). Use `detail` 0 for crowds and whoever stays
-small in the picture.
+coat. Posing, shaping and binding takes about 5 milliseconds a frame for each character that moves,
+60 for twelve of them. The shape keys of the head are 2.6 megabytes of the saved project (0: 1.4,
+2: 4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
 
 ## Limits
 
@@ -460,4 +466,6 @@ small in the picture.
 - `anim.follow_through` is made for the movement there is: run it again after changing that.
 - Whiskers throw thin shadows on the face in hard light.
 - Hands hold one prop each; a prop held by two hands follows the hand it was given to.
+- A cape and long hair swing and lie on the shoulders, but do not meet the floor: they go through it
+  under somebody who lies. Long skirts keep their round form when somebody crouches or lies.
 - Creatures stand upright. Animals that go on four legs stay the desk's own, without acting faces.

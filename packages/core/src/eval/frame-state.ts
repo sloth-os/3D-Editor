@@ -1,7 +1,16 @@
 import type { MeshPaint } from '../paint/mesh-paint';
 import type { Mat4 } from '../math/types';
 import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
-import type { AnimTargetType, CurveData, FCurve, NlaTrackData, ObjectData, PoseBone } from '../doc/types';
+import type {
+  AnimTargetType,
+  ArmatureData,
+  CurveData,
+  FCurve,
+  NlaTrackData,
+  ObjectData,
+  PoseBone,
+  VertexGroupData,
+} from '../doc/types';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { applyNla, dataAnimType } from '../anim/nla';
@@ -199,7 +208,7 @@ class AnimatedStore {
       case 'scene':
         return d.getScene() as unknown as Block;
       case 'mesh':
-        return d.getMeshBlock(id) ? { shape_keys: d.getShapeKeys(id) } : null;
+        return d.getMeshBlock(id) ? { shape_keys: this.input.shapeKeys(id) } : null;
       case 'curve':
         return d.getCurve(id) as unknown as Block | null;
     }
@@ -286,6 +295,10 @@ export class FrameState {
   private readonly worldM = new Map<string, Mat4>();
   private readonly computing = new Set<string>();
   private readonly poses = new Map<string, ArmaturePose | null>();
+  /** An armature's data as stored (shared by every frame: not to be changed). */
+  readonly armature = (id: string): ArmatureData | null => this.input.armature(id);
+  /** A mesh's vertex groups as stored (shared by every frame: not to be changed). */
+  readonly vertexGroups = (meshId: string): readonly VertexGroupData[] => this.input.vertexGroups(meshId);
   /** Incremental pose evaluations (bones are evaluated on demand, see `boneMatrix`). */
   private readonly poseEvals = new Map<string, PoseEvaluation | null>();
   private readonly paths = new Map<string, CurvePath | null>();
@@ -489,7 +502,7 @@ export class FrameState {
     const known = this.poseEvals.get(id);
     if (known !== undefined) return known;
     const o = this.object(id);
-    const stored = o?.type === 'ARMATURE' && o.data ? this.doc.getArmature(o.data) : null;
+    const stored = o?.type === 'ARMATURE' && o.data ? this.armature(o.data) : null;
     if (!o || !stored) {
       this.poseEvals.set(id, null);
       return null;

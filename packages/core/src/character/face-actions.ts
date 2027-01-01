@@ -1,7 +1,7 @@
 import { createFCurve } from '../anim/fcurve';
 import { createConstraint } from '../constraints/catalogue';
 import { DESK_PROPS } from '../desk/props';
-import { lookAtObject } from '../desk/characters/attach';
+import { FACE_TURNS, handsOnHead, lookAtObject, steadyHead } from '../desk/characters/attach';
 import { KeyWriter, bonePath } from '../desk/characters/keys';
 import { SIDES, type ActorMeta } from '../desk/characters/rig';
 import { cameraForFrame } from '../desk/shots';
@@ -302,6 +302,8 @@ export function lipsyncText(
 
 const GAZE = 'Gaze ';
 const GAZE_LIMIT = 'Gaze Limit';
+/** How far eyes turn to a side (degrees). */
+const EYE_TURNS = 36;
 const DEG = Math.PI / 180;
 /** Custom property of the empties made for looks at a point. */
 export const LOOK_POINT_PROP = 'look_point';
@@ -407,8 +409,8 @@ function turnEyes(
               max_x: 28 * DEG,
               min_y: 0,
               max_y: 0,
-              min_z: -36 * DEG,
-              max_z: 36 * DEG,
+              min_z: -EYE_TURNS * DEG,
+              max_z: EYE_TURNS * DEG,
               owner_space: 'LOCAL',
             },
           }),
@@ -419,6 +421,24 @@ function turnEyes(
   }
   doc.updateObject(meta.id, { pose: { ...o.pose, bones } });
   w.commit(doc);
+}
+
+/** How far round from straight ahead of the chest a place lies (degrees), seen from the head at a frame. */
+function wayRound(
+  doc: SceneDoc,
+  actor: string,
+  target: { id: string; bone?: string },
+  frame: number,
+): number {
+  const fs = new FrameState(doc, frame);
+  const [chest, head] = ['chest', 'head'].map((b) => fs.boneMatrix(actor, b)?.matrix);
+  const at = (target.bone && fs.boneMatrix(target.id, target.bone)?.matrix) || fs.world(target.id);
+  if (!chest || !head || !at) return 0;
+  const inv = invert4(chest);
+  const [h, p] = [head, at].map((m) => transformPoint3(inv, [m[12], m[13], m[14]]));
+  // (a chest bone looks along its Z)
+  const [x, z] = [p[0] - h[0], p[2] - h[2]];
+  return Math.hypot(x, z) < 1e-3 ? 0 : Math.abs(Math.atan2(x, z)) / DEG;
 }
 
 /** Has a character look at something: the eyes jump there, the head follows, the lids go with the eyes. */
@@ -467,6 +487,12 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
           `'${whole.name}' has no lamp for the eyes to follow: they rest where it was made (fx.swarm {lamps: 1})`,
         );
     }
+    const round = target && head ? wayRound(doc, meta.id, target, o.from) : 0;
+    if (round > FACE_TURNS + EYE_TURNS)
+      warnings.push(
+        `That is ${Math.round(round)}° round from where ${meta.name}'s chest points at frame ${o.from}: the face ` +
+          `stops at ${FACE_TURNS}°, the eyes ${EYE_TURNS}° further. Turn the body first (desk.actor_face)`,
+      );
     const jump = Math.max(1, Math.round(2 * k));
     const late = Math.round(2.5 * k);
     const turn = Math.round(8 * k);
@@ -480,8 +506,11 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
           ...(typeof head === 'number' ? { share: head } : {}),
         });
     };
+    // (where the hands are on the head as the body has it, before this look turns it)
+    const held = head ? handsOnHead(doc, meta.id, Math.round(o.from), (o.to ?? Infinity) + turn) : [];
     look(target, o.from);
     if (o.to !== undefined) look(null, o.to);
+    steadyHead(doc, meta.id, held);
     // the lids drop for a moment while head and eyes go far
     if (o.blink ?? (eyes && !!head)) {
       const frames = [o.from + jump, ...(o.to !== undefined ? [o.to + jump] : [])].map((f) => Math.round(f));

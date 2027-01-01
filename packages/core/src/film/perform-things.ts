@@ -2,7 +2,7 @@ import { createFCurve } from '../anim/fcurve';
 import { matrixToCompatibleEuler } from '../constraints/math';
 import { refreshAttached } from '../desk/characters';
 import { HOLD_BLEND, holdObject } from '../desk/characters/attach';
-import { hasHandle } from '../desk/characters/handles';
+import { heldUpright } from '../desk/characters/handles';
 import { DeskScene } from '../desk/layout';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Keyframe } from '../doc/types';
@@ -79,7 +79,7 @@ export function writeThings(w: ThingWriter, list: readonly ThingAct[]): void {
           frame,
           ...(a.let_go === null ? {} : { release_frame: Math.max(frame + 1, a.let_go) }),
           ...(glide === undefined ? {} : { glide }),
-          hang: hasHandle(doc.getObject(a.thing)?.name ?? ''),
+          hang: heldUpright(doc.getObject(a.thing)?.name ?? ''),
           free: w.acts.flatMap((x) =>
             x.who === p.who && x.type === 'CLIP' && USES_HAND.test(x.clip) ? [freeIn(x, a.thing)] : [],
           ),

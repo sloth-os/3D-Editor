@@ -590,6 +590,14 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     const skirted = garments.some((x) => x.bind === 'skirt');
     const base = w.bone ? null : field.weights(w.surface.positions, skirted ? 'skirt' : 'cloth');
     const groups = base ? new Map(groupsOf(base)) : new Map([[w.bone!, ones(w.holds.length)]]);
+    if (!base && w.lies) {
+      const main = groups.get(w.bone!)!;
+      for (const [bone, part] of groupsOf(field.weights(w.surface.positions, 'cloth')))
+        if (w.lies.includes(bone)) {
+          groups.set(bone, part);
+          part.forEach((x, v) => (main[v] = Math.max(0, main[v] - x)));
+        }
+    }
     hangOn(shape, groups, w.surface.positions, 0, w.holds);
     const rest = base
       ? toRest(w.surface.positions, base, shape.skeleton.model as ReadonlyMap<string, Mat4>)
