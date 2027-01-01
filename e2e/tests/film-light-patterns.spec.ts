@@ -175,6 +175,9 @@ for (const [title, viewport] of [
       } else await newProject(page);
       await run(page, 'mesh.primitive_plane_add', { size: 14 });
       await run(page, 'object.select', { objects: ['Light'] });
+      // (and the plane's Adjust Last Operation panel no longer lies over the picture)
+      await run(page, 'light.properties_set', { energy: 1000 });
+      await expect(page.getByTestId('redo-panel')).toHaveCount(0);
       await run(page, 'view3d.view_camera', {});
       await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
       if (narrow) await page.getByTestId('bottom-tab-properties').click();
