@@ -207,12 +207,7 @@ export class PoseEdit {
    * hand or foot keeps its heading in the body's space. Out of reach the limb stretches towards the target;
    * `long`: the length it has already, when that is more than a limb is stretched to softly.
    */
-  reach(
-    limb: Limb,
-    target: Readonly<Vec3>,
-    heading: Readonly<Mat4> = this.matrix(limb.end),
-    long = 0,
-  ): void {
+  reach(limb: Limb, target: Readonly<Vec3>, heading: Readonly<Mat4> = this.matrix(limb.end), long = 0): void {
     const { upper, lower, end } = limb;
     const a = this.head(upper);
     const b = this.head(lower);

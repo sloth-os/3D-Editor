@@ -19,6 +19,7 @@ import {
   lookFace,
 } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
+import { pinContacts, type Contact } from '../clips/pins';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
 import { setStanceEvents, STANCE_LIMIT, stanceEvents, type StanceEvent } from '../clips/act/posture';
 import type { StyleMix } from '../desk/characters/gait-styles';
@@ -148,6 +149,11 @@ export class PerformWriter {
   /** What was heard of what they did. */
   readonly touches: SceneTouch[] = [];
   private acts: readonly Act[] = [];
+  /** What hands rest on, by whose they are. */
+  private readonly contacts = new Map<string, Contact[]>();
+  private readonly rests = (arm: string, list: readonly Contact[]): void => {
+    this.contacts.set(arm, [...(this.contacts.get(arm) ?? []), ...list]);
+  };
 
   constructor(
     private readonly doc: SceneDoc,
@@ -185,6 +191,11 @@ export class PerformWriter {
   ): void {
     for (const { frame, what } of hits)
       this.touches.push({ who, object, frame, what, clip, ...(thing ? { thing } : {}), text: a.text });
+  }
+
+  /** Pins what rests on something, once everybody and everything is where it is: what came after may have moved it. */
+  pin(): void {
+    for (const [arm, list] of this.contacts) pinContacts(this.doc, arm, list);
   }
 
   // ------------------------------------------------------------------------------------- the body
@@ -581,6 +592,7 @@ export class PerformWriter {
         frame: from,
         approach: 'first',
         kneel: 'auto',
+        pin: this.rests,
         ...(a.what === 'hug' ? { until: from + Math.round(a.seconds * this.times.fps) } : {}),
       });
       const [begins, ends] = done.touch;
@@ -799,7 +811,7 @@ export class PerformWriter {
   ): AppliedClip {
     // a hug knows where the arms go
     if (!to || !clip.contacts?.length || to.actor) return applyClip(this.doc, id, clip, o);
-    const r = applyClipAt(this.doc, id, clip, o, { ...to, look: 0 });
+    const r = applyClipAt(this.doc, id, clip, o, { ...to, look: 0, pin: this.rests });
     this.short(a, r.reach.hands);
     return r;
   }
@@ -820,6 +832,7 @@ export class PerformWriter {
       come,
       go,
       look: 0,
+      pin: this.rests,
       ...(a.at?.back && to.object ? { takes: this.carried(id, to.object, there) } : {}),
     });
     this.short(a, hands);

@@ -8,7 +8,7 @@ import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases
 import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
-import { letGoToWalk } from '../../clips/pins';
+import { letGoOfCircles, letGoToWalk } from '../../clips/pins';
 import type { Manner } from '../../clips/act/walks';
 import { actorPosition, moveActor, turnActor, yawOf, type MoveResult } from './locomotion';
 import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from './types';
@@ -207,6 +207,7 @@ export function holdProp(
   o: { hand?: 'right' | 'left'; frame: number; release_frame?: number },
 ): void {
   holdObject(doc, actorId, propId, o);
+  letGoOfCircles(doc, actorId, o.frame);
   refreshAttached(doc, actorId);
 }
 

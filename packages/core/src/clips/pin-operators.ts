@@ -104,7 +104,9 @@ function told(doc: SceneDoc, arm: string, pins: readonly PosePin[]) {
 function warnMisses(w: Warnings, name: string, list: ReturnType<typeof told>): void {
   for (const p of list) {
     if (p.misses_m === null)
-      w.add(`${name}'s ${partWords(p.part)} is pinned to something that is gone: pin it again, or take '${p.id}' out`);
+      w.add(
+        `${name}'s ${partWords(p.part)} is pinned to something that is gone: pin it again, or take '${p.id}' out`,
+      );
     else if (p.misses_m > PIN_NEAR)
       w.add(
         `${name}'s ${partWords(p.part)} stays ${Math.round(p.misses_m * 100)} cm short of its place (${p.id}, frames ${p.misses_frames!.join(' to ')}): the body is too far away there; move it nearer, or end the pin before`,
@@ -144,7 +146,12 @@ function chosen(
 
 const which = {
   actor: z.string().describe('Actor or character (name or id)'),
-  pins: z.array(z.string().min(1)).min(1).max(200).optional().describe('Names of pins, as anim.pin tells them'),
+  pins: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('Names of pins, as anim.pin tells them'),
   parts: parts.optional().describe('All pins of these parts'),
   frame: wholeFrame.optional().describe('Only those that hold at this frame'),
 };
@@ -201,8 +208,7 @@ export function registerPinOperators(reg: OperatorRegistry): void {
         const { doc } = ctx;
         const meta = requirePerson(ctx, p.actor);
         const w = new Warnings(ctx);
-        if (p.object && p.who)
-          throw new OperatorError("Give 'object' or 'who', not both", 'INVALID_PARAMS');
+        if (p.object && p.who) throw new OperatorError("Give 'object' or 'who', not both", 'INVALID_PARAMS');
         const from = p.from ?? Math.round(ctx.state.frame);
         const until = p.until ?? Math.max(from, pinsUntil(doc, from));
         if (until < from)
@@ -221,7 +227,8 @@ export function registerPinOperators(reg: OperatorRegistry): void {
               `${other.name} has no bone '${p.bone}': take hand.L, hand.R, chest, upper_arm.L, hips …`,
               'NOT_FOUND',
             );
-        } else if (p.bone) throw new OperatorError("'bone' is a part of somebody: give 'who'", 'INVALID_PARAMS');
+        } else if (p.bone)
+          throw new OperatorError("'bone' is a part of somebody: give 'who'", 'INVALID_PARAMS');
         for (const part of p.parts) refuseCircle(doc, meta.id, part, on);
         const at = p.at ?? from;
         const fs = new FrameState(doc, at, null, {
@@ -277,7 +284,13 @@ export function registerPinOperators(reg: OperatorRegistry): void {
         ...which,
         from: wholeFrame.optional().describe('New first frame'),
         until: wholeFrame.optional().describe('New last frame'),
-        shift: z.number().int().min(-1e5).max(1e5).optional().describe('Moves them by so many frames instead'),
+        shift: z
+          .number()
+          .int()
+          .min(-1e5)
+          .max(1e5)
+          .optional()
+          .describe('Moves them by so many frames instead'),
         ease_in: frames('Frames to get there').optional(),
         ease_out: frames('Frames to leave').optional(),
         point: placeSchema.optional(),
@@ -413,12 +426,13 @@ export function registerPinOperators(reg: OperatorRegistry): void {
       }),
       execute: (ctx, p) => {
         const { doc } = ctx;
-        const all = (
-          p.actor ? [doc.getObject(requirePerson(ctx, p.actor).id)!] : doc.listObjects()
-        ).flatMap((o) =>
-          pinsOf(o)
-            .filter((x) => (p.from === undefined || x.until >= p.from) && (p.to === undefined || x.from <= p.to))
-            .map((x) => ({ o, x })),
+        const all = (p.actor ? [doc.getObject(requirePerson(ctx, p.actor).id)!] : doc.listObjects()).flatMap(
+          (o) =>
+            pinsOf(o)
+              .filter(
+                (x) => (p.from === undefined || x.until >= p.from) && (p.to === undefined || x.from <= p.to),
+              )
+              .map((x) => ({ o, x })),
         );
         const shown = all.slice(0, p.limit);
         const people = [...new Set(shown.map((s) => s.o))];

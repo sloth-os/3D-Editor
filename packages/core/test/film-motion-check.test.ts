@@ -85,6 +85,23 @@ const FAULTS: Record<FilmMotionCode, () => FilmEditor> = {
     e.ok('desk.actor_hold', { actor: 'Ann', prop: 'Lantern', frame: 30 });
     return e;
   },
+  pin_missed: () => {
+    const { e, id } = shot();
+    e.ok('anim.pin', { actor: 'Ann', parts: ['foot.L'], from: 20, until: 50 });
+    keys(e, id, 'location', 0, [
+      [10, 0],
+      [60, 1.6],
+    ]);
+    return e;
+  },
+  pin_lost: () => {
+    const { e } = shot();
+    e.ok('mesh.primitive_cube_add', { size: 0.1, location: [0.3, -0.1, 0.9] });
+    const cube = e.doc.listObjects().find((o) => o.name.startsWith('Cube'))!;
+    e.ok('anim.pin', { actor: 'Ann', parts: ['hand.L'], object: cube.id, from: 20, until: 50 });
+    e.doc.removeObject(cube.id);
+    return e;
+  },
   jumps_in_shot: () => {
     const { e, id } = shot();
     keys(

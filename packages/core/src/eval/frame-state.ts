@@ -580,13 +580,7 @@ export class FrameState {
       }
       let now = bones;
       if (goals.length) {
-        now = solvePins(
-          this.armature(this.object(id)!.data!)!,
-          bones,
-          this.poseEvals.get(id)!,
-          goals,
-          false,
-        );
+        now = solvePins(this.armature(this.object(id)!.data!)!, bones, this.poseEvals.get(id)!, goals, false);
         this.evaluatePose(id, now);
       }
       this.pinned.set(id, { bones: now, waiting });

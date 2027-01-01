@@ -259,6 +259,14 @@ export function renameBones(doc: SceneDoc, armatureId: string, names: ReadonlyMa
         });
         if (changed)
           patch.pose = { ...(patch.pose ?? doc.getObject(o.id)!.pose), bones: Object.fromEntries(bones) };
+        const pose = patch.pose ?? doc.getObject(o.id)!.pose;
+        if (pose.pins?.some((p) => p.bone && p.object && users.has(p.object) && names.has(p.bone)))
+          patch.pose = {
+            ...pose,
+            pins: pose.pins.map((p) =>
+              p.bone && p.object && users.has(p.object) ? { ...p, bone: now(p.bone) } : p,
+            ),
+          };
       }
       if (Object.keys(patch).length) doc.updateObject(o.id, patch);
       // vertex groups of meshes deformed by this armature follow the bone names

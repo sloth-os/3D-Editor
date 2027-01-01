@@ -426,10 +426,10 @@ const REWRITES =
 const READS = 'reads the clips and tracks, changes nothing';
 const TRACKS = 'rewrites the tracks of one object: at most 100 tracks of 500 strips of 500 bytes';
 
-/** What the operators of animation clips cost (operators/memory-base.ts OperatorCosts). */
 /** Pins are a few numbers each (and the turns of fifteen finger bones). */
 const PINS = 'at most nine pins of a few hundred bytes';
 
+/** What the operators of animation clips cost (operators/memory-base.ts OperatorCosts). */
 export const CLIP_COSTS: OperatorCosts = {
   estimates: {
     'action.create_from': createFrom,

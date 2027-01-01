@@ -1353,6 +1353,8 @@ the worst of a kind stands for the others of somebody in a shot.
 | `joint_snaps`       | warning  | A joint turns faster than 1250° a second (neck and back 700°), or all at once between two frames in which it rests                  |
 | `limb_through_body` | warning  | A forearm or a hand is more than 3 cm in a trunk or a head, somebody's own or another's                                             |
 | `hand_off_thing`    | warning  | A thing leaps more than 6 cm to the hand that takes it or away from the one that lets go, or flies to one that does not come for it |
+| `pin_missed`        | warning  | A hand, a foot or the seat stays more than 1 cm short of where it is pinned ([contacts](film-animation.md#contacts))                |
+| `pin_lost`          | warning  | A part is pinned to something that is not in the project any more                                                                   |
 | `jumps_in_shot`     | error    | Somebody is somewhere else from one frame to the next, in the middle of a shot                                                      |
 | `stands_frozen`     | warning  | Nobody in the picture moves at all for 1.5 s, not even breathing                                                                    |
 

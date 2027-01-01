@@ -839,6 +839,12 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
 
 ### Looking
 
+- **Pin what touches before you polish.** Who leans on a table, sits, rows, holds a broom in both
+  hands or holds on to somebody has contacts. In a film `anim.reach`, `action.together` and
+  `film.perform` pin those of the hands;
+  `anim.pin {actor, parts: ["foot.L", "foot.R", "hips"], from, until}` adds feet and seat. Then
+  change hips, back and timing as you like: the hands stay
+  ([film-animation.md](film-animation.md#contacts)).
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
   shows at once who stands with their back to us. The line under each picture says what the shot is
   to show: judge the picture by that sentence.

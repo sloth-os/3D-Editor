@@ -82,9 +82,7 @@ export function placeOn(
 
 /** How something is turned, in the space of something else. */
 export const turnIn = (to: Readonly<Mat4>, m: Readonly<Mat4>): Vec3 =>
-  eulerFromRotation(
-    multiply4(invert4(normalizedAxes(to, false)), normalizedAxes(m, false)),
-  );
+  eulerFromRotation(multiply4(invert4(normalizedAxes(to, false)), normalizedAxes(m, false)));
 
 /** A bone turned the shortest way so that a palm faces down, or a sole lies level. */
 export function laidFlat(doc: SceneDoc, arm: string, part: string, m: Readonly<Mat4>): Mat4 {
@@ -98,7 +96,10 @@ export function laidFlat(doc: SceneDoc, arm: string, part: string, m: Readonly<M
   const own = rest.world(arm);
   if (!r || !own) return [...m] as Mat4;
   // what points up in the bone when the body stands at rest
-  const up = transformDirection3(invert4(normalizedAxes(r, false)), transformDirection3(normalizedAxes(own), [0, 0, 1]));
+  const up = transformDirection3(
+    invert4(normalizedAxes(r, false)),
+    transformDirection3(normalizedAxes(own), [0, 0, 1]),
+  );
   return rotateAbout(m, rotationBetween(transformDirection3(normalizedAxes(m), up), [0, 0, 1]), at);
 }
 
@@ -111,7 +112,9 @@ export function fingersOf(
 ): Record<string, Vec3> | undefined {
   const film = metaOf(doc, arm)?.film;
   const sk = film && filmShape(film)?.skeleton;
-  return sk && part.startsWith('hand.') ? handRotations(sk, part.endsWith('L') ? 'L' : 'R', shape) : undefined;
+  return sk && part.startsWith('hand.')
+    ? handRotations(sk, part.endsWith('L') ? 'L' : 'R', shape)
+    : undefined;
 }
 
 export interface NewPin extends Omit<PosePin, 'id'> {
@@ -255,7 +258,10 @@ export function pinCircle(doc: SceneDoc, arm: string, part: string, on: PinOn): 
       if (c.target && !c.mute) next.push({ object: c.target, bone: c.subtarget || null });
     for (const n of next) {
       if (!n.object) continue;
-      const found = walk(n.object, n.bone, [...way, bone ? `${name(object)}'s ${partWords(bone)}` : name(object)]);
+      const found = walk(n.object, n.bone, [
+        ...way,
+        bone ? `${name(object)}'s ${partWords(bone)}` : name(object),
+      ]);
       if (found) return found;
     }
     return null;
@@ -337,12 +343,16 @@ export interface Contact {
   until: number;
   ease_in?: number;
   ease_out?: number;
+  /** Held at its point, turned as the movement has it. */
+  free?: boolean;
   /** Fingers as they are, or by a shape. */
   below?: Record<string, Vec3>;
 }
 
 /** A part that goes farther than this from where it is half-way through does not rest there (m). */
 const RESTS = 0.02;
+/** What touches for fewer frames than this (two hands that clap) does not last. */
+const LASTS = 4;
 
 /**
  * Keeps what somebody was made to touch: pins each part where it is, for the frames in which it rests against what it
@@ -357,7 +367,7 @@ export function pinContacts(doc: SceneDoc, arm: string, contacts: readonly Conta
     return fs;
   };
   const made = contacts.flatMap((c): NewPin[] => {
-    if (c.until <= c.from || pinCircle(doc, arm, c.part, c.on)) return [];
+    if (c.until - c.from < LASTS || pinCircle(doc, arm, c.part, c.on)) return [];
     const point = contactPoint(doc, arm, c.part);
     const at = (f: number) => placeOn(state(f), arm, c.part, c.on, point);
     const mid = Math.round((c.from + c.until) / 2);
@@ -377,6 +387,7 @@ export function pinContacts(doc: SceneDoc, arm: string, contacts: readonly Conta
         part: c.part,
         ...c.on,
         ...rest,
+        ...(c.free ? { turn: null } : {}),
         point,
         from,
         until,
@@ -398,7 +409,9 @@ export const handContacts = (
   hands: readonly { hand: 'left' | 'right'; misses_m: number }[] = [],
 ): Contact[] =>
   list.flatMap((c) =>
-    c.on && !hands.some((h) => h.hand === SIDE_WORDS[c.hand] && h.misses_m > SHORT) ? [{ part: `hand.${c.hand}` as const, on: c.on, from: Math.ceil(c.from), until: Math.floor(c.to) }] : [],
+    c.on && !hands.some((h) => h.hand === SIDE_WORDS[c.hand] && h.misses_m > SHORT)
+      ? [{ part: `hand.${c.hand}` as const, on: c.on, from: Math.ceil(c.from), until: Math.floor(c.to) }]
+      : [],
   );
 
 /**
@@ -407,13 +420,16 @@ export const handContacts = (
  */
 export function letGoToWalk(doc: SceneDoc, arm: string, from: number, until: number): string[] {
   const pins = pinsOf(doc.getObject(arm));
-  const gone = pins.filter(
+  const now = pins.filter((p) => p.until > from && p.from < until);
+  if (!now.length) return [];
+  // (looked at without them: one that stays behind would drag the body, and with it the others)
+  setPins(doc, arm, []);
+  const gone = now.filter(
     (p) =>
-      p.until > from &&
-      p.from < until &&
-      (!/^(?:hand|elbow)/.test(p.part) || staysBehind(doc, arm, p, Math.max(from, p.from), Math.min(until, p.until))),
+      !p.object ||
+      !/^(?:hand|elbow)/.test(p.part) ||
+      staysBehind(doc, arm, p, Math.max(from, p.from), Math.min(until, p.until)),
   );
-  if (!gone.length) return [];
   const ids = new Set(gone.map((p) => p.id));
   setPins(
     doc,
@@ -441,7 +457,57 @@ function staysBehind(doc: SceneDoc, arm: string, pin: PosePin, from: number, unt
 /** A hand's place that moves less than this in the space of who walks comes along (m). */
 const ALONG = 0.35;
 
+/** Whether contacts are pinned at once, or told to somebody who pins them when everything else is done. */
+export type PinWay = boolean | ((arm: string, contacts: readonly Contact[]) => void);
+
+/** Pins what rests, or tells it; the names of the pins that were made. */
+export function keepContacts(
+  doc: SceneDoc,
+  arm: string,
+  contacts: readonly Contact[],
+  way: PinWay | undefined,
+): string[] {
+  if (way === true) return pinContacts(doc, arm, contacts).map((p) => p.id);
+  if (way && contacts.length) way(arm, contacts);
+  return [];
+}
+
+/**
+ * Lets go of what a part cannot hold on to any more, since it hangs on that very part now: the hand that took hold of
+ * a lantern has it in the hand from `frame` on.
+ */
+export function letGoOfCircles(doc: SceneDoc, arm: string, frame: number): void {
+  for (const p of pinsOf(doc.getObject(arm)))
+    if (p.until >= frame && pinCircle(doc, arm, p.part, p)) letGoOf(doc, arm, p.part, frame, p.until);
+}
+
+/** The stands of feet that walk: on the ball, the heel free to come up. */
+export const footContacts = (
+  legs: readonly { foot: string; stands: readonly [number, number][] }[],
+): Contact[] =>
+  legs.flatMap(({ foot, stands }) =>
+    isPinPart(foot)
+      ? stands.map(([from, until]) => ({
+          part: foot,
+          on: IN_WORLD,
+          from,
+          until,
+          ease_in: 1,
+          ease_out: 2,
+          free: true,
+        }))
+      : [],
+  );
+
+/** Where seat and feet stay once a clip has somebody sit, kneel or stand, until the shot ends. */
+export const restContacts = (doc: SceneDoc, frame: number, seated: boolean): Contact[] =>
+  ([...(seated ? ['hips' as const] : []), 'foot.L', 'foot.R'] as const).map((part) => ({
+    part,
+    on: IN_WORLD,
+    from: frame,
+    until: pinsUntil(doc, frame),
+  }));
+
 /** The pins of a body that hold at a frame. */
 export const pinsAt = (o: Pick<ObjectData, 'pose'> | null, frame: number): PosePin[] =>
   pinsOf(o).filter((p) => pinWeight(p, frame) > 0);
-

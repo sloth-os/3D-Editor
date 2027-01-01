@@ -150,7 +150,11 @@ function restsOf(arm: ArmatureData) {
 /** What a part hangs on, from the topmost bone to its own; empty: the armature has no such bone. */
 function above(all: ReturnType<typeof restsOf>, bone: string): string[] {
   const out: string[] = [];
-  for (let n: string | null = all.has(bone) ? bone : null; n && !out.includes(n); n = all.get(n)?.parent ?? null)
+  for (
+    let n: string | null = all.has(bone) ? bone : null;
+    n && !out.includes(n);
+    n = all.get(n)?.parent ?? null
+  )
     out.unshift(n);
   return out;
 }
@@ -193,7 +197,9 @@ export function solvePins(
   };
   for (const g of goals) take(above(all, pinBone(g.pin.part)));
   const end = (joint: string) =>
-    [...all].find(([, b]) => b.parent === joint && /^(?:hand|foot|paw|wrist|ankle)(?![a-z])/i.test(b.bone.name))?.[0];
+    [...all].find(
+      ([, b]) => b.parent === joint && /^(?:hand|foot|paw|wrist|ankle)(?![a-z])/i.test(b.bone.name),
+    )?.[0];
   for (const g of goals)
     if (pinBone(g.pin.part) !== g.pin.part) {
       const e = end(pinBone(g.pin.part));
@@ -266,7 +272,7 @@ function solve(
   const root = (n: string) => ROOT.test(n) || !edit.parent(n);
   for (const g of goals) {
     const { part } = g.pin;
-    if (!has(g) || !root(part)) continue;
+    if (!has(g) || !root(pinBone(part))) continue;
     const m = edit.matrix(part);
     const to = g.turn ? turnedTo(m, g.turn, g.weight) : ([...m] as Mat4);
     const at = lerp3(transformPoint3(m, g.pin.point), g.at, g.weight);
@@ -274,7 +280,7 @@ function solve(
     [to[12], to[13], to[14]] = sub3(at, off);
     edit.setMatrix(part, to, ['location', 'rotation_euler']);
   }
-  const rootPinned = goals.some((g) => has(g) && root(g.pin.part));
+  const rootPinned = goals.some((g) => has(g) && root(pinBone(g.pin.part)));
 
   const limbs = new Map<string, PinnedLimb>();
   const joints: PinnedJoint[] = [];
@@ -283,7 +289,7 @@ function solve(
     return { full: length3(sub3(b, a)) + length3(sub3(c, b)), had: length3(sub3(c, a)) };
   };
   for (const g of goals) {
-    if (!has(g) || root(g.pin.part)) continue;
+    if (!has(g) || root(pinBone(g.pin.part))) continue;
     const bone = pinBone(g.pin.part);
     if (bone !== g.pin.part) {
       const e = edit.children(bone).find((n) => edit.limb(n));
@@ -507,11 +513,14 @@ export function pinnedChannels(arm: ArmatureData, pins: readonly PosePin[]): str
   const legs = [...all.keys()].filter((n) => FOOT.test(n));
   for (const p of pins) {
     const bone = pinBone(p.part);
-    const ends = bone === p.part ? [bone] : [bone, ...[...all].flatMap(([n, b]) => (b.parent === bone ? n : []))];
+    const ends =
+      bone === p.part ? [bone] : [bone, ...[...all].flatMap(([n, b]) => (b.parent === bone ? n : []))];
     for (const b of [...ends, ...legs]) for (const n of above(all, b)) (ROOT.test(n) ? moved : turned).add(n);
     for (const n of Object.keys(p.below ?? {})) if (all.has(n)) turned.add(n);
   }
   for (const [n, b] of all) if (HEAD.test(n) && b.parent && turned.has(b.parent)) turned.add(n);
   const path = (n: string, channel: string) => `pose.bones[${JSON.stringify(n)}].${channel}`;
-  return [...moved].map((n) => path(n, 'location')).concat([...turned, ...moved].map((n) => path(n, 'rotation_euler')));
+  return [...moved]
+    .map((n) => path(n, 'location'))
+    .concat([...turned, ...moved].map((n) => path(n, 'rotation_euler')));
 }

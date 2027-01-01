@@ -22,7 +22,7 @@ import {
   type HandGoal,
   type ReachResult,
 } from './reach';
-import { handContacts, pinContacts } from '../pins';
+import { handContacts, keepContacts, type PinWay } from '../pins';
 import type { ArmKey, HumanClip } from './types';
 
 /*
@@ -52,7 +52,7 @@ export interface TogetherOptions {
   /** The thing that is given. */
   object?: string;
   /** Pins the hands that rest on the other one. */
-  pin?: boolean;
+  pin?: PinWay;
 }
 
 export interface TogetherResult {
@@ -278,11 +278,13 @@ function result(
   const [p, q] = [place(A, at), place(B, at)];
   const hands = r.hands.flatMap(([f, x]) => x.hands.map((h) => ({ who: f.meta.name, ...h })));
   const warnings = [...(r.warnings ?? [])];
-  const pins = o.pin
-    ? (r.rests ?? []).flatMap(([f, c]) =>
-        pinContacts(doc, f.meta.id, handContacts(c, hands.filter((h) => h.who === f.meta.name))).map((p) => ({ who: f.meta.name, id: p.id })),
-      )
-    : [];
+  const pins = (r.rests ?? []).flatMap(([f, list]) => {
+    const own = handContacts(
+      list,
+      hands.filter((h) => h.who === f.meta.name),
+    );
+    return keepContacts(doc, f.meta.id, own, o.pin).map((id) => ({ who: f.meta.name, id }));
+  });
   const worst = [...hands].sort((x, y) => y.misses_m - x.misses_m)[0];
   if (worst && worst.misses_m > 0.05)
     warnings.push(

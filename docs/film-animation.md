@@ -19,6 +19,8 @@ it gave:
    of its own is the key's at all times: it **hides every strip on that channel**. Tools say so when
    it happens; [Keys over strips](#keys-over-strips) says what to do about it.
 4. Its drivers, then parents and constraints.
+5. Of a person: what is pinned ([Contacts](#contacts)). Hands, feet and hips that are to stay where
+   they are go there, and arms, legs and back follow.
 
 An object with `anim_step` 2 or 3 holds each of its poses for two or three frames: steps 2 and 3 are
 taken at the held frame.
@@ -368,6 +370,7 @@ goes to its handle.
 | `come`, `go`          | by distance    | `anim.reach`: frames for the way there and back                                                                                    |
 | `touch`               | `auto`         | `anim.reach`: grips what a hand can close round, else lies flat on it; `palm`; `fingertips` presses or points                      |
 | `shape`, `look`       | what fits, 0.7 | `anim.reach`: shape of the fingers; how far the head turns to the thing                                                            |
+| `pin`                 | in films       | What rests there is pinned ([Contacts](#contacts)) and stays whatever is changed later                                             |
 | `turn`                | 62             | `action.apply`, `turn_wheel`: degrees the wheel goes over to each side. A wheel with keys of its own takes the hands along instead |
 
 The answer has, for each hand, how many metres were missing. When something was, `stand_at` and
@@ -390,7 +393,63 @@ each hand goes to where the other really is.
 | `give`         | The `object` the first one holds goes into the other's hand                             |
 
 `approach: "none"` leaves both where they are, `until` says how long they hold. The answer tells
-where both stand, `touch_start` and `touch_end` (for sounds and looks), and what a hand was short.
+where both stand, its `pins` (hands that rest on the other are pinned to them, by default in films),
+`touch_start` and `touch_end` (for sounds and looks), and what a hand was short.
+
+### Contacts
+
+What a reach writes is right for the movement there is. Move the hips by 4 cm afterwards and the
+palms swim 4 cm over the table. A **pin** is a contact that lasts: for so many frames this hand is
+on that place, whatever keys, clips and polish do to the body. It is solved after them at every
+frame, in every picture and every export.
+
+`anim.pin {actor, parts, from, until}` holds parts where they are at `from`:
+
+| Parameter             | Default         | Meaning                                                                                                          |
+| --------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `parts`               |                 | `hand.L`, `hand.R`, `foot.L`, `foot.R`, `elbow.L`, `elbow.R`, `knee.L`, `knee.R`, `hips`; several at once        |
+| `object`              | the world       | The thing it is held to. The part goes along when that moves: a table that is pushed, a broom, a boat            |
+| `who`, `bone`         |                 | Somebody instead of a thing, and where on them (`chest`)                                                         |
+| `from`, `until`       | now, shot's end | The frames in which it is there                                                                                  |
+| `ease_in`, `ease_out` | 5               | Frames to get there before `from`, and to leave after `until`                                                    |
+| `at`, `point`         | `from`          | Another frame to take the place from, or the place itself: in the world, with `object` in the object's own space |
+| `turn`                | `keep`          | `keep` turned as it is, `flat` palm down or sole level, `free` held at a point only: a foot that rolls           |
+| `give`                | 1               | How far hips and back come along when the limb is too short. 0: only the limb                                    |
+| `shape`               |                 | Fingers meanwhile, such as `grip`                                                                                |
+
+- A limb is never stretched. Hips and back give way by up to about a third of a limb; what is still
+  missing is in the answer (`misses_m`, `misses_frames`), and `film.check {motion: true}` finds it
+  ([`pin_missed`](film-editing.md#checks)). Feet that are not pinned stay while the hips give way.
+- A part is at one place at a time: a new pin ends an older one of the same part where it begins.
+- Nothing can hang on itself. A hand cannot be pinned to the lantern it carries, nor two hands to
+  each other: pin the one who follows to the one who leads. Such a pin is refused with the way
+  round.
+- **A thing in both hands**: `desk.actor_hold` gives it to one hand, and `both_hands: true` pins the
+  other one to it. For a certain place on it use `anim.reach {hand, object, point, pin: true}` once
+  it is held. The thing follows the first hand, the second follows the thing.
+- **Written by themselves** in the project of a film, with `pin` elsewhere: by `anim.reach`,
+  `action.apply` with `reach`, `action.together` and `film.perform` for hands that rest on what they
+  touch (a hand that pats, claps or slides is left alone), by `anim.ground` and `mocap.retarget` for
+  the feet that stand. `action.apply {pin: true}` holds seat and feet where a clip ends, until the
+  shot does. Clips written as strips get none unless asked: a strip that is moved would leave them
+  behind.
+- `anim.pin_list` shows them and how far each stays short, `anim.pin_update` changes when they hold,
+  where and on what, `anim.pin_remove` takes them out. They are chosen by name (`hand.L@30`), part
+  or frame.
+
+What becomes of a pin when something else changes:
+
+| Change                                                     | The pin                                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| The thing is moved, keyed, pushed by a dolly, renamed      | Goes along with it                                                             |
+| `set.update`                                               | Stays: things keep their identity. Of a thing that goes, see the next line     |
+| The thing is removed                                       | Holds nothing any more; `film.check` says `pin_lost`                           |
+| `film.shot_time`, `film.trim`, other changes of scene time | Moves with the keys; what lies in frames that are cut goes                     |
+| A walk (`desk.actor_move`), a turn (`desk.actor_face`)     | Feet, knees, hips and hands on what does not come along let go as it begins    |
+| The hand takes the thing (`desk.actor_hold`)               | Ends there: the thing is in the hand now                                       |
+| `film.perform` does the scene anew                         | Pins in the scene's frames are made anew                                       |
+| The figure is duplicated, or taken into another project    | Comes along when it holds on to the figure itself or the world of that project |
+| `nla.bake`, `action.create_from {bake: true}`, glTF export | Baked: the clip has the limbs where the pin had them                           |
 
 ### Doors
 
@@ -703,13 +762,13 @@ out of date; a change that moves nothing is none. Then
 Each of these reads what is there when it runs, so what comes later in this table has to run again
 after a change to what comes before it. `film.perform` does all of it in this order by itself.
 
-| Step                  | Calls                                                                 | Made stale by                                                   | How you see it                                                            |
-| --------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1. Timing             | `film.shot_time`, `film.trim`, `anim.keys_retime`, `nla.strip_update` | The script, spoken lines                                        | `acting_outdated`, `places_outdated`                                      |
-| 2. Walks, clips, keys | `film.perform`, `action.apply`, `pose.*`, `mocap.retarget`            | Timing that did not take the keys along (`film.shot_time` does) | `acting_outdated`                                                         |
-| 3. Hands that reach   | `anim.reach`, `action.together`, `action.door`                        | Any change to the body's movement, or to the thing              | `acting_fault`, `hand_off_thing`                                          |
-| 4. Feet               | `anim.ground`                                                         | Any change to hips, legs or timing                              | `foot_slides`, `foot_sinks`, `foot_floats`                                |
-| 5. What swings        | `anim.follow_through`                                                 | Any change to what the body does, to timing, to the wind        | `swing_outdated`; mended by itself in the browser and in an exported film |
+| Step                  | Calls                                                                 | Made stale by                                                                          | How you see it                                                            |
+| --------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1. Timing             | `film.shot_time`, `film.trim`, `anim.keys_retime`, `nla.strip_update` | The script, spoken lines                                                               | `acting_outdated`, `places_outdated`                                      |
+| 2. Walks, clips, keys | `film.perform`, `action.apply`, `pose.*`, `mocap.retarget`            | Timing that did not take the keys along (`film.shot_time` does)                        | `acting_outdated`                                                         |
+| 3. Hands that reach   | `anim.reach`, `action.together`, `action.door`                        | Any change to the body's movement, or to the thing; not where a [pin](#contacts) holds | `acting_fault`, `hand_off_thing`, `pin_missed`                            |
+| 4. Feet               | `anim.ground`                                                         | Any change to hips, legs or timing                                                     | `foot_slides`, `foot_sinks`, `foot_floats`                                |
+| 5. What swings        | `anim.follow_through`                                                 | Any change to what the body does, to timing, to the wind                               | `swing_outdated`; mended by itself in the browser and in an exported film |
 
 `film.check {motion: true}` watches the result frame by frame and finds what the last column names
 for steps 3 to 5, and joints that snap, arms in bodies and people like statues besides
@@ -852,7 +911,9 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 - An action holds at most 1,000 channels and 200,000 keys, a track 500 strips, an object 100 tracks;
   `nla.bake` takes at most 20,000 frames at once.
 - A pose reached with constraints (a hand held by IK) is not in a clip: a clip holds the bones' own
-  values.
+  values. What a [pin](#contacts) holds is.
+- Pins are for people: hands, feet, elbows, knees and hips. Animals and rigs without the desk's
+  bones have none.
 - Bones of a clip that a rig does not have do nothing; the tool that places the strip names them.
 - Materials have no clips: their curves stay on the material.
 - Other tools read clips as they read keys: rigid bodies pushed by a clip, desk bakes, the layout
@@ -863,24 +924,25 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 
 `packages/core/src/clips` exports, besides the operators:
 
-| Function                                            | Gives                                                                                            |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `actionFromFCurves(doc, object, from, to, options)` | A clip of the object's own keys, exact. Data only: `doc.addAction(clip)` stores it               |
-| `bakeAction(doc, object, from, to, options)`        | A clip of what the object shows, one value a frame                                               |
-| `mirrorAction`, `reverseAction`, `scaleAction`      | A clip changed as a whole                                                                        |
-| `placeStrip(doc, object, action, options)`          | Puts a clip on an object as `nla.strip_add` does, and says what to warn about                    |
-| `pushDownKeys(doc, object, options)`                | The object's keys as a clip on a track                                                           |
-| `clipMotions(doc, match)`                           | What strips move, and between which frames: for whoever goes through the F-curves to find motion |
-| `applyClip(doc, actor, clip, options)`              | Acts a clip of the library, as `action.apply` does                                               |
-| `speechClip`, `strokeOf`, `strokeInWords`           | Strokes at their seconds as one clip; a stroke by its name, or by words for it                   |
-| `clipsForVerb`, `searchClips`, `libraryClip`        | Clips by a verb, by words, by id; `animalClip` … for animals                                     |
-| `followThrough`, `groundFeet`, `applyMotion`        | The operators of 'Life' as functions                                                             |
-| `reachWithHand`, `applyClipAt`, `goToReach`         | `anim.reach`, `action.apply` with `reach`, and the walk to where a thing is in reach             |
-| `actTogether`, `openDoor`                           | `action.together` and `action.door`                                                              |
-| `bonesOfPart(armature, part)`                       | The bones of a hand, an arm, the upper body …                                                    |
-| `slotsOf(bones, map)`                               | Which bone of a skeleton is which part of a body                                                 |
-| `importFile(doc, 'glb', data, {rigs: true})`        | A glTF file with its skeletons and their clips                                                   |
-| `importFile(doc, 'fbx', data, {files})`             | An FBX file with its skeletons, shapes and takes                                                 |
-| `fbxPictures(data)`, `fbxIsMotion(data)`            | The pictures an FBX file names but does not hold; whether it is a motion without a figure        |
-| `parseBvh`, `takeOfBvh`, `retargetMotion`           | The steps of `mocap.import` and `mocap.retarget`                                                 |
-| `hiddenChannels(doc, object)`                       | The keys that hide strips                                                                        |
+| Function                                                     | Gives                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `actionFromFCurves(doc, object, from, to, options)`          | A clip of the object's own keys, exact. Data only: `doc.addAction(clip)` stores it               |
+| `bakeAction(doc, object, from, to, options)`                 | A clip of what the object shows, one value a frame                                               |
+| `mirrorAction`, `reverseAction`, `scaleAction`               | A clip changed as a whole                                                                        |
+| `placeStrip(doc, object, action, options)`                   | Puts a clip on an object as `nla.strip_add` does, and says what to warn about                    |
+| `pushDownKeys(doc, object, options)`                         | The object's keys as a clip on a track                                                           |
+| `clipMotions(doc, match)`                                    | What strips move, and between which frames: for whoever goes through the F-curves to find motion |
+| `applyClip(doc, actor, clip, options)`                       | Acts a clip of the library, as `action.apply` does                                               |
+| `speechClip`, `strokeOf`, `strokeInWords`                    | Strokes at their seconds as one clip; a stroke by its name, or by words for it                   |
+| `clipsForVerb`, `searchClips`, `libraryClip`                 | Clips by a verb, by words, by id; `animalClip` … for animals                                     |
+| `followThrough`, `groundFeet`, `applyMotion`                 | The operators of 'Life' as functions                                                             |
+| `reachWithHand`, `applyClipAt`, `goToReach`                  | `anim.reach`, `action.apply` with `reach`, and the walk to where a thing is in reach             |
+| `addPins`, `pinContacts`, `pinsOf`, `movedPins`, `pinMisses` | Pins as data: made, made of contacts that rest, read, moved in time, measured                    |
+| `actTogether`, `openDoor`                                    | `action.together` and `action.door`                                                              |
+| `bonesOfPart(armature, part)`                                | The bones of a hand, an arm, the upper body …                                                    |
+| `slotsOf(bones, map)`                                        | Which bone of a skeleton is which part of a body                                                 |
+| `importFile(doc, 'glb', data, {rigs: true})`                 | A glTF file with its skeletons and their clips                                                   |
+| `importFile(doc, 'fbx', data, {files})`                      | An FBX file with its skeletons, shapes and takes                                                 |
+| `fbxPictures(data)`, `fbxIsMotion(data)`                     | The pictures an FBX file names but does not hold; whether it is a motion without a figure        |
+| `parseBvh`, `takeOfBvh`, `retargetMotion`                    | The steps of `mocap.import` and `mocap.retarget`                                                 |
+| `hiddenChannels(doc, object)`                                | The keys that hide strips                                                                        |

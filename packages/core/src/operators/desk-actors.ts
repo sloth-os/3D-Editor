@@ -21,7 +21,8 @@ import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
 import { FrameState } from '../eval/frame-state';
 import { gaitNamed } from '../clips/mocap/gait';
-import { partWords } from '../clips/pins';
+import { holdToo } from '../clips/act/hands';
+import { letGoOfCircles, partWords, pinsUntil } from '../clips/pins';
 import { swarmLamp } from '../fx/swarm';
 import { isFilm } from '../sets/space';
 import type { OperatorContext } from './context';
@@ -443,6 +444,12 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
         hand: z.enum(['right', 'left']).default('right').describe('Hand that holds it'),
         frame: frameSchema.describe('Frame the actor takes the prop'),
         release_frame: frameSchema.optional().describe('Frame the actor lets go (default: never)'),
+        both_hands: z
+          .boolean()
+          .default(false)
+          .describe(
+            'The other hand takes hold of it too, where it gets to it, and stays on it (anim.pin) until it is let go',
+          ),
         hang: z
           .boolean()
           .optional()
@@ -460,11 +467,25 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           release_frame: p.release_frame,
           hang: p.hang ?? (isFilm(ctx.doc) && heldUpright(ctx.doc.getObject(prop)!.name)),
         });
+        letGoOfCircles(ctx.doc, id, p.frame);
+        const other = p.both_hands
+          ? holdToo(ctx.doc, id, prop, {
+              hand: p.hand === 'left' ? 'right' : 'left',
+              frame: p.frame + Math.round(0.3 * ctx.doc.getScene().fps),
+              until: p.release_frame ?? pinsUntil(ctx.doc, p.frame),
+            })
+          : null;
         refreshAttached(ctx.doc, id);
+        if (other && other.misses > 0.03)
+          ctx.report(
+            'WARNING',
+            `The other hand stays ${Math.round(other.misses * 100)} cm short of it at frame ${other.frame}: turn or move the thing in the hand, or give the other hand its place (anim.reach with hand, object and point)`,
+          );
         for (const w of r.warnings) ctx.report('WARNING', w);
         warnLeftStrings(ctx, id, p.frame);
         return {
           ...named(ctx, id),
+          ...(other ? { pins: [other.pin] } : {}),
           prop: named(ctx, prop),
           constraint: r.constraint,
           bone: r.bone,
