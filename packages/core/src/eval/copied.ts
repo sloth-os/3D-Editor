@@ -6,14 +6,16 @@ import { isEmitterSystem } from '../fx/settings';
 import { storedEmitterSettings } from '../fx/tracks';
 import { frameInput } from './frame-input';
 import type { ShotScene } from './shot-scene';
+import { modifierDependencies } from '../modifiers/registry';
 
 /*
  * What is drawn of objects that are not seen themselves. A collection instance, a scatter, an emitter that lets leaves
  * fall and a crowd draw copies of other objects, which are often hidden or belong to another set. Of all that a shot
- * leaves out (eval/shot-scene.ts) these alone need their geometry.
+ * leaves out (eval/shot-scene.ts) these alone need their geometry, and what the modifiers of a surface that something
+ * is strewn over read: the instancer builds that surface once more, without what bends it (instancing/expand.ts).
  */
 
-/** What an object draws copies of, by ids or names: objects, collections, and what may be either. */
+/** What an object draws copies of, or reads to place them, by ids or names: objects, collections, and what may be either. */
 interface Sources {
   objects: string[];
   collections: string[];
@@ -26,6 +28,8 @@ function sourcesOf(o: ObjectData): Sources | null {
   if (!systems.length && !crowd && o.instance_type !== 'COLLECTION') return null;
   const out: Sources = { objects: [...(crowd?.bodies ?? [])], collections: [], things: [] };
   if (o.instance_type === 'COLLECTION' && o.instance_collection) out.collections.push(o.instance_collection);
+  if (systems.length && Array.isArray(o.modifiers))
+    out.objects.push(...o.modifiers.flatMap(modifierDependencies));
   for (const p of systems) {
     if (!p || typeof p !== 'object') continue;
     if (isEmitterSystem(p)) {
