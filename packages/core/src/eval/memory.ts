@@ -126,8 +126,8 @@ export const MODIFIER_BYTES_PER_RESULT_FACE = {
   OCEAN: 600,
   /** Boolean: faces of both operands. */
   BOOLEAN: 4000,
-  /** Remesh: REMESH_MEASURE measured; the grid's points come on top. */
-  REMESH: 1500,
+  /** Remesh: 1550 and 1585 measured (balls of 188,000 and 47,000 faces); the grid's points come on top. */
+  REMESH: 1600,
 } as const;
 
 /** Peak heap per face of the input (bytes): every modifier copies its input, most build its topology. */
@@ -155,7 +155,7 @@ export const MODIFIER_BYTES_PER_INPUT_FACE: Readonly<Record<string, number>> = {
   CURVE: 600,
   SHRINKWRAP: 600,
   HOOK: 400,
-  /** CORRECTIVE_MEASURE measured. */
+  /** 450–590 measured, and 230 in typed arrays. */
   CORRECTIVE_SMOOTH: 900,
   /** 197 measured. */
   BUILD: 200,

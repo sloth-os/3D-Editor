@@ -110,7 +110,8 @@ export function registerMeshSelectOperators(reg: OperatorRegistry): void {
     id: 'mesh.loop_to_region',
     label: 'Select Loop Inner-Region',
     description:
-      'Select the faces that the selected edge loops enclose: the smaller part, or the larger one.',
+      'Select the faces that the selected edge loops enclose: the smaller part, or the larger one, in every ' +
+      'connected body by itself.',
     schema: z.object({
       select_bigger: z.boolean().default(false).describe('Take the larger part instead of the smaller one'),
     }),
@@ -130,11 +131,11 @@ export function registerMeshSelectOperators(reg: OperatorRegistry): void {
     id: 'mesh.select_nth',
     label: 'Checker Deselect',
     description:
-      'Take elements out of the selection in a rhythm: along selected loops vertices or edges, over selected ' +
-      'faces by their steps from the first: nth stay, skip go.',
+      'Thin out the selection in a rhythm: nth stay, the next skip go. Vertices and edges count along the ' +
+      'selected loops, faces by their steps from the first.',
     schema: z.object({
-      skip: z.number().int().min(1).max(100000).default(1).describe('How many go'),
-      nth: z.number().int().min(1).max(100000).default(1).describe('How many stay between them'),
+      skip: z.number().int().min(1).max(100000).default(1).describe('How many go after them'),
+      nth: z.number().int().min(1).max(100000).default(1).describe('How many stay'),
       offset: z.number().int().min(-100000).max(100000).default(0).describe('Where the rhythm begins'),
     }),
     run: (ctx, t, p) => selectNth(t.mesh, t.selection, ctx.state.selectMode, p),
