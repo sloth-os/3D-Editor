@@ -8,7 +8,7 @@ import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases
 import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
-import { actorPosition, moveActor, turnActor, yawOf } from './locomotion';
+import { actorPosition, moveActor, turnActor, yawOf, type MoveResult } from './locomotion';
 import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from './types';
 
 /*
@@ -132,10 +132,15 @@ export function moveAlongPath(
     face_path?: boolean;
     end_pose?: string;
   },
-): { frame_end: number; length_m: number; frame_settled: number } {
+): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> {
   const r = moveActor(doc, actorId, points, o);
   refreshAttached(doc, actorId);
-  return { frame_end: r.frame_end, length_m: r.length_m, frame_settled: r.frame_settled };
+  return {
+    frame_end: r.frame_end,
+    length_m: r.length_m,
+    frame_settled: r.frame_settled,
+    frame_closed: r.frame_closed,
+  };
 }
 
 /** Keys the actor turning on the spot to facing_deg, or towards `target`, ending at `frame` after turn_frames (default 8). */

@@ -114,8 +114,16 @@ function part(c: FCurve | null, from: number, to: number, stored: number): Keyfr
 /** Has the last key of a part hold until the next part begins. */
 function held(keys: Keyframe[]): Keyframe[] {
   const last = keys[keys.length - 1];
+  const before = keys[keys.length - 2];
   const { easing: _e, ...rest } = last;
-  return [...keys.slice(0, -1), { ...rest, interpolation: 'CONSTANT' }];
+  // it comes to rest there, whichever way the next part goes on: a handle of its own accord would lean towards it
+  const flat: Partial<Keyframe> =
+    before?.interpolation === 'BEZIER' &&
+    before.value !== last.value &&
+    /^AUTO/.test(last.handle_left_type ?? 'AUTO_CLAMPED')
+      ? { handle_left_type: 'FREE', handle_left: [(before.frame - last.frame) / 3, 0] }
+      : {};
+  return [...keys.slice(0, -1), { ...rest, ...flat, interpolation: 'CONSTANT' }];
 }
 
 /** Takes out keys that say again what the one before them holds. */

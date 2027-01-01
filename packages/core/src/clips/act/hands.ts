@@ -117,10 +117,9 @@ export function goToReach(
   if (far < NEAR_M && turn < 12) return null;
   let frame = o.frame;
   if (far >= NEAR_M)
-    // (the turn begins once both feet stand: one that still closes the last step cannot step round as well)
+    // (the turn begins once both feet are down: one in the air cannot step round as well)
     frame = Math.ceil(
-      moveAlongPath(doc, f.meta.id, [[spot.at[0], spot.at[1], m[14]]], { frame_start: o.frame })
-        .frame_settled,
+      moveAlongPath(doc, f.meta.id, [[spot.at[0], spot.at[1], m[14]]], { frame_start: o.frame }).frame_closed,
     );
   const left = Math.abs(wrapDeg(f.yaw(frame) / DEG - spot.facing_deg));
   const turns = Math.round(

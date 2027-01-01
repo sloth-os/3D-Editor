@@ -400,8 +400,7 @@ export class PerformMoves {
   protected turn(p: Player, yaw: number, frame: number, text: string): void {
     const by = Math.abs(wrap(yaw - p.yaw));
     if (by < 0.1) return;
-    const steps = firstTurnTime(p.b.person ? 'humanoid' : 'quadruped', p.b.height, by);
-    const to = frame + this.frames(Math.max(0.3 + by * 0.18, steps));
+    const to = frame + this.frames(0.3 + by * 0.18);
     this.s.acts.push({ type: 'TURN', who: p.b.who, from: frame, to, text, yaw });
     p.yaw = wrap(yaw);
     p.free = Math.max(p.free, to);

@@ -20,7 +20,7 @@ function shot(idle = true, preset = 'amara'): { e: FilmEditor; id: string } {
   e.doc.updateScene({ fps: 24 });
   e.ok('character.create', { preset, name: 'Ann', location: [0, 0, 0] });
   const id = e.doc.resolveObject('Ann')!.id;
-  if (idle) e.ok('character.idle', { actor: 'Ann', from: 1, to: FRAMES });
+  if (idle) e.ok('character.idle', { character: 'Ann', from: 1, to: FRAMES });
   e.ok('object.camera_add', { name: 'Cam', location: [0, -6, 1], rotation: [Math.PI / 2, 0, 0] });
   e.ok('desk.shot_add', { name: 'A', frame_start: 1, frame_end: FRAMES, camera: 'Cam' });
   return { e, id };
@@ -74,7 +74,7 @@ const FAULTS: Record<FilmMotionCode, () => FilmEditor> = {
   },
   limb_through_body: () => {
     const { e } = shot();
-    e.ok('character.create', { preset: 'hale', name: 'Ben', location: [0.28, 0, 0] });
+    e.ok('character.create', { preset: 'grandpa', name: 'Ben', location: [0.28, 0, 0] });
     return e;
   },
   hand_off_thing: () => {
@@ -82,7 +82,7 @@ const FAULTS: Record<FilmMotionCode, () => FilmEditor> = {
     e.ok('mesh.primitive_cube_add', { size: 0.1, location: [0.9, -0.4, 0.9] });
     const cube = e.doc.listObjects().find((o) => o.name.startsWith('Cube'))!;
     e.doc.updateObject(cube.id, { name: 'Lantern' });
-    e.ok('desk.actor_hold', { actor: 'Ann', object: 'Lantern', frame: 30 });
+    e.ok('desk.actor_hold', { actor: 'Ann', prop: 'Lantern', frame: 30 });
     return e;
   },
   jumps_in_shot: () => {
@@ -108,7 +108,10 @@ describe('film.check {motion}', () => {
     it(`finds ${code}`, () => {
       const e = make();
       const found = watch(e).filter((f) => f.code === code);
-      expect(found, JSON.stringify(watch(e).map((f) => f.message))).toHaveLength(1);
+      // (two who stand in one another are both told)
+      expect(found, JSON.stringify(watch(e).map((f) => f.message))).toHaveLength(
+        code === 'limb_through_body' ? 2 : 1,
+      );
       const [f] = found;
       expect(f.severity).toBe(FILM_MOTION_SEVERITY[code]);
       expect(f.shot).toBe(filmTimeline(e.doc).shots[0].shot.id);
@@ -118,6 +121,7 @@ describe('film.check {motion}', () => {
       expect(f.frame).toBeLessThan(FRAMES);
       // what it tells to do can be done
       if (f.call) e.ok(f.call.operator, f.call.params);
+      if (code === 'stands_frozen') expect(watch(e).map((x) => x.code)).not.toContain(code);
     }, 30_000);
 
   it('has nothing against somebody who breathes, walks, turns and stops', () => {
@@ -141,6 +145,17 @@ describe('film.check {motion}', () => {
       expect(watch(e).map((f) => f.message)).toEqual([]);
     }
   }, 60_000);
+
+  it('has somebody without a face breathe as well', () => {
+    const e = filmEditor();
+    e.ok('desk.actor_add', { kind: 'man', name: 'Ann' });
+    e.ok('object.camera_add', { name: 'Cam', location: [0, -6, 1], rotation: [Math.PI / 2, 0, 0] });
+    e.ok('desk.shot_add', { name: 'A', frame_start: 1, frame_end: FRAMES, camera: 'Cam' });
+    const [f] = watch(e);
+    expect(f.code).toBe('stands_frozen');
+    e.ok(f.call!.operator, f.call!.params);
+    expect(watch(e).map((x) => x.message)).toEqual([]);
+  }, 30_000);
 
   it('leaves out who is tiny in the picture, and the shots nobody asked for', () => {
     const e = FAULTS.foot_slides();

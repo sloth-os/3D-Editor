@@ -522,17 +522,13 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
     };
   };
 
-  for (let i = 0; i < n; i++) {
-    const frame = from + i;
+  const T = b.joint('upper_arm.L')[2] - b.hipZ;
+  /** What the hands want at a frame, and where face and trunk turn for it. */
+  const aimsAt = (frame: number) => {
     const pose = f.under.at(frame);
     const was = posedBody(b, pose);
     const goals = [...hands.keys()].map((S) => ({ S, ...wanted(S, frame, was) }));
     const most = Math.max(...goals.map((g) => g.w));
-    for (const g of goals) strength.set(g.S, [...(strength.get(g.S) ?? []), g.w]);
-    if (most <= 0) {
-      poses.push({ rot: { ...pose.rot }, hips: pose.hips });
-      continue;
-    }
     // where to turn to: from where the hand would be to where it has to be, seen from the neck
     const eye = headOf(was.get('head')!);
     let [yaw, pitch, sum] = [0, 0, 0];
@@ -553,39 +549,70 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
     yaw = clamp((look * yaw) / sum, -40, 40);
     pitch = clamp((look * pitch) / sum, -28, 34);
     way = length3(way) > 1e-3 ? normalize3(way) : [0, -1, 0];
+    return { pose, was, goals, most, yaw, pitch, way };
+  };
+  type Aims = ReturnType<typeof aimsAt>;
+  /** How far the trunk bends for the arms to be long enough. */
+  const bendFor = ({ pose, was, goals, yaw, pitch, way }: Aims): Bend => {
     const bend: Bend = { lean: 0, twist: 0, drop: 0, ahead: 0, way };
+    if (help <= 0) return bend;
     let shown = bentPose(b, pose, was, bend, false, [yaw, pitch]);
-    const T = b.joint('upper_arm.L')[2] - b.hipZ;
-    if (help > 0)
-      for (let pass = 0; pass < 9; pass++) {
-        let any = 0;
-        for (const g of goals) {
-          if (g.w <= 0) continue;
-          const a = headOf(frameUnder(b, shown.posed, `upper_arm.${g.S}`));
-          const v = vsub(g.g.point, a);
-          const d = length3(v);
-          const e = (d - EASY * (b.armLen + 0.82 * touchOf(g.c) * b.handLen)) * g.w;
-          if (e <= 0) continue;
-          any = Math.max(any, e);
-          const share = 1 / goals.length;
-          const flat = (e * Math.hypot(v[0], v[1])) / d;
-          const down = (e * -v[2]) / d;
-          if (goals.length === 1) {
-            const more = (((0.35 * flat) / (0.11 * b.height)) * share) / DEG;
-            bend.twist = clamp(bend.twist - sideSign(g.S) * more, -20, 20);
-          }
-          bend.lean += ((0.75 * flat + 0.45 * Math.max(0, down)) / T / DEG) * share;
-          if (legs) {
-            bend.drop += 0.7 * Math.max(0, down) * share;
-            bend.ahead += 0.12 * flat * share;
-          }
+    for (let pass = 0; pass < 9; pass++) {
+      let any = 0;
+      for (const g of goals) {
+        if (g.w <= 0) continue;
+        const a = headOf(frameUnder(b, shown.posed, `upper_arm.${g.S}`));
+        const v = vsub(g.g.point, a);
+        const d = length3(v);
+        const e = (d - EASY * (b.armLen + 0.82 * touchOf(g.c) * b.handLen)) * g.w;
+        if (e <= 0) continue;
+        any = Math.max(any, e);
+        const share = 1 / goals.length;
+        const flat = (e * Math.hypot(v[0], v[1])) / d;
+        const down = (e * -v[2]) / d;
+        if (goals.length === 1) {
+          const more = (((0.35 * flat) / (0.11 * b.height)) * share) / DEG;
+          bend.twist = clamp(bend.twist - sideSign(g.S) * more, -20, 20);
         }
-        if (any < 0.002 * b.height) break;
-        bend.lean = Math.min(MAX_LEAN, bend.lean) * Math.min(1, help);
-        bend.drop = Math.min(MAX_DROP * b.legLen, bend.drop);
-        bend.ahead = Math.min(MAX_AHEAD * b.legLen, bend.ahead);
-        shown = bentPose(b, pose, was, bend, legs, [yaw, pitch]);
+        bend.lean += ((0.75 * flat + 0.45 * Math.max(0, down)) / T / DEG) * share;
+        if (legs) {
+          bend.drop += 0.7 * Math.max(0, down) * share;
+          bend.ahead += 0.12 * flat * share;
+        }
       }
+      if (any < 0.002 * b.height) break;
+      bend.lean = Math.min(MAX_LEAN, bend.lean) * Math.min(1, help);
+      bend.drop = Math.min(MAX_DROP * b.legLen, bend.drop);
+      bend.ahead = Math.min(MAX_AHEAD * b.legLen, bend.ahead);
+      shown = bentPose(b, pose, was, bend, legs, [yaw, pitch]);
+    }
+    return bend;
+  };
+  const bends = new Map<number, Bend>();
+  /** On its way a hand has the trunk come along from the start, not at once where the arm is at its end. */
+  const bendAt = (frame: number, a: Aims): Bend => {
+    if (a.most >= 1) return bendFor(a);
+    const { c } = a.goals.reduce((x, y) => (y.w > x.w ? y : x));
+    const edge = Math.round(frame < c.from ? c.from : c.to);
+    let whole = bends.get(edge);
+    if (!whole) bends.set(edge, (whole = bendFor(aimsAt(edge))));
+    const [lean, twist, drop, ahead] = [whole.lean, whole.twist, whole.drop, whole.ahead].map(
+      (x) => x * a.most,
+    );
+    return { lean, twist, drop, ahead, way: whole.way };
+  };
+
+  for (let i = 0; i < n; i++) {
+    const frame = from + i;
+    const aims = aimsAt(frame);
+    const { pose, was, goals, most, yaw, pitch } = aims;
+    for (const g of goals) strength.set(g.S, [...(strength.get(g.S) ?? []), g.w]);
+    if (most <= 0) {
+      poses.push({ rot: { ...pose.rot }, hips: pose.hips });
+      continue;
+    }
+    const bend = bendAt(frame, aims);
+    let shown = bentPose(b, pose, was, bend, legs && bend.lean !== 0, [yaw, pitch]);
     // a face that would dip into the thing stays back
     for (let pass = 0; pass < 3; pass++) {
       let deep = 0;

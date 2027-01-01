@@ -1,9 +1,11 @@
+import { filmShape } from '../character/blueprint';
+import { requireActor } from '../desk/characters/rig';
 import { attachSpans, HOLD_PREFIX } from '../desk/characters/attach';
 import { DeskScene, inPicture, projectPoint } from '../desk/layout';
 import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import { readBy } from '../eval/reads';
-import type { Vec3 } from '../math/types';
+import type { Mat4, Vec3 } from '../math/types';
 import { length3, normalize3 } from '../math/vec3';
 import { filmCall, type FilmCall } from './calls';
 import type { FilmFinding, FilmSeverity } from './checks';
@@ -60,6 +62,8 @@ const LIMITS = {
   jumpTimes: 4,
   /** A thing goes so far to a hand that takes it (m). */
   leap: 0.06,
+  /** Metres a thing flies to a hand further than the hand comes for it. */
+  flies: 0.3,
   /** Nobody moves for longer than this (s) by more than that (m); only people this large in the picture count. */
   still: 1.5,
   stir: 0.0012,
@@ -144,8 +148,20 @@ function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
   let run: { a: number; way: number; foot: number } | null = null;
   const end = (b: number): void => {
     // (for a moment, as it touches down or leaves, a foot is on its way)
-    if (run && run.way > LIMITS.slide * size && (b - run.a + 1) / fps > LIMITS.moment)
-      slides.push({ a: run.a, b, way: run.way, foot: run.foot, all: true });
+    if (run && run.way > LIMITS.slide * size && (b - run.a + 1) / fps > LIMITS.moment) {
+      // a foot that is down all the while goes as far as it gets from there, not the sum of its trembling
+      for (let k = 0; k < count; k++) {
+        let far = 0;
+        for (let j = run.a; j <= b && far < run.way; j++)
+          far = Math.max(far, slip(spell[run.a - 1].feet[k], spell[j].feet[k], size) ?? Infinity);
+        if (far < run.way) [run.way, run.foot] = [far, k];
+      }
+      // (on its tips it leaves, and the other one takes the weight)
+      const [heel, , toe] = spell[b].feet[run.foot].at;
+      const tips = heel[2] - toe[2] > 0.06 * size;
+      if (run.way > (tips ? LIMITS.drag : LIMITS.slide) * size)
+        slides.push({ a: run.a, b, way: run.way, foot: run.foot, all: true });
+    }
     run = null;
   };
   for (let i = 1; i < spell.length; i++) {
@@ -179,8 +195,7 @@ function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
       if (a >= 0)
         for (let j = a + edge + 1; j < i - edge; j++)
           way = Math.max(way, slip(spell[a + edge].feet[k], spell[j].feet[k], size) ?? 0);
-      if (way > LIMITS.drag * size)
-        slides.push({ a, b: i - 1, way, foot: k, all: false });
+      if (way > LIMITS.drag * size) slides.push({ a, b: i - 1, way, foot: k, all: false });
       a = -1;
     }
   }
@@ -375,6 +390,7 @@ function bodyFaults(f: SeenFigure, spell: SeenAt[], name: (id: string) => string
 
 /** Everybody in a picture stands still for too long: even who listens breathes. */
 function frozenFault(
+  doc: SceneDoc,
   figures: readonly SeenFigure[],
   [from, to]: [number, number],
   fps: number,
@@ -406,6 +422,10 @@ function frozenFault(
   }
   if (!best) return null;
   const who = at.get(best[0])!.map((x) => x.f.name);
+  const first = at.get(best[0])![0].f.id;
+  // (mannequins and animals have no face that could idle)
+  const idles = !!filmShape(requireActor(doc, first).film ?? '');
+  const span = { from: best[0], to: best[1] };
   return {
     code: 'stands_frozen',
     by: best[1] - best[0],
@@ -415,10 +435,16 @@ function frozenFault(
     message:
       `${who.join(' and ')} ${who.length > 1 ? 'do' : 'does'} not move at all ` +
       `for ${((best[1] - best[0]) / fps).toFixed(1)} s, not even breathing`,
-    fix: 'character.idle lets them breathe, blink and shift their look',
-    call: filmCall('character.idle', { actor: who[0], from: best[0], to: best[1] }),
+    fix: idles
+      ? 'character.idle lets them breathe, blink and shift their look'
+      : 'anim.noise with the preset alive lets them breathe',
+    call: idles
+      ? filmCall('character.idle', { character: who[0], ...span })
+      : filmCall('anim.noise', { objects: [who[0]], preset: 'alive', ...span }),
   };
 }
+
+const placeOf = (m: Mat4 | null | undefined): Vec3 | null => (m ? [m[12], m[13], m[14]] : null);
 
 /** Things that leap to a hand that takes them, or away from one that lets go. */
 function* thingFaults(doc: SceneDoc, desk: DeskScene, s: FilmShot): Generator<void, Fault[]> {
@@ -432,11 +458,37 @@ function* thingFaults(doc: SceneDoc, desk: DeskScene, s: FilmShot): Generator<vo
       holds.flatMap((h) => [Math.ceil(h.grab), Math.ceil(h.release)]).filter((f) => f > from && f <= to),
     );
     const within = readBy(doc, [o.id]);
-    for (const frame of frames) {
-      const [a, b, c, d] = [frame - 2, frame - 1, frame, frame + 1].map((f) => {
-        const m = new FrameState(doc, f, null, { within }).world(o.id);
-        return m ? ([m[12], m[13], m[14]] as Vec3) : null;
+    for (const h of holds) {
+      if (!(h.start < h.grab && h.start >= from && h.grab <= to)) continue;
+      const states = [h.start - 1, h.start, h.grab].map((f) => new FrameState(doc, f, null, { within }));
+      const [before, start, end] = states.map((x) => placeOf(x.world(o.id)));
+      const [there, grabs] = states
+        .slice(1)
+        .map((x) => placeOf(x.boneMatrix(h.constraint.target!, h.constraint.subtarget)?.matrix));
+      const view = desk.camera(s.shot.camera!, h.grab);
+      yield;
+      if (!before || !start || !end || !there || !grabs || !view || !inPicture(projectPoint(view, end)))
+        continue;
+      // what is thrown comes by itself
+      const moving = length3(minus(start, before)) > LIMITS.leap / 2;
+      const flies = length3(minus(end, start)) - length3(minus(grabs, there));
+      if (moving || flies < LIMITS.flies) continue;
+      const who = doc.getObject(h.constraint.target!)?.name ?? 'somebody';
+      out.push({
+        code: 'hand_off_thing',
+        by: flies,
+        frame: h.start,
+        from: h.start,
+        to: h.grab,
+        at: end,
+        message: `${o.name} flies ${cm(flies)} through the air to the hand of ${who}`,
+        fix: `Let the hand come for it first: anim.reach {"actor": "${who}", "object": "${o.name}", "frame": ${h.grab}}, then desk.actor_hold again`,
       });
+    }
+    for (const frame of frames) {
+      const [a, b, c, d] = [frame - 2, frame - 1, frame, frame + 1].map((f) =>
+        placeOf(new FrameState(doc, f, null, { within }).world(o.id)),
+      );
       const view = desk.camera(s.shot.camera!, frame);
       yield;
       if (!a || !b || !c || !d || !view || !inPicture(projectPoint(view, c))) continue;
@@ -452,7 +504,7 @@ function* thingFaults(doc: SceneDoc, desk: DeskScene, s: FilmShot): Generator<vo
         to: frame,
         at: c,
         message: `${o.name} leaps ${cm(leap)} at once where the hand of ${who} takes it or lets it go`,
-        fix: `Let the hand be at it at that frame: anim.reach {"actor": "${who}", "frame": ${frame}} with the thing as its goal`,
+        fix: `Let the hand be at it at that frame: anim.reach {"actor": "${who}", "object": "${o.name}", "frame": ${frame}}, then desk.actor_hold again`,
       });
     }
   }
@@ -499,7 +551,7 @@ export function* motionSteps(doc: SceneDoc, o: MotionCheckOptions = {}): Generat
       }
       faults.push(...kinds.values());
     }
-    const frozen = frozenFault(motion.figures, motion.frames, fps);
+    const frozen = frozenFault(doc, motion.figures, motion.frames, fps);
     if (frozen) faults.push(frozen);
     faults.push(...(yield* thingFaults(doc, desk, s)));
     for (const x of faults)

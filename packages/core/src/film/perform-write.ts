@@ -1,5 +1,6 @@
 import { applyPose, cutActor, faceTo, lookAt, refreshAttached } from '../desk/characters';
 import { isHumanoidKind } from '../desk/characters/kinds';
+import { handsOnHead, steadyHead } from '../desk/characters/attach';
 import { carriedBeside, hangingOf, hasHandle } from '../desk/characters/handles';
 import { moveActor } from '../desk/characters/locomotion';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
@@ -23,6 +24,7 @@ import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
 import type { ActingFault, SceneTouch } from '../doc/film-types';
 import type { FCurve } from '../doc/types';
+import type { Vec3 } from '../math/types';
 import { roleActor } from './stage-shots';
 
 /*
@@ -38,7 +40,10 @@ const SWAY = 0.3;
 const LOOKED = 16;
 /** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
 const REACHES_S = 0.5;
-const COMES_UP_S = 0.4;
+const COMES_UP_S = 0.55;
+/** Seconds from where a body has arrived until both feet are down. */
+const CLOSES_S = 0.5;
+const BRISK_MPS = 1.3;
 const HAS_IT_M = 0.08;
 const BONES_MOVE = /^pose\.bones\[.+\]\.(?:location|rotation_euler)$/;
 /** What a cut ends: the way somebody goes and how their bones move, not whom they look at or what they hold. */
@@ -74,6 +79,8 @@ class BodyRun {
   free: number;
   /** From here on their hands are free: after a walk the feet still close the last step. */
   hands: number;
+  /** The frame from which they can turn, after a walk: both feet are down. */
+  down: number | null = null;
   shown = true;
   /** They are here since a cut: what they do then begins with it. */
   sudden = true;
@@ -186,7 +193,9 @@ export class PerformWriter {
     const { doc, times } = this;
     const { p, person } = r;
     const id = p.actor;
-    const from = Math.max(a.type === 'DOOR' ? r.hands : r.free, a.from);
+    const free = a.type === 'DOOR' ? r.hands : a.type === 'TURN' ? (r.down ?? r.free) : r.free;
+    const from = Math.max(free, a.from);
+    r.down = null;
     this.tried(p, a, () => {
       if (!r.waits) this.idle(r, from);
       r.waits = false;
@@ -194,13 +203,17 @@ export class PerformWriter {
         case 'WALK': {
           const w = moveActor(doc, id, a.points, {
             frame_start: from,
-            frame_end: Math.max(from + 4, a.to),
+            frame_end: Math.max(
+              from + 4,
+              this.turnsThen(a) ? a.to - this.hurry(id, a.points, from, a.to) : a.to,
+            ),
             gait: person && !a.backwards ? a.gait : 'auto',
             end_pose: 'stand',
             ...(a.backwards ? { face_path: false } : {}),
           });
           refreshAttached(doc, id);
           r.free = Math.ceil(w.frame_settled);
+          r.down = Math.ceil(w.frame_closed);
           r.stance = 'stand';
           r.hands = Math.min(r.free, Math.ceil(w.frame_end) + Math.round(ARRIVES_S * times.fps));
           r.sudden = false;
@@ -220,11 +233,12 @@ export class PerformWriter {
           r.sudden = true;
           return;
         case 'TURN': {
-          // once the last step of a walk is made: a foot that closes it cannot step round as well
+          // once the last step of a walk is made: a foot in the air cannot step round as well
           const to = from + (a.to - a.from);
+          // (the body need not come upright from the walk before: no steps are laid over a pose that is under way)
+          this.rest(id, from);
           this.turn(id, a.yaw, from, to);
-          r.free = Math.max(r.free, to);
-          r.hands = Math.max(r.hands, to);
+          r.free = r.hands = to;
           r.sudden = false;
           return;
         }
@@ -244,6 +258,25 @@ export class PerformWriter {
       r.sudden = false;
       r.hands = r.free;
     });
+  }
+
+  /** Whether somebody turns to something where a walk ends. */
+  private turnsThen(walk: Act): boolean {
+    const next = this.acts.find(
+      (a) => a !== walk && a.who === walk.who && WHOLE.has(a.type) && a.from >= walk.to,
+    );
+    return next?.type === 'TURN' && next.from <= walk.to + CLOSES_S * this.times.fps;
+  }
+
+  /** Frames somebody comes earlier to have closed their last step when they turn, without having to rush. */
+  private hurry(id: string, points: readonly Vec3[], from: number, to: number): number {
+    const { fps } = this.times;
+    const m = new FrameState(this.doc, from).world(id)!;
+    const way = [[m[12], m[13]], ...points];
+    const metres = way.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - way[i][0], p[1] - way[i][1]), 0);
+    const seconds = (to - from) / fps;
+    const least = metres / Math.max(BRISK_MPS, (1.2 * metres) / seconds);
+    return Math.round(Math.max(0, Math.min(CLOSES_S, seconds - least)) * fps);
   }
 
   /** Two do something with each other. */
@@ -318,6 +351,7 @@ export class PerformWriter {
       const over = (k: { frame: number }): boolean => k.frame > frame + 1e-3 && k.frame <= this.span.to;
       if (!c.keyframes.some(over)) continue;
       const before = cutCurve(c, Math.min(frame - 1, c.keyframes[0].frame), frame).keyframes;
+      if (!before.length) continue;
       // (a key before the next scene's holds its value up to there)
       const held = before.map((k, i) =>
         i === before.length - 1 ? { ...k, interpolation: 'CONSTANT' as const } : k,
@@ -488,7 +522,7 @@ export class PerformWriter {
     const { fps } = this.times;
     const come = Math.max(4, Math.round((REACHES_S * fps) / a.speed));
     const there = a.from + come;
-    // (a back that bent for it does not come up in an instant)
+    // (a back that bent for it, and an arm that reached high, take their time to come back)
     const go = a.at?.back ? Math.max(Math.round(COMES_UP_S * fps), a.to - there - 2) : come;
     const until = a.at?.back ? there + 2 : Math.max(there + 2, a.to - come);
     const { hands } = reachWithHand(this.doc, id, {
@@ -604,6 +638,10 @@ export class PerformWriter {
     const { doc, span, times, k } = this;
     const begins = p.frame ?? times.start;
     const looks = acts.filter((a) => a.type === 'LOOK');
+    // (once all looks are there: one that has not ended yet would come up again after the hands)
+    const held = p.face
+      ? looks.flatMap((a) => handsOnHead(doc, p.actor, Math.round(a.from), Math.min(a.to, span.to)))
+      : [];
     looks.forEach((a, i) => {
       const next = looks[i + 1];
       if (next && next.from - a.from < 3) return;
@@ -614,6 +652,7 @@ export class PerformWriter {
       this.tried(p, a, () => this.look(p, a, from, lets ? Math.max(a.to, a.from + 4) : null, first));
     });
     if (!p.face) return;
+    steadyHead(doc, p.actor, held);
     const faces = acts.filter((a) => a.type === 'FACE');
     faces.forEach((a, i) => {
       const next = faces[i + 1];
@@ -655,6 +694,7 @@ export class PerformWriter {
     lookFace(doc, p.actor, {
       ...(target.type === 'POINT' ? { point: target.at, along: p.aboard } : { target: id! }),
       head: a.head,
+      steady: false,
       from,
       ...(to === null ? {} : { to }),
       ...(already ? { blink: false } : {}),
