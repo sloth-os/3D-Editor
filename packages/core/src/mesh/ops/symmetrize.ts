@@ -14,6 +14,7 @@ import {
   pushTo,
   removeUnusedAmong,
   reverseFace,
+  UnionFind,
   vpos,
   writeFaces,
 } from './util';
@@ -22,10 +23,27 @@ export type SymmetrizeDirection =
   'NEGATIVE_X' | 'POSITIVE_X' | 'NEGATIVE_Y' | 'POSITIVE_Y' | 'NEGATIVE_Z' | 'POSITIVE_Z';
 
 /**
+ * The faces in the mirror plane less those that close the source half there: between both halves they
+ * would be a wall inside the body.
+ */
+function withoutCaps(inPlane: readonly FaceRec[], source: readonly FaceRec[]): FaceRec[] {
+  const edgesOf = (r: FaceRec): string[] => r.v.map((v, i) => edgeKey(v, r.v[(i + 1) % r.v.length]));
+  const half = new Set(source.flatMap(edgesOf));
+  const parts = new UnionFind(inPlane.length);
+  const at = new Map<string, number[]>();
+  inPlane.forEach((r, i) => edgesOf(r).forEach((k) => pushTo(at, k, i)));
+  for (const l of at.values()) for (const i of l) parts.union(l[0], i);
+  const stands = new Set<number>();
+  for (const [k, l] of at) if (l.length === 1 && !half.has(k)) stands.add(parts.find(l[0]));
+  return inPlane.filter((_, i) => stands.has(parts.find(i)));
+}
+
+/**
  * Symmetrize (Blender Mesh › Symmetrize): the selected faces (all faces when none are selected)
  * are cut at the mirror plane through the object origin, the half on the target side is deleted
  * and replaced by a mirrored copy of the source half (NEGATIVE_X copies −X onto +X, ...).
- * Vertices within `threshold` of the plane are snapped onto it and shared by both halves.
+ * Vertices within `threshold` of the plane are snapped onto it and shared by both halves. A half that is
+ * closed in the plane is opened there, so the body is closed without a wall inside.
  */
 export function symmetrize(
   src: MeshData,
@@ -66,6 +84,8 @@ export function symmetrize(
   const sideNow = (v: number) => (v < nv ? side(v) : 0);
   const out: FaceRec[] = [];
   const sourceFaces: FaceRec[] = [];
+  /** Faces in the mirror plane: there once, without an image. */
+  const inPlane: FaceRec[] = [];
   allFaceRecs(m).forEach((rec, f) => {
     if (!inSel(faceFrom[f])) {
       out.push(rec);
@@ -74,11 +94,9 @@ export function symmetrize(
     // (a face that could not be cut goes where most of it is)
     const at = Math.sign(rec.v.reduce((sum, v) => sum + (v < nv ? dist[v] : 0), 0));
     if (at < 0) return;
-    const kept = { ...rec, sel: true };
-    out.push(kept);
-    // a face in the mirror plane is there once
-    if (rec.v.some((v) => sideNow(v) !== 0)) sourceFaces.push(kept);
+    (rec.v.some((v) => sideNow(v) !== 0) ? sourceFaces : inPlane).push({ ...rec, sel: true });
   });
+  out.push(...sourceFaces, ...withoutCaps(inPlane, sourceFaces));
   // Mirror the source half. With a partial selection, mirrored vertices that land on vertices of
   // the remaining (unselected) geometry on the target side are welded to them.
   const cell = Math.max(threshold * 2, 1e-6);

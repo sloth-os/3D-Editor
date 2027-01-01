@@ -730,7 +730,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
     id: 'mesh.symmetrize',
     label: 'Symmetrize',
     description:
-      'Make the mesh symmetric across a local axis plane through the object origin: the selected faces (all if none) are cut at the plane and the source half is mirrored onto the other side (NEGATIVE_X copies -X onto +X, ...). Vertices within threshold of the plane are merged.',
+      'Make the mesh symmetric across a local axis plane through the object origin: the selected faces (all if none) are cut at the plane and the source half is mirrored onto the other side (NEGATIVE_X copies -X onto +X, ...). Vertices within threshold of the plane are merged, and a half that is closed in the plane is opened there, so no wall is left inside.',
     schema: z.object({
       direction: z
         .enum(['NEGATIVE_X', 'POSITIVE_X', 'NEGATIVE_Y', 'POSITIVE_Y', 'NEGATIVE_Z', 'POSITIVE_Z'])

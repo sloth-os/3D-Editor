@@ -83,6 +83,21 @@ describe('faces that are there already', () => {
     }
   });
 
+  it('stay on a hull as bent quads, which it has as two triangles', () => {
+    // a cube with one corner of its top bulging out a little
+    const m = createCube();
+    const top = m.positions.findIndex((x, i) => i % 3 === 2 && x > 0);
+    m.positions[top] *= 1.01;
+    for (const deleteUnused of [true, false]) {
+      const r = convexHullOf(m, selectAllElements(m), { deleteUnused });
+      expect(validateMesh(r.mesh)).toEqual([]);
+      const keys = r.mesh.faces.map((f) => [...f].sort().join());
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(r.hull_faces).toBe(r.selection.faces.size);
+      for (const f of m.faces) expect(keys).toContain([...f].sort().join());
+    }
+  });
+
   it('are replaced on a hull when they look inwards', () => {
     const cube = createCube();
     cube.faces = cube.faces.map((f, i) => (i === 2 ? f.slice().reverse() : f));
@@ -125,6 +140,28 @@ describe('symmetrize', () => {
     });
     const r = symmetrize(m, selectionFromFaces(m, [0]), 'NEGATIVE_X');
     expect(validateMesh(r.mesh)).toEqual([]);
+  });
+
+  it('opens a half that is closed in the middle, and keeps a wall that stands there', () => {
+    const half = bisect(withPlainTexture(createCube()), emptySelection(), {
+      co: [0, 0, 0],
+      no: [1, 0, 0],
+      fill: true,
+      clearOuter: true,
+    }).mesh;
+    const r = symmetrize(half, emptySelection(), 'NEGATIVE_X');
+    expectSound(r.mesh, true);
+    expect(totalArea(r.mesh)).toBeCloseTo(24, 9);
+    // a sheet in the mirror plane with a shelf on one side
+    const wall = createMesh({
+      positions: [0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 2, 0, 0, 2, -1, 0, 1, -1, 1, 1],
+      faces: [
+        [0, 1, 2, 3],
+        [3, 2, 4, 5],
+        [3, 6, 7, 2],
+      ],
+    });
+    expect(symmetrize(wall, emptySelection(), 'NEGATIVE_X').mesh.faces).toHaveLength(4);
   });
 
   it('warns when the image lies over faces that were not selected', () => {

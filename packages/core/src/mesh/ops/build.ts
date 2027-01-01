@@ -18,6 +18,7 @@ import {
   orientationVote,
   planeBasis,
   polygonNormal,
+  pushTo,
   removeUnusedAmong,
   requireNonEmpty,
   vpos,
@@ -251,25 +252,35 @@ export function convexHullOf(
   );
   if (number.some((f) => f.some((v) => v === undefined)))
     throw new Error('The hull could not be built on the vertices');
-  const hullAt = new Map((number as number[][]).map((f, i) => [cornerKey(f), i]));
+  const skin = number as number[][];
+  const skinAt = new Map<number, number[]>();
+  skin.forEach((f, h) => f.forEach((v) => pushTo(skinAt, v, h)));
+  /** The faces of the hull that a face of the mesh covers, also as triangles of a bent quad; else none. */
+  const coveredBy = (face: readonly number[]): number[] => {
+    const corners = new Set(face);
+    const found = [...new Set(face.flatMap((v) => skinAt.get(v) ?? []))].filter((h) =>
+      skin[h].every((v) => corners.has(v)),
+    );
+    return found.reduce((n, h) => n + skin[h].length - 2, 0) === face.length - 2 ? found : [];
+  };
   let base = cloneMesh(src);
   const chosen = new Set(verts);
-  const used = new Set((number as number[][]).flat());
+  const used = new Set(skin.flat());
   let keep = new Map<number, number>(verts.map((v) => [v, v]));
   const tidy = opts.deleteUnused ?? true;
   /** Faces of the mesh that are faces of the hull, and the hull's faces that are not needed for it. */
   const there = new Set<number>();
   const covered = new Set<number>();
   src.faces.forEach((f, i) => {
-    const h = f.every((v) => chosen.has(v)) ? hullAt.get(cornerKey(f)) : undefined;
-    if (h === undefined) return;
+    const on = f.every((v) => chosen.has(v)) ? coveredBy(f) : [];
+    if (!on.length) return;
     const n = faceNormalRaw(src, i);
-    const out = hull.normals[h];
+    const out = hull.normals[on[0]];
     // (one that looks inwards is replaced)
     if (tidy && n[0] * out[0] + n[1] * out[1] + n[2] * out[2] <= 0) return;
-    if (tidy && covered.has(h)) return;
+    if (tidy && on.some((h) => covered.has(h))) return;
     there.add(i);
-    covered.add(h);
+    for (const h of on) covered.add(h);
   });
   const likeSrc = src.faces.findIndex((f) => f.every((v) => chosen.has(v)));
   if (tidy) {
@@ -287,9 +298,7 @@ export function convexHullOf(
     );
     keep = new Map(verts.map((v) => [v, remap[v]]));
   }
-  const loops = (number as number[][])
-    .filter((_, h) => !covered.has(h))
-    .map((f) => f.map((v) => keep.get(v)!));
+  const loops = skin.filter((_, h) => !covered.has(h)).map((f) => f.map((v) => keep.get(v)!));
   const like =
     likeSrc < 0 ? null : { mat: src.faceMaterials[likeSrc] ?? 0, smooth: src.faceSmooth[likeSrc] ?? false };
   const scale = textureScale(src, likeSrc < 0 ? null : likeSrc);
