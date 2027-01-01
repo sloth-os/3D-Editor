@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SceneDoc, createEditorState, createOperatorRegistry, exportScene } from '@3d-editor/core';
-import { PLAIN, changedFraction, newProject, viewportShot } from './helpers';
+import { PLAIN, changedFraction, newProject, viewportCentre, viewportShot } from './helpers';
 
 /*
  * What a film looks like, made by hand (docs/film-interface.md) in a real browser, on a wide screen and on
@@ -112,21 +112,26 @@ for (const [title, viewport] of [
       const errors: string[] = [];
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
       await start(page);
+      // (from near by: the middle of the viewport, which Adjust Last Operation leaves free, is all cube)
       await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
       if (narrow(page)) await page.getByTestId('bottom-tab-properties').click();
       await page.getByTestId('prop-tab-world').click();
       const snow = page.getByTestId('world-ground-snow');
       await expect(snow).toHaveText('0');
-      const bare = await viewportShot(page);
+      const bare = await viewportCentre(page);
       await run(page, 'world.ground_set', { snow: 1 });
       await expect(snow).toHaveText('1');
       await expect
-        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .poll(async () => changedFraction(bare, await viewportCentre(page), undefined, 20), {
+          timeout: 60_000,
+        })
         .toBeGreaterThan(0.01);
       await fits(page, 'prop-content-world');
       await run(page, 'world.ground_set', { remove: true });
       await expect
-        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .poll(async () => changedFraction(bare, await viewportCentre(page), undefined, 20), {
+          timeout: 60_000,
+        })
         .toBeLessThan(0.005);
 
       await run(page, 'film.script_set', { text: 'EXT. MEADOW - DAY\n\nThe wind in the grass.\n' });
