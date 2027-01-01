@@ -397,6 +397,10 @@ export interface LookSettings {
   /** −1 cool … 1 warm, and −1 green … 1 magenta. */
   temperature: number;
   tint: number;
+  /** How much of the sky's light the things in its way keep off (0…1; absent: 1). */
+  sky_shade?: number;
+  /** How far the small shade in folds and where things touch reaches, in metres (0: none; absent: 0.3). */
+  contact_shade?: number;
 
   // lens (scene-linear)
   /** Glow of bright areas: its strength (0…1), the brightness it starts at and its reach (share of the height). */

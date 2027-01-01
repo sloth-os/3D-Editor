@@ -18,7 +18,7 @@ import {
   sampleEnvironmentLighting,
   type ProbeFace,
 } from './env-light';
-import type { RenderBuffers } from '../mesh/render-buffers';
+import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
 import { SceneEvaluator, type EvaluatedScene } from '../eval/evaluate';
 import { evaluatedBounds } from '../io/common';
 import { renderItems, type RenderItem } from '../eval/renderables';
@@ -64,9 +64,25 @@ import {
   BOUNCE_CELLS_DRAFT,
   BounceField,
   bouncePatches,
+  shiningPatches,
+  BOUNCE_WAYS,
+  skyPatches,
+  PATCH,
+  type SkyReturn,
   type BounceLight,
   type CoarsePass,
+  type Shining,
 } from './film-bounce';
+import { Walls, wallBytes } from './film-walls';
+import {
+  SkyPlaces,
+  SkyShade,
+  skyShadeBytes,
+  skyGlows,
+  skyParts,
+  type SkyCasters,
+  type SkyMaps,
+} from './film-sky-shade';
 import { FilmShader, filmSurface, type Toon } from './film-shade';
 import { drawInk, inkBytes, type InkLines } from './film-ink';
 import { addBeams, airBytes, AIR_GRID, mistShare, mistToSky, type BeamLight } from './film-air';
@@ -314,6 +330,8 @@ export interface SoftwareRenderOptions {
    * camera moves (film-shadows.ts). `shadowFit` is not needed and does nothing then.
    */
   filmLight?: 'draft' | 'standard' | 'high';
+  /** RASTER with `filmLight`: how much of the sky's light the things in its way keep off (0 to 1, default 1). */
+  skyShade?: number;
   /**
    * RASTER: world-space box the sun shadow map covers (else fitted to what the view shows). Pass
    * the same box for every frame of a shot so the map does not move (no shadow swimming).
@@ -949,6 +967,8 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   let shadowMaps: (ShadowMap | null)[] | null = null;
   /** Light that lit surfaces give back (`filmLight`). */
   let bounce: BounceField | null = null;
+  /** How much of the light of the sky arrives (`filmLight`). */
+  let skyShade: SkyShade | null = null;
   /** World lighting of a rasterizer (the main view and the reflection probe faces). */
   const light = (ras: Rasterizer) => {
     if (!lights) return;
@@ -958,6 +978,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.patterns = lights.patterns;
     ras.shadowMaps = shadowMaps;
     ras.bounce = bounce;
+    ras.skyShade = skyShade;
     const boost = lights.studio ? 0.03 : 0;
     ras.ambient = env
       ? [0, 0, 0]
@@ -1102,8 +1123,39 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     // alpha-blended and glass surfaces last, back to front
     ras.flushTransparent();
   };
-  // shadow maps of the suns (the sky's included) and spot lights (`shadows`; never the studio rig)
+  /** What does not stand still in the film; worked out when something asks. */
+  const moving = asFilm ? movingItems(doc, draws) : new Set<RenderItem>();
+  /** Surface colours under an even white light, without the lamps' own glowing parts. */
+  const coarse =
+    (lamp: Vec3 | null, steady = false): CoarsePass =>
+    (v, w, h) => {
+      const ras = new Rasterizer(w, h, v);
+      ras.mode = SHADE_MATERIAL;
+      ras.sortTriangles = false;
+      ras.lodCells = PROBE_LOD_CELLS;
+      ras.ambient = [1, 1, 1];
+      ras.asLight = true;
+      ras.bufferCache = RENDER_BUFFERS;
+      ras.worldCache = worldCache;
+      const key = new Float32Array(w * h);
+      const normal = new Float32Array(w * h * 3);
+      ras.pixels = { width: w, height: h, key, normal, object: null };
+      for (const d of draws)
+        if (!d.wet && !(lamp && d.mats.some(glows)) && !(steady && moving.has(d.o))) drawItem(ras, d);
+      return { key, normal, color: ras.color };
+    };
   const shadowMode = opts.shadows ?? false;
+  /** How much of the shade from the sky is taken: none where nothing throws shadows. */
+  const shadeOf =
+    asFilm && !lights?.studio && shadowMode === 'scene' && scene.render.use_shadows !== false
+      ? Math.min(1, Math.max(0, opts.skyShade ?? 1))
+      : 0;
+  // shadow maps of the suns (the sky's included) and spot lights (`shadows`; never the studio rig)
+  /** What gives light back (film-bounce.ts). */
+  let patches: Float64Array = new Float64Array(0);
+  let walls: Walls | null = null;
+  const coarseSky = opts.filmLight === 'draft' ? 2 : 1;
+  const bounceCells = opts.filmLight === 'draft' ? BOUNCE_CELLS_DRAFT : BOUNCE_CELLS;
   if (
     lights &&
     !lights.studio &&
@@ -1151,6 +1203,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           ras.mode = SHADE_DEPTH;
           ras.sortTriangles = false;
           ras.quickDepths = true;
+          ras.asLight = true;
           ras.bufferCache = RENDER_BUFFERS;
           ras.worldCache = worldCache;
           for (const d of casting(v)) drawItem(ras, d);
@@ -1210,33 +1263,99 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         const [cosHalf, smooth] = [packed[o + 10], packed[o + 11]];
         return [{ kind: 'spot', lamp: c.lamp, color, pattern, angle: c.angle, cosHalf, smooth }];
       });
-      /** Surface colours under an even white light, without the lamps' own glowing parts. */
-      const coarse =
-        (lamp: Vec3 | null): CoarsePass =>
-        (v, w, h) => {
-          const ras = new Rasterizer(w, h, v);
-          ras.mode = SHADE_MATERIAL;
-          ras.sortTriangles = false;
-          ras.lodCells = PROBE_LOD_CELLS;
-          ras.ambient = [1, 1, 1];
-          ras.bufferCache = RENDER_BUFFERS;
-          ras.worldCache = worldCache;
-          const key = new Float32Array(w * h);
-          const normal = new Float32Array(w * h * 3);
-          ras.pixels = { width: w, height: h, key, normal, object: null };
-          for (const d of draws) if (!d.wet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
-          return { key, normal, color: ras.color };
-        };
-      const patches = bouncePatches(casting, view, bounds, Math.pow(2, scene.render.exposure ?? 0), coarse);
-      if (patches.length)
-        bounce = new BounceField(
-          patches,
-          view.eye,
-          opts.filmLight === 'draft' ? BOUNCE_CELLS_DRAFT : BOUNCE_CELLS,
-        );
-      r.bounce = bounce;
+      patches = bouncePatches(
+        casting,
+        view,
+        bounds,
+        Math.pow(2, scene.render.exposure ?? 0),
+        coarse,
+        !(shadeOf > 0),
+      );
     }
   }
+  if (shadeOf > 0 && bounds) {
+    const casters: SkyCasters = skyCasters(doc, draws, moving, (v, size, which, keys) => {
+      const ras = new Rasterizer(size, size, v, { color: NO_SAMPLES, cov: NO_SAMPLES, depth: keys });
+      ras.mode = SHADE_DEPTH;
+      ras.sortTriangles = false;
+      ras.quickDepths = true;
+      ras.asLight = true;
+      ras.lodLeast = SKY_LOD_LEAST;
+      ras.bufferCache = RENDER_BUFFERS;
+      ras.worldCache = worldCache;
+      // (a stand-in may be as coarse as the map, and no coarser)
+      const texel = 2 / (v.proj[0] * size);
+      for (const n of which) {
+        const cells = Math.ceil((2 * casters.balls[n * 4 + 3]) / texel);
+        ras.lodCells = cells <= SKY_LOD_CELLS ? Math.max(8, 2 ** Math.ceil(Math.log2(cells))) : 0;
+        const d = draws[n];
+        const at = d.o.upright;
+        drawItem(ras, at ? { ...d, o: { ...d.o, worldMatrix: at } } : d);
+      }
+    });
+    const amb = r.ambient;
+    const calm = sky?.model.clouds
+      ? { ...sky.model, clouds: { ...sky.model.clouds, shift: null } }
+      : sky?.model;
+    const parts = skyParts((x, y, z, out) => {
+      if (calm) {
+        sampleSkyModel(calm, x, y, z, false, out, 0.02);
+        for (let c = 0; c < 3; c++) out[c] *= sky!.scale;
+      } else if (env) sampleEnvironmentLighting(env, x, y, z, 0.4, out);
+      else out.set(amb);
+    });
+    let maps = SKY_MAPS.get(doc);
+    if (!maps) SKY_MAPS.set(doc, (maps = new Map()));
+    skyShade = new SkyShade(parts, view, bounds, casters, maps, shadeOf, coarseSky);
+    r.skyShade = skyShade;
+    // the light the sky gives back, and the walls that stop all light that comes back: of what stands still
+    const before = SKY_PATCHES.get(doc);
+    // (in the order of the marks: things are drawn in another order from another place)
+    const marks = casters.marks.filter((m, i) => m > 0 && !moving.has(draws[i].o)).sort();
+    const same = before?.marks.length === marks.length && before.marks.every((m, i) => m === marks[i]);
+    const glowing = skyGlows(parts);
+    const drawn = skyPatches(glowing, view, bounds, coarse(null, true), same ? before.seen : null);
+    const given = drawn
+      ? {
+          ...drawn,
+          marks,
+          walls: new Walls(
+            drawn.middles,
+            glowing.map((g) => g.toLight),
+            bounds,
+            (v, size) => {
+              const keys = new Float32Array(size * size);
+              const which = draws.flatMap((d, i) =>
+                casters.balls[i * 4 + 3] > WALL && !moving.has(d.o) ? [i] : [],
+              );
+              casters.draw(v, size, which, keys);
+              return keys;
+            },
+          ),
+        }
+      : before!;
+    SKY_PATCHES.set(doc, given);
+    walls = given.walls;
+    skyShade.colour = given.colour;
+    let back = given.patches;
+    if (shadeOf < 1) back = back.map((v, i) => (i % PATCH > 5 && i % PATCH < 9 ? v * shadeOf : v));
+    bounce = BounceField.from(FIELDS.get(doc), back, view.eye, bounceCells, walls, given.colour);
+    FIELDS.set(doc, bounce);
+  }
+  if (shadeOf > 0 && lights && !clay) {
+    const more = shiningPatches(shiningThings(draws, lights), view.eye);
+    if (more.length) {
+      const all = new Float64Array(patches.length + more.length);
+      all.set(patches);
+      all.set(
+        more.map((v, i) => (i % PATCH > 5 && i % PATCH < 9 ? v * shadeOf : v)),
+        patches.length,
+      );
+      patches = all;
+    }
+  }
+  if (patches.length) bounce = new BounceField(patches, view.eye, bounceCells, walls, bounce?.colour, bounce);
+  r.bounce = bounce;
   // the nearest sample of every output pixel: AOV passes, ambient occlusion and line occlusion
   const shutter = linear && !solid && opts.shutter && opts.shutter[1] > opts.shutter[0] ? opts.shutter : null;
   const measured = linear && !solid && aovNames.has('motion') ? opts.ways : undefined;
@@ -1284,6 +1403,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     if (opts.filmLight) {
       r.mirror = mirrorField(probeAt, faces, background);
       r.probe = r.mirror.seen;
+      skyShade?.mirroredFrom(...probeAt);
     } else r.probe = probeLighting(faces, background);
   }
   // the scene upside down in every water that is not too rough to show it
@@ -1306,6 +1426,14 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       ras.mistColor = r.mistColor;
       ras.mistGround = r.mistGround;
       light(ras);
+      if (skyShade) {
+        ras.mode = SHADE_DEPTH;
+        ras.depthsFirst = true;
+        for (const e of draws) if (!e.wet) drawItem(ras, e);
+        ras.mode = SHADE_MATERIAL;
+        ras.depthsFirst = false;
+        ras.skyPlaces = new SkyPlaces(below, w, h, 1, ras.depth, coarseSky);
+      }
       for (const e of draws) if (!e.wet) drawItem(ras, e);
       ras.flushTransparent();
       water.mirror = {
@@ -1326,6 +1454,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     drawOpaque(r);
     r.mode = mode;
     r.depthsFirst = false;
+    if (skyShade && r.msaa) r.skyPlaces = new SkyPlaces(view, width, height, k, r.depth, coarseSky);
   }
   drawOpaque(r);
   // how far the opaque surface each pixel shows lies (once for ambient occlusion and lines; lines
@@ -1339,7 +1468,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const radius =
       typeof opts.aoRadius === 'number' && opts.aoRadius > 0 && Number.isFinite(opts.aoRadius)
         ? opts.aoRadius
-        : defaultAoRadius(lasting);
+        : opts.filmLight
+          ? FILM_AO_RADIUS
+          : defaultAoRadius(lasting);
     const ao = ambientOcclusion(pixels, view, radius, opaqueDepth);
     applyAmbientOcclusion(r.color, r.ambientShare, ao, W, H, k);
     r.ambientShare = null;
@@ -1685,6 +1816,115 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   return image;
 }
 
+/** What is smaller than this (half its size, metres) lets the light that comes back pass. */
+const WALL = 0.6;
+
+/** Most grid cells per axis of the coarse stand-ins for dense meshes in the maps of the sky. */
+const SKY_LOD_CELLS = 128;
+/** Meshes with more triangles have such stand-ins. */
+const SKY_LOD_LEAST = 1500;
+
+/** The maps of the sky of a document's last picture. */
+const SKY_MAPS = new WeakMap<SceneDoc, SkyMaps>();
+
+/** The light that came back in a document's last picture. */
+const FIELDS = new WeakMap<SceneDoc, BounceField>();
+
+/** What the sky shone on in a document's last picture, by the marks of the things that were there. */
+const SKY_PATCHES = new WeakMap<SceneDoc, SkyReturn & { marks: Float64Array; walls: Walls }>();
+
+/**
+ * The things of a picture that move at some time of the film, by themselves or with what they hang from, and all that
+ * bends with an armature: people, what they carry, carts. Told from the document, so it is the same at every frame.
+ */
+function movingItems(doc: SceneDoc, draws: readonly { o: RenderItem }[]): Set<RenderItem> {
+  const keyed = new Set([...doc.listFCurves(), ...doc.listDrivers()].map((c) => c.target_id));
+  const known = new Map<string, boolean>();
+  const moves = (id: string, depth = 0): boolean => {
+    const old = known.get(id);
+    if (old !== undefined) return old;
+    const o = doc.getObject(id);
+    const does =
+      !!o &&
+      (keyed.has(id) ||
+        !!o.nla_tracks?.length ||
+        !!o.rigid_body ||
+        !!o.float ||
+        o.parent_type === 'BONE' ||
+        (o.constraints ?? []).length > 0 ||
+        o.modifiers.some((m) => m.type === 'ARMATURE') ||
+        (!!o.parent && depth < 64 && moves(o.parent, depth + 1)));
+    known.set(id, does);
+    return does;
+  };
+  return new Set(draws.flatMap(({ o }) => (o.particle || moves(o.object.id) || moves(o.ownerId) ? [o] : [])));
+}
+
+/** What a thing was when it was drawn last, and the mark it got then. */
+interface Marked {
+  mesh: MeshData;
+  matrix: readonly number[];
+  /** What of its materials lets light through: which slots, and the pictures of those with holes. */
+  lets: readonly unknown[];
+  mark: number;
+}
+const MARKS = new WeakMap<SceneDoc, Map<string, Marked>>();
+let lastMark = 0;
+
+/** What throws shade from the sky: everything that throws shadows, without what flies about in effects. */
+function skyCasters(
+  doc: SceneDoc,
+  draws: readonly {
+    o: RenderItem;
+    mesh: MeshData;
+    casts: boolean;
+    mats: readonly SurfaceMaterial[];
+    fallback: SurfaceMaterial;
+  }[],
+  moving: ReadonlySet<RenderItem>,
+  draw: SkyCasters['draw'],
+): SkyCasters {
+  const balls = new Float64Array(draws.length * 4);
+  const marks = new Float64Array(draws.length);
+  const before = MARKS.get(doc);
+  const now = new Map<string, Marked>();
+  draws.forEach(({ o, mesh, casts, mats, fallback }, n) => {
+    const matrix = o.upright ?? o.worldMatrix;
+    const b = casts && !o.particle ? itemBounds(mesh, matrix) : null;
+    if (!b) {
+      balls[n * 4 + 3] = -1;
+      return;
+    }
+    let r = 0;
+    for (let j = 0; j < 3; j++) {
+      balls[n * 4 + j] = (b.min[j] + b.max[j]) / 2;
+      r += ((b.max[j] - b.min[j]) / 2) ** 2;
+    }
+    balls[n * 4 + 3] = Math.sqrt(r);
+    const lets = [...mats, fallback].flatMap((m, i): unknown[] => {
+      const clear = m?.blend === 2 || (m?.transmission ?? 0) > 0;
+      const of = o.materials[i];
+      if (m?.blend !== 1 || clear || !of) return [clear];
+      const { alpha, alpha_threshold, textures } = of;
+      const pictures = Object.values(textures ?? {}).map((t) => t?.image && doc.getImageBytes(t.image));
+      return [clear, JSON.stringify([alpha, alpha_threshold, textures]), ...pictures];
+    });
+    const old = before?.get(o.id);
+    const same =
+      old &&
+      old.mesh === mesh &&
+      old.matrix.every((v, i) => v === matrix[i]) &&
+      old.lets.length === lets.length &&
+      old.lets.every((v, i) => v === lets[i]);
+    const marked = same ? old : { mesh, matrix: [...matrix], lets, mark: ++lastMark };
+    now.set(o.id, marked);
+    marks[n] = marked.mark;
+  });
+  MARKS.set(doc, now);
+  const moves = Uint8Array.from(draws, ({ o }) => (moving.has(o) ? 1 : 0));
+  return { count: draws.length, balls, marks, moves, draw };
+}
+
 /** Part of a frame before a moment at which what jumps there is still at its old place. */
 const JUST_BEFORE = 1 / 512;
 
@@ -1731,6 +1971,7 @@ export type RenderBufferOptions = Pick<
   | 'ways'
   | 'lensBlur'
   | 'filmLight'
+  | 'skyShade'
   | 'ink'
   | 'beams'
 >;
@@ -1778,6 +2019,9 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   if (opts.linear) bytes += n * 16;
   else if (vt !== 'STANDARD') bytes += width * 16;
   if (!solid) bytes += shadowMapBytes(opts.shadows ?? false, doc, opts.filmLight);
+  const shaded = opts.filmLight && opts.shadows === 'scene' && (opts.skyShade ?? 1) > 0;
+  if (!solid && shaded && doc?.getRender().use_shadows !== false)
+    bytes += skyShadeBytes(width, height, opts.filmLight === 'draft' ? 2 : 1) + wallBytes(BOUNCE_WAYS);
   // the map of a sky with clouds (clouds/index.ts), as large as it may get
   const world = doc?.getWorld();
   if (!solid && world?.environment === 'SKY' && world.clouds) bytes += MOST_CLOUD_BYTES;
@@ -1879,6 +2123,77 @@ function holds(b: Bounds | null, p: Vec3): boolean {
   return true;
 }
 
+/** How near a lamp stands to what shines when it gives the light of it (metres, beside its box). */
+const ITS_LAMP = 0.5;
+
+/** What shines by itself and has no lamp that does so for it: sets put one into every bulb, flame and lantern. */
+function shiningThings(
+  draws: readonly { o: RenderItem; mesh: MeshData; mats: readonly SurfaceMaterial[]; wet: boolean }[],
+  lights: ReturnType<typeof buildLights>,
+): Shining[] {
+  const out: Shining[] = [];
+  const own = (b: Bounds): boolean => {
+    for (let i = 0; i < lights.casters.length; i++) {
+      const p = lights.data.subarray(i * LIGHT_STRIDE, (i + 1) * LIGHT_STRIDE);
+      if (p[0] === LIGHT_SUN || lights.only[i]) continue;
+      if ([0, 1, 2].every((k) => p[1 + k] > b.min[k] - ITS_LAMP && p[1 + k] < b.max[k] + ITS_LAMP))
+        return true;
+    }
+    return false;
+  };
+  for (const { o, mesh, mats, wet } of draws) {
+    if (wet || o.particle || !mats.some(glows)) continue;
+    const box = itemBounds(mesh, o.worldMatrix);
+    if (!box || own(box)) continue;
+    let rb = RENDER_BUFFERS.get(mesh);
+    if (!rb) RENDER_BUFFERS.set(mesh, (rb = buildRenderBuffers(mesh)));
+    const M = o.worldMatrix;
+    let positions: Float64Array | null = null;
+    for (const g of rb.groups) {
+      const m = mats[g.materialIndex];
+      if (!m || !glows(m)) continue;
+      positions ??= worldPositions(rb.positions, M);
+      const radiance: Vec3 = [m.er, m.eg, m.eb];
+      const map = m.maps?.emission;
+      if (map) {
+        // (the mean colour of its picture)
+        const { levels, table } = map.mip;
+        const { data } = levels[levels.length - 1];
+        for (let k = 0; k < 3; k++) {
+          let sum = 0;
+          for (let i = k; i < data.length; i += 4) sum += table[data[i]];
+          radiance[k] *= 1 + ((4 * sum) / data.length - 1) * map.strength;
+        }
+      }
+      const through = m.blend === 2 ? m.alpha : 1;
+      const turn =
+        M[0] * (M[5] * M[10] - M[6] * M[9]) -
+          M[4] * (M[1] * M[10] - M[2] * M[9]) +
+          M[8] * (M[1] * M[6] - M[2] * M[5]) <
+        0
+          ? -1
+          : 1;
+      out.push({
+        positions,
+        indices: rb.indices,
+        from: g.start,
+        to: g.start + g.count,
+        turn,
+        radiance: radiance.map((v) => v * through) as Vec3,
+      });
+    }
+  }
+  return out;
+}
+
+function worldPositions(p: Float32Array, M: Mat4): Float64Array {
+  const out = new Float64Array(p.length);
+  for (let i = 0; i < p.length; i += 3)
+    for (let k = 0; k < 3; k++)
+      out[i + k] = M[k] * p[i] + M[4 + k] * p[i + 1] + M[8 + k] * p[i + 2] + M[12 + k];
+  return out;
+}
+
 /** Empty colour and coverage buffers of depth-only rasterizers (shadow maps). */
 const NO_SAMPLES = new Float32Array(0);
 
@@ -1902,6 +2217,8 @@ function itemBounds(mesh: MeshData, M: Mat4): Bounds | null {
 /** Share of the median item size that ambient occlusion reaches, and its bounds in metres. */
 const AO_RADIUS_SHARE = 0.25;
 const AO_RADIUS_MIN = 0.05;
+/** Its reach in pictures of the film (metres), where larger things shade the light of the sky by themselves. */
+const FILM_AO_RADIUS = 0.3;
 const AO_RADIUS_MAX = 0.5;
 
 /** Extents (x, y, z) of meshes' own bounds, kept while a mesh is alive (meshes are immutable). */

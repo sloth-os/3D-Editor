@@ -83,7 +83,8 @@ export function shotEffort(doc: SceneDoc, shotId: string, look: LookSettings): S
         ? 'shafts: no sun and no lamp with shadows shines here, and only those throw beams'
         : 'shafts: the render settings have use_shadows: false, and only light with shadows throws beams',
     );
-  if (glowing && !(sides + narrow + suns))
+  // (they light what is around them as part of the light that comes back)
+  if (glowing && !(sides + narrow + suns) && (look.sky_shade === 0 || !shadows))
     idle.push(
       `glowing materials (${glowing} object${glowing > 1 ? 's' : ''}) light nothing around them: put a lamp in them (object.light_add)`,
     );

@@ -394,7 +394,7 @@ const doorAt = (variant: Variant, d: number): number =>
 function openings(c: Ctx, variant: Variant): void {
   const { room, p } = c;
   const { w, d, h } = room;
-  const day = p.evening ? null : { energy: 14, color: '#dfeeff' };
+  const day = p.evening ? null : { energy: 26, color: '#dfeeff' };
   const base = { curtains: p.curtains, light: day };
   const low = Math.min(h - 0.35, 2.05);
   if (variant === 'ATTIC') {

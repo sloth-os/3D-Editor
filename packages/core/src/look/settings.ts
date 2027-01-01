@@ -75,6 +75,22 @@ export const LOOK_FIELDS: readonly LookField[] = [
   ),
   strength('tint', 'light', -1, 1, 'Tint', 'White balance from green (-1) to magenta (1).'),
   strength(
+    'sky_shade',
+    'light',
+    0,
+    1,
+    'Sky shade',
+    "How much of the light of sky, panorama or world colour the things in its way keep off: 1 as in life (dark under tables and in rooms, lit only through windows), 0 none (the sky's light is everywhere, flat).",
+  ),
+  strength(
+    'contact_shade',
+    'light',
+    0,
+    2,
+    'Contact shade',
+    'How far the small shade in folds and where things touch reaches, in metres (0 = none).',
+  ),
+  strength(
     'bloom',
     'lens',
     0,

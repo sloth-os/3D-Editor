@@ -69,7 +69,7 @@ export function swayed(list: EvaluatedInstance[], wind: Wind | null, seconds: nu
     bent[9] += l * (dy + dx * side);
     // what leans is not longer than before
     bent[10] *= 1 - 0.35 * Math.min(1, Math.abs(l) / (Math.hypot(m[8], m[9], m[10]) || 1)) ** 2;
-    return { ...inst, matrix: bent };
+    return { ...inst, matrix: bent, upright: m };
   });
   last.set(list, { key, list: out });
   return out;

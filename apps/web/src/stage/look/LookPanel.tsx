@@ -273,7 +273,7 @@ function saidBy(s: ProjectSession, place: { id: string; scene: string }, key: Lo
 }
 
 const GROUPS: { title: string; open: boolean; keys: LookFieldName[] }[] = [
-  { title: 'Light', open: true, keys: ['exposure', 'temperature', 'tint'] },
+  { title: 'Light', open: true, keys: ['exposure', 'temperature', 'tint', 'sky_shade', 'contact_shade'] },
   { title: 'Grade', open: true, keys: ['contrast', 'saturation', 'vibrance', 'fade'] },
   {
     title: 'Toning',
@@ -309,6 +309,7 @@ const HAND: Partial<Record<LookFieldName, [number, number]>> = {
   saturation: [0, 2],
   bloom_threshold: [0, 4],
   outline: [0, 6],
+  contact_shade: [0, 1],
 };
 const WHEELS = [
   { key: 'lift', label: 'Lift', title: 'Shadows', reach: 0.12 },
