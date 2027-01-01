@@ -7,6 +7,7 @@ import {
   WALK_STYLE_DEFS,
   createEditorState,
   createOperatorRegistry,
+  fcurveKey,
   habitOf,
   joinMixes,
   postureNumbers,
@@ -19,6 +20,9 @@ import {
 import { HUMAN_GAITS, gaitStride } from '../src/desk/characters/gait';
 import { styledGait } from '../src/desk/characters/gait-styles';
 import { requireActor } from '../src/desk/characters/rig';
+import { moveKeyBound } from '../src/desk/characters/estimate';
+import { clipGait } from '../src/clips/mocap/gait';
+import { bvhOfFigure } from './mocap-fixture';
 
 const registry = createOperatorRegistry();
 let doc: SceneDoc;
@@ -382,5 +386,91 @@ describe('character.stance', () => {
     expect(Math.max(...a.map((v, i) => Math.abs(v - b[i])))).toBeGreaterThan(0.002);
     const travel = (v: number[]) => v.slice(1).reduce((n, x, i) => n + Math.abs(x - v[i]), 0);
     expect(travel(c)).toBeGreaterThan(1.3 * travel(a));
+  });
+});
+
+describe('a clip as a gait', () => {
+  /** A recording of a mannequin that walks straight on in a style, on another skeleton. */
+  const recorded = (style: string, more: { tPose?: boolean } = {}) => {
+    const own = [doc, state] as const;
+    doc = new SceneDoc();
+    state = createEditorState();
+    mannequin('M');
+    const r = run('desk.actor_move', { actor: 'M', points: [[0, -5, 0]], frame_start: 8, style });
+    const text = bvhOfFigure(doc, 'M', { from: 1, to: Math.ceil(r.frame_end) + 12, ...more });
+    [doc, state] = own;
+    return text;
+  };
+
+  it('is read as its numbers: when each foot stands, the steps, the speed', () => {
+    film('Ben');
+    run('mocap.import', { data: recorded('limp'), name: 'limping' });
+    const g = clipGait(doc, id('Ben'), 'limping');
+    const was = styledGait(HUMAN_GAITS.walk, { limp: 1 });
+    // the good leg stands longer than the one that hurts
+    expect(g.legs!.L.duty! - g.legs!.R.duty!).toBeGreaterThan(0.1);
+    expect(g.offsets.R).toBeCloseTo(was.offsets.R - was.offsets.L + 1, 1);
+    expect(g.stride / was.stride).toBeGreaterThan(0.9);
+    expect(g.stride / was.stride).toBeLessThan(1.1);
+    expect(g.speed / was.speed).toBeGreaterThan(0.9);
+    expect(g.speed / was.speed).toBeLessThan(1.1);
+  });
+
+  it('goes along any way, round bends and uphill, with the feet where they are put', () => {
+    film('Ben', 'otto');
+    run('mocap.import', { data: recorded('march'), name: 'marching' });
+    const points = [[0, -2, 0], [1.2, -3.2, 0.3], [2.4, -3.6, 0.3]]; // prettier-ignore
+    const bound = moveKeyBound(doc, id('Ben'), { points, frame_start: 1, gait: 'marching' })!;
+    const r = run('desk.actor_move', { actor: 'Ben', points, frame_start: 1, gait: 'marching' });
+    const end = new FrameState(doc, r.frame_end).world(id('Ben'))!;
+    expect(end[12]).toBeCloseTo(2.4, 1);
+    expect(end[14]).toBeCloseTo(0.3, 2);
+    expect(slide('Ben', 1, r.frame_end + 10)).toBeLessThan(1);
+    // the knees come up as in the recording
+    const knee = (who: string) => {
+      const rise = (f: number) => at(who, 'shin.L', f)[2] - new FrameState(doc, f).world(id(who))![14];
+      const high = Array.from({ length: 30 }, (_v, i) => rise(r.frame_end * 0.5 + i));
+      return Math.max(...high) - Math.min(...high);
+    };
+    const most = Math.max(...doc.listFCurves(id('Ben')).map((c) => c.keyframes.length));
+    expect(most).toBeLessThanOrEqual(bound.perChannel);
+    film('Cem', 'otto');
+    run('desk.actor_move', { actor: 'Cem', points, frame_start: 1, style_amount: 0 });
+    expect(knee('Ben')).toBeGreaterThan(1.4 * knee('Cem'));
+  });
+
+  it('takes a figure of the scene that walks, and a walk on the spot', () => {
+    film('Ben');
+    mannequin('M');
+    run('desk.actor_move', { actor: 'M', points: [[0, -5, 0]], frame_start: 1, style: 'sad' });
+    const there = clipGait(doc, id('Ben'), 'M');
+    // the same without the way: as on a belt
+    for (const c of doc.listFCurves(id('M')).filter((x) => x.path === 'location'))
+      doc.removeFCurve(
+        fcurveKey({ target_type: 'object', target_id: c.target_id, path: c.path, index: c.index }),
+      );
+    const belt = clipGait(doc, id('Ben'), 'M');
+    expect(belt.speed / there.speed).toBeGreaterThan(0.8);
+    expect(belt.speed / there.speed).toBeLessThan(1.25);
+    expect(belt.legs!.L.duty).toBeCloseTo(there.legs!.L.duty!, 0);
+  });
+
+  it('undoes in one step; refuses what takes no steps, a style besides, animals and unknown names', () => {
+    film('Ben');
+    run('desk.actor_add', { kind: 'dog', name: 'Rex', location: [3, 0, 0] });
+    const points = [[0, -3, 0]];
+    undone('desk.actor_move', { actor: 'Ben', points, frame_start: 1, gait: 'sneak' });
+    expect(refused('desk.actor_move', { actor: 'Ben', points, frame_start: 1, gait: 'wave' })).toMatch(
+      /'wave' cannot be walked along a path: .*action\.apply/,
+    );
+    expect(refused('desk.actor_move', { actor: 'Ben', points, frame_start: 1, gait: 'gallopp' })).toMatch(
+      /No clip, armature or library clip 'gallopp'/,
+    );
+    expect(
+      refused('desk.actor_move', { actor: 'Ben', points, frame_start: 1, gait: 'sneak', style: 'sad' }),
+    ).toMatch(/not both/);
+    expect(refused('desk.actor_move', { actor: 'Rex', points, frame_start: 1, gait: 'sneak' })).toMatch(
+      /for people: 'Rex' is a dog/,
+    );
   });
 });

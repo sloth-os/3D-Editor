@@ -30,7 +30,7 @@ export interface Mannered {
 export function mannered(
   doc: SceneDoc,
   meta: ActorMeta,
-  m: Manner & { end_pose?: string },
+  m: Manner & { end_pose?: string; steps?: unknown },
   frame: number,
 ): Mannered {
   if (!isHumanoidKind(meta.kind)) {
@@ -41,6 +41,11 @@ export function mannered(
       );
     return {};
   }
+  if (m.steps && Object.keys(mixOf(m.style, m.style_amount)).length)
+    throw new OperatorError(
+      "Give 'style' or a clip as 'gait', not both: a clip goes in its own manner",
+      'INVALID_PARAMS',
+    );
   const mix = walkMix(meta, m.style, m.style_amount);
   const arm = doc.getArmature(meta.armature);
   if (!arm || (m.end_pose && m.end_pose !== 'stand')) return { mix };

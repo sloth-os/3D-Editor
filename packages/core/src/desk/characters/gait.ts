@@ -75,8 +75,17 @@ export interface GaitDef {
   landings?: readonly Landing[];
   /** How hips, back, head and arms go with the steps. */
   body?: GaitBody;
+  /** The body through the cycle as a clip has it, in place of `body` (clips/mocap/gait.ts). */
+  sampled?: (phi: number) => BodyAt;
   /** Which figure it is: two that walk side by side differ a little. */
   seed?: number;
+}
+
+/** The rotations of a body at a phase of its gait, and where the hips are beside and above their place (leg lengths). */
+export interface BodyAt {
+  rot: Record<string, Vec3>;
+  side: number;
+  up: number;
 }
 
 /** What a leg can have of its own. */

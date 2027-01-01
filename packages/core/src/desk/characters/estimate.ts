@@ -1,3 +1,4 @@
+import { gaitNamed } from '../../clips/mocap/gait';
 import type { Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { FrameState } from '../../eval/frame-state';
@@ -102,10 +103,12 @@ function stylesOf(
   doc: SceneDoc,
   actorId: string,
   family: 'humanoid' | 'quadruped',
-  p: { style?: unknown; style_amount?: unknown },
+  p: { gait?: unknown; style?: unknown; style_amount?: unknown },
 ): ((g: GaitDef) => GaitDef) | undefined {
   if (family !== 'humanoid') return undefined;
   const meta = requireActor(doc, actorId);
+  const steps = typeof p.gait === 'string' ? gaitNamed(doc, actorId, p.gait).steps : undefined;
+  if (steps) return () => steps;
   const known = (x: unknown): x is WalkStyle => WALK_STYLES.includes(x as WalkStyle);
   const mix = walkMix(
     meta,

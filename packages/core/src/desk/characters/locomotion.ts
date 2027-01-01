@@ -28,7 +28,7 @@ import {
   type LegRig,
 } from './gait';
 import { mannered, type Manner, type Mannered } from '../../clips/act/walks';
-import { dice, legGait, styledBody, styledGait } from './gait-styles';
+import { dice, hasBody, legGait, styledBody, styledGait } from './gait-styles';
 import { DEG, deskBones, requireActor, restMatrices } from './rig';
 import type { ActorKind } from './types';
 
@@ -317,6 +317,8 @@ export interface MoveOptions extends Manner {
   gait?: string;
   face_path?: boolean;
   end_pose?: string;
+  /** Steps read from a clip, in place of the gait's (clips/mocap/gait.ts; people only). */
+  steps?: GaitDef;
 }
 
 /** A move with what the manner of whoever makes it comes to (clips/act/walks.ts). */
@@ -550,11 +552,11 @@ function moveSegment(
   const mix = o.mix ?? {};
   const styles = family === 'humanoid' && (!!meta.film || Object.keys(mix).length > 0);
   const seed = nameSeed(meta.name);
-  const styled = (d: GaitDef): GaitDef => (styles ? styledGait(d, mix, seed) : d);
+  const styled = (d: GaitDef): GaitDef => o.steps ?? (styles ? styledGait(d, mix, seed) : d);
   const timingOf = (p: PolyPath) => {
     if (turnTo !== null) {
       // a turn on the spot: the walk's steps, the whole time to turn
-      const gw = styled(gaitDef(family, 'walk')!);
+      const gw = styles ? styledGait(gaitDef(family, 'walk')!, mix, seed) : gaitDef(family, 'walk')!;
       const vw = gaitSpeed(gw, family, size);
       return {
         yawStart: nearAngle(turnTo, yaw0),
@@ -653,7 +655,7 @@ function moveSegment(
   if (turnTo !== null && (!startStands || !(turnT > 0))) return null;
 
   // the gait clock: driven by the distance travelled, then by time while the last steps close
-  const phi0 = g.body
+  const phi0 = hasBody(g)
     ? Math.floor(g.mid * grid + 1e-9) / grid
     : family === 'humanoid'
       ? Math.ceil(g.mid * grid - 1e-9) / grid
@@ -871,7 +873,7 @@ function moveSegment(
   // legs keyed by the IK from the first key when the actor stands; else blended in from its pose
   const legBlend = (t: number) => (startStands ? 1 : Math.min(1, 6 * blendIn(t)));
   const bobPhase = family === 'humanoid' ? g.mid : g.duty / 2;
-  const hipsGo = (phi: number): { side: number; up: number } => (g.body ? styledBody(g, phi) : STILL);
+  const hipsGo = (phi: number): { side: number; up: number } => (hasBody(g) ? styledBody(g, phi) : STILL);
   const nominalDrop = (t: number, phi: number) =>
     blendIn(t) *
     blendOut(t) *
@@ -883,7 +885,7 @@ function moveSegment(
   const legBones = new Set<string>();
   for (const leg of legs) for (const b of [leg.upper, leg.lower, leg.foot, leg.toe]) if (b) legBones.add(b);
   const body = (def: GaitDef, phi: number): Record<string, Vec3> => {
-    const rot = def.body
+    const rot = hasBody(def)
       ? styledBody(def, phi).rot
       : family === 'humanoid'
         ? humanBody(def, phi)
@@ -899,7 +901,7 @@ function moveSegment(
   const hipsAt = (t: number, drop: number, phi: number): Vec3 => {
     const a = blendIn(t);
     const b = 1 - blendOut(t);
-    const side = g.body && !Number.isNaN(phi) ? a * (1 - b) * legLen * hipsGo(phi).side : 0;
+    const side = hasBody(g) && !Number.isNaN(phi) ? a * (1 - b) * legLen * hipsGo(phi).side : 0;
     return [0, 1, 2].map((i) => {
       const gait = startHips[i] * (1 - a);
       const at = gait + (endHips[i] - gait) * b + hipsDown[i] * drop;
@@ -1199,7 +1201,7 @@ function moveSegment(
     // the body: every key for the bones that carry the legs, every other gait key for the rest
     const onEven =
       !st.half &&
-      (!!g.body ||
+      (hasBody(g) ||
         Math.abs(st.phi * grid - Math.round(st.phi * grid)) > 1e-6 ||
         Math.round(st.phi * grid) % 2 === 0);
     for (const [b, val] of Object.entries(st.bodyRot))
@@ -1428,7 +1430,7 @@ export function moveActor(
     const fps = Math.max(1, doc.getScene().fps || 24);
     const yaw0 = yawOf([-world[4], -world[5], 0]);
     const styles = family === 'humanoid' && (!!meta.film || Object.keys(o.mix ?? {}).length > 0);
-    const styled = styles ? (d: GaitDef) => styledGait(d, o.mix ?? {}) : undefined;
+    const styled = o.steps || styles ? (d: GaitDef) => o.steps ?? styledGait(d, o.mix ?? {}) : undefined;
     const total = (o.frame_end - o.frame_start) / fps;
     const v = partsSpeed(family, meta.height, parts, yaw0, faceP, asked, total, styled);
     if (v === null) return whole();

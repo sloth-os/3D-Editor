@@ -237,6 +237,20 @@ Mannequins of the desk have no habit and walk plainly unless a style is given. A
 }
 ```
 
+**A clip as a gait.** `gait` of both operators also takes the name of a clip or of a figure here
+that walks: a walk recorded with `mocap.import`, say. One round of it, from a landing of the left
+foot to the next, is read as the numbers of a gait, and the steps are laid along the path: longer or
+shorter by the speed, round bends and uphill, whoever goes. The body goes as in the clip; fingers do
+not. A take of a walk on a treadmill will do. What takes no steps ahead is refused, and a `style`
+beside it.
+
+```json
+{
+  "op": "desk.actor_move",
+  "params": { "actor": "Mira", "points": [[2, -4, 0]], "frame_start": 1, "gait": "take 7" }
+}
+```
+
 ### Stances
 
 `character.stance` is how somebody stands and sits from a frame on: the same styles without steps,
@@ -261,9 +275,10 @@ in shoulders, back, head, hanging arms and knees; on a chair they slump, sit upr
 - Waiting has the manner too: an old man shifts his weight seldom and slowly, a child cannot stand
   still, somebody cold does not rest. Two side by side do not sway together.
 
-For parts of the program: `habitOf(meta)`, `walkMix(meta, style, amount)`, `setStance`, `stancesOf`
-and `postureNumbers`; each style is plain data in `desk/characters/gait-styles.ts`, as factors on
-and additions to the numbers of the plain walk.
+For parts of the program: `habitOf(meta)`, `walkMix(meta, style, amount)`,
+`gaitNamed(doc, actor, gait)`, `setStance`, `stancesOf` and `postureNumbers`; each style is plain
+data in `desk/characters/gait-styles.ts`, as factors on and additions to the numbers of the plain
+walk.
 
 ## Hands that reach
 

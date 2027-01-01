@@ -108,6 +108,7 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   actor belongs in the water from `frame_start` to its end), `false` marks them as on land again.
   People take a manner with `style` (`old`, `sad`, `march` …) and `style_amount`, see
   [walks and stances](film-animation.md#walks-and-stances); mannequins walk plainly without one.
+  `gait` also takes the name of a clip to go by.
 - **Facing and looking**: `desk.actor_face {actor, facing_deg | target, frame, turn_frames=8}` turns
   the body (stepping round on the spot; turning whole off its feet, and over frames a pose keys its
   legs in, such as a rise from a crouch, whose keys steps would overwrite: round 43's C2·S6, Rosie

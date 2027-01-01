@@ -23,6 +23,11 @@ export const styleParam = (what: string) =>
     .union([z.enum(HABIT_STYLES), z.array(z.enum(HABIT_STYLES)).max(3)])
     .describe(`${what}: ${stylesInWords()}; or a list of up to three together (old and sad)`);
 
+/** What `gait` of a movement says. */
+export const GAIT_WORDS =
+  'Gait: walk, run, trot, gallop, or auto (chosen from the speed and the kind). Or, for people, a clip to go by, by ' +
+  'its name: a recorded walk, or a figure here that walks (one round of it, the feet on this path)';
+
 export const stylesInWords = (): string =>
   Object.entries(WALK_STYLE_DEFS)
     .map(([k, d]) => `${k} (${d.about.slice(0, -1).replace(/^./, (c) => c.toLowerCase())})`)

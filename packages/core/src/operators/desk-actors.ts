@@ -1,4 +1,4 @@
-import { styleAmountParam, styleParam } from '../desk/characters/habit';
+import { GAIT_WORDS, styleAmountParam, styleParam } from '../desk/characters/habit';
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
 import {
@@ -20,6 +20,7 @@ import { actorPosition } from '../desk/characters/locomotion';
 import { tetherDetachments } from '../desk/physics/tether';
 import { inWaterSpans, markInWater, pathWaterWarnings, standsOnWaterWarning } from '../desk/water';
 import { FrameState } from '../eval/frame-state';
+import { gaitNamed } from '../clips/mocap/gait';
 import { swarmLamp } from '../fx/swarm';
 import { isFilm } from '../sets/space';
 import type { OperatorContext } from './context';
@@ -289,9 +290,9 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           .describe('Speed in m/s (default by gait: walk 1.3, run 3.5; quadrupeds walk, trot and gallop)'),
         frame_end: frameSchema.optional().describe('Frame the move ends (instead of speed_mps)'),
         gait: z
-          .enum(ACTOR_GAITS)
+          .union([z.enum(ACTOR_GAITS), z.string().min(1).max(200)])
           .default('auto')
-          .describe('Gait: walk, run, trot, gallop, or auto (chosen from the speed and the kind)'),
+          .describe(GAIT_WORDS),
         face_path: z.boolean().default(true).describe('Turn to face along the path'),
         end_pose: poseEnum.optional().describe('Pose to blend into at the end (default stand)'),
         style: styleParam(
@@ -316,7 +317,7 @@ export function registerDeskActorOperators(reg: OperatorRegistry): void {
           frame_start: p.frame_start,
           speed_mps: p.speed_mps,
           frame_end: p.frame_end,
-          gait: p.gait,
+          ...gaitNamed(ctx.doc, id, p.gait),
           face_path: p.face_path,
           end_pose: p.end_pose,
           style: p.style,

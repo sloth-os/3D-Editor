@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../math/types';
 import { HABIT_STYLES, type HabitStyle } from '../../character/habit-spec';
 import { DEG, SIDES, sideSign } from './rig';
-import { HUMAN_GAITS, type GaitBody, type GaitDef, type LegTiming } from './gait';
+import { HUMAN_GAITS, type BodyAt, type GaitBody, type GaitDef, type LegTiming } from './gait';
 
 /*
  * How somebody walks: who they are and how they feel. A style is an entry of numbers laid over the walk and the run of
@@ -725,15 +725,12 @@ function wave(knots: readonly (readonly [number, number])[], phi: number): numbe
   return a[1] + (b[1] - a[1]) * 0.5 * (1 - Math.cos(Math.PI * u));
 }
 
-/** The rotations of a body at a phase of its gait, and where the hips are beside and above their place (leg lengths). */
-export interface BodyAt {
-  rot: Record<string, Vec3>;
-  side: number;
-  up: number;
-}
+/** Whether the body goes by more than the few numbers of the plain gaits. */
+export const hasBody = (g: GaitDef): boolean => !!(g.body ?? g.sampled);
 
-/** How a figure's body goes at a phase of a gait with a body (GaitDef.body). */
+/** How a figure's body goes at a phase of a gait with a body (GaitDef.body, or sampled from a clip). */
 export function styledBody(g: GaitDef, phi: number): BodyAt {
+  if (g.sampled) return g.sampled(phi);
   const b = g.body!;
   const seed = g.seed ?? 0;
   const [L, R] = ['L', 'R'].map((s) => {
