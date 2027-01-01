@@ -173,6 +173,7 @@ length, and choices are written in capitals: `{"surface": "GRAVEL", "gait": "RUN
 | `sfx.breath`         | Breath              | `kind` calm, panting, afraid, sleep, snore                       | `breaths`, `size`             |
 | `sfx.heartbeat`      | Heartbeat           | -                                                                | `beats`, `rate`, `thump`      |
 | `sfx.mouth`          | Eating and drinking | `kind` chew, crunch, sip, gulp, kiss, hiccup, sneeze, spit, lick | `times`, `size`               |
+| `sfx.whistle`        | Whistling           | `kind` call, tune, pea (a referee)                               | `times`, `pitch`              |
 
 **Household**
 
@@ -385,9 +386,11 @@ and writes ordinary strips. What it makes, by `parts`:
 | `SCRIPT`  | What the action names: a horn, a knock, a door, a telephone, thunder, animals, a car. "Far off" makes it quiet, dull and wide                                                                                 |
 
 - **Place and weather** come from the set of the scene, its heading and action, and the effects in
-  it. Weather nobody mentions any more goes on more softly in the next scene of the same night,
-  unless its words or its set tell otherwise. The sea that is outside in one scene is heard through
-  the walls in the next.
+  it. Rain, wind and thunder begin with the sentence in which they begin ("Rain begins to fall") and
+  end with the one in which they stop ("The wind dies down"); "The storm is over" is a calm. Weather
+  nobody mentions any more goes on more softly in the next scene of the same night, unless its words
+  or its set tell otherwise. The sea that is outside in one scene is heard through the walls in the
+  next.
 - **Ground** is found under the foot: the material of the set there (rock, sand, turf, a path of
   earth), then the set's kind, then the place. Grass and earth in heavy rain are mud. **Shoes** and
   weight come from the figure.
@@ -396,7 +399,12 @@ and writes ordinary strips. What it makes, by `parts`:
 - **Thunder** follows its flash by three seconds for each kilometre between the bolt and the camera,
   and is a crack near by and a roll far away. Several bolts that strike in one moment are one clap.
   What the script names and the picture shows ("lightning strikes the tower") is heard once: where
-  it is seen.
+  it is seen. Thunder that comes now and then waits for the one the script names, and keeps clear of
+  it and of what is said.
+- **What the script names** is heard at its sentence: some seventy phrases, from "the kettle
+  whistles" to "waves crash". "Far off" makes it quiet and dull, "outside" has it come through the
+  window of a room, and "no dog barks" or "the phone stops ringing" make no sound. Birds, a fire, a
+  clock go on for some seconds. A telephone stops when somebody picks it up.
 - **Cuts.** The beds of two scenes overlap by a quarter of a second on either side of the cut and
   cross over; a transition gets its whole length. Steps belong to their shot and move with it.
 - **Rooms.** Every scene gets the room its place has (`room` of the scene), in which its voices and
@@ -446,7 +454,9 @@ film, the limiter.
   a sound comes and goes within 4 ms and does not click.
 - **Ducking.** Music goes down by `duck_db` of the film's mix, ambience by half of it, while
   somebody speaks: 0.35 s ahead of the word, back within 0.9 s, and not up between two words. A line
-  with words is followed by its words, a recording by its energy.
+  with words is followed by its words, a recording by its energy. Under a line that is quieter than
+  ordinary speech, a whisper or one turned down, they go down further by what it lacks, 9 dB at
+  most.
 - **What cannot be played** (a file without a decoder, a missing generator) is left out and named in
   `problems`; the rest plays.
 
@@ -599,6 +609,20 @@ by the same voices, so in shots that `film.shots_from_script` made each line fit
 changed since can make one longer or shorter. `film.perform` after it moves mouths, hands and eyes
 to the sound.
 
+What stands in brackets round a line says where it comes from, and its strip is heard so:
+
+| In the script, after the name or before the words  | Heard                                      |
+| -------------------------------------------------- | ------------------------------------------ |
+| `BEN (ON THE PHONE)`, `(on the telephone)`         | `PHONE`                                    |
+| `BEN (ON RADIO)`, `(over the intercom)`, `(on TV)` | `RADIO`                                    |
+| `BEN (THROUGH THE DOOR)`, `(from the next room)`   | `NEXT_DOOR`                                |
+| `(from afar)`, `(in the distance)`                 | dull, 5 dB down, with the echo of the open |
+| `BEN (O.S.)` with `(shouting)` in an `EXT.` scene  | the same, half as far                      |
+| `BEN (V.O.)`, `NARRATOR`                           | in no room                                 |
+
+`room` and `lowpass` in the answer tell it; `sound.space` changes it. A line spoken `again` keeps
+the level, room and pan its strip was given.
+
 `sound.align`
 
 | Parameter | Default  | Meaning                                       |
@@ -640,20 +664,26 @@ them it lists every line, at most 400.
 
 `sound.score`
 
-| Parameter                                                                         | Default           | Meaning                                                                                 |
-| --------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
-| `mood`                                                                            | the scenes' words | Its mood where nothing else is said                                                     |
-| `from_shot`, `to_shot`                                                            | the whole film    | The stretch; to the last shot includes the credits                                      |
-| `by_scene`                                                                        | on                | The mood changes with the script's scenes, by their mood words (`film.scene`)           |
-| `sections`                                                                        | none              | `{shot, offset, mood, energy, lead, key}`: changes of mood by shot, `offset` in seconds |
-| `hits_on_cuts`                                                                    | `NONE`            | Shots whose first frame gets an accent, or `SCENES`, or `ALL`                           |
-| `markers`                                                                         | none              | Names of film markers that get an accent                                                |
-| `energy`, `tempo`, `key`, `theme`, `density`, `players`, `lead`, `ending`, `seed` | as `music.score`  | As in `music.score`                                                                     |
-| `gain_db`                                                                         | 0                 | 0 is right under dialogue, which ducks it                                               |
-| `replace`                                                                         | on                | Takes away the earlier scores that lie mostly in this stretch                           |
-| `name`                                                                            | "Score"           | Name of the sound and its strip                                                         |
+| Parameter                                                                | Default          | Meaning                                                                                                        |
+| ------------------------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `mood`                                                                   | by the scenes    | Its mood where nothing else is said                                                                            |
+| `from_shot`, `to_shot`                                                   | the whole film   | The stretch; to the last shot includes the credits                                                             |
+| `by_scene`                                                               | on               | The mood changes with the script's scenes, see below                                                           |
+| `sections`                                                               | none             | `{shot, offset, mood, energy, lead, key}`: changes of mood by shot, `offset` in seconds                        |
+| `hits_on_cuts`                                                           | `NONE`           | Shots whose first frame gets an accent, or `SCENES`, or `ALL`                                                  |
+| `markers`                                                                | none             | Names of film markers that get an accent                                                                       |
+| `energy`, `tempo`, `key`, `density`, `players`, `lead`, `ending`, `seed` | as `music.score` | As in `music.score`                                                                                            |
+| `theme`                                                                  | the film's       | Number of the motif: that of the score the film has, else one by its title, so that two films do not share one |
+| `gain_db`                                                                | -3               | That of the score it replaces; -3 leaves room for what is said                                                 |
+| `replace`                                                                | on               | Takes away the earlier scores that lie mostly in this stretch                                                  |
+| `name`                                                                   | "Score"          | Name of the sound and its strip                                                                                |
 
-It returns the sections, the accents and the last chord with their film frames.
+It returns the sections, the accents and the last chord with their film frames, and the `theme`.
+
+With `by_scene` a scene has the mood its `mood` in `film.scene` names. Where it has none, and no
+`mood` is given here, its mood is read from what happens in it (thunder, a chase, tears, birds in
+the sun); `moods_by_the_script` says what was read, and from which words. A scene whose words say
+too little goes on with the mood before it.
 
 `sound.design`
 
@@ -823,7 +853,7 @@ loudness, with the storm heard a second before it is seen:
   behind the camera sounds too. Hands are heard where `film.perform` had them touch something, not
   for poses made by hand.
 - Physics is heard as one sound for each hit, at most 24 for a thing and shot; rolling and sliding
-  make none. The script is read for about fifty English words and phrases, and words in capitals are
-  looked up in the library.
+  make none. The script is read for about seventy English phrases, and words in capitals are looked
+  up in the library.
 - A film with beds, steps and rooms throughout has more samples than are kept: measuring it and
   mixing it make its sounds once each, together about two thirds of its length on a busy machine.

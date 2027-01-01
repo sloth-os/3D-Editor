@@ -11,6 +11,7 @@ import { checkSoundParams, placeSound, PLACE_SCHEMA, resolveSound, round, whereO
 import { isWav, readWav, wavInfo } from '../wav';
 import { alignLine, LONGEST_ALIGNED } from './align';
 import { DELIVERIES, FEELINGS } from './feelings';
+import { lineSpace } from './line-space';
 import { voiceLines } from './lines';
 import { keepSpoken, soundOfLine, titleOf, voicesOfScript } from './made-line';
 import { noiseCues, VOICE_NOISES } from './noises';
@@ -458,7 +459,10 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     if (take && !there) {
       const from = l.dual ? Math.max(l.start, began) : Math.max(l.start, busyUntil + p.gap * fps);
       const last = take.takes[take.takes.length - 1];
-      const strip = doc.getStrip(sayWith(ctx, take, last.sound, (from - l.start) / fps)!)!;
+      const id = sayWith(ctx, take, last.sound, (from - l.start) / fps)!;
+      const space = lineSpace(line, scene, said.delivery);
+      if (space) doc.updateStrip(id, space);
+      const strip = doc.getStrip(id)!;
       const at = stripStart(film, strip)!;
       began = at;
       busyUntil = Math.max(l.dual ? busyUntil : -Infinity, at + strip.frame_length);
@@ -487,22 +491,30 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     const start = l.dual ? Math.max(planned, began) : Math.max(planned, busyUntil + p.gap * fps);
     const place = placeAt(film, start, l.parts[0]?.shot ?? null);
     if (there) {
-      const old: Partial<StripData> = {
-        gain_db: there.strip.gain_db,
-        pan: there.strip.pan,
-        channel: there.strip.channel,
-      };
+      // another voice or another word: how the strip was mixed stays
+      const { room, lowpass, pan_curve, envelope, fade_in, fade_out } = there.strip;
       doc.removeStrip(there.strip.id);
-      return finish(old);
+      return finish(
+        { gain_db: there.strip.gain_db, pan: there.strip.pan, channel: there.strip.channel },
+        {
+          envelope,
+          fade_in,
+          fade_out,
+          ...(room !== undefined ? { room } : {}),
+          ...(lowpass !== undefined ? { lowpass } : {}),
+          ...(pan_curve ? { pan_curve } : {}),
+        },
+      );
     }
-    return finish({});
+    return finish({}, lineSpace(line, scene, o.delivery));
 
-    function finish(old: Partial<StripData>) {
+    function finish(old: Partial<StripData>, heard: Partial<StripData> | null) {
       const { strips } = placeSound(
         ctx,
         PLACE_SCHEMA.parse({ ...place, sound: made.id, bus: 'DIALOGUE', gain_db: 0, ...old }),
       ) as { strips: { strip: string; film_frame: number; timecode: string; frames: number }[] };
       const [s] = strips;
+      if (heard) doc.updateStrip(s.strip, heard);
       began = s.film_frame;
       busyUntil = Math.max(l.dual ? busyUntil : -Infinity, s.film_frame + s.frames);
       return {
@@ -514,6 +526,8 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
         frames: s.frames,
         emotion: o.feeling,
         delivery: o.delivery,
+        ...(heard?.room ? { room: heard.room.type } : {}),
+        ...(heard?.lowpass ? { lowpass: heard.lowpass } : {}),
         ...(start - planned > 1 ? { moved_by: round(start - planned) } : {}),
       };
     }

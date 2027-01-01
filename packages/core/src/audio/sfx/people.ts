@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Rng } from '../../generate/random';
-import { curve, drift, type Points } from '../dsp/control';
+import { controlOf, curve, drift, type Points } from '../dsp/control';
 import { moments, takes, uneven } from '../dsp/grains';
 import { Body, thud } from '../dsp/modes';
 import type { Stage } from '../dsp/stage';
@@ -887,4 +887,123 @@ const mouth = defineSound({
   },
 });
 
-export const PEOPLE_SOUNDS: readonly SoundGenerator[] = [crowd, applause, reaction, breath, heartbeat, mouth];
+/** Seconds of one whistle with the quiet after it. */
+const WHISTLES = { CALL: 1, TUNE: 3.1, PEA: 0.9 } as const;
+/** Steps of a major scale without its half tones: whatever follows what, it is a tune. */
+const TUNE_STEPS = [0, 2, 4, 7, 9, 12];
+
+const whistle = defineSound({
+  id: 'sfx.whistle',
+  label: 'Whistling',
+  group: 'People',
+  about:
+    'Somebody whistles: a call for a dog or a friend, a little tune that is another one for each seed, or a whistle with a pea as a referee blows it. (Trains and ships: sfx.horn.)',
+  words: 'whistle whistles whistling lips tune call dog referee police coach pea attention',
+  params: {
+    kind: kind(
+      ['CALL', 'TUNE', 'PEA'],
+      'CALL',
+      'CALL: two tones with the lips; TUNE: a phrase; PEA: a referee',
+    ),
+    times: count(1, 8, 'How often'),
+    pitch: share(0.5, '0 low … 1 high'),
+  },
+  channels: 1,
+  seconds: (p) => p.times * WHISTLES[p.kind],
+  level: (p) => ({ CALL: -22, TUNE: -24, PEA: -19 })[p.kind],
+  make(stage, p, rng) {
+    const every = WHISTLES[p.kind];
+    const base = ratio(1050, 1750, p.pitch) * (1 + rng.spread(0.05));
+    for (let k = 0; k < p.times; k++) {
+      const at = k * every;
+      if (p.kind === 'PEA') {
+        const t = every * 0.72;
+        const n = new Wave(t).length;
+        const tone = ratio(2500, 3300, p.pitch) * (1 + rng.spread(0.01));
+        // the pea goes round and closes the hole some forty times a second
+        const rate = rng.range(36, 44);
+        const shut = controlOf(n, (i) => 0.5 + 0.5 * Math.sin((2 * Math.PI * rate * i) / 48000));
+        const pitch = new Float32Array(n);
+        for (let i = 0; i < n; i++) pitch[i] = tone * (1 + 0.035 * shut[i]);
+        const ends: Points = [
+          [0, 0],
+          [0.02, 1],
+          [t - 0.05, 0.9],
+          [t, 0],
+        ];
+        const w = new Wave(t).sine(pitch).sine(
+          pitch.map((f) => f * 1.09),
+          0.5,
+        );
+        for (let i = 0; i < n; i++) w.data[i] *= 0.35 + 0.65 * shut[i];
+        stage.add(w.shape(ends, 1).loud(0), at);
+        stage.add(new Wave(t).white(rng).sweep(pitch, 3).shape(ends, 1).loud(-16), at);
+        continue;
+      }
+      /** Notes: [start, seconds, pitch at its start, pitch held, pitch at its end]. */
+      const notes: [number, number, number, number, number][] = [];
+      if (p.kind === 'CALL') {
+        notes.push([0, 0.26, 0.8, 1, 0.84], [0.31, 0.42, 0.72, 0.95, 1.45]);
+      } else {
+        const beat = rng.range(0.19, 0.22);
+        let step = rng.int(1, 3);
+        let t = 0;
+        const rhythm = rng.pick([
+          [1, 1, 2, 1, 1, 2, 1, 1, 3],
+          [2, 1, 1, 2, 2, 1, 1, 3],
+          [1, 2, 1, 2, 1, 1, 2, 3],
+        ]);
+        for (const [n, long] of rhythm.entries()) {
+          // it ends where it is at home
+          if (n === rhythm.length - 1) step = step > 3 ? 5 : step > 1 ? 3 : 0;
+          const f = 2 ** ((TUNE_STEPS[step] - 5) / 12);
+          notes.push([t, long * beat * 0.92, f * 0.95, f, f * 0.99]);
+          t += long * beat;
+          // turns back at the lowest and the highest note
+          const to = step + rng.pick([-2, -1, 1, 1, 2]);
+          step = to < 0 ? 1 : to >= TUNE_STEPS.length ? TUNE_STEPS.length - 2 : to;
+        }
+      }
+      for (const [from, t, a, b, c] of notes) {
+        const n = new Wave(t).length;
+        const pitch = curve(
+          n,
+          [
+            [0, base * a],
+            [Math.min(0.06, t * 0.3), base * b],
+            [t * 0.6, base * b],
+            [t, base * c],
+          ],
+          'ratio',
+        );
+        const shake = rng.range(5, 6.4);
+        for (let i = 0; i < n; i++)
+          pitch[i] *= 1 + 0.008 * Math.min(1, i / 12000) * Math.sin((2 * Math.PI * shake * i) / 48000);
+        const ends: Points = [
+          [0, 0],
+          [0.025, 1],
+          [t * 0.75, 0.85],
+          [t, 0],
+        ];
+        const tone = new Wave(t).sine(pitch).sine(
+          pitch.map((f) => f * 2),
+          0.06,
+        );
+        stage.add(tone.shape(ends, 1.2).loud(0), at + from);
+        // the air between the lips
+        stage.add(new Wave(t).white(rng).sweep(pitch, 6).shape(ends, 1.2).loud(-19), at + from);
+      }
+    }
+    stage.room('small', 0.12);
+  },
+});
+
+export const PEOPLE_SOUNDS: readonly SoundGenerator[] = [
+  crowd,
+  applause,
+  reaction,
+  breath,
+  heartbeat,
+  mouth,
+  whistle,
+];

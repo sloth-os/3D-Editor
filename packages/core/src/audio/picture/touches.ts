@@ -208,10 +208,10 @@ function soundsOf({ t, thing, surface, seconds, voice }: TouchInfo): TouchSound[
     case 'grab':
     case 'catch':
     case 'take':
-      return one(`takes ${thing || 'it'}`, ...pair(thingSound(thing || text, 0.14)), -9);
+      return one(`takes ${thing || 'something'}`, ...pair(thingSound(thing || text, 0.14)), -9);
     case 'put down':
     case 'let go':
-      return one(`puts down ${thing || 'it'}`, ...pair(thingSound(thing || text, 0.3)), -5);
+      return one(`puts ${thing || 'something'} down`, ...pair(thingSound(thing || text, 0.3)), -5);
     case 'land':
       return thing ? one(`${thing} lands`, ...pair(thingSound(thing, 0.5)), -2) : [];
   }

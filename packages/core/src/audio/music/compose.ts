@@ -115,6 +115,9 @@ interface Section {
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
+/** Four phrases are one wave: it begins with few, grows, goes elsewhere at its height, and comes to rest. */
+const WAVE = [-0.17, -0.02, 0.1, -0.03] as const;
+
 /** Bars of up to four that a stretch of `n` bars is spoken in. */
 function phrasesOf(n: number): number[] {
   const out: number[] = [];
@@ -248,6 +251,9 @@ export function compose(o: ScoreOptions, seed: number): Score {
   });
 
   // ------------------------------------------------------------------ energy
+  const phrases = sections.map(
+    (_, k) => 1 + Math.max(-1, ...bars.filter((b) => b.section === k).map((b) => b.phrase)),
+  );
   bars.forEach((b, i) => {
     const s = sections[b.section];
     const x = (b.at - s.from) / Math.max(0.1, s.to - s.from);
@@ -256,8 +262,10 @@ export function compose(o: ScoreOptions, seed: number): Score {
     let e = s.energy - 0.08 + 0.14 * x;
     // every phrase has its crest, and the one that goes elsewhere is the strongest
     e += 0.07 * (Math.sin((Math.PI * (b.place + 0.75)) / (b.count + 0.5)) - 0.6);
-    if (b.phrase % 4 === 2) e += 0.06;
-    if (b.phrase === 0) e -= 0.05;
+    e += WAVE[b.phrase % 4] * (phrases[b.section] > 2 ? 1 : 0.4);
+    // and between two thoughts it takes a breath
+    if (b.phrase % 2 === 1 && b.place === b.count - 1 && b.count > 2 && bars[i + 1]?.section === b.section)
+      e -= 0.14;
     const toNext = (s.to - b.at) / Math.max(0.1, b.seconds);
     if (next && next.mood !== 'SILENCE' && toNext < 2.2)
       e += (next.energy - s.energy) * (next.energy > s.energy ? 0.75 : 0.5) * (1 - toNext / 2.4);

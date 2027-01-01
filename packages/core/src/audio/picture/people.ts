@@ -293,7 +293,8 @@ export function peopleCues(
           shot: s.shot.id,
           at: film(first),
           bus: 'EFFECTS',
-          gain: chosen.level ?? 0,
+          // felt more than heard: the steps are what one listens to
+          gain: (chosen.level ?? 0) - 5,
           heard: r.heardAt(s, first, near.length ? near : places.slice(-1)),
         });
       }

@@ -87,14 +87,20 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
         steps += h.steps.length;
       }),
     );
-  if (has('TOUCHES'))
-    cues.push(...touchCues(r, scenes, o.who).filter((c) => !o.shots || (!!c.shot && o.shots.has(c.shot))));
+  const touches = has('TOUCHES') || has('SCRIPT') ? touchCues(r, scenes, o.who) : [];
+  if (has('TOUCHES')) cues.push(...touches.filter((c) => !o.shots || (!!c.shot && o.shots.has(c.shot))));
   const seen = has('EFFECTS') || has('SCRIPT') ? [...effectCues(r, runs), ...happeningCues(r, runs)] : [];
   if (has('EFFECTS')) cues.push(...seen);
   if (has('IMPACTS')) cues.push(...impactCues(r, shots, o.things));
   if (has('SCRIPT'))
-    cues.push(...scriptCues(r, scenes).filter((c) => !seen.some((x) => sameMoment(r, c, x))));
+    cues.push(
+      ...scriptCues(r, scenes).filter((c) => ![...seen, ...touches].some((x) => sameMoment(r, c, x))),
+    );
   const levels = r.doc.getFilm().sound_design?.levels;
+  // a thunder now and then does not fall together with the one the film is about
+  const named = cues.filter((c) => c.part === 'SCRIPT' || c.part === 'EFFECTS');
+  const chance = (c: SoundCue) => c.key.startsWith('spot:') && named.some((x) => sameMoment(r, c, x));
+  for (let i = cues.length - 1; i >= 0; i--) if (chance(cues[i])) cues.splice(i, 1);
   for (const c of cues) {
     c.gain += levels?.[c.part] ?? 0;
     // a film without a script has no scenes that could hold a room: its strips do

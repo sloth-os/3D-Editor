@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { SceneDoc } from '../../doc/scene-doc';
+import { filmScenes } from '../../film/breakdown';
 import {
   filmStrips,
   filmTimecode,
@@ -11,11 +12,13 @@ import {
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { suggestNames } from '../../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
+import { seedOf } from '../picture/cue';
 import { recipeRng } from '../generators';
 import { checkSoundParams, filmShot, PLACE_SCHEMA, placeSound, round, soundOfRecipe } from '../placing';
 import { PLAYERS, SCORE_ENDINGS, type ScoreSection } from './compose';
 import { LEADS } from './instruments';
 import { MOODS, type MoodName } from './moods';
+import { sceneMood, type SceneMood } from './scene-mood';
 import { LONGEST_SCORE, MOST_HITS, MOST_SECTIONS, SCORE_SOUND, scoreOf, SECTION_MOODS } from './score';
 import { NOTE_NAMES } from './theory';
 
@@ -51,6 +54,9 @@ export function moodOfWords(words: string): MoodName | null {
   return named ?? MOOD_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 }
 
+/** Level of a score's strip: as made, a piece is as loud as somebody who speaks. */
+const SCORE_GAIN_DB = -3;
+
 const shotRef = z.union([z.string().min(1), z.number().int().min(1)]);
 
 const scoreSchema = z.object({
@@ -58,7 +64,7 @@ const scoreSchema = z.object({
     .enum(MOODS)
     .optional()
     .describe(
-      'Its mood where nothing else is said. Default: as the scenes’ moods say (film.scene), else TENDER',
+      'Its mood where nothing else is said. Default: as the scenes’ moods say (film.scene), else as what happens in them, else TENDER',
     ),
   from_shot: shotRef
     .optional()
@@ -67,7 +73,9 @@ const scoreSchema = z.object({
   by_scene: z
     .boolean()
     .default(true)
-    .describe('The mood changes with the script’s scenes, by the mood words each has (film.scene)'),
+    .describe(
+      'The mood changes with the script’s scenes: by the mood each has (film.scene), else by what happens in it',
+    ),
   sections: z
     .array(
       z.strictObject({
@@ -112,8 +120,11 @@ const scoreSchema = z.object({
     .int()
     .min(1)
     .max(9999)
-    .default(1)
-    .describe('Number of its motif: the same in all scores of a film makes them belong together'),
+    .optional()
+    .describe(
+      'Number of its motif: the same in all scores of a film makes them belong together. Default: that of the ' +
+        'score the film has, else one by its title, so that two films have two motifs',
+    ),
   density: z.number().min(0).max(1).default(0.5).describe('0 few notes … 1 many'),
   players: z.enum(PLAYERS).default('MOOD').describe('Who plays: as the moods have it, or only some'),
   lead: z
@@ -129,8 +140,10 @@ const scoreSchema = z.object({
     .number()
     .min(-60)
     .max(24)
-    .default(0)
-    .describe('Level; 0 is right under dialogue, which ducks it'),
+    .optional()
+    .describe(
+      `Level (dB). Default: that of the score it replaces, else ${SCORE_GAIN_DB}, which leaves room for what is said`,
+    ),
   replace: z
     .boolean()
     .default(true)
@@ -156,6 +169,17 @@ function stretch(doc: SceneDoc, film: FilmTimeline, p: z.infer<typeof scoreSchem
   return { first, last, start: first.start, end };
 }
 
+/** The motif of the film: of the score it has, else a number for its title, or for its script. */
+function themeOf(doc: SceneDoc): number {
+  for (const s of doc.listStrips()) {
+    const recipe = s.sound ? doc.getSound(s.sound)?.recipe : null;
+    if (recipe?.generator === SCORE_SOUND.id && typeof recipe.params.theme === 'number')
+      return recipe.params.theme;
+  }
+  const name = doc.getFilm().title.trim() || doc.getScript().trim();
+  return name ? 1 + (seedOf(name) % 9999) : 1;
+}
+
 function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<string, unknown> {
   const { doc } = ctx;
   const film = filmTimeline(doc);
@@ -179,6 +203,8 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
 
   // ---------------------------------------------------------------- moods
   const sections: ScoreSection[] = [];
+  /** Moods nobody has given: read from what happens in a scene. */
+  const readMoods: ({ scene: string } & SceneMood)[] = [];
   const add = (at: number, s: Omit<ScoreSection, 'at'>) => {
     const same = sections.findIndex((x) => Math.abs(x.at - at) < 0.02);
     if (same >= 0) sections.splice(same, 1);
@@ -199,12 +225,16 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
     }
   } else if (p.by_scene) {
     const { scenes } = doc.getFilm();
+    const script = new Map(filmScenes(doc).map((s) => [s.number, s]));
     let before: string | null = null;
     for (const s of shots) {
       if (s.film.scene === before) continue;
       before = s.film.scene;
       const words = scenes[s.film.scene]?.mood ?? '';
-      const mood = moodOfWords(words);
+      const told = script.get(s.film.scene);
+      const read = !words && !p.mood && told ? sceneMood(told) : null;
+      const mood = moodOfWords(words) ?? read?.mood;
+      if (read) readMoods.push({ scene: s.film.scene, ...read });
       if (words && !mood)
         warnings.push(`No mood of music is known for '${words}' (scene ${s.film.scene}): give \`sections\`.`);
       if (mood && sections[sections.length - 1]?.mood !== mood) add(into(s.start), { mood, ...energy });
@@ -217,7 +247,9 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
       'INVALID_PARAMS',
     );
   if (!p.mood && !sections.length)
-    warnings.push('No mood was given and the scenes have none (film.scene): it is TENDER.');
+    warnings.push(
+      'No mood was given, and neither the scenes (film.scene {mood}) nor the words of the script tell one: it is TENDER.',
+    );
 
   // ---------------------------------------------------------------- accents
   const hits: { at: number; what: string }[] = [];
@@ -285,13 +317,14 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
     density: p.density,
     players: p.players,
     lead: p.lead,
-    theme: p.theme,
+    theme: p.theme ?? themeOf(doc),
     hits: [...new Set(inside.map((h) => h.at))],
     sections,
     ending: p.ending,
   });
   const removed: string[] = [];
   let channel: number | undefined;
+  let gain = p.gain_db;
   if (p.replace)
     for (const s of filmStrips(doc, film, { muted: true })) {
       const recipe = s.strip.sound ? doc.getSound(s.strip.sound)?.recipe : null;
@@ -305,6 +338,7 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
         continue;
       }
       channel ??= s.strip.channel;
+      gain ??= s.strip.gain_db;
       doc.removeStrip(s.strip.id);
       removed.push(s.strip.name);
     }
@@ -316,7 +350,7 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
       shot: first.shot.id,
       frame: 0,
       bus: 'MUSIC',
-      gain_db: p.gain_db,
+      gain_db: gain ?? SCORE_GAIN_DB,
       name: p.name,
       ...(channel ? { channel } : {}),
     }),
@@ -329,11 +363,13 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
     key: piece.key,
     tempo: piece.tempo,
     bars: piece.bars.length,
+    theme: params.theme,
     sections: (sections.length ? sections : [{ at: 0, mood: params.mood as string }]).map((s) => ({
       ...s,
       film_frame: round(start + s.at * fps),
       timecode: filmTimecode(start + s.at * fps, fps),
     })),
+    ...(readMoods.length ? { moods_by_the_script: readMoods } : {}),
     hits: inside.map((h) => ({ on: h.what, seconds: h.at, film_frame: round(start + h.at * fps) })),
     ...(piece.rest === null ? {} : { last_chord_film_frame: round(start + piece.rest * fps) }),
     ...(removed.length ? { replaced: removed } : {}),
