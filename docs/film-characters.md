@@ -363,7 +363,10 @@ missing the operator says which, and `bones` names it. The film's own skeleton i
 the joints of the model, whatever pose it was bound in (arms straight out, arms down), and each bone
 keeps how far its flesh is from there. Bones that only twist a limb go into that limb; bones of
 hair, skirts, ears and tails stay and [swing](#what-swings); others stay under their names. Fingers
-a model does not have are not moved.
+a model does not have are not moved. A figure that is mirrored or stretched in the scene becomes
+what it looks like there, with its left hand on its left; what hangs on no bone in its file goes
+with the bone that is nearest. An animal, or a thing with joints, is no character: it is moved by
+its own clips and by keys on its bones.
 
 **The face.** Blend shapes become the [controls](#controls) of the face. Known are the 52 of ARKit,
 the mouth shapes of speech (Oculus, VRM, VRoid), and the names of Mixamo, Character Creator and

@@ -407,7 +407,8 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
   if (lacks.length)
     throw new OperatorError(
       `It is not clear which bones of '${arm.name}' are its ${lacks.join(', ')}: name them with 'bones', e.g. ` +
-        `{"${lacks[0]}": "<bone>"}. Its bones are ${[...bones.keys()].slice(0, 80).join(', ')}`,
+        `{"${lacks[0]}": "<bone>"}. An animal, or a thing with joints, has none of them and is no character: it is ` +
+        `moved by its own clips and by keys on its bones. Its bones are ${[...bones.keys()].slice(0, 80).join(', ')}`,
       'INVALID_PARAMS',
     );
   const pieces = piecesOf(doc, arm, back);
