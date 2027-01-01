@@ -307,8 +307,8 @@ const WEIGHTS: readonly [string, number][] = [
   ['forearm', 1],
 ];
 
-/** The two frames between which a motion repeats best, at least `least` frames apart. */
-export function findLoop(m: BodyMotion, least: number): { from: number; to: number; gap: number } | null {
+/** How far two frames of a motion are from showing the same, however they are turned and wherever they are. */
+export function frameGap(m: BodyMotion): (a: number, b: number) => number {
   const slots = WEIGHTS.flatMap(([s, w]) =>
     [s, `${s}.L`, `${s}.R`].flatMap((x) => (m.turns.has(x) ? [{ list: m.turns.get(x)!, w }] : [])),
   );
@@ -317,9 +317,8 @@ export function findLoop(m: BodyMotion, least: number): { from: number; to: numb
     w,
     list: list.map((q, i) => multiplyQuat(turnZ(-yaw[i]), q)),
   }));
-  // long takes are looked at every few frames, then finely around the best place
   const n = m.frames;
-  const apart = (a: number, b: number): number => {
+  return (a, b) => {
     let sum = 0;
     for (const { list, w } of local)
       for (const d of [-1, 0, 1]) {
@@ -329,6 +328,13 @@ export function findLoop(m: BodyMotion, least: number): { from: number; to: numb
       }
     return sum + 6 * Math.abs(m.mid[a][2] - m.mid[b][2]) + 1.5 * Math.abs(yaw[a] - yaw[b]);
   };
+}
+
+/** The two frames between which a motion repeats best, at least `least` frames apart. */
+export function findLoop(m: BodyMotion, least: number): { from: number; to: number; gap: number } | null {
+  const apart = frameGap(m);
+  // long takes are looked at every few frames, then finely around the best place
+  const n = m.frames;
   const step = Math.max(1, Math.ceil(n / 220));
   let best: { from: number; to: number; gap: number } | null = null;
   const look = (a: number, b: number) => {

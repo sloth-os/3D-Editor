@@ -28,7 +28,7 @@ import { FOLLOW_PROP } from '../clips/follow';
 import { skirtHang } from './chains';
 import type { BodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
-import { readModelRecord } from './model-record';
+import { readModelRecord, writeModelRecord } from './model-record';
 import { feetSlide, refitHips, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
 import {
@@ -486,6 +486,24 @@ const definedOf = <T extends object>(o: T): Partial<T> =>
 
 /** Changes a character: single fields of its spec, the others stay. Its animation and object ids stay. */
 export function updateCharacter(doc: SceneDoc, character: string, changes: CharacterSpec): DressResult {
+  const figure = filmActor(doc, character);
+  const model = readModelRecord(figure.film);
+  // (of a model from another program only the manner is the film's to change)
+  if (model && changes.habit && Object.keys(changes).length === 1) {
+    const habit = { ...model.habit, ...changes.habit };
+    doc.transact(() => {
+      const o = doc.getObject(figure.id)!;
+      doc.updateObject(figure.id, {
+        custom_props: { ...o.custom_props, [FILM_CHARACTER_PROP]: writeModelRecord({ ...model, habit }) },
+      });
+    });
+    const parts = [...characterParts(doc, figure.id)].map(([part, id]) => ({
+      part,
+      id,
+      vertices: doc.meshCounts(doc.getObject(id)?.data ?? '')?.vertices ?? 0,
+    }));
+    return { character: figure.id, name: figure.name, parts, warnings: [] };
+  }
   const { meta, spec } = requireCharacter(doc, character);
   const next = mergeCharacterSpec(spec, changes);
   checkCharacterSpec(next);

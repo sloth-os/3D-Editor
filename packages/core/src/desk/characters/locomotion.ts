@@ -27,6 +27,8 @@ import {
   type GaitName,
   type LegRig,
 } from './gait';
+import { mannered, type Manner, type Mannered } from '../../clips/act/walks';
+import { dice, hasBody, legGait, styledBody, styledGait } from './gait-styles';
 import { DEG, deskBones, requireActor, restMatrices } from './rig';
 import type { ActorKind } from './types';
 
@@ -221,6 +223,8 @@ export interface Stance {
   /** Planted where the actor stands at the start (no heel roll). */
   start: boolean;
   final: boolean;
+  /** What the foot does at this landing, where a leg lands more than once in a cycle. */
+  g?: GaitDef;
 }
 
 /** Where a planted foot is when flat: its end (ankle, fetlock), foot and toe directions, forward. */
@@ -306,14 +310,19 @@ function rolled(fp: Footprint, gm: FootGeom, pitch: number): FootPose {
   };
 }
 
-export interface MoveOptions {
+export interface MoveOptions extends Manner {
   frame_start: number;
   speed_mps?: number;
   frame_end?: number;
   gait?: string;
   face_path?: boolean;
   end_pose?: string;
+  /** Steps read from a clip, in place of the gait's (clips/mocap/gait.ts; people only). */
+  steps?: GaitDef;
 }
+
+/** A move with what the manner of whoever makes it comes to (clips/act/walks.ts). */
+interface MannedMove extends MoveOptions, Mannered {}
 
 export interface MoveResult {
   /** Frame the actor reaches the last point. */
@@ -380,30 +389,47 @@ const BODY_EVERY_KEY = new Set(['hips', 'spine', 'chest']);
  */
 function planLeg(g: GaitDef, offset: number, phi0: number, S: number, L: number, endAtL: boolean): Stance[] {
   const grid = g.grid;
-  const ideal = (k: number) => S * (k + offset + g.mid - phi0);
+  // (most legs land once in a cycle; one that hops lands again on the same foot)
+  const each = g.landings?.map((x) => ({ at: x.at, g: { ...g, ...x } as GaitDef })) ?? [{ at: 0, g }];
+  const n = each.length;
+  const own = (k: number) => each[((k % n) + n) % n];
+  const phaseOf = (k: number) => (n === 1 ? k + offset : Math.floor(k / n) + offset + own(k).at);
+  const ideal = (k: number) => S * (phaseOf(k) + own(k).g.mid - phi0);
   const close = 0.15 * S;
   const list: Stance[] = [];
-  const k0 = Math.floor(phi0 - offset + 1e-9);
-  const inStance = phi0 - offset - k0 < g.duty - 1e-9;
+  let k0 = n * Math.floor(phi0 - offset + 1e-9);
+  while (n > 1 && phaseOf(k0 + 1) <= phi0 + 1e-9) k0++;
+  const landing = (k: number): { g?: GaitDef } => (n > 1 ? { g: own(k).g } : {});
+  const inStance = phi0 - phaseOf(k0) < own(k0).g.duty - 1e-9;
   // a foot that stands where it is until `lift` (it rolls onto its toes only when the gait has
   // time for it after the start)
   const standing = (lift: number): Stance => ({
     contact: -Infinity,
-    nominal: lift - g.duty,
+    nominal: lift - own(k0).g.duty,
     lift,
     s: 0,
     start: true,
     final: false,
+    ...landing(k0),
   });
   if (inStance) {
-    const nominal = k0 + offset;
-    const lift = nominal + g.duty;
+    const nominal = phaseOf(k0);
+    const { duty, toeStart } = own(k0).g;
+    const lift = nominal + duty;
     const quickContact = phi0 + 1 / grid;
     const tooLate =
-      lift - quickContact < 2 / grid || (g.toeStart > 0 && nominal + g.toeStart - quickContact < 1 / grid);
+      lift - quickContact < 2 / grid || (toeStart > 0 && nominal + toeStart - quickContact < 1 / grid);
     if (ideal(k0) <= 0.12 * S || tooLate) {
       // already where the gait wants it (or about to lift): it stays where it stands
-      list.push({ contact: -Infinity, nominal, lift, s: 0, start: true, final: false });
+      list.push({
+        contact: -Infinity,
+        nominal,
+        lift,
+        s: 0,
+        start: true,
+        final: false,
+        ...landing(k0),
+      });
     } else {
       // the gait wants this foot ahead: a quick first step there
       list.push(standing(phi0));
@@ -414,23 +440,26 @@ function planLeg(g: GaitDef, offset: number, phi0: number, S: number, L: number,
         s: Math.min(ideal(k0), L),
         start: false,
         final: false,
+        ...landing(k0),
       });
     }
   } else list.push(standing(phi0));
   for (let k = k0 + 1; !list[list.length - 1].final; k++) {
     const last = list[list.length - 1];
+    const { g: gk } = own(k);
     let s = ideal(k);
     const final = s >= L - close;
     if (final) s = endAtL ? L : Math.min(s, L);
-    let contact = Math.max(k + offset, last.lift + 1 / grid);
-    if (final) contact = Math.max(contact, Math.ceil((phi0 + s / S - g.mid) * grid - 1e-6) / grid);
+    let contact = Math.max(phaseOf(k), last.lift + 1 / grid);
+    if (final) contact = Math.max(contact, Math.ceil((phi0 + s / S - gk.mid) * grid - 1e-6) / grid);
     list.push({
       contact,
-      nominal: k + offset,
-      lift: final ? Infinity : k + offset + g.duty,
+      nominal: phaseOf(k),
+      lift: final ? Infinity : phaseOf(k) + gk.duty,
       s,
       start: false,
       final,
+      ...landing(k),
     });
     if (k > k0 + 1_000_000) break;
   }
@@ -459,7 +488,7 @@ function moveSegment(
   doc: SceneDoc,
   actorId: string,
   points: readonly Vec3[],
-  o: MoveOptions,
+  o: MannedMove,
   turnTo: number | null = null,
   atStart: FrameState | null = null,
 ): MoveResult | null {
@@ -519,10 +548,15 @@ function moveSegment(
   const total = o.frame_end !== undefined ? (o.frame_end - f0) / fps : null;
   const faceP = o.face_path !== false;
   const w = 0.25 * size;
+  // a film character has a walk of its own, and anybody one who is told how to go
+  const mix = o.mix ?? {};
+  const styles = family === 'humanoid' && (!!meta.film || Object.keys(mix).length > 0);
+  const seed = nameSeed(meta.name);
+  const styled = (d: GaitDef): GaitDef => o.steps ?? (styles ? styledGait(d, mix, seed) : d);
   const timingOf = (p: PolyPath) => {
     if (turnTo !== null) {
       // a turn on the spot: the walk's steps, the whole time to turn
-      const gw = gaitDef(family, 'walk')!;
+      const gw = styles ? styledGait(gaitDef(family, 'walk')!, mix, seed) : gaitDef(family, 'walk')!;
       const vw = gaitSpeed(gw, family, size);
       return {
         yawStart: nearAngle(turnTo, yaw0),
@@ -535,7 +569,7 @@ function moveSegment(
       };
     }
     const yawStart = faceP ? nearAngle(p.heading(0, w), yaw0) : yaw0;
-    const opts = { asked: asked as GaitName | null, speed: o.speed_mps, total };
+    const opts = { asked: asked as GaitName | null, speed: o.speed_mps, total, styled };
     return { yawStart, ...moveTiming(family, size, p.length, Math.abs(yawStart - yaw0), opts) };
   };
   // the corners rounded, so the actor turns over a step or two: by a quarter stride, as wide as a
@@ -547,13 +581,15 @@ function moveSegment(
     const r = Math.max(S0 / 4, (v0 * v0) / (0.8 * 9.81), (family === 'humanoid' ? 0.15 : 0.8) * size);
     path = new PolyPath(roundCorners(raw.pts, Math.min(1.2 * size, r)));
   }
+  const strays = turnTo === null && styles ? (timingOf(path).g.wander ?? 0) * size : 0;
+  if (strays > 0) path = new PolyPath(strayed(path, strays, 1.5 * size, seed));
   const L = path.length;
   const timed = timingOf(path);
   const { yawStart, gait: gaitName, g, turnT } = timed;
   let { v, S, ta } = timed;
   // legs and their feet
   const legs = legRigs(arm, family);
-  const narrow = family === 'humanoid' ? (g.name === 'run' ? 0.6 : 0.85) : 1;
+  const narrow = g.width ?? (family === 'humanoid' ? (g.name === 'run' ? 0.6 : 0.85) : 1);
   // without face_path the body keeps its heading (bodyFrameStride); without a speed or an arrival
   // frame such a walk is slower, at the same cadence
   const latSide = SIDE_STANCE * size;
@@ -600,7 +636,7 @@ function moveSegment(
   // last footprints are where those poses put the feet, so nothing slides into or out of the move)
   const evalCtx = { frame: 0, armatureMatrix: identity4(), getWorldMatrix: () => null };
   const startFK = computePose(arm, startPose, evalCtx);
-  const endBones = posedBones(kind, arm, bp, endPose);
+  const endBones = o.end_bones ?? posedBones(kind, arm, bp, endPose);
   const endFK = computePose(arm, endBones, evalCtx);
   const touching = (pose: ArmaturePose, leg: LegRig) => {
     let n = 0;
@@ -619,12 +655,17 @@ function moveSegment(
   if (turnTo !== null && (!startStands || !(turnT > 0))) return null;
 
   // the gait clock: driven by the distance travelled, then by time while the last steps close
-  const phi0 = family === 'humanoid' ? Math.ceil(g.mid * grid - 1e-9) / grid : 3 / grid;
+  const phi0 = hasBody(g)
+    ? Math.floor(g.mid * grid + 1e-9) / grid
+    : family === 'humanoid'
+      ? Math.ceil(g.mid * grid - 1e-9) / grid
+      : 3 / grid;
   const phiT = phi0 + L / S;
   const phiAt = (t: number) => (t <= T ? phi0 + timing.s(t) / S : phiT + (t - T) / Tc);
   const tAt = (phi: number) => (phi <= phiT ? timing.tOf((phi - phi0) * S) : T + (phi - phiT) * Tc);
   const schedules = new Map<string, Stance[]>();
-  for (const leg of legs) schedules.set(leg.id, planLeg(g, g.offsets[leg.id] ?? 0, phi0, S, L, endStands));
+  for (const leg of legs)
+    schedules.set(leg.id, planLeg(legGait(g, leg.id), g.offsets[leg.id] ?? 0, phi0, S, L, endStands));
   // the steps have closed when every foot stands on its last footstep, past its heel roll
   let phiEnd = phiT;
   let phiDown = phiT;
@@ -683,11 +724,13 @@ function moveSegment(
         fwd,
       };
     }
+    const out = legGait(g, leg.id).toeOut;
+    const points = out ? facingOf(yawOf(fwd) + leg.side * out) : fwd;
     return {
       end: at(0, gm.lat, gm.endZ),
-      dir: stepDir(fwd, gm.dir),
-      toeDir: gm.toeDir ? stepDir(fwd, gm.toeDir) : null,
-      fwd,
+      dir: stepDir(points, gm.dir),
+      toeDir: gm.toeDir ? stepDir(points, gm.toeDir) : null,
+      fwd: points,
     };
   };
   const posedPrint = (pose: ArmaturePose, leg: LegRig, m: Readonly<Mat4>): Footprint | null => {
@@ -708,19 +751,33 @@ function moveSegment(
       let fp: Footprint | null = null;
       if (st.start && startStands) fp = posedPrint(startFK, leg, objWorld(0));
       else if (st.final && endStands) fp = posedPrint(endFK, leg, objEnd);
-      prints.set(st, fp ?? nominalPrint(leg, st.s));
+      if (!fp) {
+        fp = nominalPrint(leg, st.s);
+        if (g.jitter && !st.start && !st.final) {
+          const k = Math.round(2 * grid * st.nominal) * 4 + (leg.side > 0 ? 1 : 0);
+          const [a, b] = [g.jitter * size * dice(seed, k), 0.8 * g.jitter * size * dice(seed, k + 2)];
+          const f = along(st.s);
+          fp.end = [fp.end[0] - f[1] * a + f[0] * b, fp.end[1] + f[0] * a + f[1] * b, fp.end[2]];
+        }
+      }
+      prints.set(st, fp);
     }
 
   /** A planted foot at phase Φ of its stance. */
   const plantedPose = (leg: LegRig, st: Stance, phi: number): FootPose => {
     const gm = geom.get(leg.id)!;
-    let pitch = 0;
-    const roll = Math.max(st.nominal + g.toeStart, st.start ? phi0 : -Infinity);
-    if (!st.start && g.heelEnd > 0 && phi - st.contact < g.heelEnd)
-      pitch = g.contactPitch * (1 - Math.max(0, (phi - st.contact) / g.heelEnd));
-    else if (!st.final && Number.isFinite(st.lift) && st.lift - roll >= 1 / grid - EPS && phi >= roll) {
+    const d = st.g ?? legGait(g, leg.id);
+    // on the ball of the foot all the while, whoever goes on tiptoe
+    const held = st.start || st.final ? 0 : (d.heelUp ?? 0);
+    let pitch = held ? -held : 0;
+    const roll = Math.max(st.nominal + d.toeStart, st.start ? phi0 : -Infinity);
+    if (!st.start && d.heelEnd > 0 && phi - st.contact < d.heelEnd) {
+      const u = Math.max(0, (phi - st.contact) / d.heelEnd);
+      pitch = d.contactPitch * (1 - u) - held * u;
+    } else if (!st.final && Number.isFinite(st.lift) && st.lift - roll >= 1 / grid - EPS && phi >= roll) {
       const u = (phi - roll) / (st.lift - roll);
-      pitch = -g.liftPitch * Math.max(0, Math.min(1, u));
+      pitch = -d.liftPitch * Math.max(0, Math.min(1, u));
+      if (held) pitch -= held * (1 - Math.max(0, Math.min(1, u)));
     }
     return rolled(prints.get(st)!, gm, pitch);
   };
@@ -753,15 +810,26 @@ function moveSegment(
       const t1 = prints.get(next)!.fwd;
       // a swing shorter than the gait's (the quick first step) lifts and folds the foot less, but
       // always clear of the ground (a paw kept within millimetres of it reads as a skate)
-      const amp = Math.min(1, (next.contact - st.lift) / (1 - g.duty));
-      const lift = Math.max(amp * g.lift, Math.min(g.lift, MIN_LIFT)) * legLen;
-      const kick = amp * g.kick * legLen;
+      const d = next.g ?? legGait(g, leg.id);
+      const amp = Math.min(1, (next.contact - st.lift) / (next.g ? LONG_HOP : 1 - d.duty));
+      const lift = Math.max(amp * d.lift, Math.min(d.lift, MIN_LIFT)) * legLen;
+      const kick = amp * d.kick * legLen;
+      // round the other foot, where the gait has it go round
+      const arc = amp * (d.arc ?? 0) * legLen * leg.side;
       const c1: Vec3 = [a.end[0] - t0[0] * kick, a.end[1] - t0[1] * kick, a.end[2] + 1.3 * lift];
       const c2: Vec3 = [
         b.end[0] - t1[0] * 0.25 * kick,
         b.end[1] - t1[1] * 0.25 * kick,
         b.end[2] + 0.55 * lift,
       ];
+      if (arc)
+        for (const [c, t] of [
+          [c1, t0],
+          [c2, t1],
+        ] as const) {
+          c[0] -= t[1] * arc;
+          c[1] += t[0] * arc;
+        }
       const end = bezier3(a.end, c1, c2, b.end, u);
       // the foot turns from its lift-off to its contact angle, curling back mid-swing (a hoof folds)
       // and straight again before it comes down, so it lands from above rather than skimming in
@@ -805,15 +873,23 @@ function moveSegment(
   // legs keyed by the IK from the first key when the actor stands; else blended in from its pose
   const legBlend = (t: number) => (startStands ? 1 : Math.min(1, 6 * blendIn(t)));
   const bobPhase = family === 'humanoid' ? g.mid : g.duty / 2;
+  const hipsGo = (phi: number): { side: number; up: number } => (hasBody(g) ? styledBody(g, phi) : STILL);
   const nominalDrop = (t: number, phi: number) =>
-    blendIn(t) * blendOut(t) * legLen * (g.drop + g.bob * Math.cos(4 * Math.PI * (phi - bobPhase)));
+    blendIn(t) *
+    blendOut(t) *
+    legLen *
+    (g.drop + g.bob * Math.cos(4 * Math.PI * (phi - bobPhase)) - hipsGo(phi).up);
 
   const zero: Vec3 = [0, 0, 0];
   const rot0 = (b: string): Vec3 => (startPose[b]?.rotation_euler ?? zero) as Vec3;
   const legBones = new Set<string>();
   for (const leg of legs) for (const b of [leg.upper, leg.lower, leg.foot, leg.toe]) if (b) legBones.add(b);
   const body = (def: GaitDef, phi: number): Record<string, Vec3> => {
-    const rot = family === 'humanoid' ? humanBody(def, phi) : animalBody(def, phi);
+    const rot = hasBody(def)
+      ? styledBody(def, phi).rot
+      : family === 'humanoid'
+        ? humanBody(def, phi)
+        : animalBody(def, phi);
     bp.fit?.(def.name, rot);
     return rot;
   };
@@ -821,12 +897,15 @@ function moveSegment(
   const startHips = (startPose.hips?.location ?? zero) as Vec3;
   const endHips = (endBones.hips?.location ?? zero) as Vec3;
   const hipsDown = poseBones(arm, {}, [0, 0, -1]).hips?.location ?? zero;
-  const hipsAt = (t: number, drop: number): Vec3 => {
+  const hipsLeft = poseBones(arm, {}, [1, 0, 0]).hips?.location ?? zero;
+  const hipsAt = (t: number, drop: number, phi: number): Vec3 => {
     const a = blendIn(t);
     const b = 1 - blendOut(t);
+    const side = hasBody(g) && !Number.isNaN(phi) ? a * (1 - b) * legLen * hipsGo(phi).side : 0;
     return [0, 1, 2].map((i) => {
       const gait = startHips[i] * (1 - a);
-      return gait + (endHips[i] - gait) * b + hipsDown[i] * drop;
+      const at = gait + (endHips[i] - gait) * b + hipsDown[i] * drop;
+      return side ? at + hipsLeft[i] * side : at;
     }) as Vec3;
   };
 
@@ -855,7 +934,7 @@ function moveSegment(
   };
   const reachNeed = (st: KeyState, drop: number): number => {
     // only the bones that carry the legs are evaluated (the pose of the rest is not needed here)
-    const pose = createPoseEvaluation(arm, bonesFor(st.bodyRot, hipsAt(st.t, drop)), evalCtx);
+    const pose = createPoseEvaluation(arm, bonesFor(st.bodyRot, hipsAt(st.t, drop, st.phi)), evalCtx);
     let need = 0;
     for (const leg of legs) {
       const foot = st.feet.get(leg.id)!;
@@ -1116,13 +1195,15 @@ function moveSegment(
   for (let ti = 0; ti < states.length; ti++) {
     const st = states[ti];
     const { frame, objM } = st;
-    const hips = hipsAt(st.t, st.drop);
+    const hips = hipsAt(st.t, st.drop, st.phi);
     const pose = computePose(arm, bonesFor(st.bodyRot, hips), evalCtx);
     putObject(frame, [objM[12], objM[13], objM[14]], st.yaw);
     // the body: every key for the bones that carry the legs, every other gait key for the rest
     const onEven =
       !st.half &&
-      (Math.abs(st.phi * grid - Math.round(st.phi * grid)) > 1e-6 || Math.round(st.phi * grid) % 2 === 0);
+      (hasBody(g) ||
+        Math.abs(st.phi * grid - Math.round(st.phi * grid)) > 1e-6 ||
+        Math.round(st.phi * grid) % 2 === 0);
     for (const [b, val] of Object.entries(st.bodyRot))
       if (BODY_EVERY_KEY.has(b) || onEven || ti === 0 || ti === states.length - 1)
         putRot(b, frame, val, 'BEZIER');
@@ -1285,6 +1366,7 @@ function partsSpeed(
   faceP: boolean,
   asked: GaitName | null,
   total: number,
+  styled?: (g: GaitDef) => GaitDef,
 ): number | null {
   const lengths = parts.map((p) => new PolyPath(p).length);
   const turns: number[] = [];
@@ -1298,7 +1380,7 @@ function partsSpeed(
   }
   const time = (v: number) =>
     parts.reduce((sum, _, k) => {
-      const t = moveTiming(family, size, lengths[k], turns[k], { asked, speed: v, total: null });
+      const t = moveTiming(family, size, lengths[k], turns[k], { asked, speed: v, total: null, styled });
       const stop = k < parts.length - 1 ? 1.0 * (t.S / t.v) + 0.25 : 0;
       return sum + t.turnT + lengths[k] / t.v + t.ta + stop;
     }, 0);
@@ -1324,9 +1406,10 @@ export function moveActor(
   doc: SceneDoc,
   actorId: string,
   points: readonly Vec3[],
-  o: MoveOptions,
+  asks: MoveOptions,
 ): MoveResult {
   const meta = requireActor(doc, actorId);
+  const o: MannedMove = { ...asks, ...mannered(doc, meta, asks, asks.frame_end ?? asks.frame_start) };
   // the frame state of frame_start, shared with the first move (nothing is keyed before it)
   let fs: FrameState | null = null;
   const whole = () => moveSegment(doc, actorId, points, o, null, fs)!;
@@ -1346,7 +1429,10 @@ export function moveActor(
   if (o.frame_end !== undefined) {
     const fps = Math.max(1, doc.getScene().fps || 24);
     const yaw0 = yawOf([-world[4], -world[5], 0]);
-    const v = partsSpeed(family, meta.height, parts, yaw0, faceP, asked, (o.frame_end - o.frame_start) / fps);
+    const styles = family === 'humanoid' && (!!meta.film || Object.keys(o.mix ?? {}).length > 0);
+    const styled = o.steps || styles ? (d: GaitDef) => o.steps ?? styledGait(d, o.mix ?? {}) : undefined;
+    const total = (o.frame_end - o.frame_start) / fps;
+    const v = partsSpeed(family, meta.height, parts, yaw0, faceP, asked, total, styled);
     if (v === null) return whole();
     speed = v;
   }
@@ -1367,6 +1453,7 @@ export function moveActor(
         frame_end: timed ? o.frame_end : undefined,
         speed_mps: timed ? undefined : speed,
         end_pose: end ? o.end_pose : 'stand',
+        end_bones: end || !o.end_pose || o.end_pose === 'stand' ? o.end_bones : undefined,
       },
       null,
       k === 0 ? fs : null,
@@ -1377,6 +1464,35 @@ export function moveActor(
     last = r;
   }
   return { ...last!, length_m: length, keys };
+}
+
+/** What a body without a manner does beside its steps. */
+const STILL = { side: 0, up: 0 } as const;
+
+/** The longest time a foot of somebody who hops is in the air (cycle fraction). */
+const LONG_HOP = 6 / 16;
+
+/** A number of 0 to 1 that belongs to a name. */
+export function nameSeed(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619) >>> 0;
+  return h / 4294967296;
+}
+
+/** A path that wanders up to `far` metres to both sides, a wave about `long` metres long, and ends where it ended. */
+function strayed(path: PolyPath, far: number, long: number, seed: number): Vec3[] {
+  const L = path.length;
+  const n = Math.max(2, Math.ceil(L / (0.12 * long)));
+  const [p, q] = [dice(seed, 701), dice(seed, 702)];
+  return Array.from({ length: n + 1 }, (_v, i) => {
+    const s = (L * i) / n;
+    const at = path.at(s);
+    const d = path.tangent(s);
+    const free = smooth(s / (0.6 * long)) * smooth((L - s) / (0.6 * long));
+    const wave = (x: number, o: number) => Math.sin(2 * Math.PI * (x + o));
+    const off = far * free * (0.65 * wave(s / (2.1 * long), p) + 0.35 * wave(s / (1.27 * long), q));
+    return [at[0] - d[1] * off, at[1] + d[0] * off, at[2]];
+  });
 }
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;

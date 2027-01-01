@@ -245,6 +245,23 @@ const drive: Estimator = (ctx, p) => {
   });
 };
 
+/** A stance: the whole body over every frame from it to the last key there is, about one key in four frames. */
+const stance: Estimator = (ctx, p) => {
+  const ids = refObjects(ctx, [p.character]);
+  const fps = ctx.doc.getScene().fps;
+  const { keys } = keysOf(ctx.doc, ids);
+  let last = num(p.until, 0);
+  for (const o of ids)
+    for (const c of ctx.doc.listFCurves(o.id)) last = Math.max(last, c.keyframes.at(-1)?.frame ?? 0);
+  const from = num(p.frame, ctx.state.frame);
+  const frames = Math.min(14_400, Math.max(num(p.blend, fps), last + num(p.blend, fps) - from));
+  return writes(STANCE_CHANNELS * (frames / 2 + 4), STANCE_CHANNELS, 'a stance over fewer frames (until)', {
+    rewritten: keys,
+    bytes: frameSamplingBytes(ctx.doc, 2),
+  });
+};
+const STANCE_CHANNELS = 69;
+
 const retime: Estimator = (ctx, p) => {
   const { keys, curves } = keysOf(ctx.doc, refObjects(ctx, p.objects));
   // two keys a curve where it is cut; repeating curves are written out over the scene
@@ -434,6 +451,7 @@ export const CLIP_COSTS: OperatorCosts = {
     'action.door': hands((p) => [p.actor]),
     'anim.drive': drive,
     'action.apply': acted,
+    'character.stance': stance,
     'anim.jump': acted,
     'anim.ground': ground,
     'anim.follow_through': follow,

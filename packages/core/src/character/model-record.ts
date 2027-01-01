@@ -3,6 +3,7 @@ import { HUMANOID_KINDS } from '../desk/characters/types';
 import type { HumanoidKind, HumanoidMarks } from '../desk/characters/mannequin';
 import type { ModelBody } from './model-body';
 import { OperatorError } from '../operators/context';
+import { habitSchema, type CharacterHabit } from './habit-spec';
 import { FIVE } from './skeleton';
 
 /*
@@ -16,6 +17,8 @@ export interface ModelRecord {
   body: ModelBody;
   /** The channels of a face (shape keys of its head, 'bone:channel') that move something in it. */
   face: string[];
+  /** How it always walks and stands (default: by its kind). */
+  habit?: CharacterHabit;
 }
 
 const num = z.number().finite();
@@ -62,6 +65,7 @@ const recordSchema = z.object({
   leg: rows,
   places: z.object({ eye: place, eyeR: num, nose: place, mouth: place, ear: place, jaw: place.optional() }),
   face: z.array(z.string()),
+  habit: habitSchema.optional(),
 });
 
 /** The record as the custom property holds it. */
@@ -81,6 +85,7 @@ function stringOf(r: ModelRecord): string {
   return JSON.stringify({
     ...{ model: 1, of: r.of, kind, height, marks, back, collar, fingers: own },
     ...{ torso, neck, arm, leg, places: face, face: r.face },
+    ...(r.habit ? { habit: r.habit } : {}),
   });
 }
 
@@ -94,10 +99,10 @@ export function readModelRecord(text: unknown): ModelRecord | null {
     return null;
   }
   if (!parsed.success) return null;
-  const { model: _m, of, face, places, fingers, ...body } = parsed.data;
+  const { model: _m, of, face, places, fingers, habit, ...body } = parsed.data;
   const plans = FIVE.map((usual) => {
     const own = fingers.find((f) => f.finger === usual.finger);
     return own ? { ...usual, base: own.base, lengths: own.lengths, radius: own.radius } : { ...usual };
   });
-  return { of, face, body: { ...body, fingers: plans, face: places } };
+  return { of, face, body: { ...body, fingers: plans, face: places }, ...(habit ? { habit } : {}) };
 }

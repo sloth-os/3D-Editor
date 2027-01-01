@@ -25,6 +25,7 @@ import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
 import { characterFromModel, modelFigures } from './model';
 import { faceCan } from './model-face';
+import { habitSchema } from './habit-spec';
 import { readModelRecord } from './model-record';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
@@ -380,6 +381,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             'Heading in degrees about +Z: 0 faces the front (−Y), 90 faces +X (default: as the model stands)',
           ),
         pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
+        habit: habitSchema.optional(),
       }),
       execute(ctx, p) {
         const r = characterFromModel(ctx.doc, { ...p, location: p.location as Vec3 | undefined });

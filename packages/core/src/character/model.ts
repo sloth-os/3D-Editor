@@ -50,6 +50,7 @@ import {
   type ShapedMesh,
 } from './model-face';
 import { writeModelRecord } from './model-record';
+import type { CharacterHabit } from './habit-spec';
 import {
   MODEL_NEEDS,
   fingerPoints,
@@ -88,6 +89,7 @@ export interface ModelOptions {
   location?: Vec3;
   facing_deg?: number;
   pose?: string;
+  habit?: CharacterHabit;
 }
 
 export interface ModelCharacter extends CharacterObjects {
@@ -538,7 +540,12 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         [DESK_PROPS.kind]: body.kind,
         [DESK_PROPS.heightM]: body.height,
         [DESK_PROPS.color]: colourOf(doc, pieces),
-        [FILM_CHARACTER_PROP]: writeModelRecord({ of: arm.name, body, face: channels }),
+        [FILM_CHARACTER_PROP]: writeModelRecord({
+          of: arm.name,
+          body,
+          face: channels,
+          habit: o.habit,
+        }),
         ...(swings.length ? { [FOLLOW_PROP]: JSON.stringify(swings) } : {}),
       };
     };

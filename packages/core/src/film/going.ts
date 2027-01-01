@@ -53,6 +53,32 @@ export const GOES: Readonly<Record<string, number>> = {
   back: 0.8,
 };
 
+/** The same of verbs that are of going only with a way ('stomps to the door'; 'stomps' alone is done on the spot). */
+const WITH_A_WAY: Readonly<Record<string, number>> = {
+  saunter: 0.95,
+  amble: 0.9,
+  stride: 1.55,
+  strut: 1.15,
+  swagger: 1.1,
+  prance: 1.4,
+  bounce: 1.4,
+  stomp: 1.4,
+  plod: 0.75,
+  slog: 0.75,
+  lumber: 0.95,
+  waddle: 0.85,
+  hobble: 0.65,
+  totter: 0.6,
+  shamble: 0.75,
+  lurch: 0.85,
+  stumble: 0.9,
+  wobble: 0.8,
+  slink: 0.7,
+  prowl: 0.7,
+  scurry: 2.3,
+  scamper: 2.4,
+};
+
 /** Whether a deed gets somebody on their feet: 'jumps up', 'gets up from the chair', 'springs to her feet'. */
 export const getsUp = (d: ScriptDeed): boolean =>
   /\bto (?:his|her|their|its) feet\b/i.test(d.rest) ||
@@ -86,7 +112,7 @@ export function goesSomewhere(d: ScriptDeed): boolean {
 /** How fast somebody `height` tall goes by a deed (m/s). */
 export function paceOf(d: Pick<ScriptDeed, 'verb' | 'rest'>, height: number): number {
   const manner = MANNERS.find(([re]) => re.test(d.rest))?.[1] ?? 1;
-  return (GOES[d.verb] ?? 1.2) * manner * Math.sqrt(height / 1.7);
+  return (GOES[d.verb] ?? WITH_A_WAY[d.verb] ?? 1.2) * manner * Math.sqrt(height / 1.7);
 }
 
 /** The part of a beat's time each of its deeds has: what follows the first one overlaps with it. */
