@@ -22,7 +22,7 @@ import { directedEdgeFaces, dkey, faceRec, requireNonEmpty, setVpos, uvFrame, vp
  */
 
 /** Where a vertex goes: along the edge to `end`, or over a face. */
-export interface VertexMove {
+interface VertexMove {
   to: Vec3;
   end: number;
   /** Share of the way to `end` (below 0: away from it). */
@@ -31,7 +31,7 @@ export interface VertexMove {
 }
 
 /** Moves vertices over the surface; with `correctUV` the texture keeps its place on it. */
-export function moveOverSurface(
+function moveOverSurface(
   src: MeshData,
   moves: ReadonlyMap<number, VertexMove>,
   correctUV: boolean,

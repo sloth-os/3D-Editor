@@ -15,6 +15,8 @@ import {
   encodeFloat32,
   faceArea,
   gridFill,
+  loopToRegion,
+  regionToLoop,
   selectAllElements,
   selectSimilar,
   selectionFromFaces,
@@ -301,6 +303,26 @@ describe('select similar', () => {
     expect(pick([2, 7], 'EQUAL', 0.25)).toEqual([2, 5, 6, 7, 8, 9]);
     expect(pick([2, 7], 'GREATER')).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
     expect(pick([2, 7], 'LESS')).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('takes the inside of a loop in every body by itself', () => {
+    const one = createUVSphere({ segments: 8, ring_count: 6 });
+    const n = one.positions.length / 3;
+    const two = createMesh({
+      positions: [...one.positions, ...one.positions.map((x, i) => (i % 3 ? x : x + 5))],
+      faces: [...one.faces, ...one.faces.map((f) => f.map((v) => v + n))],
+    });
+    const top = selectionFromFaces(
+      two,
+      two.faces.flatMap((f, i) => (f.length === 3 && two.positions[f[0] * 3 + 2] > 0.5 ? [i] : [])),
+    );
+    expect(top.faces.size).toBe(16);
+    const loops = regionToLoop(two, top);
+    expect([...loopToRegion(two, loops).faces].sort()).toEqual([...top.faces].sort());
+    expect(loopToRegion(two, loops, true).faces.size).toBe(two.faces.length - 16);
+    // the loop on one of them leaves the other alone
+    const first = regionToLoop(two, selectionFromFaces(two, [...top.faces].slice(0, 8)));
+    expect(loopToRegion(two, first, true).faces.size).toBe(one.faces.length - 8);
   });
 
   it('works on large meshes with everything selected', () => {

@@ -169,7 +169,7 @@ describe('Smooth Corrective', () => {
   it('leaves the rest shape exactly and softens a bent elbow without thinning it', () => {
     const e = elbow();
     const rest = e.meshOf('Arm');
-    e.ok('object.modifier_add', { object: 'Arm', type: 'SMOOTH_CORRECTIVE', params: { iterations: 20 } });
+    e.ok('object.modifier_add', { object: 'Arm', type: 'CORRECTIVE_SMOOTH', params: { iterations: 20 } });
     expect(e.meshOf('Arm').positions).toEqual(rest.positions);
     e.pose(80);
     const soft = e.meshOf('Arm');
@@ -192,7 +192,7 @@ describe('Smooth Corrective', () => {
 
   it('turns with a pose that turns everything', () => {
     const m = join(sphere(), translateMesh(sphere(0.4), [1.1, 0, 0]));
-    const def = getModifierDef('SMOOTH_CORRECTIVE')!;
+    const def = getModifierDef('CORRECTIVE_SMOOTH')!;
     const turned = {
       ...m,
       positions: m.positions.map((_, i) => {
@@ -211,7 +211,7 @@ describe('Smooth Corrective', () => {
   it('says where it belongs when the vertices are others', () => {
     const e = elbow();
     e.ok('object.modifier_add', { object: 'Arm', type: 'SUBSURF', params: { levels: 1 } });
-    e.ok('object.modifier_add', { object: 'Arm', type: 'SMOOTH_CORRECTIVE' });
+    e.ok('object.modifier_add', { object: 'Arm', type: 'CORRECTIVE_SMOOTH' });
     expect(e.errorsOf('Arm').join()).toMatch(/directly after the Armature/);
   });
 });
@@ -402,7 +402,7 @@ describe('Memory', () => {
     const r = est('REMESH', { voxel_size: 0.05 });
     expect(r.result.faces).toBeGreaterThan(run(m, 'REMESH', { voxel_size: 0.05 }).faces.length);
     expect(est('REMESH', { voxel_size: 0.025 }).bytes).toBeGreaterThan(3 * r.bytes);
-    expect(est('SMOOTH_CORRECTIVE').bytes).toBeGreaterThan(0);
+    expect(est('CORRECTIVE_SMOOTH').bytes).toBeGreaterThan(0);
     expect(est('HOOK').result.faces).toBe(m.faces.length);
     expect(est('SKIN').bytes).toBeGreaterThan(0);
   });

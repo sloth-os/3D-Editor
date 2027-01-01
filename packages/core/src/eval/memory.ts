@@ -156,7 +156,7 @@ export const MODIFIER_BYTES_PER_INPUT_FACE: Readonly<Record<string, number>> = {
   SHRINKWRAP: 600,
   HOOK: 400,
   /** CORRECTIVE_MEASURE measured. */
-  SMOOTH_CORRECTIVE: 900,
+  CORRECTIVE_SMOOTH: 900,
   /** 197 measured. */
   BUILD: 200,
 };

@@ -202,7 +202,7 @@ export function positiveSide(
   return { left: out >= 0, towards: [0, 0, 0], outwards: true };
 }
 
-/** The selected edges, or those between selected vertices. */
+/** The selected edges that belong to faces. */
 export function selectedEdgeKeys(m: MeshData, sel: MeshSelection): string[] {
   const all = new Set<string>();
   const wanted = sel.edges;

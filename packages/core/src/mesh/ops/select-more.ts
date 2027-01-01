@@ -13,7 +13,7 @@ import {
 import { buildTopology, type Topology } from '../topology';
 import { computeVertexNormals, faceArea, faceCenter, faceNormal } from '../normals';
 import { edgeChains } from './chains';
-import { completeSelection, requireNonEmpty, selectedFaceList, vpos } from './util';
+import { completeSelection, pushTo, requireNonEmpty, selectedFaceList, UnionFind, vpos } from './util';
 
 /*
  * Finding elements: like the selected ones, on the way between two, around or inside a loop, every nth,
@@ -319,40 +319,47 @@ export function regionToLoop(
   return { ...selectionFromEdges(m, keys, topo), faces: new Set() };
 }
 
-/** The faces on the smaller side of the selected loops (the larger with `bigger`). */
+/**
+ * The faces on the smaller side of the selected loops (the larger with `bigger`), in every connected body
+ * by itself: a loop around one cup does not select the cup beside it.
+ */
 export function loopToRegion(m: MeshData, sel: MeshSelection, bigger = false): MeshSelection {
   requireNonEmpty(sel.edges.size, 'edges');
   const topo = buildTopology(m);
   const part = new Array<number>(m.faces.length).fill(-1);
   const sizes: number[] = [];
-  const beside = new Set<number>();
   for (let f = 0; f < m.faces.length; f++) {
     if (part[f] >= 0) continue;
-    const id = sizes.length;
-    const stack = [f];
-    part[f] = id;
-    let count = 0;
-    while (stack.length) {
-      const g = stack.pop()!;
-      count++;
+    const line = [f];
+    part[f] = sizes.length;
+    for (const g of line)
       for (const e of topo.faceEdges[g]) {
-        if (sel.edges.has(edgeKey(...topo.edges[e]))) {
-          beside.add(id);
-          continue;
-        }
+        if (sel.edges.has(edgeKey(...topo.edges[e]))) continue;
         for (const h of topo.edgeFaces[e])
           if (part[h] < 0) {
-            part[h] = id;
-            stack.push(h);
+            part[h] = sizes.length;
+            line.push(h);
           }
       }
-    }
-    sizes.push(count);
+    sizes.push(line.length);
   }
-  const parts = [...beside].sort((a, b) => sizes[a] - sizes[b] || a - b);
-  if (parts.length < 2) throw new Error('The selected edges do not close around faces: select a whole loop');
-  // everything but the largest part, or only that
-  const chosen = new Set(bigger ? parts.slice(-1) : parts.slice(0, -1));
+  // the parts that meet at the loops belong to one body
+  const bodies = new UnionFind(sizes.length);
+  for (const k of sel.edges) {
+    const e = topo.edgeIndex.get(k);
+    const faces = e === undefined ? [] : topo.edgeFaces[e];
+    for (const f of faces) bodies.union(part[faces[0]], part[f]);
+  }
+  const body = new Map<number, number[]>();
+  sizes.forEach((_, i) => pushTo(body, bodies.find(i), i));
+  const chosen = new Set<number>();
+  for (const parts of body.values()) {
+    if (parts.length < 2) continue;
+    parts.sort((a, b) => sizes[a] - sizes[b] || a - b);
+    // everything but the largest part, or only that
+    for (const i of bigger ? parts.slice(-1) : parts.slice(0, -1)) chosen.add(i);
+  }
+  if (!chosen.size) throw new Error('The selected edges do not close around faces: select a whole loop');
   return selectionFromFaces(
     m,
     part.map((_, f) => f).filter((f) => chosen.has(part[f])),

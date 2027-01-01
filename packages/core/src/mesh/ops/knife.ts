@@ -512,7 +512,7 @@ function normalAt(s: Surface, a: KnifeAnchor): Vec3 {
  * Adds the shortest way from one point of the surface to another in a plane that stands on it. Returns
  * false when no such way leads there.
  */
-export function surfacePiece(
+function surfacePiece(
   s: Surface,
   out: Pick<KnifeTrace, 'cuts'>,
   idA: string,
@@ -527,13 +527,9 @@ export function surfacePiece(
   const nA = normalAt(s, A);
   const nB = normalAt(s, B);
   const ups = [[nA[0] + nB[0], nA[1] + nB[1], nA[2] + nB[2]] as Vec3, nA, nB];
-  let best: {
-    cost: number;
-    steps: { f: number; p: CutPoint; q: CutPoint; pid: string; qid: string }[];
-  } | null = null;
   for (const up of ups) {
     const n = unit(cross(along, up));
-    if (!n || best) continue;
+    if (!n) continue;
     const dist = planeDistances(s, A.co, n, [A.point, B.point]);
     const links = new Map<string, { to: string; cost: number; f: number; p: CutPoint; q: CutPoint }[]>();
     const link = (
@@ -616,17 +612,14 @@ export function surfacePiece(
       }
     }
     if (!cost.has(goal)) continue;
-    const steps = [];
     for (let id = goal; id !== start;) {
       const e = from.get(id)!;
-      steps.push({ f: e.f, p: e.p, q: e.q, pid: e.id, qid: id });
+      out.cuts.piece(e.f, out.cuts.point(e.id, e.p), out.cuts.point(id, e.q));
       id = e.id;
     }
-    best = { cost: cost.get(goal)!, steps };
+    return true;
   }
-  if (!best) return false;
-  for (const e of best.steps) out.cuts.piece(e.f, out.cuts.point(e.pid, e.p), out.cuts.point(e.qid, e.q));
-  return true;
+  return false;
 }
 
 function between(a: Vec3, b: Vec3, x: Vec3): number {
