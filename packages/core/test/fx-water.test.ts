@@ -221,6 +221,7 @@ describe('foam', () => {
         clarity: 4,
       },
       100.7,
+      null,
     );
     let [white, even, all] = [0, 0, 0];
     for (let y = -30; y < 30; y += 0.13)
