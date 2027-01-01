@@ -416,7 +416,7 @@ function crowdCues(r: PictureReader, run: SceneRun, o: ObjectData, c: CrowdData)
           weight: about.children ? 0.2 : 0.5,
         },
       },
-      gain: -5,
+      gain: -8,
     };
     return [
       ...(bed ? lay('', bed, -Infinity, Infinity, there, way.length / 2) : []),

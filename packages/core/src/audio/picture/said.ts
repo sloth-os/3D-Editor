@@ -142,11 +142,18 @@ const SAID: readonly Said[] = [
   },
   {
     what: 'glass breaks',
-    re: /\b(?:glass|window|bottle|vase|mirror|lamp)\b[^.]*\b(?:shatters?|breaks?|smash\w*)\b|\b(?:shatters?|breaks?|smash\w*) (?:the|a|an|his|her) (?:glass|window|bottle|vase|mirror)\b/i,
+    re: /\b(?:glass|window|bottle|vase|mirror|lamp|cup|mug|plate|bowl|jar|jug)\b[^.]*\b(?:shatters?|breaks?|smash\w*)\b|\b(?:shatters?|breaks?|smash\w*) (?:the|a|an|his|her) (?:glass|window|bottle|vase|mirror|cup|mug|plate|bowl|jar|jug)\b|^(?:it|they|everything) (?:shatters?|breaks?|smash(?:es)?)\b|\b(?:breaks?|shatters?|smash(?:es)?) (?:in|into|to) (?:a (?:thousand|hundred) )?(?:pieces|shards|bits)\b/i,
+    but: /\b(?:hearts?|silence|down|free|through|loose|ice)\b/i,
     source: (t) =>
       s('sfx.glass_break', {
         kind: /window|mirror/i.test(t) ? 'WINDOW' : /bottle/i.test(t) ? 'BOTTLE' : 'GLASS',
       }),
+  },
+  {
+    what: 'beep',
+    re: /\bbeep(?:s|ing)?\b/i,
+    but: /\b(?:cars?|trucks?|lorry|taxis?|horns?|drivers?)\b/i,
+    source: s('sfx.blip', { kind: 'NOTIFY' }),
   },
   {
     what: 'crash',

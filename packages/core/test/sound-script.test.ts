@@ -69,6 +69,9 @@ describe('words that are sounds', () => {
     ['A helicopter flies over the house.', 'sfx.aircraft', { kind: 'HELICOPTER' }],
     ['He pours tea into a cup.', 'sfx.pour', { into: 'CUP' }],
     ['The baby cries.', 'voice.sound', { kind: 'CRY' }],
+    ['It breaks on the stones.', 'sfx.glass_break', { kind: 'GLASS' }],
+    ['The plate breaks into a thousand pieces.', 'sfx.glass_break', { kind: 'GLASS' }],
+    ['A computer beeps.', 'sfx.blip', {}],
   ])('%s', (text, generator, params) => {
     const said = saidSounds(text);
     expect(said.map((s) => s.source.generator)).toEqual([generator]);
@@ -82,6 +85,7 @@ describe('words that are sounds', () => {
     'The telephone never rings.',
     'The bell stops ringing.',
     'He crashes on the sofa.',
+    'It breaks her heart.',
     'She turns into a side street.',
     'He closes his eyes at the door.',
     'The sirens of the sea sing.',
@@ -112,7 +116,7 @@ describe('where a line comes from', () => {
     expect(at(['V.O.'], { parenthetical: 'on the telephone' })!.room!.type).toBe('PHONE');
     expect(at(['OVER RADIO'])!.room!.type).toBe('RADIO');
     expect(at([], { parenthetical: 'through the door' })!.room!.type).toBe('NEXT_DOOR');
-    expect(at(['O.S.'], { parenthetical: 'shouting', int_ext: 'EXT' })).toMatchObject({ gain_db: -3 });
+    expect(at(['O.S.'], { parenthetical: 'shouting', int_ext: 'EXT' })).toMatchObject({ gain_db: -2 });
     expect(at([], { parenthetical: 'from afar', int_ext: 'EXT' })!.lowpass).toBeLessThan(4000);
     // a narrator is in no room
     expect(at(['V.O.'])).toEqual({ room: null, gain_db: 0 });
@@ -242,6 +246,22 @@ describe('a film that is only told', () => {
     const again = y.ok('sound.score', { mood: 'SAD' }) as typeof r;
     expect(again.theme).toBe(r.theme);
     expect(y.doc.getStrip(again.strip)!.gain_db).toBe(-7);
+  });
+});
+
+describe('a scene that tells no mood before one that does', () => {
+  it('does not give away what is coming, and has the thunder without rain', () => {
+    const y = yardFilm(
+      'EXT. YARD - DAY\n\nA table and two chairs.\n\nEXT. HILL - NIGHT\n\nThunder and lightning. Everybody is afraid.\n',
+      ['1', '2'],
+    );
+    y.ok('film.shots_from_script', {});
+    const r = y.ok('sound.score', {}) as { sections: { mood: string }[] };
+    expect(r.sections.map((s) => s.mood)).toEqual(['TENDER', 'TENSE']);
+    y.ok('sound.design', {});
+    const names = y.doc.listStrips().map((s) => s.name);
+    expect(names.join()).toContain('thunder');
+    expect(names.join()).not.toMatch(/rain/);
   });
 });
 

@@ -241,6 +241,8 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
     }
   }
   sections.sort((a, b) => a.at - b.at);
+  // scenes before the first one with a mood do not know yet what is coming
+  const quiet = !p.sections.length && sections.length > 0 && sections[0].at > 0;
   if (sections.length > MOST_SECTIONS)
     throw new OperatorError(
       `The mood changes ${sections.length} times, more than the ${MOST_SECTIONS} a score takes: use by_scene false, or several scores.`,
@@ -309,7 +311,7 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
 
   // ---------------------------------------------------------------- the sound and its strip
   const params = checkSoundParams(SCORE_SOUND, {
-    mood: p.mood ?? sections.find((s) => s.mood !== 'SILENCE')?.mood ?? 'TENDER',
+    mood: p.mood ?? (quiet ? 'TENDER' : sections.find((s) => s.mood !== 'SILENCE')?.mood) ?? 'TENDER',
     seconds,
     energy: p.energy ?? -1,
     tempo: p.tempo,
@@ -364,11 +366,14 @@ function score(ctx: OperatorContext, p: z.infer<typeof scoreSchema>): Record<str
     tempo: piece.tempo,
     bars: piece.bars.length,
     theme: params.theme,
-    sections: (sections.length ? sections : [{ at: 0, mood: params.mood as string }]).map((s) => ({
-      ...s,
-      film_frame: round(start + s.at * fps),
-      timecode: filmTimecode(start + s.at * fps, fps),
-    })),
+    // what is played before the first change of mood is told as well
+    sections: [...(sections[0]?.at === 0 ? [] : [{ at: 0, mood: params.mood as string }]), ...sections].map(
+      (s) => ({
+        ...s,
+        film_frame: round(start + s.at * fps),
+        timecode: filmTimecode(start + s.at * fps, fps),
+      }),
+    ),
     ...(readMoods.length ? { moods_by_the_script: readMoods } : {}),
     hits: inside.map((h) => ({ on: h.what, seconds: h.at, film_frame: round(start + h.at * fps) })),
     ...(piece.rest === null ? {} : { last_chord_film_frame: round(start + piece.rest * fps) }),

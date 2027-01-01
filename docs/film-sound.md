@@ -631,7 +631,7 @@ What stands in brackets round a line says where it comes from, and its strip is 
 | `BEN (ON THE PHONE)`, `(on the telephone)`         | `PHONE`                                    |
 | `BEN (ON RADIO)`, `(over the intercom)`, `(on TV)` | `RADIO`                                    |
 | `BEN (THROUGH THE DOOR)`, `(from the next room)`   | `NEXT_DOOR`                                |
-| `(from afar)`, `(in the distance)`                 | dull, 5 dB down, with the echo of the open |
+| `(from afar)`, `(in the distance)`                 | dull, 3 dB down, with the echo of the open |
 | `BEN (O.S.)` with `(shouting)` in an `EXT.` scene  | the same, half as far                      |
 | `BEN (V.O.)`, `NARRATOR`                           | in no room                                 |
 
@@ -698,7 +698,7 @@ It returns the sections, the accents and the last chord with their film frames, 
 With `by_scene` a scene has the mood its `mood` in `film.scene` names. Where it has none, and no
 `mood` is given here, its mood is read from what happens in it (thunder, a chase, tears, birds in
 the sun); `moods_by_the_script` says what was read, and from which words. A scene whose words say
-too little goes on with the mood before it.
+too little goes on with the mood before it, and is `TENDER` before the first.
 
 `sound.design`
 

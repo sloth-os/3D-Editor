@@ -55,7 +55,8 @@ const SAYS: readonly (readonly [RegExp, Partial<Weather>])[] = [
     /\b(?<!sand ?|snow ?)(?:storm\w*|thunderstorm|tempest|hurricane|gale)\b/i,
     { wind: 0.85, rain: 0.6, thunder: true },
   ],
-  [/\bthunder\w*\b|\blightning\b/i, { thunder: true, rain: 0.6, wind: 0.5 }],
+  // rain that nobody tells of and nobody sees is none
+  [/\bthunder\w*\b|\blightning\b/i, { thunder: true, wind: 0.5 }],
   [/\b(?:pouring|heavy|lashing|driving|torrential) rain\b|\bdownpour\b/i, { rain: 0.9, wind: 0.4 }],
   [/\brain(?:s|ing|y|drops?)?\b(?! ?(?:coat|bow|boots))/i, { rain: 0.55 }],
   [/\bdrizzl\w+\b/i, { rain: 0.2 }],

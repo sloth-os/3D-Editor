@@ -35,7 +35,7 @@ export function lineSpace(
     return {
       room: { type: open ? 'OUTDOORS' : 'HALL', amount: 0.6 },
       lowpass: AFAR.test(told) ? 3200 : 4500,
-      gain_db: AFAR.test(told) ? -5 : -3,
+      gain_db: AFAR.test(told) ? -3 : -2,
     };
   if (
     line.extensions.some((x) => OVER.test(x.trim())) ||

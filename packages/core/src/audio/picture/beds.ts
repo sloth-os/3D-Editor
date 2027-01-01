@@ -87,7 +87,7 @@ const PLACES: readonly (readonly [string, string, RegExp])[] = [
   ['MOUNTAIN_VALLEY', '', /\b(?:mountains?|valley|peak|summit|ridge|lake)\b/i],
   ['CASTLE', '', /\b(?:castle|fortress|ruins?|palace|throne|dungeon)\b/i],
   ['STAGE', '', /\b(?:stage|theat(?:re|er)|concert|circus)\b/i],
-  ['VILLAGE_STREET', '', /\b(?:village|cottages?|market ?place|small town)\b/i],
+  ['VILLAGE_STREET', '', /\b(?:village|cottages?|market ?(?:place|square)|small town)\b/i],
   ['CITY_STREET', '', /\b(?:city|street|alley|road|town|roof ?tops?|square|station|bus stop|bridge)\b/i],
   ['MEADOW', '', /\b(?:meadow|field|farm|garden|park|hill|hollow|playground|yard|grass)\b/i],
 ];
@@ -378,6 +378,13 @@ function outdoors(p: Place): Bed {
   // wind and falling snow are heard everywhere, also where the calm place has no wind of its own
   if ((wind > 0.3 || weather.snow > 0.2) && !layers.some((l) => /wind|storm/.test(l.what)))
     windy(weather.snow > 0.2 ? 'SNOW' : 'OPEN', 0.2, -5);
+  if (
+    !night &&
+    !storm &&
+    /\bmarket\b/i.test(p.words) &&
+    !/\b(?:empty|deserted|closed|abandoned)\b/i.test(p.words)
+  )
+    layers.push(layer('market', src('ambience.crowd', { place: 'MARKET', many: 0.5, lively: 0.5 }), -6));
   layers.splice(1, 0, ...weatherLayers(p, true));
   if (weather.thunder) spots.push(THUNDER);
   return { layers, spots: spots.filter((s) => !(storm && /gull|owl|dog/.test(s.what))), room };
