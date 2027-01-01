@@ -30,12 +30,12 @@ Contents: [providers](#providers) · [built-in models](#built-in-models) ·
   `NEEDS_KEY`.
 - Every result names its provider in its id: `builtin:park_bench`, `khronos:SheenChair`,
   `polyhaven:modern_arm_chair_01`, `catalog:studio-props.red-chair`.
-- The library ([library.md](library.md)) is searched beside them: its items come as `library:<item>`,
-  found by name, kind, tags and what they are, with the licence `LicenseRef-own`. Whatever kind an
-  item is, a character or a whole set, `store_add` brings it in with the operator `library.append`;
-  sizes, `color` and `params` do not apply to it. A server whose library is empty does not mention
-  the provider at all, and a host that names its providers (`STORE_PROVIDERS`, `providers`) without
-  `library` never sees it. The embedded desk leaves its items out.
+- The library ([library.md](library.md)) is searched beside them: its items come as
+  `library:<item>`, found by name, kind, tags and what they are, with the licence `LicenseRef-own`.
+  Whatever kind an item is, a character or a whole set, `store_add` brings it in with the operator
+  `library.append`; sizes, `color` and `params` do not apply to it. A server whose library is empty
+  does not mention the provider at all, and a host that names its providers (`STORE_PROVIDERS`,
+  `providers`) without `library` never sees it. The embedded desk leaves its items out.
 
 ## Built-in models
 

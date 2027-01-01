@@ -112,8 +112,8 @@ editor can be improved from real usage.
   cached on insert, scaled to real size on the ground, with their licence recorded; an Asset
   Browser with drag and drop. See [docs/model-store.md](docs/model-store.md).
 - **Library** – characters, whole sets, props, effects, light and looks kept for every project, with
-  pictures and tags; things brought in from another project or a project file, and brought up to date
-  later without losing their acting; a whole project as one file. See
+  pictures and tags; things brought in from another project or a project file, and brought up to
+  date later without losing their acting; a whole project as one file. See
   [docs/library.md](docs/library.md).
 - **Staging from a brief** – a host's scene told in words (the cast, the props and the shots of the
   desk embed protocol's `SceneBrief`) staged as a project with its set, actors, props and solved

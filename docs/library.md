@@ -6,8 +6,8 @@ movements, sounds and the look of the picture. What is worth keeping goes into a
 every project can take from; a whole project is saved as one file and opened again from it.
 
 Code: `packages/core/src/library`, `apps/server/src/library` and `apps/web/src/library`; operators:
-`library.*`; tools for agents: `library_*` ([mcp.md](mcp.md)). Models from outside, free ones among them, come from the
-[model store](model-store.md).
+`library.*`; tools for agents: `library_*` ([mcp.md](mcp.md)). Models from outside, free ones among
+them, come from the [model store](model-store.md).
 
 ## What a project offers
 
@@ -78,8 +78,8 @@ same goes for props and other objects. What somebody changed here on the thing i
 the answer lists the parts. Sets are not updated, since every film dresses them for itself.
 
 Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
-a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than the
-one that was brought in. Any part of a figure may be selected for it.
+a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than
+the one that was brought in. Any part of a figure may be selected for it.
 
 ## Project files
 
@@ -95,9 +95,9 @@ A project file (`.3dproject`) is a ZIP archive with the whole project, or with s
 moment. **File → Open File…**, a file dropped on the list of projects or on the viewport, and a file
 opened with the installed app all ask the same: open it as a project of its own, or take things from
 it into the project that is open. The server gives and takes files at `GET /api/projects/:id/file`
-and `POST /api/projects/file`, up to 256 MB; a whole project it gives has no picture in it. A file is
-read with care: no entry but these is looked at, sizes are checked before anything is unpacked, and
-a file of a later version is refused with a word on why.
+and `POST /api/projects/file`, up to 256 MB; a whole project it gives has no picture in it. A file
+is read with care: no entry but these is looked at, sizes are checked before anything is unpacked,
+and a file of a later version is refused with a word on why.
 
 ## The library
 
@@ -112,9 +112,9 @@ library lies beside the projects, in the same storage:
 
 So it is on the server's disk or on the WebDAV server where the projects are, one library for
 everybody who works there, agents included. A browser without the editor server uses the WebDAV
-server it saves to, else its own storage (IndexedDB); it then draws the pictures itself, in a worker.
-The embedded desk ([embedding.md](embedding.md)) has nothing of this: its host keeps a library of its
-own.
+server it saves to, else its own storage (IndexedDB); it then draws the pictures itself, in a
+worker. The embedded desk ([embedding.md](embedding.md)) has nothing of this: its host keeps a
+library of its own.
 
 With an editor server that keeps the library, the server reads the project it takes a thing from:
 saving waits for the project to be synced with it, and is refused with a word on why where sync is
@@ -133,12 +133,12 @@ off.
 | As a file           | The card's menu, **Save as File**                        | `GET /api/library/:item/file`                          |
 | Throw one away      | The card's menu                                          | `library_remove`                                       |
 
-**Save to Library…** keeps the whole figure when a part of it is selected and the set when one of its
-pieces is; the window offers what else the selection may mean. An item is kept with its acting, so a
-card's menu has **Add with Its Acting** too. **Add** brings a thing to the 3D cursor, a card dragged
-into the viewport lands where it is dropped. **Append…** lists the things of the other project by
-kind, several are brought in together, and it can say with their acting or without, which set they
-belong to and in which script scene they are seen. Each is one step of the undo.
+**Save to Library…** keeps the whole figure when a part of it is selected and the set when one of
+its pieces is; the window offers what else the selection may mean. An item is kept with its acting,
+so a card's menu has **Add with Its Acting** too. **Add** brings a thing to the 3D cursor, a card
+dragged into the viewport lands where it is dropped. **Append…** lists the things of the other
+project by kind, several are brought in together, and it can say with their acting or without, which
+set they belong to and in which script scene they are seen. Each is one step of the undo.
 
 The picture on a card is drawn by the film's renderer: people as one meets them, a place as its
 first camera sees it, a surface on a ball, a fire when it has burned for a while. Clips, sounds and
@@ -149,10 +149,10 @@ beside the built-in models and those of the net.
 
 ## For programs
 
-The server has one service for all of it (`LibraryService`), which the REST routes, the agents' tools
-and the model store share. It reads a project where its room holds it, lists, takes, packs and opens
-in a render process, and writes items one after the other, the card last: two who save the same name
-at once get one item, and what has no card yet is none.
+The server has one service for all of it (`LibraryService`), which the REST routes, the agents'
+tools and the model store share. It reads a project where its room holds it, lists, takes, packs and
+opens in a render process, and writes items one after the other, the card last: two who save the
+same name at once get one item, and what has no card yet is none.
 
 | Route                                                           | What it does                                                                                                         |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |

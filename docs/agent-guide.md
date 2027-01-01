@@ -801,18 +801,18 @@ nothing, and `film_export` makes the file.
 
 ### Reuse before you build anew
 
-Ask `library_list` before you make a character, a place or a prop: somebody may have made it already.
-It lists the library, and with `project` what another project offers.
+Ask `library_list` before you make a character, a place or a prop: somebody may have made it
+already. It lists the library, and with `project` what another project offers.
 
 - `library_add {project, item: "Mila", at: [2, 0, 0]}` brings an item in,
   `library_add {project, from: "The Red Boat", things: ["Otto", "SET:Workshop"]}` things of another
   project, each as one undo step. What a thing needs comes along; it comes without its acting
-  (`motion: true`: with it). A character with the name of a role nobody plays yet is cast in it, and a
-  set with `scene` plays that script scene. Then stage it like anything you made.
+  (`motion: true`: with it). A character with the name of a role nobody plays yet is cast in it, and
+  a set with `scene` plays that script scene. Then stage it like anything you made.
 - `library_save {project, thing, tags}` keeps what turned out well. Look at the picture it answers
   with.
-- When somebody in the library was changed, `library_add {project, update: "Mila"}` brings the one in
-  your film up to date: walks, looks and place stay.
+- When somebody in the library was changed, `library_add {project, update: "Mila"}` brings the one
+  in your film up to date: walks, looks and place stay.
 
 [library.md](library.md) says what comes along with each kind of thing.
 

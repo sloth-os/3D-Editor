@@ -1744,8 +1744,8 @@ What was made before, in the [library](library.md) or in another project, and ca
 | `library_save`   | `project`, `thing` (name, id or `KIND:name`), `name`, `tags`, `replace`                                                                                                                                                           | `saved` (its card), `bytes`, `warnings`, and its picture                                                                                            |
 | `library_remove` | `item`, `confirm: true`                                                                                                                                                                                                           | `removed`                                                                                                                                           |
 
-`library_add` is one undo step of the agent, whatever it brings. An item is kept with its acting, and
-comes without it unless `motion` is set. Saving under a name of the same kind that is taken is
+`library_add` is one undo step of the agent, whatever it brings. An item is kept with its acting,
+and comes without it unless `motion` is set. Saving under a name of the same kind that is taken is
 refused without `replace`; with it, the item gets its next `revision`, and what films took from it
 can be brought up to date: with `update` the object keeps its place, its keys and what it holds, and
 what it is made of is replaced. Without `item` or `from`, the new version is read from where the
