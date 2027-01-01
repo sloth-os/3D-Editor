@@ -232,6 +232,8 @@ function setPlaces(b: ActBody, kind: HumanoidKind): void {
     set(S, 'cheek', at([ear[0] * 0.74, front * 0.55, mouthZ + 0.2 * drop], 0.62, 24, [-1, -0.35, 0.2]));
     set(S, 'eye', at([eye[0], eye[1] - 0.012 * h, eyeZ], 0.8, 52, [-0.2, -1, 0]));
     set(S, 'brow', at([eye[0] * 0.8, eye[1] - 0.012 * h, eyeZ + 0.03 * h], 0.8, 66, [-0.2, -1, -0.4]));
+    // the palm over the root of the nose, the fingers over the far eye
+    set(S, 'face', at([0.3 * eye[0], front * 0.4 + eye[1] * 0.6 - 0.012 * h, eyeZ + 0.012 * h], 0.62, 52, [-0.15, -1, -0.25]));
     set(S, 'temple', at([ear[0] * 0.98, front * 0.35, eyeZ + 0.016 * h], 0.92, 62, [-1, -0.2, -0.1]));
     set(S, 'ear', at([ear[0] * 1.08, ear[1] - 0.008 * h, ear[2]], 0.66, 74, [-0.6, 0.8, 0]));
     set(
@@ -393,12 +395,16 @@ export interface ArmAim {
   fingers?: Vec3;
   /** The forearm turns about itself no farther than this from an angle (radians): it stays with one of two ways. */
   turn?: readonly [near: number, most: number];
+  /** The turn it had just before: a palm asked to face away from where both ways end stays at that end. */
+  was?: number;
   /** How far the wrist gives so that the palm lies flat where it should face: 0 … 1. */
   flat: number;
 }
 
 /** The furthest the forearm turns from the thumb-up middle (degrees). */
 const MAX_TURN = 88;
+/** From here on (degrees) the other end is hardly nearer: a turned forearm stays at the end it is at. */
+const OTHER_END = 130;
 
 /** Poses an arm's three bones to an aim; their rotations go into `rot`. */
 export function solveArm(
@@ -443,6 +449,7 @@ export function solveArm(
   const k = length3(want);
   const turnTo = Math.atan2(dot3(want, side), dot3(want, inward) + 0.12 * (1 - Math.min(1, k)));
   let turn = Math.max(-MAX_TURN * DEG, Math.min(MAX_TURN * DEG, turnTo));
+  if (aim.was !== undefined && turnTo * aim.was < 0 && Math.abs(turnTo) > OTHER_END * DEG) turn = -turn;
   if (aim.turn) {
     const [near, most] = aim.turn;
     turn = Math.max(near - most, Math.min(near + most, turn));

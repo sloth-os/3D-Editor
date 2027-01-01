@@ -12,6 +12,7 @@ import {
   vsub,
   type Side,
 } from '../desk/characters/rig';
+import { clothOnLap } from './chains';
 import { sectionAt } from './field';
 import { bodyField, type BodyShape } from './shape';
 
@@ -59,6 +60,7 @@ function places(shape: BodyShape): Record<string, (S: Side) => HandPlace> {
   const L = m.wristZ - m.tipZ;
   // from the skin to the middle of a wrist lying on the clothes over it
   const lie = 0.03 * h;
+  const cloth = clothOnLap(shape.design);
   return {
     arms_crossed: (S) => {
       const s = sideSign(S);
@@ -121,8 +123,9 @@ function places(shape: BodyShape): Record<string, (S: Side) => HandPlace> {
       const leg = sectionAt(shape.leg[S].sections, (m.hipZ - down) / (m.hipZ - m.ankleZ));
       return {
         on: 'thigh',
-        wrist: [s * (m.hipX + 0.006 * h), -(leg.f + 0.012 * h + 0.085 * L), down],
-        fingers: [-s * 0.22, 0.1, -1],
+        wrist: [s * (m.hipX + 0.006 * h), -(leg.f + (0.012 + cloth) * h + 0.085 * L), down],
+        // a coat is thickest at the waist: the fingers go down to where it lies on the leg
+        fingers: [-s * 0.22, 0.1 + 6 * cloth, -1],
         palm: [0, 1, 0],
         elbow: [s * 0.8, -0.2, 0.5],
       };

@@ -1,6 +1,6 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { invert4, multiply4 } from '../../math/mat4';
-import { dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
+import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import type { PoseBone } from '../../doc/types';
 import { SIDES, eulerOf, rotEuler, sideSign, vadd, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
@@ -103,6 +103,10 @@ interface ArmTracks {
   thumb: Num;
 }
 
+/** The fastest a forearm turns about itself, and an elbow about the line from shoulder to wrist (radians a second). */
+const FASTEST_TURN = 700 * DEG;
+const FASTEST_ELBOW = 620 * DEG;
+
 const rad = (d: number) => d * DEG;
 const rotZ = (a: number): Mat4 => rotEuler([0, 0, a]);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -113,6 +117,23 @@ const smooth = (u: number) => {
 
 /** Rotation part times a direction, for rotation matrices. */
 const turnDir = (m: Readonly<Mat4>, d: Readonly<Vec3>): Vec3 => transformDirection3(m, d);
+
+/** `v` without what it has along the unit vector `axis`. */
+const across = (v: Readonly<Vec3>, axis: Readonly<Vec3>): Vec3 => vsub(v, vscale(axis, dot3(v, axis)));
+
+/** The way `to` about an axis, no further than `most` (radians) from the way `from`. */
+function slowed(from: Readonly<Vec3>, to: Readonly<Vec3>, axis: Readonly<Vec3>, most: number): Vec3 {
+  const d = normalize3(axis);
+  const [a, b] = [across(from, d), across(to, d)];
+  // along the axis a way says nothing
+  if (length3(a) < 0.15 * length3(from) || length3(a) < 1e-9) return [...to];
+  const x = normalize3(a);
+  const y = cross3(d, x);
+  const angle = length3(b) < 1e-4 ? 0 : Math.atan2(dot3(b, y), dot3(b, x));
+  if (Math.abs(angle) <= most && length3(b) >= 1e-4) return [...to];
+  const k = clamp(angle, -most, most);
+  return vadd(vscale(x, Math.cos(k)), vscale(y, Math.sin(k)));
+}
 
 export class Performance {
   readonly clip: HumanClip;
@@ -129,6 +150,13 @@ export class Performance {
   private readonly seat: number;
   /** Seconds the small life has gone on, when the clip is held (null: as the clip). */
   private now: number | null = null;
+  /**
+   * How the arms lay at the time before, while a stretch is sampled: the turn of the forearm, and the way the
+   * elbow pointed. Where two ways lie close together an arm goes from one to the other no faster than arms do.
+   */
+  private lay: Partial<Record<Side, { turn: number; elbow: Vec3 }>> | null = null;
+  /** Seconds between two samples. */
+  private step = 0;
   private readonly neutral: { spine: Vec3; chest: Vec3 };
   /** On a seat higher than the shins: metres the feet hang over the floor; and how much one sits at a second. */
   private hang = 0;
@@ -429,9 +457,20 @@ export class Performance {
       }
       return low;
     };
-    let [a, c] = [-0.05, 1.05 + Math.max(0, goal / b.legLen - 0.5)];
-    if (lowest(c) < goal) return 1;
-    for (let i = 0; i < 18; i++) {
+    // from above: lower down the knees of short legs come off the ground again, with the hips on it
+    const [floor, top] = [-0.05, 1.05 + Math.max(0, goal / b.legLen - 0.5)];
+    if (lowest(top) < goal) return 1;
+    const steps = 16;
+    let [a, c] = [floor, top];
+    for (let i = 1; i < steps; i++) {
+      const z = top + ((floor - top) * i) / steps;
+      if (lowest(z) >= goal) c = z;
+      else {
+        a = z;
+        break;
+      }
+    }
+    for (let i = 0; i < 14; i++) {
       const m = (a + c) / 2;
       if (lowest(m) >= goal) c = m;
       else a = m;
@@ -704,12 +743,25 @@ export class Performance {
     const clear = clearTrunk(b, posed, aim.wrist, (near ? 0.014 : 0.026) * b.height);
     aim.wrist = vadd(aim.wrist, vscale(vsub(clear, aim.wrist), free));
     aim.wrist[2] = Math.max(aim.wrist[2], 0.02 * b.height);
-    solveArm(b, posed, S, aim, rot);
+    const before = this.lay?.[S];
+    if (before)
+      aim = {
+        ...aim,
+        pole: slowed(before.elbow, aim.pole, vsub(aim.wrist, root()), FASTEST_ELBOW * this.step),
+        was: before.turn,
+        turn: [before.turn, FASTEST_TURN * this.step],
+      };
+    let turn = solveArm(b, posed, S, aim, rot);
     if (!near && raise > 3) {
       const hand = posed.get(`hand.${S}`)!;
       const along = (y: number) => transformPoint3(hand, [0, y * b.handLen, 0]);
       const push = clearHead(b, posed, S, [along(-0.4), along(0.1), along(0.6), along(1.05)]);
-      if (length3(push) > 1e-5) solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
+      if (length3(push) > 1e-5)
+        turn = solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
+    }
+    if (this.lay) {
+      const way = normalize3(vsub(headOf(posed.get(`hand.${S}`)!), root()));
+      this.lay[S] = { turn, elbow: across(vsub(headOf(posed.get(`forearm.${S}`)!), root()), way) };
     }
   }
 
@@ -760,6 +812,8 @@ export class Performance {
 
   /** The body at evenly spaced times, with hands that trail behind what moves them. */
   sample(times: readonly number[], dt: number): BodyPose[] {
+    this.lay = {};
+    this.step = dt;
     const frames = times.map((t, i) => {
       this.now =
         i && times[i] === times[i - 1]
@@ -768,6 +822,7 @@ export class Performance {
       return this.at(t);
     });
     this.now = null;
+    this.lay = null;
     const b = this.body;
     for (const S of SIDES) {
       if (!this.clip[`arm${S}`]) continue;

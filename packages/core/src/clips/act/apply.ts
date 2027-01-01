@@ -250,7 +250,11 @@ export function mixPoses(
   if (w <= 0) return a;
   if (w >= 1) return b;
   const rot: Record<string, Vec3> = { ...a.rot };
-  for (const [bone, r] of Object.entries(b.rot)) rot[bone] = mixEuler(a.rot[bone] ?? [0, 0, 0], r, w);
+  // a limb whose curve has gone round once in a clip before does not turn back: it goes the short way
+  for (const [bone, r] of Object.entries(b.rot)) {
+    const was = a.rot[bone] ?? [0, 0, 0];
+    rot[bone] = mixEuler(was, nearestEuler(r, was), w);
+  }
   const hips = vadd(vscale(a.hips, 1 - w), vscale(b.hips, w));
   if (!legs) return { rot, hips: a.hips };
   const body = perf.body;
@@ -298,6 +302,8 @@ export function mixPoses(
 
 // ------------------------------------------------------------------ writing
 
+const TURN = 2 * Math.PI;
+
 /** Puts values, one a frame from `from` on, on a channel of an object in place of its keys there. */
 export function writeValues(
   doc: SceneDoc,
@@ -336,7 +342,17 @@ export function writeValues(
         handle_right_type: 'FREE',
       };
     }
-    keys = [...cut.filter((k) => k.frame < from - 1e-3), ...fresh, ...cut.filter((k) => k.frame > to + 1e-3)];
+    const later = cut.filter((k) => k.frame > to + 1e-3);
+    // the angles of a limb may end a whole turn from where they were: what follows goes on from there
+    const turn =
+      later.length && /^pose\.bones\[.*rotation_euler$/.test(target.path)
+        ? TURN * Math.round((values[values.length - 1] - later[0].value) / TURN)
+        : 0;
+    keys = [
+      ...cut.filter((k) => k.frame < from - 1e-3),
+      ...fresh,
+      ...(turn ? later.map((k) => ({ ...k, value: k.value + turn })) : later),
+    ];
   }
   doc.setFCurve({
     ...(old ?? emptyCurve(ref)),

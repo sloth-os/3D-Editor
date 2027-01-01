@@ -101,6 +101,21 @@ describe('reading BVH', () => {
     expect(parseBvh(`\uFEFF${PLAIN.replace(/\n/g, '\r\n')}`).frames).toBe(2);
   });
 
+  it('reads numbers with a decimal comma, and tabs', () => {
+    const plain = PLAIN.replace('1 2 3', '1.25 2.5 -3.75').replace('0 45 0\n', '0 45.5 0\n');
+    const [skeleton, motion] = plain.replace(/(\d)\.(\d)/g, '$1,$2').split('MOTION');
+    const b = parseBvh(`${skeleton}MOTION${motion.replace(/ (?=[-\d])/g, '\t')}`);
+    expect(b.joints[1].offset).toEqual([1.25, 2.5, -3.75]);
+    expect([...b.values]).toEqual([...parseBvh(plain).values]);
+    expect(b.frameTime).toBe(parseBvh(plain).frameTime);
+  });
+
+  it('reserves no more memory than the numbers of the file take, whatever its head says', () => {
+    const b = parseBvh(PLAIN.replace('Frames: 2', 'Frames: 4000000'));
+    expect(b.frames).toBe(2);
+    expect(b.values.buffer.byteLength).toBeLessThan(8 * PLAIN.length);
+  });
+
   it('says what is wrong with a file that is none, or is cut off', () => {
     expect(() => parseBvh('solid cube')).toThrow(/HIERARCHY/);
     expect(() => parseBvh(PLAIN.slice(0, 120))).toThrow(/MOTION|cut off/);
