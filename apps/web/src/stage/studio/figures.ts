@@ -52,6 +52,8 @@ export function figureLook(doc: SceneDoc, armature: string): PersonLook {
   if (!figures.has(figure)) {
     let made: Uint8Array | null = null;
     figures.set(figure, () => {
+      // nothing is kept of one that is gone: an undo may bring it back under the same key
+      if (!made && !doc.getObject(armature)) throw new Error('This figure is gone');
       const one = (x: ObjectData): Thing => ({
         kind: x.id === armature && x.custom_props?.desk_role === 'actor' ? 'CHARACTER' : 'OBJECT',
         id: x.id,
