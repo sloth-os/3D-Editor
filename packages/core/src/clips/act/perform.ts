@@ -1,7 +1,6 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { invert4, multiply4 } from '../../math/mat4';
 import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
-import type { PoseBone } from '../../doc/types';
 import { SIDES, eulerOf, rotEuler, sideSign, vadd, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import { humanRotations } from '../../desk/characters/poses';
@@ -877,14 +876,4 @@ export function posedBody(b: ActBody, p: BodyPose): Map<string, Mat4> {
     placeBone(b, posed, bone.name, p.rot[bone.name] ?? [0, 0, 0], loc);
   }
   return posed;
-}
-
-/** Pose bones of a pose, for the armature. */
-export function poseBonesOf(b: ActBody, p: BodyPose): Record<string, PoseBone> {
-  const out: Record<string, PoseBone> = {};
-  for (const [bone, r] of Object.entries(p.rot)) {
-    const loc = bone === 'hips' ? transformDirection3(b.inv.get('hips')!, p.hips) : ([0, 0, 0] as Vec3);
-    out[bone] = { location: loc, rotation_euler: r, scale: [1, 1, 1] };
-  }
-  return out;
 }

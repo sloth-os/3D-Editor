@@ -166,7 +166,9 @@ Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`
 
 - A gesture gives the figure back to what it did before. Clips of the group `stance` stay in the
   pose they end in, and so do `plead`, `fall`, `pick_up`, `put_down`, `catch`, `hear_turn` and
-  `raise_head`; the next clip blends from there.
+  `raise_head`; the next clip blends from there. The face goes back with the last round of a loop.
+- Hands that lie on the head (`phone`, `facepalm`, `think`, `whisper`) stay there when a look is
+  added: the eyes turn, the head waits for the hand.
 - A clip that goes somewhere carries the figure: its location gets keys, and `stands_at` tells where
   it ends. `sit_down` moves it back onto the seat.
 - `hits` are the frames at which something is heard: a clap, a landing, a knock on the glass.
