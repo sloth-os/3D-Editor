@@ -29,7 +29,8 @@ export function readBy(doc: SceneDoc, ids: Iterable<string>): Set<string> {
     const named: string[] = [];
     if (o.parent) named.push(o.parent);
     strings(o.constraints, named);
-    for (const b of Object.values(o.pose?.bones ?? {})) if (b.constraints?.length) strings(b.constraints, named);
+    for (const b of Object.values(o.pose?.bones ?? {}))
+      if (b.constraints?.length) strings(b.constraints, named);
     for (const d of input.drivers.get(`object:${id}`) ?? []) named.push(...driverReads(d).map((r) => r.id));
     if (o.float) {
       named.push(o.float.water);

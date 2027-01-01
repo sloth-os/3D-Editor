@@ -4,7 +4,9 @@ import { writeChannel } from '../src/anim/properties';
 const block = () => ({
   location: [0, 0, 0],
   hide_render: false,
-  pose: { bones: { 'Arm.L': { rotation_euler: [0, 0, 0], scale: [1, 1, 1] }, Leg: { rotation_euler: [1, 1, 1] } } },
+  pose: {
+    bones: { 'Arm.L': { rotation_euler: [0, 0, 0], scale: [1, 1, 1] }, Leg: { rotation_euler: [1, 1, 1] } },
+  },
   constraints: [{ name: 'Look', influence: 0.5, params: { depth: 3 } }],
   custom_props: { smile: 0 },
 });

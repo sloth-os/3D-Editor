@@ -64,8 +64,10 @@ const followThroughOperator = defineOperator({
     `from the object's '${FOLLOW_PROP}' property, or from names of bones (${Object.keys(FOLLOW_KINDS).join(', ')}).`,
   category: 'Animation',
   schema: z.object({
-    object: refs('The armatures (names or ids); may be left out with `scenes` or `outdated`: everybody', MOST_FIGURES)
-      .optional(),
+    object: refs(
+      'The armatures (names or ids); may be left out with `scenes` or `outdated`: everybody',
+      MOST_FIGURES,
+    ).optional(),
     scenes: z
       .union([sceneNumberParam, z.array(sceneNumberParam).min(1).max(500)])
       .optional()
@@ -113,7 +115,9 @@ const followThroughOperator = defineOperator({
     const who = objects.length ? new Set(objects.map((o) => o.id)) : undefined;
     const numbers = p.scenes === undefined ? undefined : typeof p.scenes === 'string' ? [p.scenes] : p.scenes;
     if (!who && !numbers && !p.outdated)
-      refuse('Say who: `object`, or `scenes` for everybody in script scenes, or `outdated: true` for all that is');
+      refuse(
+        'Say who: `object`, or `scenes` for everybody in script scenes, or `outdated: true` for all that is',
+      );
     if ((p.bones ?? p.chains) && (objects.length !== 1 || p.outdated))
       refuse('`bones` and `chains` are of one figure: name one `object`');
 

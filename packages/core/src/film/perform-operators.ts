@@ -193,7 +193,12 @@ const perform = defineOperator({
       return {
         swings: r.swings.map((w) => {
           const widest = w.motion.chains.reduce((a, b) => (b.metres > a.metres ? b : a));
-          return { who: w.object, chains: w.chains.length, widest: widest.name, tip_cm: Math.round(widest.metres * 100) };
+          return {
+            who: w.object,
+            chains: w.chains.length,
+            widest: widest.name,
+            tip_cm: Math.round(widest.metres * 100),
+          };
         }),
       };
     };

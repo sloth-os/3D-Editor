@@ -491,7 +491,10 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         'swing_outdated',
         `What swings on ${s.object.name}${scene === undefined ? '' : ` in scene ${scene}`} ${STALE_WORDS[s.why]}`,
         `anim.follow_through ${JSON.stringify(mend)} makes it anew; do it last, after every other change to the movement`,
-        { shot: shown?.shot.id, frame: shown && shown.start + Math.max(0, s.frame - shown.shot.frame_start) / shown.speed },
+        {
+          shot: shown?.shot.id,
+          frame: shown && shown.start + Math.max(0, s.frame - shown.shot.frame_start) / shown.speed,
+        },
         filmCall('anim.follow_through', mend),
       );
     }

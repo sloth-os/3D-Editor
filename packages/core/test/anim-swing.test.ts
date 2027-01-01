@@ -13,7 +13,7 @@ import {
   withoutSwing,
   type Vec3,
 } from '../src';
-import { undoManager } from './film-script-fixture';
+import { filmEditor, undoManager } from './film-script-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
 
 /* What hangs on people swings after them: film.perform writes it, and it knows when it is out of date. */
@@ -33,18 +33,18 @@ function film(text = TEXT, numbers: readonly string[] = ['1', '2']): Yard {
 const end = (doc: SceneDoc, id: string, bone: string, frame: number, without = false): Vec3 => {
   const o = doc.getObject(id)!;
   const tracks = o.nla_tracks!.filter((t) => t.name !== 'Follow-through');
-  const fs = new FrameState(doc, frame, null, without ? { preview: { tracks: new Map([[id, tracks]]) } } : {});
+  const fs = new FrameState(
+    doc,
+    frame,
+    null,
+    without ? { preview: { tracks: new Map([[id, tracks]]) } } : {},
+  );
   return transformPoint3(fs.boneMatrix(id, bone)!.matrix, [0, 0.1, 0]);
 };
-const apart = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const apart = (a: Readonly<Vec3>, b: Readonly<Vec3>): number =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const stale = (doc: SceneDoc) => runThrough(staleSwings(doc));
-/** A key that turns the chest of somebody at a frame, over what they act. */
-const lean = (y: Yard, frame: number, by: number): void => {
-  const id = y.id('Anna');
-  const o = y.doc.getObject(id)!;
-  y.doc.updateObject(id, { rotation_euler: [o.rotation_euler[0], o.rotation_euler[1], o.rotation_euler[2] + by] });
-  void frame;
-};
+const twin = (doc: SceneDoc): SceneDoc => SceneDoc.fromUpdate(doc.encodeState());
 
 describe('film.perform and what swings', () => {
   let y: Yard;
@@ -65,48 +65,30 @@ describe('film.perform and what swings', () => {
       [anna, '2'],
     ]);
     // from the first frame of the scene to the end of its last one
+    expect(strips[0].strip.frame_end).toBe(strips[1].strip.frame_start);
     for (const s of strips) {
       const own = getShots(doc).filter((x) => doc.getShotFilm(x.id).scene === s.source.scene);
-      expect(s.strip.frame_start).toBe(Math.min(...own.map((x) => x.frame_start)));
-      expect(s.strip.frame_end).toBe(Math.max(...own.map((x) => x.frame_end)) + 1);
+      expect(s.strip.frame_start).toBeLessThanOrEqual(Math.min(...own.map((x) => x.frame_start)));
+      expect(s.strip.frame_end).toBeGreaterThan(Math.max(...own.map((x) => x.frame_end)));
     }
     expect(stale(doc)).toEqual([]);
     expect(withoutSwing(doc)).toEqual([]);
   });
 
-  it('has the scarf trail behind a runner and swing past when she stops', () => {
-    const { doc } = y;
-    const [s] = followStrips(doc);
-    const frames = Array.from({ length: s.strip.frame_end - s.strip.frame_start }, (_x, i) => s.strip.frame_start + i);
-    const at = frames.map((f) => end(doc, anna, 'chest', f));
-    const speed = at.map((p, i) => (i ? apart(p, at[i - 1]) * (doc.getScene().fps || 24) : 0));
-    const fast = speed.indexOf(Math.max(...speed));
-    const stop = speed.findIndex((v, i) => i > fast && v < 0.15);
-    expect(speed[fast]).toBeGreaterThan(1);
-    expect(stop).toBeGreaterThan(fast);
-    const way = [at[fast][0] - at[fast - 1][0], at[fast][1] - at[fast - 1][1]];
-    const l = Math.hypot(way[0], way[1]);
-    /** How far ahead of where the pose has it the end of the scarf is, along her way (m). */
-    const ahead = (i: number): number => {
-      const [a, b] = [end(doc, anna, 'scarf_back.4', frames[i]), end(doc, anna, 'scarf_back.4', frames[i], true)];
-      return ((a[0] - b[0]) * way[0] + (a[1] - b[1]) * way[1]) / l;
-    };
-    expect(ahead(fast)).toBeLessThan(-0.05);
-    const after = Array.from({ length: 14 }, (_x, i) => ahead(Math.min(frames.length - 1, stop + i)));
-    expect(Math.max(...after)).toBeGreaterThan(0.02);
-  });
-
   it('is out of date once the movement is another one, and the film check says so with the call that mends it', () => {
-    const copy = y.doc.clone();
+    const copy = twin(y.doc);
     const [s] = followStrips(copy);
     // the same value again is no other movement
     copy.updateObject(anna, { scale: [...copy.getObject(anna)!.scale] });
     expect(stale(copy)).toEqual([]);
     const o = copy.getObject(anna)!;
     const acted = copy.listFCurves(anna).find((c) => c.path === 'location' && c.index === 0)!;
-    copy.setFCurve({ ...acted, keyframes: acted.keyframes.map((k, i) => (i === 1 ? { ...k, value: k.value + 1 } : k)) });
+    copy.setFCurve({
+      ...acted,
+      keyframes: acted.keyframes.map((k) => (k.frame < s.strip.frame_end ? { ...k, value: k.value + 1 } : k)),
+    });
     const old = stale(copy);
-    expect(old.map((x) => [x.source.scene, x.why])).toContainEqual(['1', 'MOVED']);
+    expect(old.map((x) => [x.source.scene, x.why])).toEqual([['1', 'MOVED']]);
     const found = filmChecks(copy).filter((f) => f.code === 'swing_outdated');
     expect(found[0]).toMatchObject({
       severity: 'warning',
@@ -116,16 +98,21 @@ describe('film.perform and what swings', () => {
     runThrough(renewSwings(copy, old, { inPlace: true }));
     expect(stale(copy)).toEqual([]);
     expect(copy.getObject(anna)!.nla_tracks).toEqual(o.nla_tracks);
-    expect(followStrips(copy)[0].action.samples).not.toEqual(s.action.samples);
+    expect(followStrips(copy)[0].action.channels).not.toEqual(s.action.channels);
   });
 
   it('comes out the same twice, and in the copy an export makes', async () => {
-    const copy = y.doc.clone();
-    const was = followStrips(copy).map((s) => s.action.samples);
+    const copy = twin(y.doc);
+    const was = followStrips(copy).map((s) => s.action.channels);
     y.doc.transact(() => undefined);
     expect(await freshSwings(copy, async () => undefined)).toEqual([]);
-    runThrough(renewSwings(copy, followStrips(copy).map((s) => ({ ...s, why: 'MOVED' as const, frame: 1 }))));
-    followStrips(copy).forEach((s, i) => expect(s.action.samples).toEqual(was[i]));
+    runThrough(
+      renewSwings(
+        copy,
+        followStrips(copy).map((s) => ({ ...s, why: 'MOVED' as const, frame: 1 })),
+      ),
+    );
+    followStrips(copy).forEach((s, i) => expect(s.action.channels).toEqual(was[i]));
   });
 });
 
@@ -169,9 +156,47 @@ describe('who decides what swings', () => {
 
   it('refuses what does not go together', () => {
     const y = film();
-    expect(y.refuse('anim.follow_through', {})).toMatch(/`object`, or `scenes`/);
-    expect(y.refuse('anim.follow_through', { scenes: '1', from: 3 })).toMatch(/leave out from and to/);
-    expect(y.refuse('anim.follow_through', { scenes: '9' })).toMatch(/no scene 9/);
+    expect(y.no('anim.follow_through', {})).toMatch(/`object`, or `scenes`/);
+    expect(y.no('anim.follow_through', { scenes: '1', from: 3 })).toMatch(/leave out from and to/);
+    expect(y.no('anim.follow_through', { scenes: '9' })).toMatch(/no scene 9/);
+  });
+});
+
+describe('somebody who runs and stops', () => {
+  it('has the scarf trail behind a runner and swing past when she stops', () => {
+    const { doc, ok } = filmEditor();
+    ok('character.create', { preset: 'mira', name: 'Anna' });
+    ok('desk.actor_move', {
+      actor: 'Anna',
+      gait: 'run',
+      points: [
+        [0, 0, 0],
+        [0, -6, 0],
+      ],
+      frame_start: 1,
+    });
+    ok('anim.follow_through', { object: 'Anna', from: 1, to: 90 });
+    const anna = doc.listObjects().find((o) => o.name === 'Anna')!.id;
+    const frames = Array.from({ length: 90 }, (_x, i) => 1 + i);
+    const at = frames.map((f) => end(doc, anna, 'chest', f));
+    const speed = at.map((p, i) => (i ? apart(p, at[i - 1]) * (doc.getScene().fps || 24) : 0));
+    const fast = speed.indexOf(Math.max(...speed));
+    const stop = speed.findIndex((v, i) => i > fast && v < 0.15);
+    expect(speed[fast]).toBeGreaterThan(1);
+    expect(stop).toBeGreaterThan(fast);
+    const way = [at[fast][0] - at[fast - 1][0], at[fast][1] - at[fast - 1][1]];
+    const l = Math.hypot(way[0], way[1]);
+    /** How far ahead of where the pose has it the end of the scarf is, along her way (m). */
+    const ahead = (i: number): number => {
+      const [a, b] = [
+        end(doc, anna, 'scarf_back.4', frames[i]),
+        end(doc, anna, 'scarf_back.4', frames[i], true),
+      ];
+      return ((a[0] - b[0]) * way[0] + (a[1] - b[1]) * way[1]) / l;
+    };
+    expect(ahead(fast)).toBeLessThan(-0.05);
+    const after = Array.from({ length: 14 }, (_x, i) => ahead(Math.min(frames.length - 1, stop + i)));
+    expect(Math.max(...after)).toBeGreaterThan(0.02);
   });
 });
 
@@ -183,7 +208,9 @@ describe('the ground and the seat', () => {
     const id = y.id('Anna');
     const lowest = (): number => {
       const arm = y.doc.getArmature(y.doc.getObject(id)!.data!)!;
-      const last = arm.bones.filter((b) => b.name.startsWith('cape_')).filter((b) => !arm.bones.some((x) => x.parent === b.name));
+      const last = arm.bones
+        .filter((b) => b.name.startsWith('cape_'))
+        .filter((b) => !arm.bones.some((x) => x.parent === b.name));
       const fs = new FrameState(y.doc, 80);
       return Math.min(
         ...last.map((b) => {
@@ -197,4 +224,3 @@ describe('the ground and the seat', () => {
     expect(lowest()).toBeGreaterThan(-0.01);
   });
 });
-void lean;

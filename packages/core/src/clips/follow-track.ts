@@ -170,7 +170,14 @@ function* looks(doc: SceneDoc, list: readonly Look[]): Generator<void, Float32Ar
   for (const [f, here] of [...at].sort((a, b) => a[0] - b[0])) {
     const key = here.join();
     let w = within.get(key);
-    if (!w) within.set(key, (w = readBy(doc, here.flatMap((k) => all[k].ids))));
+    if (!w)
+      within.set(
+        key,
+        (w = readBy(
+          doc,
+          here.flatMap((k) => all[k].ids),
+        )),
+      );
     const fs = new FrameState(doc, f, null, { within: w });
     for (const k of here) all[k].see(fs);
     if (++n % 8 === 0) yield;
@@ -203,7 +210,10 @@ export interface StaleFollow extends FollowStrip {
 
 /** How far a strip moves its clip, null when it plays it in another way than it was made. */
 const shiftOf = (s: NlaStripData): number | null =>
-  s.scale === 1 && s.repeat <= 1 + 1e-6 && !s.use_reverse && Number.isInteger(s.frame_start - s.action_frame_start)
+  s.scale === 1 &&
+  s.repeat <= 1 + 1e-6 &&
+  !s.use_reverse &&
+  Number.isInteger(s.frame_start - s.action_frame_start)
     ? s.frame_start - s.action_frame_start
     : null;
 
@@ -331,7 +341,13 @@ function channelsOf(o: ObjectData, bones: readonly string[], motion: FollowMotio
         const middle = values.reduce((s, v) => s + v, 0) / values.length;
         if (values.every((v) => Math.abs(v - middle) < STILL)) return held(path, index, middle);
         // once more at the end: between its last frame and what follows, nothing swings back
-        return { ...base, path, index, keyframes: [], samples: encodeSamples([...values, values[values.length - 1]]) };
+        return {
+          ...base,
+          path,
+          index,
+          keyframes: [],
+          samples: encodeSamples([...values, values[values.length - 1]]),
+        };
       });
     }),
     ...ownConstraints(o, bones).map((path) => held(path, 0, 0)),
@@ -339,13 +355,20 @@ function channelsOf(o: ObjectData, bones: readonly string[], motion: FollowMotio
 }
 
 /** Takes the clips of these bones off the frames of a range; what plays beside the range stays. */
-function clearFollow(doc: SceneDoc, o: ObjectData, pick: (s: NlaStripData, a: ActionData) => boolean, from: number, to: number): void {
+function clearFollow(
+  doc: SceneDoc,
+  o: ObjectData,
+  pick: (s: NlaStripData, a: ActionData) => boolean,
+  from: number,
+  to: number,
+): void {
   const gone = new Set<string>();
   const tracks = tracksOf(o).map((t) => ({
     ...t,
     strips: t.strips.flatMap((s) => {
       const a = doc.getAction(s.action);
-      if (!a?.tags?.includes(FOLLOW_TAG) || s.frame_end <= from || s.frame_start >= to || !pick(s, a)) return [s];
+      if (!a?.tags?.includes(FOLLOW_TAG) || s.frame_end <= from || s.frame_start >= to || !pick(s, a))
+        return [s];
       gone.add(s.action);
       const shift = shiftOf(s);
       if (shift === null) return [];
@@ -389,7 +412,11 @@ export function clearSceneFollow(doc: SceneDoc, scene: string, ids?: ReadonlySet
 }
 
 /** What frames of a range are left between others. */
-function freeParts(from: number, to: number, leave: readonly (readonly [number, number])[]): [number, number][] {
+function freeParts(
+  from: number,
+  to: number,
+  leave: readonly (readonly [number, number])[],
+): [number, number][] {
   const out: [number, number][] = [];
   let at = from;
   for (const [a, b] of [...leave].sort((x, y) => x[0] - y[0])) {
@@ -476,7 +503,9 @@ function store(
     t.strips.flatMap((strip) => {
       const action = doc.getAction(strip.action);
       const ours = action?.tags?.includes(FOLLOW_TAG) && touches(action);
-      return ours && strip.frame_end > from && strip.frame_start < to + 1 ? [{ t, strip, action: action! }] : [];
+      return ours && strip.frame_end > from && strip.frame_start < to + 1
+        ? [{ t, strip, action: action! }]
+        : [];
     }),
   );
   const leave = span.leave?.get(id) ?? [];
@@ -485,7 +514,11 @@ function store(
     const names = new Set(only.action.channels.map((c) => c.path));
     const users = doc
       .listObjects()
-      .reduce((n, x) => n + tracksOf(x).reduce((m, t) => m + t.strips.filter((s) => s.action === only.action.id).length, 0), 0);
+      .reduce(
+        (n, x) =>
+          n + tracksOf(x).reduce((m, t) => m + t.strips.filter((s) => s.action === only.action.id).length, 0),
+        0,
+      );
     const shift = shiftOf(only.strip)!;
     if (users === 1 && mine.size === [...names].filter((p) => p.endsWith('.rotation_euler')).length) {
       // (its strip stays as it is, so that taking back what was done before does not meet it)
@@ -503,7 +536,13 @@ function store(
       };
     }
   }
-  clearFollow(doc, o, (_s, a) => touches(a) && (scene === undefined || a.follow?.scene === scene), from, to + 1);
+  clearFollow(
+    doc,
+    o,
+    (_s, a) => touches(a) && (scene === undefined || a.follow?.scene === scene),
+    from,
+    to + 1,
+  );
   const action: ActionData = {
     id: newId(),
     name: `${FOLLOW_TRACK} (${o.name}${scene === undefined ? '' : `, scene ${scene}`})`,

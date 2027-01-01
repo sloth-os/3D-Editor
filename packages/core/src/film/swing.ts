@@ -39,18 +39,17 @@ const BREEZE = { speed: 1.8, gusts: 0.5, yaw: 0.6 };
 const speedOf = (sway: number): number => 15 * Math.pow(Math.min(1, Math.max(0, sway)), 4 / 3);
 
 /** What blows on the people of a script scene; without one: the wind of the whole project. */
-export function airOfScene(
-  doc: SceneDoc,
-  scene: Pick<ScriptScene, 'number' | 'int_ext'> | null,
-): FollowAir {
+export function airOfScene(doc: SceneDoc, scene: Pick<ScriptScene, 'number' | 'int_ext'> | null): FollowAir {
   const blows = doc.listObjects().some((o) => o.custom_props.scene_wind === true && o.force_field);
   if (!scene) return { base: [0, 0, 0], gusts: 0, fields: 'FIELDS' };
   const id = doc.getFilm().scenes[scene.number]?.set;
   const set = id ? readSet(doc, id) : null;
-  if (set ? isIndoorSet(set.info) : scene.int_ext === 'INT') return { base: [0, 0, 0], gusts: 0, fields: 'NEAR' };
+  if (set ? isIndoorSet(set.info) : scene.int_ext === 'INT')
+    return { base: [0, 0, 0], gusts: 0, fields: 'NEAR' };
   if (blows) return { base: [0, 0, 0], gusts: 0, fields: 'FIELDS' };
   const props = set ? doc.getObject(set.root)?.custom_props : null;
-  const num = (v: unknown, other: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : other);
+  const num = (v: unknown, other: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? v : other;
   const sway = props?.[WIND_PROP];
   const speed = typeof sway === 'number' ? speedOf(sway) : BREEZE.speed;
   const yaw = num(props?.[WIND_YAW_PROP], BREEZE.yaw);
@@ -203,7 +202,9 @@ export function* staleSwings(
 export function withoutSwing(doc: SceneDoc): { scene: string; who: string[] }[] {
   const all = followStrips(doc);
   const mute = new Set(
-    doc.listObjects().flatMap((o) => (o.nla_tracks?.some((t) => t.mute && t.name === 'Follow-through') ? [o.id] : [])),
+    doc
+      .listObjects()
+      .flatMap((o) => (o.nla_tracks?.some((t) => t.mute && t.name === 'Follow-through') ? [o.id] : [])),
   );
   const { scenes } = doc.getFilm();
   return filmBreakdown(doc).scenes.flatMap((scene) => {
@@ -216,7 +217,9 @@ export function withoutSwing(doc: SceneDoc): { scene: string; who: string[] }[] 
       .filter((id) => acted.has(id) && !mute.has(id))
       .filter(
         (id) =>
-          !all.some((s) => s.object.id === id && s.strip.frame_start <= span.to && s.strip.frame_end >= span.from),
+          !all.some(
+            (s) => s.object.id === id && s.strip.frame_start <= span.to && s.strip.frame_end >= span.from,
+          ),
       );
     return who.length ? [{ scene: scene.number, who }] : [];
   });
@@ -237,7 +240,8 @@ export function* renewSwings(
   const done = new Set<string>();
   const uses = new Map<string, number>();
   for (const x of doc.listObjects())
-    for (const t of x.nla_tracks ?? []) for (const s of t.strips) uses.set(s.action, (uses.get(s.action) ?? 0) + 1);
+    for (const t of x.nla_tracks ?? [])
+      for (const s of t.strips) uses.set(s.action, (uses.get(s.action) ?? 0) + 1);
   for (const s of stale) {
     const { source } = s;
     const o1 = doc.getObject(s.object.id);
@@ -254,7 +258,10 @@ export function* renewSwings(
       done.add(key);
       const who = new Set(stale.filter((x) => x.source.scene === source.scene).map((x) => x.object.id));
       const { gravity, limit, collide } = source;
-      const r = yield* swingSceneSteps(doc, scene, { who, wish: { gravity, limit, collide, wind: source.wind } });
+      const r = yield* swingSceneSteps(doc, scene, {
+        who,
+        wish: { gravity, limit, collide, wind: source.wind },
+      });
       out.push(...(r?.swings ?? []));
       continue;
     }

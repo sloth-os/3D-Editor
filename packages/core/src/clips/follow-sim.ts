@@ -149,6 +149,8 @@ interface Capsule {
   a: Vec3;
   b: Vec3;
   r: number;
+  /** How much narrower it is than deep (below 1: wider), along the X axis of its bone. */
+  k: number;
 }
 
 /** What of a figure's body chains bump into, in the frames of its bones. */
@@ -166,6 +168,17 @@ interface Body {
 const NO_BODY: Body = { caps: [], low: new Map(), height: 1, thighs: [] };
 const TRUNK = /^(?:hips|spine|chest|upper_chest)/;
 const FINE = /^(?:hand|thumb|index|middle|ring|pinky|finger|toe|foot)/;
+
+/** So much thicker than the body are the clothes on a trunk. */
+const CLOTHES = 1.3;
+
+/** The middle of some values and how far they go to both sides of it, but for the outermost few. */
+function spread(values: number[]): { middle: number; r: number } {
+  const v = values.sort((x, y) => x - y);
+  const a = v[Math.floor((v.length - 1) * 0.03)];
+  const b = v[Math.ceil((v.length - 1) * 0.97)];
+  return { middle: (a + b) / 2, r: (b - a) / 2 };
+}
 
 function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlySet<string>): Body {
   if (o.custom_props?.[DESK_PROPS.role] !== 'actor') return NO_BODY;
@@ -201,13 +214,31 @@ function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlyS
       low.set(bone, ends);
     }
     if (FINE.test(bone)) continue;
-    const d = q.map((v) => Math.hypot(v[0], v[2])).sort((x, y) => x - y);
-    // what hangs beside a trunk was drawn close to it, and never comes closer than that: its full width then
-    const r = d[Math.floor(d.length * (TRUNK.test(bone) ? 0.9 : 0.6))];
     const lo = Math.min(...q.map((v) => v[1]));
     const hi = Math.max(...q.map((v) => v[1]));
-    caps.push({ bone, a: [0, Math.min(lo + r, (lo + hi) / 2), 0], b: [0, Math.max(hi - r, (lo + hi) / 2), 0], r });
+    if (TRUNK.test(bone)) {
+      // a trunk is wider than deep, and what hangs beside it lies on the clothes: they never come closer than drawn
+      const x = spread(q.map((v) => v[0]));
+      const z = spread(q.map((v) => v[2]));
+      const r = z.r * CLOTHES;
+      // (the pieces of a trunk reach into each other: between two round ends there would be a gap)
+      const end = Math.min(0.3 * r, (hi - lo) / 2);
+      const at = (y: number): Vec3 => [x.middle, y, z.middle];
+      caps.push({ bone, a: at(lo + end), b: at(hi - end), r, k: Math.min(1, z.r / Math.max(1e-6, x.r)) });
+      continue;
+    }
+    const d = q.map((v) => Math.hypot(v[0], v[2])).sort((x, y) => x - y);
+    const r = d[Math.floor(d.length * 0.6)];
+    caps.push({
+      bone,
+      a: [0, Math.min(lo + r, (lo + hi) / 2), 0],
+      b: [0, Math.max(hi - r, (lo + hi) / 2), 0],
+      r,
+      k: 1,
+    });
   }
+  // what both an arm and the trunk push against stays out of the trunk
+  caps.sort((x, y) => Number(TRUNK.test(x.bone)) - Number(TRUNK.test(y.bone)));
   const thighs = isHumanoidKind(meta.kind) ? ['thigh.L', 'thigh.R'].filter((b) => rest.has(b)) : [];
   return { caps, low, height, thighs };
 }
@@ -221,7 +252,7 @@ interface Posed {
   /** The world matrices of what the chains hang on. */
   over: Mat4[];
   /** The capsules of its body: both ends and the radius, in the world. */
-  caps: { bone: string; a: Vec3; b: Vec3; r: number }[];
+  caps: { bone: string; a: Vec3; b: Vec3; r: number; k: number; side: Vec3 }[];
   /** How high the ground is under it, and the seat it sits on with the middle of it and how far it reaches. */
   floor: number;
   seat: { z: number; x: number; y: number; r: number } | null;
@@ -265,7 +296,15 @@ function read(fs: FrameState, s: Solver, wind: (p: Readonly<Vec3>) => Vec3): Pos
   const link = s.bones.map((b, k) => (b.i ? multiply4(invert4(over[k]), of(b.name)) : of(b.name)));
   const caps = s.body.caps.map((c) => {
     const m = of(c.bone);
-    return { bone: c.bone, a: transformPoint3(m, c.a), b: transformPoint3(m, c.b), r: c.r * size };
+    const side = c.k < 1 ? normalize3([m[0], m[1], m[2]]) : DOWN;
+    return {
+      bone: c.bone,
+      a: transformPoint3(m, c.a),
+      b: transformPoint3(m, c.b),
+      r: c.r * size,
+      k: c.k,
+      side,
+    };
   });
   let floor = -Infinity;
   for (const [bone, points] of s.body.low)
@@ -308,11 +347,26 @@ const closest = (c: Posed['caps'][number], x: number, y: number, z: number): num
   const t = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / Math.max(1e-12, dx * dx + dy * dy + dz * dz);
   return t < 0 ? 0 : t > 1 ? 1 : t;
 };
-/** How far a place is from a capsule's axis. */
+/** How far a place is from a capsule's axis; towards its wide sides less by as much as it is wider than deep. */
 const farFrom = (c: Posed['caps'][number], x: number, y: number, z: number): number => {
   const t = closest(c, x, y, z);
-  return Math.hypot(x - mix(c.a[0], c.b[0], t), y - mix(c.a[1], c.b[1], t), z - mix(c.a[2], c.b[2], t));
+  const dx = x - mix(c.a[0], c.b[0], t);
+  const dy = y - mix(c.a[1], c.b[1], t);
+  const dz = z - mix(c.a[2], c.b[2], t);
+  const far = dx * dx + dy * dy + dz * dz;
+  if (c.k === 1) return Math.sqrt(far);
+  const w = dx * c.side[0] + dy * c.side[1] + dz * c.side[2];
+  return Math.sqrt(Math.max(0, far - w * w * (1 - c.k * c.k)));
 };
+/** How far a place at `off` from a capsule's axis has to go along `n` to come as far out as `r`. */
+function outOf(c: Posed['caps'][number], off: Readonly<Vec3>, n: Readonly<Vec3>, r: number): number {
+  const q = 1 - c.k * c.k;
+  const [ow, nw] = [dot3(off, c.side), dot3(n, c.side)];
+  const a = 1 - nw * nw * q;
+  const b = dot3(off, n) - ow * nw * q;
+  const e = dot3(off, off) - ow * ow * q - r * r;
+  return (-b + Math.sqrt(Math.max(0, b * b - a * e))) / a;
+}
 const mix = (a: number, b: number, u: number): number => a + (b - a) * u;
 const mixVec = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   mix(a[0], b[0], u),
@@ -320,6 +374,8 @@ const mixVec = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   mix(a[2], b[2], u),
 ];
 const DOWN: Vec3 = [0, 0, -1];
+/** What is pressed against a body keeps so much of its speed at every step. */
+const GRIP = 0.9;
 /** Bones longer than this share of the body are kept out of it in their middle too. */
 const LONG = 0.07;
 
@@ -367,7 +423,14 @@ class Springs {
   }
 
   /** One step on, to a share `u` of the way from pose `a` to pose `b`; `shift` moves both. */
-  step(a: Posed, b: Posed, u: number, time: number, near: readonly Posed['caps'][number][], shift: Readonly<Vec3>) {
+  step(
+    a: Posed,
+    b: Posed,
+    u: number,
+    time: number,
+    near: readonly Posed['caps'][number][],
+    shift: Readonly<Vec3>,
+  ) {
     const { bones, place, body } = this.s;
     const dt = this.dt;
     const caps = a.caps.map((c, i) => ({
@@ -375,13 +438,18 @@ class Springs {
       a: vadd(mixVec(c.a, b.caps[i].a, u), shift),
       b: vadd(mixVec(c.b, b.caps[i].b, u), shift),
       r: c.r,
+      k: c.k,
+      side: b.caps[i].side,
     }));
     const floor = mix(a.floor, b.floor, u) + shift[2] + OVER * a.size;
     const seat = a.seat && b.seat;
     const wind = mixVec(a.wind, b.wind, u);
     const speed = Math.min(MOST_WIND, length3(wind));
-    const blow = speed > 0 ? vscale(wind, ((GRAVITY * speed) / LEVEL / LEVEL) * (speed / length3(wind))) : wind;
+    const blow =
+      speed > 0 ? vscale(wind, ((GRAVITY * speed) / LEVEL / LEVEL) * (speed / length3(wind))) : wind;
     const sim: Mat4[] = new Array<Mat4>(bones.length);
+    /** The same bones as the pose has them. */
+    const posed: Mat4[] = new Array<Mat4>(bones.length);
     this.turned.fill(0);
     this.away.fill(0);
     for (let n = 0; n < bones.length; n++) {
@@ -389,12 +457,15 @@ class Springs {
       const spring = this.springs[bone.chain];
       const link = mixMat(a.link[n], b.link[n], u);
       let goal: Mat4;
-      if (bone.i) goal = multiply4(sim[place.get(bone.parent)!], link);
-      else {
+      if (bone.i) {
+        goal = multiply4(sim[place.get(bone.parent)!], link);
+        posed[n] = multiply4(posed[place.get(bone.parent)!], link);
+      } else {
         goal = [...link] as unknown as Mat4;
         goal[12] += shift[0];
         goal[13] += shift[1];
         goal[14] += shift[2];
+        posed[n] = goal;
       }
       const head: Vec3 = [goal[12], goal[13], goal[14]];
       const tip = transformPoint3(goal, [0, bone.length, 0]);
@@ -448,22 +519,29 @@ class Springs {
         const t = closest(c, qx, qy, qz);
         const c0 = mixVec(c.a, c.b, t);
         const off: Vec3 = [qx - c0[0], qy - c0[1], qz - c0[2]];
-        // a chain that is drawn lying in the body stays as deep as it is
-        const plain = vadd(head, vscale(aim, L * part));
+        // a chain that the pose has lying in the body stays as deep as it is
+        const plain = transformPoint3(posed[n], [0, bone.length * part, 0]);
         const r = Math.min(c.r, 0.98 * farFrom(c, plain[0], plain[1], plain[2]));
         if (far >= r) return;
-        const n1 = vscale(off, 1 / far);
-        const to = vsub(vadd(c0, vscale(n1, r)), head);
+        // out on the side it is drawn on: what is pressed against a chest does not slip round it
+        const tp = closest(c, plain[0], plain[1], plain[2]);
+        const n1 = normalize3(vsub(plain, mixVec(c.a, c.b, tp)));
+        const to = vsub(vadd(vadd(c0, off), vscale(n1, outOf(c, off, n1, r))), head);
         dir = length3(to) > 1e-9 ? normalize3(to) : dir;
         bend(spring.limit);
         const into = dot3(v, n1);
-        if (into < 0) v = vsub(v, vscale(n1, into));
+        if (into < 0) v = vscale(vsub(v, vscale(n1, into)), GRIP);
         this.bumps++;
       };
       // the middle of a long bone first (a back is round), then its tip
       for (const part of L > LONG * body.height * a.size ? [0.5, 1] : [1]) {
-        for (const c of caps) bump(c, part);
-        for (const c of near) bump(c, part);
+        // (a bone keeps its length, so what is pushed out by one step may still be in by a little)
+        for (let again = 0; again < 3; again++) {
+          const before = this.bumps;
+          for (const c of caps) bump(c, part);
+          for (const c of near) bump(c, part);
+          if (this.bumps === before) break;
+        }
       }
       // on the ground, or on the seat: it lies there, however far that turns it
       let under = floor;
@@ -543,7 +621,10 @@ export function windOfSim(doc: SceneDoc, wind: FollowWind, fps: number, steady =
         const out: Vec3 = [0, 0, 0];
         air?.wind(p[0], p[1], p[2], out, steady);
         // it comes and goes, and reaches one a moment after the other
-        const g = steady ? 1 : 1 + wind.gusts * (0.6 * Math.sin(0.9 * t - 0.25 * p[0]) + 0.4 * Math.sin(2.1 * t - 0.4 * p[1] + 1));
+        const g = steady
+          ? 1
+          : 1 +
+            wind.gusts * (0.6 * Math.sin(0.9 * t - 0.25 * p[0]) + 0.4 * Math.sin(2.1 * t - 0.4 * p[1] + 1));
         return vadd(out, vscale(wind.base, g));
       };
     },
@@ -643,7 +724,12 @@ function solve(
   const steps = Math.max(1, Math.round(RATE / fps));
   const springs = new Springs(s, opts, 1 / (steps * fps));
   const rot = new Map<string, Vec3[]>(s.bones.map((b) => [b.name, []]));
-  const chains = s.figure.chains.map((c): ChainSwing => ({ name: c.name, degrees: 0, metres: 0, frame: opts.from }));
+  const chains = s.figure.chains.map((c): ChainSwing => ({
+    name: c.name,
+    degrees: 0,
+    metres: 0,
+    frame: opts.from,
+  }));
   const began: number[] = [];
   const still: Vec3 = [0, 0, 0];
   /** The bodies of others who are close at a frame. */
