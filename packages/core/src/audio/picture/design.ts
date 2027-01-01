@@ -96,6 +96,7 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
     cues.push(
       ...scriptCues(r, scenes).filter((c) => ![...seen, ...touches].some((x) => sameMoment(r, c, x))),
     );
+  afterTheBang(r, cues);
   const levels = r.doc.getFilm().sound_design?.levels;
   // a thunder now and then does not fall together with the one the film is about
   const named = cues.filter((c) => c.part === 'SCRIPT' || c.part === 'EFFECTS');
@@ -110,11 +111,31 @@ export function pictureCues(r: PictureReader, o: DesignOptions): { cues: SoundCu
   return { cues, steps };
 }
 
+const BANG = /^sfx\.(?:thunder|explosion|glass_break|debris|knock|firework)$/;
+/** Seconds until somebody gasps at what startles. */
+const STARTLED_S = 0.3;
+
+/** Who is frightened by a bang gasps after it, not before. */
+function afterTheBang(r: PictureReader, cues: SoundCue[]): void {
+  const bangs = cues.filter((c) => BANG.test(c.source.generator));
+  for (const c of cues) {
+    if (c.source.generator !== 'voice.sound' || c.source.params.kind !== 'GASP') continue;
+    const at = cueStart(r, c);
+    const bang = bangs
+      .map((b) => cueStart(r, b) + STARTLED_S * r.fps)
+      .find((t) => at < t && at > t - 1.5 * r.fps);
+    if (bang !== undefined) c.at += bang - at;
+  }
+}
+
+/** Film frame a cue begins at. */
+const cueStart = (r: PictureReader, c: SoundCue): number =>
+  (r.film.shots.find((s) => s.shot.id === c.shot)?.start ?? 0) + c.at;
+
 /** What the words name and the picture shows is heard once: where it is seen. */
 function sameMoment(r: PictureReader, said: SoundCue, seen: SoundCue): boolean {
   if (said.scene !== seen.scene || said.source.generator !== seen.source.generator) return false;
-  const start = (c: SoundCue) => (r.film.shots.find((s) => s.shot.id === c.shot)?.start ?? 0) + c.at;
-  const [a, b] = [start(said), start(seen)];
+  const [a, b] = [cueStart(r, said), cueStart(r, seen)];
   return a > b - SAME_S * r.fps && a < b + (seen.length ?? 0) + SAME_S * r.fps;
 }
 /** Seconds between a word and its picture that are still one thing. */

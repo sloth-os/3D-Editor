@@ -1,6 +1,8 @@
 import type { SceneTouch, VoiceSettings } from '../../doc/film-types';
+import { filmBreakdown } from '../../film/breakdown';
 import type { Vec3 } from '../../math/types';
 import type { StepSurface } from '../sfx/steps';
+import { voicesOfScript } from '../voice/made-line';
 import { seedOf, type SoundCue, type SoundSource } from './cue';
 import type { PictureReader } from './reader';
 import { isPaper, materialNamed } from './words';
@@ -9,6 +11,8 @@ import { isPaper, materialNamed } from './words';
  * What people do with their hands and bodies, as `film.perform` has written it: a knock on the glass, a
  * lever that rattles, a lamp set down, knees on the ground, a laugh.
  */
+
+type SoundsLike = Pick<VoiceSettings, 'pitch' | 'size' | 'breath' | 'rough'>;
 
 interface TouchSound {
   what: string;
@@ -24,7 +28,7 @@ interface TouchInfo {
   surface: StepSurface;
   /** Seconds from the beginning of its clip to its end (for what lasts as long as the clip). */
   seconds: number;
-  voice: VoiceSettings | null;
+  voice: SoundsLike;
 }
 
 const LEVER = /\b(?:lever|handle|crank|switch|valve|gear)\b/i;
@@ -105,7 +109,7 @@ function soundsOf({ t, thing, surface, seconds, voice }: TouchInfo): TouchSound[
   const { what, clip, text } = t;
   if (what === 'begin') {
     const says = VOICES[clip];
-    if (says && voice) {
+    if (says) {
       const { pitch, size, breath, rough } = voice;
       const params = { kind: says[0], pitch, size, breath, rough: rough ?? 0, strength: says[1] };
       return [{ what: says[0].toLowerCase(), source: { generator: 'voice.sound', params }, gain: says[2] }];
@@ -233,6 +237,19 @@ export function touchCues(
   const { doc } = r;
   const film = doc.getFilm();
   const out: SoundCue[] = [];
+  let ofScript: ((name: string) => VoiceSettings) | null = null;
+  /** With which voice somebody laughs: that of the cast, else that of the lines spoken, else one by the script. */
+  const voiceOf = (t: SceneTouch): SoundsLike => {
+    const role = film.cast.find((c) => c.actor === t.object);
+    if (role) return role.voice;
+    const name = t.who.toUpperCase();
+    for (const s of doc.listSounds())
+      if (s.recipe?.generator === 'voice.speech' && s.speech?.speaker?.toUpperCase() === name) {
+        const { pitch, size, breath, rough } = s.recipe.params as unknown as SoundsLike;
+        return { pitch, size, breath, rough };
+      }
+    return (ofScript ??= voicesOfScript(doc, filmBreakdown(doc)))(name);
+  };
   for (const number of scenes) {
     const acting = film.scenes[number]?.acting;
     const touches = acting?.touches ?? [];
@@ -252,7 +269,6 @@ export function touchCues(
       const end = touches
         .slice(i)
         .find((x) => x.what === 'end' && x.clip === t.clip && x.object === t.object);
-      const role = film.cast.find((c) => c.actor === t.object);
       const sounds = soundsOf({
         t,
         thing: t.thing ? (doc.getObject(t.thing)?.name ?? '').replace(/[_.\d]+$/g, '') : '',
@@ -260,7 +276,7 @@ export function touchCues(
           ? r.surfaceAt(shown.shot, r.desk.origin(t.object, t.frame), t.frame)
           : 'WOOD',
         seconds: end ? (end.frame - t.frame) / r.fps : 1,
-        voice: role?.voice ?? null,
+        voice: voiceOf(t),
       });
       sounds.forEach((s, k) => {
         const id = `${shown.shot.shot.id}:${t.object}:${t.clip}:${t.what}:${k}`;

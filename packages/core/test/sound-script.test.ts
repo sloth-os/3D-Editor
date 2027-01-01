@@ -3,6 +3,7 @@ import {
   inSpace,
   renderRecipe,
   saidSounds,
+  searchSounds,
   findSoundGenerator,
   stripStart,
   filmTimeline,
@@ -88,6 +89,11 @@ describe('words that are sounds', () => {
 
   it('thunder that crashes is thunder and nothing else', () =>
     expect(saidSounds('Thunder crashes.').map((s) => s.what)).toEqual(['thunder']));
+});
+
+it('the library knows whistling before the slide whistle', () => {
+  expect(searchSounds('whistle')[0].id).toBe('sfx.whistle');
+  expect(searchSounds('footsteps')[0].id).toBe('sfx.footsteps');
 });
 
 describe('where a line comes from', () => {
@@ -197,6 +203,20 @@ describe('a film that is only told', () => {
       expect(filmTimeline(y.doc).shots.find((s) => s.shot.id === t.shot)!.film.scene).toBe('1');
     }
     expect(own(/^script:2:.*birds/)).toHaveLength(1);
+  });
+
+  it('frightens nobody before the thunder is heard', () => {
+    y.ok('film.perform', {});
+    y.ok('sound.design', { parts: ['PLACES', 'SCRIPT', 'TOUCHES'] });
+    const [gasp] = named(/gasp/);
+    const [said] = own(/^script:.*thunder/);
+    expect(start(gasp) - start(said)).toBeGreaterThan(24 * 0.2);
+    expect(start(gasp) - start(said)).toBeLessThan(24 * 1.5);
+  });
+
+  it('has everybody laugh with the voice they speak with, in the cast or not', () => {
+    const sound = (re: RegExp) => y.doc.getSound(named(re)[0].sound!)!.recipe!;
+    expect(sound(/Anna: laugh/).params.pitch).toBe(sound(/^ANNA/).params.pitch);
   });
 
   it('has Ben at the other end of the line, and keeps how his strip was mixed when he is spoken again', () => {

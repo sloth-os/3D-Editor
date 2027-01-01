@@ -66,7 +66,9 @@ export function searchSounds(search: string): SoundGenerator[] {
       const stem = w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w;
       // rain is no train: a word that begins so counts more than letters within one
       const begins = (s: string) => s.startsWith(stem) || s.includes(` ${stem}`) || s.includes(`.${stem}`);
-      if (begins(title)) score += 7;
+      // what is called just so comes before what has the word in its name
+      if (g.id.endsWith(`.${w}`)) score += 8;
+      else if (begins(title)) score += 7;
       else if (title.includes(stem)) score += 3.5;
       else if (kinds.includes(stem)) score += 3;
       else if (text.includes(stem)) score += 2;
