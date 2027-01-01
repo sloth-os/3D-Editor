@@ -390,6 +390,13 @@ function setsOff(m: CameraMarkData, from: number): void {
   m.to = Math.max(m.to, from + 1);
 }
 
+/** Cuts the way to a mark short, where the camera sets off for the next one: it is no longer there at its words. */
+function isThere(m: CameraMarkData, to: number): void {
+  if (to >= m.to) return;
+  if (m.on !== undefined && m.lands && m.to - to > SAME_FRAMES) delete m.on;
+  m.to = to;
+}
+
 /** Changes one mark of a shot's camera, puts one in, or takes one out. */
 export function changeMark(doc: SceneDoc, s: ShotData, c: MarkChange): ChangedMarks {
   const film =
@@ -467,9 +474,11 @@ function changed(
     if (old.length < 2) refuse(`The camera of shot ${s.name} has no other mark: give this one another place`);
     const was = [...old.keys()].filter((k) => k !== i);
     const rest = was.map((k) => old[k]);
-    const [one, ...others] = desk.settled(old, rest, was, true);
-    if (!i) return answer([asFirst(one, old[0].to), ...others], null);
-    return answer(inTime([one, ...others], i), null);
+    if (i) return answer(inTime(desk.settled(old, rest, was, true), i), null);
+    // the next one is where the shot begins now, and the others come after it as it is there
+    const [one] = desk.settled(old, rest.slice(0, 1), was.slice(0, 1), true);
+    const list = [asFirst(one, old[0].to), ...rest.slice(1)];
+    return answer(desk.settled(old, list, [null, ...was.slice(1)], true), null);
   }
   if (i < 0 && at === null && old.length) refuse('Say which mark (mark), or when a new one is (time or on)');
 
@@ -534,7 +543,7 @@ function changed(
         refuse(`${name} would come at ${seconds(when)} s, after mark ${i + 2} (${seconds(next.to)} s)`);
       [m.from, m.to] = way(when, !!m.lands, travel ?? m.to - m.from, before, next);
       if (next && m.to > next.from) setsOff(next, m.to);
-      before.to = Math.min(before.to, m.from);
+      isThere(before, m.from);
     }
     list[i] = anew(m, name, list.slice(0, i));
     return answer(
@@ -567,7 +576,7 @@ function changed(
   }
   if (fresh.to !== at) fresh = asViewed(fresh);
   if (next && fresh.to > next.from) setsOff(next, fresh.to);
-  before.to = Math.min(before.to, fresh.from);
+  isThere(before, fresh.from);
   list.splice(k, 0, fresh);
   const was = [...old.keys()].map((j): number | null => j);
   was.splice(k, 0, null);

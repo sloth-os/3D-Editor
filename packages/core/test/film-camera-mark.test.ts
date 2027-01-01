@@ -376,6 +376,44 @@ describe('a mark taken out', () => {
     expectSame(pose(t, 0, 12), was);
     expect(words(t)[1]).toMatchObject({ at: expect.any(Array), look: 'Ben', lens_mm: 60 });
   });
+
+  it('keeps where the camera stands later when the shot begins with somebody who walks on', () => {
+    const t = take();
+    t.ok('desk.actor_move', { actor: 'Ben', points: [[5, 4, 0]], frame_start: 40, frame_end: 200 });
+    t.marks([
+      { who: 'Anna', framing: 'full' },
+      { time: 5, who: 'Ben', framing: 'medium', side_deg: 80, travel: 2 },
+      { time: 10, lens_mm: 28 },
+    ]);
+    const was = pose(t, 7, 12);
+    change(t, { mark: 1, remove: true });
+    // the shot begins before Ben as he stands then, and its last picture is where he was
+    expect(words(t)[0]).toMatchObject({ from: 0, to: 0, who: 'Ben', framing: 'medium', side_deg: 80 });
+    expect(far(t.at(0).position, was[0].position)).toBeGreaterThan(2);
+    expectSame(pose(t, 12), was.slice(1));
+  });
+});
+
+describe('a way cut short by the next mark', () => {
+  it('no longer lands at its words', () => {
+    const t = take();
+    const marks = () => t.marks([THREE[0], { on: 'never said', lands: true, look: 'Ben', travel: 2 }]);
+    marks();
+    // put in while the camera is on its way there
+    change(t, { time: 5.5, framing: 'close_up' });
+    expect(words(t)[1]).toMatchObject({ to: 132, lands: true, look: 'Ben' });
+    expect(words(t)[1].on).toBeUndefined();
+    const was = pose(t, 5.5, 12);
+    t.ok('film.camera', { shot: 'Take', marks: 'AGAIN' });
+    expectSame(pose(t, 5.5, 12), was);
+    // moved there
+    marks();
+    change(t, { time: 9, framing: 'close_up' });
+    expect(words(t)[1]).toMatchObject({ to: 156, on: 'never said' });
+    change(t, { mark: 3, time: 5.5 });
+    expect(words(t)[1]).toMatchObject({ to: 132 });
+    expect(words(t)[1].on).toBeUndefined();
+  });
 });
 
 describe('a mark aboard', () => {
