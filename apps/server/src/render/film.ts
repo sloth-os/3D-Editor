@@ -26,6 +26,7 @@ import {
 import { decodeSound } from '../video/sound-decode';
 import { readPicture, writePicture } from './picture-store';
 import type { RawFrame } from './protocol';
+import { soundStore, type SoundStoreOptions } from './sound-store';
 import { WavFile } from './wav-file';
 
 /*
@@ -158,6 +159,8 @@ export interface FilmSoundRequest {
   /** The WAV file of the mix, and those of the buses asked for. */
   mix: string;
   stems?: Partial<Record<SoundBus, string>>;
+  /** Where the sounds of the film are kept. */
+  sounds?: SoundStoreOptions;
   ffmpegPath: string;
   /** The mixing stops when this file exists. */
   stopFile: string;
@@ -200,6 +203,7 @@ export async function mixFilmFiles(doc: SceneDoc, req: FilmSoundRequest): Promis
     const end = req.from + req.samples;
     const mixed = await mixFilm(doc, {
       decode: (bytes, mime) => decodeSound(req.ffmpegPath, bytes, mime, path.dirname(req.mix)),
+      keep: req.sounds && soundStore(req.sounds).keep,
       stems: stems.size > 0,
       pause: async () => {
         await new Promise<void>((r) => setImmediate(r));

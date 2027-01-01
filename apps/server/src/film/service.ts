@@ -19,6 +19,7 @@ import {
   type BoardMode,
   type FilmFinding,
   type FilmFrameOptions,
+  type FilmListening,
   type FilmLook,
   type FilmPick,
   type FilmQuality,
@@ -73,6 +74,8 @@ export const SHEET_WIDTH = 1568;
 const SINGLE_WIDTH = 960;
 /** No picture is started this long after a call began. */
 const DRAW_FOR_MS = 40_000;
+/** A film whose sounds are not made by then is heard by the next call, which goes on from there. */
+const LISTEN_FOR_MS = 40_000;
 /** Shots looked at for their exposure this long at most. */
 const LOOK_FOR_MS = 35_000;
 /** Render processes a call takes at most: exports and other agents need some too. */
@@ -141,7 +144,10 @@ export interface FilmHearRequest {
 }
 
 export interface FilmHeard {
-  heard: Omit<FilmAnswers['listen'], 'image' | 'measurement'>;
+  /** Null when the time was too short for all its sounds. */
+  heard: Omit<FilmListening & { samples: number }, 'image' | 'measurement'> | null;
+  /** The share of the film whose sounds are ready for the next call; 1 when it was heard. */
+  ready: number;
   image: FilmImage | null;
   /** The file in the render store. */
   file: { render: string; name: string; mime: string; bytes: number } | null;
@@ -167,6 +173,8 @@ export interface FilmCheckAnswer extends Omit<ReturnType<typeof checkReport>, 'f
   looked: number;
   not_looked: string[];
   listened: boolean;
+  /** Below 1 the sound was asked for, and the time too short: the next call goes on from there. */
+  sound_ready: number;
   /** Findings below `min_severity` that are left out. */
   left_out: number;
   seconds: number;
@@ -492,12 +500,14 @@ export class FilmService {
     const stopFile = path.join(dir, 'stop');
     const stop = () => void writeFile(stopFile, '').catch(() => undefined);
     signal.addEventListener('abort', stop, { once: true });
+    const until = Date.now() + LISTEN_FOR_MS;
     const wav = path.join(dir, 'film.wav');
     const file = req.file ?? 'M4A';
     try {
       const { version } = this.renderer.docRef(target.id, doc);
       const known = this.measured.get(doc.ydoc);
-      const { image, measurement, ...heard } = await this.ask(
+      const store = await this.keptPictures(target.id);
+      const answer = await this.ask(
         target,
         'listen',
         {
@@ -506,6 +516,8 @@ export class FilmService {
           buses: req.buses,
           width: req.picture === false ? 0 : SHEET_WIDTH,
           ...(known?.version === version ? { measured: known.measurement } : {}),
+          ...(store ? { sounds: store } : {}),
+          until,
           ...(file === 'NONE' ? {} : { wav }),
           ffmpegPath,
           dir,
@@ -513,9 +525,14 @@ export class FilmService {
         },
         signal,
       );
+      const { measurement } = answer;
       if (measurement) this.measured.set(doc.ydoc, { version, measurement });
+      if ('ready' in answer)
+        return { heard: null, ready: answer.ready, image: null, file: null, seconds: seconds(t0), warnings };
+      const { image, measurement: _, ...heard } = answer;
       return {
         heard,
+        ready: 1,
         image: image && (await this.encode(image)),
         file: file === 'NONE' ? null : await this.keepSound(target.id, dir, wav, file, warnings, signal),
         seconds: seconds(t0),
@@ -589,14 +606,15 @@ export class FilmService {
       req.pictures ? this.lookAt(target, picked, signal, call, t0) : null,
     ] as const;
     const [found, heard, seen] = await Promise.all(parts);
-    const all = [...found, ...(heard?.heard.findings ?? []), ...(seen?.findings ?? [])];
+    const all = [...found, ...(heard?.heard?.findings ?? []), ...(seen?.findings ?? [])];
     const least = req.min_severity ?? 'info';
     const told = sortFindings(all.filter((f) => isAsBad(f, least)));
     return {
       ...checkReport(doc, told),
       looked: seen?.looked ?? 0,
       not_looked: seen?.not_looked ?? [],
-      listened: !!heard,
+      listened: !!heard?.heard,
+      sound_ready: heard?.ready ?? 1,
       left_out: all.length - told.length,
       seconds: seconds(t0),
     };

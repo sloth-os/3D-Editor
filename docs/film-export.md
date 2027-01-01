@@ -192,6 +192,7 @@ shot.
 | What            | How                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------- |
 | Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
+| Sounds          | In `sounds` beside them, those made for the mix: 48 kHz, 4 bytes a sample; they count as pictures do           |
 | How much        | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
 | Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                              |
 | Off             | `FILM_CACHE_MB=0`                                                                                              |

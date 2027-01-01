@@ -46,6 +46,12 @@ import {
  * the film service (film/service.ts), which the REST routes use too.
  */
 
+/** What is said of a film whose sounds are still being made: the next call goes on where this one stopped. */
+const notYetHeard = (ready: number): { ready: number; more: string } => ({
+  ready: Math.round(ready * 100) / 100,
+  more: `The sounds of this film are being made for the first time, ${Math.round(ready * 100)} % of it is ready and kept. The same call goes on from there.`,
+});
+
 /** Runs a job of the film service, and tells a client that asked for it how far it is. */
 async function working<T>(
   extra: ToolExtra,
@@ -170,6 +176,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
       const h = await working(extra, 'Listening to the film', (call) =>
         ctx.film.listen(p, hearRequest(p.scene, a), call),
       );
+      if (!h.heard) return { content: [textBlock(JSON.stringify(notYetHeard(h.ready)))] };
       const { samples: _, ...heard } = h.heard;
       const { fps } = filmTimeline(p.scene);
       const answer = {
@@ -213,7 +220,11 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
           ? `the pictures of ${r.looked} shot${r.looked === 1 ? '' : 's'}`
           : 'no pictures (pass pictures: true)',
         ...(r.not_looked.length ? { no_time_for: r.not_looked } : {}),
-        listened: r.listened ? 'to the whole mix' : 'no (pass sound: true)',
+        listened: r.listened
+          ? 'to the whole mix'
+          : r.sound_ready < 1
+            ? notYetHeard(r.sound_ready).more
+            : 'no (pass sound: true)',
         findings: r.findings.slice(0, limit).map(findingOf),
         ...(r.findings.length > limit ? { more: r.findings.length - limit } : {}),
         seconds: r.seconds,

@@ -11,7 +11,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { fpsRational } from '../export/timing';
 import { filmShotAt, filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
 import { LIMIT_AFTER, LIMIT_BEFORE, LIMIT_CELL, limitGains } from './dsp/limit';
-import { findSoundGenerator, readSoundParams, renderRecipe } from './generators';
+import { findSoundGenerator, readSoundParams, recipeKey, renderRecipe } from './generators';
 import {
   dbToGain,
   gainToDb,
@@ -89,6 +89,11 @@ export interface FilmMixerOptions {
   without?: readonly string[];
   /** Makes the sound of a recipe (default: renderRecipe): a host that keeps made sounds gives one it has. */
   render?: (recipe: SoundRecipe) => PcmSound;
+  /**
+   * Keeps what recipes make, dry and in their rooms, beyond this mixer: gives the sound of `key` if it has it,
+   * else the one `make` makes. Equal keys are equal samples, in this version of the generators.
+   */
+  keep?: (key: string, make: () => PcmSound) => PcmSound;
 }
 
 /** What measuring a film found: another mixer of the same document can go on with it. */
@@ -176,6 +181,8 @@ export class FilmMixer {
   private readonly sounds = new Map<string, { data: SoundData; bytes: Uint8Array | null }>();
   private readonly files = new Map<string, PcmSound>();
   private readonly sources = new Map<string, PcmSound>();
+  /** Whether a sound was made since the last pause: that can take seconds. */
+  private busy = false;
   private voices: Voice[] = [];
   /** Stretches of the film in which somebody speaks: [first sample, last sample, dB it is too quiet by]. */
   private spoken: [number, number, number][] = [];
@@ -287,9 +294,18 @@ export class FilmMixer {
     const key = sourceKey(data, space, loop);
     let s = this.sources.get(key);
     if (!s) {
-      if (space) s = inSpace(this.source(data), space, loop);
-      else s = (this.opts.render ?? renderRecipe)(data.recipe!);
+      const { recipe } = data;
+      const make = () =>
+        space ? inSpace(this.source(data), space, loop) : (this.opts.render ?? renderRecipe)(recipe!);
+      s =
+        recipe && this.opts.keep
+          ? this.opts.keep(
+              `${recipeKey(recipe)}${space ? ` ${spaceKey(space)}` : ''}${loop ? ' loop' : ''}`,
+              make,
+            )
+          : make();
       this.sources.set(key, s);
+      this.busy = true;
     }
     return s;
   }
@@ -536,7 +552,8 @@ export class FilmMixer {
         sides.map((x) => x.subarray(PEAK_HISTORY)),
         Math.min(CHUNK, this.length - k * CHUNK),
       );
-      if (k % 64 === 63) {
+      if (k % 64 === 63 || this.busy) {
+        this.busy = false;
         opts.onProgress?.(k / count);
         await opts.pause?.();
       }

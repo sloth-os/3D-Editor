@@ -495,7 +495,19 @@ is exported and answers with
 
 `buses` lets only some of them be heard, the others are measured all the same. `onBlock` takes the
 samples, for a file to listen to. `measured` is the `measurement` of an earlier listening to the
-same document and saves measuring the whole film again.
+same document and saves measuring the whole film again; `onMeasured` gets it before the stretch is
+heard. `keep` takes and gives the sounds recipes make, dry and in their rooms.
+
+A film far from its loudness says why: where it is raised by 8 dB, the most there is, and still too
+quiet, the finding's `call` raises all buses by what is missing; where a loud moment holds it down,
+it names the strip.
+
+On the server `film_listen` and exports keep the sounds they make beside
+[the kept pictures](film-export.md#pictures-that-are-kept) of the project, so the sounds of a film
+are made once, and after a change only the changed ones. A film of a minute and a half takes about
+15 seconds the first time and 3 to 6 after that. Where the first time takes longer than 40 seconds,
+`film_listen` answers with `ready`, the share it has come to, and `more`: the same call goes on from
+there.
 
 ## Operators
 

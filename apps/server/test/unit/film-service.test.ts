@@ -197,6 +197,22 @@ describe('listening', () => {
     expect(what[1].from).toBe(12);
   });
 
+  it('says what is ready when the time was too short, and hands on what was measured', async () => {
+    answers['film-ask'] = () => ({ ready: 0.4, measurement: null });
+    const t = Date.now();
+    const some = await film.listen(target());
+    expect(some).toMatchObject({ heard: null, ready: 0.4, image: null, file: null });
+    expect(asked[0].question.what.until).toBeGreaterThan(t + 30_000);
+    expect(asked[0].question.what.until).toBeLessThan(t + 55_000);
+    answers['film-ask'] = (r) =>
+      r.question.ask === 'listen' ? { ready: 1, measurement: { loudness: -20 } } : [];
+    expect(await film.check(target(), { sound: true })).toMatchObject({ listened: false, sound_ready: 1 });
+    asked = [];
+    answers['film-ask'] = heard;
+    expect((await film.listen(target(), { file: 'NONE' })).ready).toBe(1);
+    expect(asked[0].question.what.measured).toEqual({ loudness: -20 });
+  });
+
   it('needs shots', async () => {
     await open(exportScene({ shots: 0 }).doc);
     await expect(film.listen(target())).rejects.toThrow(/nothing to hear/);

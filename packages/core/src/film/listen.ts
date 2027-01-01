@@ -1,6 +1,14 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { SOUND_BUSES, type SoundBus } from '../doc/film-types';
-import { createFilmMixer, filmSample, type MixMeasurement, type SoundDecoder } from '../audio/mixer';
+import {
+  MOST_BOOST_DB,
+  createFilmMixer,
+  filmSample,
+  type FilmMixerOptions,
+  type MixMeasurement,
+  type SoundDecoder,
+} from '../audio/mixer';
+import { LIMIT_CELL } from '../audio/dsp/limit';
 import { LoudnessMeter, SILENT_LUFS, type LoudnessReport } from '../audio/loudness';
 import { outdatedDesign } from '../audio/picture/design';
 import { SOUND_RATE } from '../audio/pcm';
@@ -43,6 +51,11 @@ export interface ListenOptions {
   decode?: SoundDecoder;
   /** What an earlier listening to the same document measured (`measurement`). */
   measured?: MixMeasurement;
+  /** Keeps the sounds the film is made of for the next one who mixes it. */
+  keep?: FilmMixerOptions['keep'];
+  /** The share of the film whose level is found, and what was found. */
+  onProgress?: (share: number) => void;
+  onMeasured?: (m: MixMeasurement) => void;
   /** Awaited now and then: lets a server breathe, or stops the work by throwing. */
   pause?: () => Promise<void>;
   /** Takes what is heard, block by block from the stretch's first sample on. */
@@ -112,14 +125,26 @@ const EVEN_DB = 8;
 /** A moment the limiter pushes down further than this is heard to be squeezed (dB). */
 const PUSHED_DB = 5;
 
+const BUS_WORDS: Readonly<Record<SoundBus, string>> = {
+  DIALOGUE: 'Speech',
+  MUSIC: 'The music',
+  EFFECTS: 'The effects',
+  AMBIENCE: 'The ambience',
+};
+
 const lufs = (energy: number): number =>
   energy > 0 ? Math.max(SILENT_LUFS, -0.691 + 10 * Math.log10(energy)) : SILENT_LUFS;
 const round = (v: number, digits = 1): number => Number(v.toFixed(digits));
 
 /** Listens to a stretch of the film. */
 export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<FilmListening> {
-  const mixer = createFilmMixer(doc, { decode: o.decode });
-  await mixer.prepare({ pause: o.pause, ...(o.measured ? { measured: o.measured } : {}) });
+  const mixer = createFilmMixer(doc, { decode: o.decode, keep: o.keep });
+  await mixer.prepare({
+    pause: o.pause,
+    onProgress: o.onProgress,
+    ...(o.measured ? { measured: o.measured } : {}),
+  });
+  if (mixer.measurement) o.onMeasured?.(mixer.measurement);
   const { film } = mixer;
   const { fps } = film;
   const most = Math.floor(MAX_LISTEN_SECONDS * fps);
@@ -357,22 +382,41 @@ export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<
           { frame: s.from, shot: filmShotAt(film, s.from)?.shot.id ?? null },
         );
       }
-      if (whole && Math.abs(l.loudness.integrated - l.target) > 1)
+      const away = round(l.loudness.integrated - l.target);
+      const pushed = mostPushed();
+      if (whole && Math.abs(away) > 1) {
+        // the loudest of the buses first: it alone decides how loud the film is
+        const [lead] = SOUND_BUSES.filter((b) => buses[b] !== undefined).sort(
+          (a, b) => buses[b]! - buses[a]!,
+        );
+        const weak = l.gain_db >= MOST_BOOST_DB - 0.1;
+        const level = (b: SoundBus) => Math.min(12, round(mixer.mix.gain_db[b] - away));
         add(
           'sound_loudness',
           `The film measures ${l.loudness.integrated} LUFS; ${l.target} is what it aims at`,
-          l.loudness.integrated < l.target
-            ? 'It is raised as far as it goes: single loud moments hold it down, or too little sounds; turn those moments down, or the quiet parts up'
-            : 'Turn its loudest parts down',
+          away > 0
+            ? 'Turn its loudest parts down'
+            : weak
+              ? `It is already raised by ${MOST_BOOST_DB} dB, the most there is: its sounds are too quiet. ${BUS_WORDS[lead]} is the loudest of it; the call raises all buses by what is missing, so they stay as they are to each other`
+              : `Single loud moments hold it down${pushed ? `, most of all ${pushed.name} at ${pushed.timecode}` : ''}: turn them down`,
+          away < 0 && weak
+            ? {
+                call: {
+                  operator: 'sound.mix_settings',
+                  params: Object.fromEntries(
+                    SOUND_BUSES.filter((b) => buses[b] !== undefined).map((b) => [b.toLowerCase(), level(b)]),
+                  ),
+                },
+              }
+            : (pushed?.at ?? {}),
         );
-      if (l.limited_db > PUSHED_DB)
+      }
+      if (l.limited_db > PUSHED_DB && pushed)
         add(
           'sound_limited',
-          `The loudest moment is pushed down by ${l.limited_db} dB to stay under the highest peak`,
-          'Turn down what is loud there: pushed that far it sounds dull',
-          l.loudest
-            ? { frame: l.loudest.frame, shot: filmShotAt(film, l.loudest.frame)?.shot.id ?? null }
-            : {},
+          `${pushed.name} at ${pushed.timecode} is pushed down by ${l.limited_db} dB to stay under the highest peak`,
+          'Turn it down: pushed that far it sounds dull',
+          pushed.at,
         );
     }
     for (const c of mixer.clipped()) {
@@ -400,6 +444,30 @@ export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<
         { call: { operator: 'sound.design', params: {} } },
       );
     return list;
+  }
+
+  /** What is heard where the limiter takes most away: the strip that plays there with the most of a bus. */
+  function mostPushed(): { name: string; timecode: string; at: Partial<FilmFinding> } | null {
+    const limit = mixer.measurement?.limit;
+    if (!limit?.length) return null;
+    let cell = 0;
+    for (let c = 1; c < limit.length; c++) if (limit[c] < limit[cell]) cell = c;
+    const frame = Math.min(film.length - 1, Math.floor(((cell * LIMIT_CELL) / SOUND_RATE) * fps));
+    if (limit[cell] >= 1 || frame < from || frame >= to) return null;
+    const step = Math.floor(((frame - from) / fps) * 10);
+    const near = [step - 1, step, step + 1, step + 2];
+    const bus = [...SOUND_BUSES].sort((a, b) => meanOf([b], near) - meanOf([a], near))[0];
+    // of several the one that began last: a hit is over what goes on under it
+    const s = strips
+      .filter((x) => x.strip.bus === bus && x.start <= frame + 1 && x.start + x.length > frame)
+      .sort((a, b) => b.start - a.start)[0];
+    return {
+      name: s
+        ? `'${fitText(s.strip.name || doc.getSound(s.strip.sound!)?.name || bus, 40)}'`
+        : 'the loudest moment',
+      timecode: filmTimecode(frame, fps),
+      at: { frame, strip: s?.strip.id ?? null, shot: filmShotAt(film, frame)?.shot.id ?? null },
+    };
   }
 
   function unusedSounds(): string[] {
