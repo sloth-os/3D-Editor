@@ -227,6 +227,13 @@ colours are changed like any other.
 talks, wears clothes and feels with the same operators, poses and clips as a person, and every
 expression works on its face.
 
+Another `dog`, `cat` or `bear` is the animal on four legs that `desk.actor_add` makes. A DOG in a
+script becomes that one (`film.script_breakdown`); it barks, sniffs and sits with the animal clips
+of [the library](film-animation.md#the-motion-library), and its face does not speak. Somebody who
+talks, holds things or wears clothes is a creature: make it with
+`character.create {name: "Rex", species: "dog"}` and cast it with
+`film.role {name: "DOG", actor: "Rex"}`.
+
 | Species   | What it is like                                           |
 | --------- | --------------------------------------------------------- |
 | `cat`     | Ginger tabby, white paws, whiskers, long tail             |
@@ -475,6 +482,11 @@ face capture: `mouthSmileLeft`, `browInnerUpRight`, `mouthFunnel`, …) and on t
 any other curve. A curve whose keys were changed by hand is left as it is from then on, and the
 operators say so; deleting its keys gives it back to the events. The events are stored in the custom
 property `film_face` of the armature.
+
+**A recorded face** comes in as the blend shapes of an FBX file: its take plays on the figure of
+that file, which `character.from_model` makes an actor of the film. No operator puts a face recorded
+by itself, as a table of ARKit values, onto another figure; `character.expression`,
+`character.lipsync` and keys on the shape keys above are the ways there.
 
 ## How a character fits the desk
 

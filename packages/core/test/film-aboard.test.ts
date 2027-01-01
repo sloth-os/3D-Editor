@@ -10,6 +10,7 @@ import {
 } from '../src';
 import { DeskScene, projectPoint } from '../src/desk/layout';
 import { isTie } from '../src/desk/aboard';
+import { aboardOf } from '../src/film/aboard';
 import { whileStill } from '../src/eval/still';
 import { apart, yardFilm, type Yard } from './film-yard-fixture';
 
@@ -42,13 +43,15 @@ const slide = (doc: SceneDoc, id: string, path: string, index: number, keys: [nu
 function river(
   text: string,
   goes: (y: Yard, raft: string) => void = () => undefined,
+  swings = false,
 ): Yard & { raft: string } {
   const y = yardFilm(text);
   y.box('Quay', [0, 4, 0.25], [12, 4, 0.5]);
   const raft = y.box('Raft', [0, 0.4, 0.4], [4, 3, 0.2]);
   const m = y.mark('deck', [0.5, 0.2, 0.5]);
   y.doc.setParent(m, raft, true);
-  y.actor('Anna');
+  if (swings) y.ok('character.create', { preset: 'mira', name: 'Anna' });
+  else y.actor('Anna');
   goes(y, raft);
   return { ...y, raft };
 }
@@ -169,6 +172,25 @@ describe('people on something that goes somewhere', () => {
     expect(apart(after, place(y.doc, anna, to))).toBeLessThan(0.05);
     const [tie] = y.doc.listFCurves(anna).filter((c) => c.path.includes('Aboard'));
     expect(tie.keyframes.map((k) => k.value)).toEqual([1, 1, 0]);
+  });
+
+  it('are ashore once they have left it, also when their hair swings', { timeout: 60_000 }, () => {
+    const text = 'EXT. RIVER - DAY\n\nANNA stands on the deck.\n\nShe waits.\n\nShe walks to the bollard.\n';
+    const y = river(text, (r) => r.mark('bollard', [0.5, 4.5, 0.5]), true);
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = frames(y.doc);
+    slide(y.doc, y.raft, 'location', 0, [
+      [from, 5],
+      [Math.round(from + 0.3 * (to - from)), 0],
+      [to, 0],
+      [to + 60, -8],
+    ]);
+    y.ok('film.perform', { scene: '1' });
+    const anna = y.id('Anna');
+    expect(y.doc.getObject(anna)!.nla_tracks!.some((t) => t.name === 'Follow-through')).toBe(true);
+    const desk = new DeskScene(y.doc);
+    expect(aboardOf(desk, anna, from)).toBe(y.raft);
+    expect(aboardOf(desk, anna, to)).toBeNull();
   });
 
   it('stand on the waves with it', () => {

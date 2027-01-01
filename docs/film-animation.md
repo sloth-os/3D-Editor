@@ -143,9 +143,10 @@ desk's mannequins, and a hand laid on the chin arrives at the chin.
 | `move`     | `sneak`, `run_stop`, `jump`, `climb`                                                                                                                                                           |
 | `dance`    | `dance`, `dance_twist`                                                                                                                                                                         |
 
-Clips for animals on four legs, from the dog to the horse: `stand_idle`, `graze`, `sniff`, `wag`,
-`shake_dry`, `sit`, `scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`,
-`paw_ground`, `call` (barks, neighs), `look_up`, `rear`.
+Clips for animals on four legs; all of them fit every one of the desk, from the cat and the small
+dog to cow, deer, bear and horse: `stand_idle`, `graze`, `sniff`, `wag`, `shake_dry`, `sit`,
+`scratch` (sit), `lie`, `sleep` (lie), `get_up` (lie), `hop_up`, `play_bow`, `paw_ground`, `call`
+(barks, neighs), `look_up`, `rear`.
 
 | Parameter of `action.apply` | Default          | Meaning                                                                                                                                                                                                                           |
 | --------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -627,6 +628,25 @@ The tools report it, and `nla.describe` lists the channels. Three ways out:
   of `nla.strip_add` does it for the channels of the new strip.
 - `own_keys` REMOVE deletes the keys of those channels.
 - `nla.bake` goes the other way: it makes keys of the strips.
+
+**To correct a take without losing it** (motion capture, a clip of the library), do not key the bone
+as it is: the take would be gone on that bone for the whole film. Either
+
+- lay a correction over it: a clip that holds the difference only, which begins and ends at zero.
+  The take stays as it is, and the correction can be moved, faded and muted; or
+- make keys of that bone first: `nla.bake {object, from, to, channels: ["forearm.R"], into: "KEYS"}`
+  over the whole take. It moves as before, and its keys can be changed one by one.
+
+```json
+{ "id": "action.add", "params": { "name": "lower", "rig": "humanoid", "from": 1, "to": 20, "channels": [
+  { "bone": "forearm.R", "path": "rotation_euler", "keys": [
+    { "frame": 1, "value": [0, 0, 0] }, { "frame": 10, "value": [-0.3, 0, 0] },
+    { "frame": 20, "value": [0, 0, 0] }] }] } }
+{ "id": "nla.strip_add", "params": {
+  "object": "Anna", "action": "lower", "frame": 30, "blend_type": "ADD" } }
+```
+
+Afterwards hands that reach, feet and what swings are due again ([Order of work](#order-of-work)).
 
 ## Example: a wave while standing
 

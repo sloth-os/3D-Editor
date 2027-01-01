@@ -863,14 +863,14 @@ that are resolved.
 
 ## Checks
 
-`film.check {scene?, shots?, min_severity?, continuity?, motion?}` (`filmChecks(doc)`) looks through the film
-and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the worst first. An
-`error` shows in the finished film as a fault; a `warning` probably does; an `info` says what is not
-done yet. `fix` says in words what to do. `call` is there where nobody has to decide anything first:
-`{operator, params}` that mends it, ready to be sent as it is, such as a longer strip for a subtitle
-that is gone too fast. `continuity: false` leaves out the desk's checks, which read the scene at
-every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
-timecode and a line of text, as the operator answers them.
+`film.check {scene?, shots?, min_severity?, continuity?, motion?}` (`filmChecks(doc)`) looks through
+the film and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the worst
+first. An `error` shows in the finished film as a fault; a `warning` probably does; an `info` says
+what is not done yet. `fix` says in words what to do. `call` is there where nobody has to decide
+anything first: `{operator, params}` that mends it, ready to be sent as it is, such as a longer
+strip for a subtitle that is gone too fast. `continuity: false` leaves out the desk's checks, which
+read the scene at every shot. `checkReport(doc, findings)` counts findings and gives each the name
+of its shot, its timecode and a line of text, as the operator answers them.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -924,19 +924,19 @@ timecode and a line of text, as the operator answers them.
 
 `motion: true` also watches the people of every shot, frame by frame, as the shot shows them: what
 no still picture tells. It is off unless asked for, because it takes about a second for 4 s of film;
-ask once, when everybody acts. Each finding says who, where, how much and when, in scene frames,
-and the worst of a kind stands for the others of somebody in a shot.
+ask once, when everybody acts. Each finding says who, where, how much and when, in scene frames, and
+the worst of a kind stands for the others of somebody in a shot.
 
-| Code                | Severity | Found when                                                                                                          |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| `foot_slides`       | warning  | A foot goes more than 2 cm over the ground while it carries, 4 cm beside one that stands, or turns 40° lying flat    |
-| `foot_sinks`        | warning  | A foot that stands is more than 3 cm in the ground, a step or a floor                                               |
-| `foot_floats`       | warning  | Both feet are more than 3.5 cm over the ground for longer than a jump lasts (0.7 s)                                 |
-| `joint_snaps`       | warning  | A joint turns faster than 1250° a second (neck and back 700°), or all at once between two frames in which it rests  |
-| `limb_through_body` | warning  | A forearm or a hand is more than 3 cm in a trunk or a head, somebody's own or another's                             |
-| `hand_off_thing`    | warning  | A thing leaps more than 6 cm to the hand that takes it, or away from the one that lets go                           |
-| `jumps_in_shot`     | error    | Somebody is somewhere else from one frame to the next, in the middle of a shot                                      |
-| `stands_frozen`     | warning  | Nobody in the picture moves at all for 1.5 s, not even breathing                                                    |
+| Code                | Severity | Found when                                                                                                                          |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `foot_slides`       | warning  | A foot goes more than 2 cm over the ground while it carries, 4 cm beside one that stands, or turns 40° lying flat                   |
+| `foot_sinks`        | warning  | A foot that stands is more than 3 cm in the ground, a step or a floor                                                               |
+| `foot_floats`       | warning  | Both feet are more than 3.5 cm over the ground for longer than a jump lasts (0.7 s)                                                 |
+| `joint_snaps`       | warning  | A joint turns faster than 1250° a second (neck and back 700°), or all at once between two frames in which it rests                  |
+| `limb_through_body` | warning  | A forearm or a hand is more than 3 cm in a trunk or a head, somebody's own or another's                                             |
+| `hand_off_thing`    | warning  | A thing leaps more than 6 cm to the hand that takes it or away from the one that lets go, or flies to one that does not come for it |
+| `jumps_in_shot`     | error    | Somebody is somewhere else from one frame to the next, in the middle of a shot                                                      |
+| `stands_frozen`     | warning  | Nobody in the picture moves at all for 1.5 s, not even breathing                                                                    |
 
 The measures are for somebody of 1.7 m and go with the size. Left out are people smaller than a
 tenth of the picture, feet that are out of it or behind something, the feet of who sits, kneels or

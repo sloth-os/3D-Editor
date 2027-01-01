@@ -243,6 +243,22 @@ describe('the check', () => {
     expect(all.findings[0].code).toBe('shot_empty');
   });
 
+  it('watches the people of every shot move only when asked, after the pictures', async () => {
+    const ask = answers['film-ask'];
+    answers['film-ask'] = (r, thread) =>
+      r.question.ask === 'watch' ? [finding('warning', 'foot_slides', r.question.what.shot)] : ask(r, thread);
+    const all = await film.check(target(), { pictures: true, motion: true });
+    expect(asked.map((r) => r.question.ask)).toEqual([
+      'check',
+      ...Array(3).fill('look'),
+      ...Array(3).fill('watch'),
+    ]);
+    expect(all).toMatchObject({ warnings: 6, looked: 3, watched: 3, not_looked: [] });
+    asked = [];
+    expect((await film.check(target(), { motion: true, shots: ['Shot 2'] })).watched).toBe(1);
+    expect(topics()).toEqual(['check', 'watch']);
+  });
+
   it('leaves out what is less bad, and says how much', async () => {
     const r = await film.check(target(), { pictures: true, min_severity: 'warning' });
     expect(r.findings.map((f) => f.severity)).toEqual(['error', 'warning', 'warning', 'warning']);
