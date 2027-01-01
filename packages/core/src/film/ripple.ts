@@ -1,3 +1,4 @@
+import { changeSavedCuts, savedCameraMarks } from './other-cuts';
 import { evaluateFCurve, keyframeHandle } from '../anim/fcurve';
 import { keyIndexAt, mapKeyTimes, SAME_KEY_FRAMES, settleHandles } from '../anim/keys';
 import { stripMark } from '../audio/picture/design';
@@ -351,8 +352,11 @@ function movedEvent(e: FaceEvent, map: ReturnType<typeof frameMap>): FaceEvent |
       const cues = e.cues.map(([f, v, s]): [number, number, number] => [f + by, v, s]);
       return { ...e, frame, end: e.end + by, cues };
     }
-    case 'idle':
-      return map.end(e.end) > frame ? { ...e, frame, end: map.end(e.end) } : null;
+    case 'idle': {
+      const cut = e.cut && ([map.start(e.cut[0]), map.end(e.cut[1])] as [number, number]);
+      if (map.end(e.end) <= frame || (cut && cut[1] < cut[0])) return null;
+      return { ...e, frame, end: map.end(e.end), ...(cut ? { cut } : {}) };
+    }
     case 'expression': {
       if (e.hold === null) return { ...e, frame };
       const held = map.end(e.frame + e.in + e.hold) - map.start(e.frame + e.in);
@@ -536,6 +540,7 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       return s && stripMark(s) === d.mark;
     }),
   );
+  const aside = savedCameraMarks(doc);
   const out = change();
   for (const s of getShots(doc)) {
     if (placed.includes(s.id)) markCamera(doc, s);
@@ -563,6 +568,7 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       },
     });
   }
+  aside();
   return out;
 }
 
@@ -634,6 +640,7 @@ export function rippleFilm(
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);
   const markers = moveMarkers(doc, before, after, map);
+  changeSavedCuts(doc, (film) => void rippleFilm(film, edit));
   return {
     film: after.length - before.length,
     shots: after.shots

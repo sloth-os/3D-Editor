@@ -189,4 +189,5 @@ routes, so Ctrl+Z takes back what they did and only that.
 Things are copied, not linked: a change in the library reaches a film when somebody brings it up to
 date there. Whole scenes with their shots and their acting are not taken over. Instead, duplicate
 the project (**File → Save a Copy…**, then **File → Open File…** as a project of its own) and cut
-its film anew. `.blend` files are not read.
+its film anew; with a server, **File → Versions…** opens the project as it is or as it was beside
+itself ([storage-and-sync.md](storage-and-sync.md#going-back)). `.blend` files are not read.

@@ -170,6 +170,7 @@ export class RoomManager {
   /** The rooms that a shutdown is closing until it has said which stayed unsaved (see close). */
   private closing: Room[] = [];
   private readonly closedListeners = new Set<(room: Room) => void>();
+  private readonly openedListeners = new Set<(room: Room) => Promise<void>>();
 
   constructor(private readonly opts: RoomManagerOptions) {
     this.shutdownWaitMs = opts.shutdownWaitMs ?? SHUTDOWN_SAVE_WAIT_MS;
@@ -220,6 +221,22 @@ export class RoomManager {
   onRoomClosed(listener: (room: Room) => void): () => void {
     this.closedListeners.add(listener);
     return () => this.closedListeners.delete(listener);
+  }
+
+  /**
+   * Calls `listener` with every room that is loaded or made, before anybody gets it; whoever opens it waits for what
+   * the listener does. Returns the unsubscribe function.
+   */
+  onRoomOpened(listener: (room: Room) => Promise<void>): () => void {
+    this.openedListeners.add(listener);
+    return () => this.openedListeners.delete(listener);
+  }
+
+  private async emitOpened(room: Room): Promise<void> {
+    for (const listener of [...this.openedListeners])
+      await listener(room).catch((err: unknown) =>
+        this.opts.log.warn({ err: errorMessage(err), project: room.id }, 'room open listener failed'),
+      );
   }
 
   private emitClosed(room: Room): void {
@@ -464,6 +481,7 @@ export class RoomManager {
     trackOpenRoom(room.scene);
     // Storage was unreachable: the first save merges whatever is stored (CRDT) into this room.
     if (failed) room.markDirty();
+    await this.emitOpened(room);
     this.opts.log.debug({ project: id, persisted }, 'room loaded');
     return room;
   }
@@ -630,6 +648,7 @@ export class RoomManager {
     this.rooms.set(id, room);
     this.updateGauge();
     trackOpenRoom(room.scene);
+    await this.emitOpened(room);
     room.markDirty();
     await room.flush();
     return room;

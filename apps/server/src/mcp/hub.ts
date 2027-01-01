@@ -171,6 +171,7 @@ export class McpHub {
       store: services.store,
       film: services.film,
       library: services.library,
+      history: services.history,
       historyLimits: resolveHistoryLimits(this.opts.history),
     };
     registerTools(server, ctx);
@@ -317,6 +318,7 @@ export class McpHub {
           registry: this.opts.services.registry,
           log: this.opts.log,
           history: this.opts.history,
+          keep: (room, why) => void this.opts.services.history.keeper.keep(room, why).catch(() => undefined),
         },
         agentId ? this.identity(agentId) : undefined,
       );

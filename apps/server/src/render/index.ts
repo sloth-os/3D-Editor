@@ -12,6 +12,7 @@ import {
   type SceneDoc,
 } from '@3d-editor/core';
 import { renderAnimationParallel, type AnimationOutput, type AnimationProgress } from './animation';
+import type { HistoryAnswer, HistoryWork } from '../history/work';
 import { pathTraces } from './engine';
 import { checkMainThreadRender, collectGarbage, freeHeapBytes, installGeometryMemoryGuard } from './memory';
 import { abortable, pathTraceParallel } from './path-trace';
@@ -482,6 +483,27 @@ export class Renderer {
       this.guardMainThread(lease.threads, scene, 'export');
       return await abortable(
         lease.threads[0].call<LibraryWorkAnswer>({ type: 'library', doc, work }),
+        signal,
+      );
+    } finally {
+      lease.release();
+    }
+  }
+
+  /** Work on a kept state of a project, in a render process like an export (history/work.ts). */
+  async history(
+    project: { id: string; scene: SceneDoc } | null,
+    work: HistoryWork,
+    signal?: AbortSignal,
+  ): Promise<HistoryAnswer> {
+    const doc = project && this.docRef(project.id, project.scene);
+    const lease = await this.pool.lease(1, signal, { interactive: true });
+    try {
+      if (project) this.guardMainThread(lease.threads, project.scene, 'export');
+      return await abortable(
+        lease.threads[0].call<HistoryAnswer>(
+          doc ? { type: 'history', doc, work } : { type: 'history-state', work },
+        ),
         signal,
       );
     } finally {

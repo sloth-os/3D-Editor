@@ -360,6 +360,31 @@ describe('film.conform', () => {
     expect(told(doc)).toEqual([`REWORDED LINE ${ASKS[1]}`]);
   });
 
+  it('leaves the cuts beside the one in the film with what they show', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('film.cut_save', { name: 'Long' });
+    ok('film.trim', { shot: '1-040', end_by: -20 });
+    /** How long each shot of the cut in the film is. */
+    const shown = () => getShots(doc).map((s) => [s.name, s.frame_end - s.frame_start + 1]);
+    const order = getShots(doc).map((s) => s.name);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW]) });
+    ok('film.conform', { apply: true });
+    const here = new Map(getShots(doc).map((s) => [s.name, s.frame_start]));
+    const long = shown().find(([name]) => name === '1-100')![1];
+    ok('film.cut_use', { name: 'Long', present_as: 'Short' });
+    expect(getShots(doc).map((s) => s.name)).toEqual(order);
+    // the scene has more time, and every picture still begins where it did
+    for (const s of getShots(doc)) expect(s.frame_start, s.name).toBe(here.get(s.name));
+    expect(shown().find(([name]) => name === '1-100')![1]).toBe(long);
+    // this cut has not got the new line yet, and can have it too
+    expect(told(doc)).toContain('NEW LINE The snow is early this year.');
+    ok('film.conform', { apply: true });
+    expect(told(doc)).toEqual([]);
+    ok('film.cut_use', { name: 'Short' });
+    expect(told(doc)).toEqual([]);
+    expect(getShots(doc).map((s) => s.name)).toContain('1-135');
+  });
+
   it('holds for scripts that are rewritten at random', () => {
     let seed = 0;
     const rnd = (n: number): number => {

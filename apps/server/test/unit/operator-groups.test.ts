@@ -483,7 +483,11 @@ describe('closestOperatorIds', () => {
 
   it('suggests the completions of an id first, the shortest first, letter case ignored', () => {
     // wm.save_mainfile is far from 'wm.save' by edit distance (wm.share is near): it used to be missing
-    expect(closestOperatorIds('wm.save', candidates)).toEqual(['wm.save_mainfile', 'wm.share']);
+    expect(closestOperatorIds('wm.save', candidates)).toEqual([
+      'wm.save_mainfile',
+      'wm.share',
+      'film.cut_save',
+    ]);
     expect(closestOperatorIds('WM.Save', candidates)[0]).toBe('wm.save_mainfile');
     const views = closestOperatorIds('view3d.view', candidates);
     expect(views.slice(0, 6)).toEqual([
