@@ -260,6 +260,7 @@ export const FILE_MENU = (): MenuItem[] => [
   sep,
   { label: 'Save', op: 'wm.save_mainfile', shortcut: 'Ctrl S' },
   { label: 'Save a Copy…', op: 'wm.save_copy' },
+  { label: 'Versions…', op: 'wm.versions' },
   { label: 'Copy Share Link', op: 'wm.share' },
   sep,
   { label: 'Append…', op: 'wm.append' },

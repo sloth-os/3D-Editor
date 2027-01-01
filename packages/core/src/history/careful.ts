@@ -40,6 +40,7 @@ const MUCH: Readonly<Record<string, (p: Params, doc: SceneDoc, selected: readonl
     const ids = (p.objects as string[] | undefined) ?? selected;
     return many(ids) || ids.some((id) => belongsToMuch(doc, id));
   },
+  'desk.shot_remove': () => true,
   'desk.stage_brief': (_p, doc) => film(doc),
   'desk.update_from_brief': () => true,
   'mocap.import': (_p, doc) => film(doc),

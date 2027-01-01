@@ -358,7 +358,7 @@ export class HistoryService {
     o: { who?: string; signal?: AbortSignal } = {},
   ): Promise<BackDone> {
     const { id, before } = await this.keptBefore(room, ref, what, o.who);
-    let changed = false;
+    let changed: boolean;
     const note = () => (changed = true);
     room.scene.ydoc.on('update', note);
     try {

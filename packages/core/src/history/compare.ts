@@ -335,7 +335,7 @@ function compareWords(c: FilmCompared): string[] {
   const lasts =
     c.seconds[0] === c.seconds[1] ? `${c.seconds[1]} s` : `${c.seconds[1]} s (it was ${c.seconds[0]} s)`;
   out.push(
-    `${c.shots[1]} shots${c.shots[0] === c.shots[1] ? '' : ` (there were ${c.shots[0]})`}, ${lasts}; ${c.same} ${c.same === 1 ? 'is' : 'are'} the same.`,
+    `${c.shots[1]} ${c.shots[1] === 1 ? 'shot' : 'shots'}${c.shots[0] === c.shots[1] ? '' : ` (there were ${c.shots[0]})`}, ${lasts}; ${c.same || 'none'} ${c.same > 1 ? 'are' : 'is'} the same.`,
   );
   if (c.gone.length) out.push(`Gone: ${names(c.gone, 20)}.`);
   if (c.added.length) out.push(`New: ${names(c.added, 20)}.`);

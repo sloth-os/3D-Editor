@@ -381,15 +381,15 @@ Undo belongs to the tab or the agent that made the changes, and ends with it. Wh
 hour ago, or before somebody else replaced a scene, is kept by the server: a **state** of the whole
 project, every time there is a reason for one.
 
-| Reason (`why`)                           | When                                                                                                                                                                                                                                                                    |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`                                   | After 15 minutes of work since the last one; and what was there before the first change of people after the project was opened                                                                                                                                          |
-| `before an agent's work`                 | At the first change of an agent's session, unless a state is younger than five minutes                                                                                                                                                                                  |
-| `before <operator>`                      | Before an operator that deletes or replaces much: the list is `CAREFUL_OPERATORS` in `packages/core/src/history/careful.ts` (shots from the script, breakdowns, deleting a person or a set, more than 20 objects or 200 keys …). Once in a minute for the same operator |
-| `approved <shots>`                       | At every approval ([film-editing.md](film-editing.md))                                                                                                                                                                                                                  |
-| `exported`, `published <name> <version>` | At a film export; publishing it keeps that very state                                                                                                                                                                                                                   |
-| `before restore`, `before taking back`   | Before something goes back                                                                                                                                                                                                                                              |
-| `named`                                  | Somebody asked for it                                                                                                                                                                                                                                                   |
+| Reason (`why`)                           | When                                                                                                                                                                                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`                                   | After 15 minutes of work since the last one; and what was there before the first change of people after the project was opened                                                                                                                                |
+| `before an agent's work`                 | At the first change of an agent's session, unless a state is younger than five minutes                                                                                                                                                                        |
+| `before <operator>`                      | Before an operator that deletes or replaces much: the list is `CAREFUL_OPERATORS` in `packages/core/src/history/careful.ts` (shots from the script, breakdowns, deleting a person, a set or more than five objects …). Once in a minute for the same operator |
+| `approved <shots>`                       | At every approval ([film-editing.md](film-editing.md))                                                                                                                                                                                                        |
+| `exported`, `published <name> <version>` | At a film export; publishing it keeps that very state                                                                                                                                                                                                         |
+| `before restore`, `before taking back`   | Before something goes back                                                                                                                                                                                                                                    |
+| `named`                                  | Somebody asked for it                                                                                                                                                                                                                                         |
 
 Each says when, who had worked since the one before, and how many shots, seconds and objects it has.
 When nothing has changed since the last state, none is added: that one gets the name.
@@ -455,6 +455,13 @@ it was; in the browser it is _File → Versions…_. Both use the same service
 `:state` is an id, a name or `last`. With `patch: true` the server changes nothing and answers with
 the change (core `readPatch`), which the browser writes into its own document, so that its own undo
 knows it.
+
+**File → Versions…** lists the states by day, with why, who and how much there was; those that stay
+are bold. Choose one to see what is otherwise now, a row for each shot, person and thing, with _Look_
+(the shot then and now) and _Take Back_; the field below takes anything else back by its name.
+_Restore All of It_, _Open Beside_, _Rename_ and _Remove_ are above them, and the field over the list
+keeps the project as it is under a name. It needs an editor server, which the window asks about the
+project as this browser shows it. On a phone the list and the chosen state show one at a time.
 
 ## Real-time sync
 
