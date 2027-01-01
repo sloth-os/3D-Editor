@@ -203,6 +203,13 @@ export function modelBones(
   return { shares, extra, merged };
 }
 
+/** How far a point is from the line between two others. */
+function offSegment(p: Readonly<Vec3>, a: Readonly<Vec3>, b: Readonly<Vec3>): number {
+  const d = vsub(b, a);
+  const k = Math.min(1, Math.max(0, dot3(vsub(p, a), d) / Math.max(1e-12, dot3(d, d))));
+  return vlen(vsub(p, [a[0] + k * d[0], a[1] + k * d[1], a[2] + k * d[2]]));
+}
+
 /** The film's bone that carries most of what one of the model's bones carried at a height; null for no bone. */
 export function boneAt(bones: ModelBones, name: string, z: number): string | null {
   const shares = bones.shares.get(name);
@@ -229,20 +236,44 @@ const FILM_BONES: readonly string[] = [
   ),
 ];
 
-/** The weights of a mesh of the model by the film's bones. */
+/**
+ * The weights of a mesh of the model by the film's bones. What hangs on no bone in its file goes with the bone that is
+ * nearest: it would stay behind when the figure leaves the pose it was modelled in.
+ */
 export function filmWeights(
   positions: ArrayLike<number>,
   groups: ReadonlyMap<string, Float32Array>,
   bones: ModelBones,
+  rig: Pick<ModelRig, 'bones' | 'slots'>,
 ): Map<string, Float32Array> {
   const n = positions.length / 3;
   const out = new Map<string, Float32Array>();
+  const of = (bone: string): Float32Array => {
+    let to = out.get(bone);
+    if (!to) out.set(bone, (to = new Float32Array(n)));
+    return to;
+  };
+  const held = new Uint8Array(n);
   for (const [name, w] of groups)
     for (const [bone, share] of bones.shares.get(name) ?? []) {
-      let to = out.get(bone);
-      if (!to) out.set(bone, (to = new Float32Array(n)));
-      for (let v = 0; v < n; v++) if (w[v] > 0) to[v] += w[v] * share(positions[3 * v + 2]);
+      const to = of(bone);
+      for (let v = 0; v < n; v++)
+        if (w[v] > 0) {
+          to[v] += w[v] * share(positions[3 * v + 2]);
+          held[v] = 1;
+        }
     }
+  const own = [...rig.slots.values()].flatMap((b) => rig.bones.get(b) ?? []);
+  for (let v = 0; v < n; v++) {
+    if (held[v]) continue;
+    const p: Vec3 = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
+    let [best, far] = [own[0], Infinity];
+    for (const b of own) {
+      const d = offSegment(p, b.head, b.tail);
+      if (d < far) [best, far] = [b, d];
+    }
+    for (const [bone, share] of bones.shares.get(best.name) ?? []) of(bone)[v] += share(p[2]);
+  }
   for (const [bone, w] of out) if (!w.some((x) => x > 0)) out.delete(bone);
   return out;
 }
