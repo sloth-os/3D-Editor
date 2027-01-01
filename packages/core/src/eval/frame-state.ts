@@ -6,11 +6,14 @@ import type {
   ArmatureData,
   CurveData,
   FCurve,
+  LightData,
+  MaterialData,
   NlaTrackData,
   ObjectData,
   PoseBone,
   VertexGroupData,
 } from '../doc/types';
+import { lightAt, materialAt } from '../doc/moving';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { applyNla, dataAnimType } from '../anim/nla';
@@ -255,8 +258,9 @@ class AnimatedStore {
     const base = this.animatedOnly(type, id);
     const ds = base ? drivers.get(k) : undefined;
     if (!base || !ds) {
-      this.final.set(k, base);
-      return base as T | null;
+      const out = base && this.moving(type, base);
+      this.final.set(k, out);
+      return out as T | null;
     }
     this.resolving.add(k);
     const out: Block = { ...base };
@@ -270,8 +274,17 @@ class AnimatedStore {
       }
     }
     this.resolving.delete(k);
-    this.final.set(k, out);
-    return out as T;
+    const shown = this.moving(type, out);
+    this.final.set(k, shown);
+    return shown as T;
+  }
+
+  /** With the pictures its moving ones show at this frame (doc/moving.ts). */
+  private moving(type: AnimTargetType, block: Block): Block {
+    const fps = () => this.doc.getScene().fps;
+    if (type === 'material') return materialAt(this.doc, block as unknown as MaterialData, this.frame, fps) as unknown as Block;
+    if (type === 'light') return lightAt(this.doc, block as unknown as LightData, this.frame, fps) as unknown as Block;
+    return block;
   }
 
   readonly read = (type: AnimTargetType, id: string, path: string, index: number): number | undefined => {

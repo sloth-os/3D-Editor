@@ -4,6 +4,8 @@ import type {
   FilmSettings,
   FontData,
   MarkerData,
+  MovieData,
+  MovingPicture,
   NlaTrackData,
   ShotFilmData,
   SoundData,
@@ -493,6 +495,11 @@ export interface LightData {
   specular_factor?: number;
   /** What stands in its light: leaves, blinds, moving water, a picture. Absent or null: nothing. */
   pattern?: LightPattern | null;
+  /**
+   * It shines in the mean colour of a moving picture: what a television throws into the room. Its own
+   * colour and power are those for a white picture.
+   */
+  shows?: MovingPicture | null;
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';
@@ -563,6 +570,8 @@ export interface TextureSlot {
   blend?: number;
   /** How much of the image counts, 0 (the plain value) … 1 (default); a normal map's bumps up to 10. */
   strength?: number;
+  /** A moving picture takes the place of `image`, by the scene frame (doc/moving.ts). */
+  moving?: MovingPicture | null;
 }
 
 export type MaterialTextureChannel =
@@ -1024,6 +1033,7 @@ export interface SceneSnapshot {
   script?: string;
   sounds?: (SoundData & { data_base64?: string })[];
   fonts?: (FontData & { data_base64: string })[];
+  movies?: MovieData[];
   strips?: StripData[];
   actions?: ActionData[];
   markers?: MarkerData[];
@@ -1043,6 +1053,7 @@ export type DatablockKind =
   | 'armatures'
   | 'sounds'
   | 'fonts'
+  | 'movies'
   | 'strips'
   | 'actions'
   | 'markers';

@@ -19,6 +19,7 @@ const OF_THE_FILM: ReadonlySet<ChangeKind> = new Set([
   'markers',
   'fonts',
   'images',
+  'movies',
   'shot_film',
 ]);
 

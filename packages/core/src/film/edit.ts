@@ -94,6 +94,7 @@ export function splitStrip(
     }
     if (s.pan_curve?.length) b.pan_curve = cutEnvelope(s.pan_curve, at);
   }
+  if (s.type === 'CLIP') Object.assign(b, clipLater(s, at, o.fps));
   // the words are there already where the second half begins
   if (s.type === 'TITLE' && s.style.animation !== 'NONE' && s.style.animation !== 'FADE')
     b.style = { ...s.style, animation: 'NONE' };
@@ -125,8 +126,16 @@ export function trimStripStart(s: StripData, by: number, length: number, o: { fp
     patch.offset = Math.max(0, s.offset + (d / o.fps) * s.speed);
     if (s.envelope.length) patch.envelope = cutEnvelope(s.envelope, d);
     if (s.pan_curve?.length) patch.pan_curve = cutEnvelope(s.pan_curve, d);
-  }
+  } else if (s.type === 'CLIP') Object.assign(patch, clipLater(s, d, o.fps));
   return { by: d, patch };
+}
+
+/** A clip that begins `by` frames later: it goes on showing what it showed at every moment, where it stood. */
+function clipLater(s: StripData, by: number, fps: number): Partial<StripData> {
+  const { clip } = s;
+  const offset = s.offset + (by / fps) * s.speed;
+  if (!clip?.keys?.length) return { offset };
+  return { offset, clip: { ...clip, keys: clip.keys.map((k) => ({ ...k, frame: k.frame - by })) } };
 }
 
 /** An envelope counted from `at` frames later: what lies before is left out, the level there kept. */

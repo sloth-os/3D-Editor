@@ -55,7 +55,7 @@ export function filmLayerShots(
   frames.forEach(({ shots }, i) => {
     for (const s of shots) {
       const at = film.get(s.shot);
-      if (s.source !== 'SHOT' || !at) continue;
+      if ((s.source !== 'SHOT' && s.source !== 'PLATE') || !at) continue;
       let shot = found.get(s.shot);
       if (!shot) {
         const base = slugify(s.name) || `shot-${at.index + 1}`;

@@ -77,6 +77,7 @@ import type {
   ShotApproval,
   ShotData,
   ShotFilmData,
+  MovieData,
   SoundData,
   StripData,
   StripType,
@@ -84,6 +85,7 @@ import type {
 } from './types';
 import { ROOT_COLLECTION_ID, SCHEMA_VERSION } from './types';
 import { keepApprovedFilm } from './approved';
+import { movingImage, movingImageBytes, type DrawnShot, type MovieFiles } from './moving';
 
 export const SETTINGS_KINDS = ['meta', 'scene', 'render', 'world', 'film'] as const;
 export type SettingsKind = (typeof SETTINGS_KINDS)[number];
@@ -99,6 +101,7 @@ export const BLOCK_KINDS: DatablockKind[] = [
   'armatures',
   'sounds',
   'fonts',
+  'movies',
   'strips',
   'actions',
   'markers',
@@ -155,6 +158,7 @@ const SHOT_FILM_MORE = [
   'accepted',
   'approved',
   'camera_marks',
+  'plate',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
 /** A painting in a snapshot. */
@@ -1098,7 +1102,7 @@ export class SceneDoc {
 
   getImage(id: string): ImageData | null {
     const y = this.map('images').get(id) as Y.Map<any> | undefined;
-    if (!y) return null;
+    if (!y) return movingImage(this, id);
     return {
       id,
       name: y.get('name'),
@@ -1109,7 +1113,9 @@ export class SceneDoc {
   }
 
   getImageBytes(id: string): Uint8Array | null {
-    const d = (this.map('images').get(id) as Y.Map<any> | undefined)?.get('data');
+    const y = this.map('images').get(id) as Y.Map<any> | undefined;
+    if (!y) return movingImageBytes(this, id);
+    const d = y.get('data');
     return d instanceof Uint8Array ? d : null;
   }
 
@@ -1222,6 +1228,8 @@ export class SceneDoc {
         return this.getSound(id) as unknown as Record<string, unknown> | null;
       case 'fonts':
         return this.getFont(id) as unknown as Record<string, unknown> | null;
+      case 'movies':
+        return this.getMovie(id) as unknown as Record<string, unknown> | null;
       case 'strips':
         return this.getStrip(id) as unknown as Record<string, unknown> | null;
       case 'actions':
@@ -1558,6 +1566,41 @@ export class SceneDoc {
     this.forgetNames('fonts');
   }
 
+  // ---------------------------------------------------------------- moving pictures
+
+  /** Gives the pictures of `movies`, which lie outside of the document (doc/moving.ts). Set by the host. */
+  movieFiles: MovieFiles | null = null;
+  /** Pictures of shots that are shown inside of others (look/shown-shots.ts), by their id as an image. */
+  readonly drawnShots = new Map<string, DrawnShot>();
+
+  addMovie(init: Omit<MovieData, 'id'>, id = newId()): string {
+    return this.createBlock('movies', init, id);
+  }
+
+  getMovie(id: string): MovieData | null {
+    const y = this.map('movies').get(id) as Y.Map<any> | undefined;
+    if (!y) return null;
+    const out: any = { id };
+    for (const [k, v] of y.entries()) out[k] = cloneJson(v);
+    return out as MovieData;
+  }
+
+  listMovies(): MovieData[] {
+    return [...this.map('movies').keys()]
+      .map((id) => this.getMovie(id)!)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  updateMovie(id: string, patch: Partial<MovieData>): void {
+    this.updateBlock('movies', id, patch);
+  }
+
+  /** Removes a moving picture from the project; its files stay beside it, for undo and older versions. */
+  removeMovie(id: string): void {
+    this.transact(() => this.map('movies').delete(id));
+    this.forgetNames('movies');
+  }
+
   addStrip(init: Partial<StripData> & { type: StripType }, id = newId()): string {
     const { id: _i, ...fields } = {
       ...defaultStrip(init.type, id, init.type.charAt(0) + init.type.slice(1).toLowerCase()),
@@ -1740,6 +1783,7 @@ export class SceneDoc {
           data_base64: base64Encode(this.getFontBytes(f.id) ?? new Uint8Array(0)),
         })),
       ),
+      movies: some(this.listMovies()),
       strips: some(this.listStrips()),
       actions: some(this.listActions()),
       markers: some(this.listMarkers()),
@@ -1817,6 +1861,7 @@ export class SceneDoc {
         const { data_base64, ...rest } = font;
         put('fonts', font.id, { ...rest, data: base64Decode(data_base64) });
       }
+      for (const m of s.movies ?? []) put('movies', m.id, m as unknown as Record<string, unknown>);
       for (const st of s.strips ?? []) put('strips', st.id, st as unknown as Record<string, unknown>);
       for (const a of s.actions ?? []) put('actions', a.id, a as unknown as Record<string, unknown>);
       for (const m of s.markers ?? []) put('markers', m.id, m as unknown as Record<string, unknown>);

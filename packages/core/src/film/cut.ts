@@ -113,7 +113,7 @@ export const followsAction = (s: Pick<StripData, 'type' | 'bus' | 'loop'>): bool
 
 /** What the film knows of a shot with its action `by` scene frames later in it: planned lines and beats, its marks. */
 export function movedPlan(film: ShotFilmData, by: number): Partial<ShotFilmData> {
-  const { plan, camera_marks } = film;
+  const { plan, camera_marks, plate } = film;
   if (!by) return {};
   const move = <T extends { frame: number }>(list: readonly T[]) =>
     list.map((x) => ({ ...x, frame: x.frame + by }));
@@ -122,6 +122,7 @@ export function movedPlan(film: ShotFilmData, by: number): Partial<ShotFilmData>
       plan: { ...plan, lines: move(plan.lines), ...(plan.beats ? { beats: move(plan.beats) } : {}) },
     }),
     ...(camera_marks && { camera_marks: movedMarks(camera_marks, (f) => f + by) }),
+    ...(plate && { plate: { ...plate, from: plate.from - by / plate.step } }),
   };
 }
 
@@ -166,6 +167,8 @@ function parted(film: ShotFilmData, k: number): [ShotFilmData, ShotFilmData] {
   if (film.transition_out) film = { ...film, transition_out: null };
   // both look through the same camera, which goes on through its marks
   if (film.camera_marks) b.camera_marks = movedMarks(film.camera_marks, (f) => f - k);
+  // its finished pictures go on over the cut
+  if (film.plate) b.plate = { ...film.plate, from: film.plate.from + k / film.plate.step };
   const { plan } = film;
   if (!plan) return [film, { ...b, notes: [] }];
   const lines = halves(plan.lines, k, lineOver);

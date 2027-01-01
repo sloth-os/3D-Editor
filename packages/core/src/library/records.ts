@@ -49,7 +49,7 @@ const BYTES: Readonly<Partial<Record<DatablockKind, string>>> = {
 };
 
 /** Kinds that are stored once, however many things use them. */
-export const SHARED_KINDS: readonly DatablockKind[] = ['images', 'sounds', 'fonts', 'actions'];
+export const SHARED_KINDS: readonly DatablockKind[] = ['images', 'sounds', 'fonts', 'movies', 'actions'];
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
   if (a.length !== b.length) return false;

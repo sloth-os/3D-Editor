@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FILM_ISSUE_SEVERITY,
+  base64Encode,
   createFCurve,
   describeFilm,
   filmChecks,
@@ -63,6 +64,19 @@ function sways(e: FilmEditor): void {
   e.ok('character.create', { preset: 'mira', name: 'Pip' });
   e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
 }
+
+/** A moving picture of so many pictures, whose files nobody has. */
+const movie = (e: FilmEditor, frames: number): string =>
+  e.ok('film.movie_add', {
+    name: 'Comp',
+    files: 'ab'.repeat(16),
+    frames,
+    fps: 24,
+    width: 64,
+    height: 36,
+    type: 'PNG',
+    means: base64Encode(new Uint8Array(frames * 3)),
+  }).movie;
 
 /** What puts each finding into a film of three planned shots. */
 const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
@@ -164,6 +178,14 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
   },
   image_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { board: 'gone' }),
+  movie_missing: (e) => {
+    e.doc.updateShotFilm(shot(e.doc, 0), { plate: { movie: 'gone', from: 0, step: 1, look: 'DONE' } });
+  },
+  plate_stale: (e) => {
+    e.ok('film.shot', { shot: 'A', plate: { movie: movie(e, 2000) } });
+    e.ok('mesh.primitive_cube_add', { location: [0, 0, 1] });
+  },
+  plate_short: (e) => e.ok('film.shot', { shot: 'A', plate: { movie: movie(e, 3) } }),
   sound_missing: ({ doc }) => strip(doc, { type: 'SOUND', frame_length: 10 }),
   font_missing: ({ doc, ok }) => {
     const { strip: id } = ok('film.strip_add', { type: 'TITLE', text: 'Title' });
@@ -307,6 +329,8 @@ describe('film.check', () => {
       'not_final',
       'acting_fault',
       'not_acted',
+      'plate_stale',
+      'plate_short',
       'shot_too_long',
       'same_framing',
       'transition_no_handles',

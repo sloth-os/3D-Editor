@@ -437,6 +437,12 @@ function movedShotFilm(
       film.camera_marks,
       (f) => map.start(was.frame_start + f) - now.frame_start,
     );
+  if (film.plate) {
+    // (the scene frame its first picture belongs to goes where that moment goes)
+    const { from, step } = film.plate;
+    const first = map.start(was.frame_start - from * step) - now.frame_start;
+    if (first !== -from * step) patch.plate = { ...film.plate, from: -first / step };
+  }
   if (film.notes.some((x) => x.frame !== null))
     patch.notes = film.notes.map((x) =>
       x.frame === null

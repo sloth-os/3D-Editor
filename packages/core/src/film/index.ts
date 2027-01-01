@@ -53,6 +53,8 @@ export * from './fonts/font-file';
 export * from './title-picture';
 export * from './compose';
 export * from './image-layer';
+export * from './clip';
+export * from './plates';
 export * from './frame';
 export * from './picture-key';
 export { FIRST_CUT, presentCut, savedCuts, type SavedCut } from './other-cuts';
