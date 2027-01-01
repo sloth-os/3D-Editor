@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FrameState, ROOT_COLLECTION_ID, type Mat4, type SceneDoc, type Vec3 } from '../src';
 import { renewHolds } from '../src/desk/characters/attach';
-import { hasHandle } from '../src/desk/characters/handles';
+import { hasHandle, hasStick, heldUpright } from '../src/desk/characters/handles';
 import { yardFilm, type Yard } from './film-yard-fixture';
 
 /* Things with a handle: they hang upright from the hand that carries them. */
@@ -66,6 +66,47 @@ describe('what hangs from a hand', () => {
       'Boat Lamp',
     ])
       expect(hasHandle(name), name).toBe(false);
+  });
+
+  it('knows things on a stick by their names', () => {
+    for (const name of ['Umbrella', 'Red broom', 'Paper Flag.001', 'Torch', 'Walking Stick'])
+      expect(hasStick(name) && heldUpright(name), name).toBe(true);
+    for (const name of ['Bucket', 'Torchbearer Statue', 'Flagstone', 'Book'])
+      expect(hasStick(name), name).toBe(false);
+  });
+
+  it('is held by its stick: an umbrella over the head, a long staff just off the ground', () => {
+    const e = carrying('Umbrella');
+    // a stick of 1 m under a roof 1 m wide
+    const put = (name: string, at: Vec3, size: Vec3, parent?: string) => {
+      const id = e.box(name, at, size);
+      e.doc.updateObject(id, { collection: ROOT_COLLECTION_ID });
+      if (parent) e.doc.setParent(id, parent);
+      return id;
+    };
+    const umbrella = put('Umbrella B', [2, -0.5, 0.5], [0.03, 0.03, 1]);
+    put('Roof', [2, -0.5, 1], [1, 1, 0.1], umbrella);
+    const staff = put('Staff', [3, -0.5, 1], [0.04, 0.04, 2]);
+    const held = (prop: string, hand: 'left' | 'right') => {
+      e.ok('desk.actor_hold', { actor: e.who, prop, hand, frame: 20, hang: true });
+      return world(e.doc, prop, 40);
+    };
+    const side = (m: Mat4, S: 'L' | 'R') => {
+      const h = new FrameState(e.doc, 40).boneMatrix(e.who, `hand.${S}`)!;
+      const p = [0, 1, 2].map((i) => h.matrix[12 + i] + 0.5 * h.length * h.matrix[4 + i]);
+      return { off: Math.hypot(p[0] - m[12], p[1] - m[13]), along: p[2] - m[14] };
+    };
+    const u = held(umbrella, 'right');
+    expect(tilt(u)).toBeLessThan(0.01);
+    expect(side(u, 'R').off).toBeLessThan(0.08);
+    // near the lower end of the stick, the roof over the head
+    expect(side(u, 'R').along).toBeLessThan(-0.2);
+    const head = new FrameState(e.doc, 40).boneMatrix(e.who, 'head')!;
+    expect(u[14] + 0.45).toBeGreaterThan(head.matrix[14] + head.length * 0.8);
+    const s = held(staff, 'left');
+    expect(side(s, 'L').off).toBeLessThan(0.08);
+    expect(s[14] - 1).toBeGreaterThan(-0.01);
+    expect(s[14] - 1).toBeLessThan(0.2);
   });
 
   it('is upright at every frame, its top in the hand, however the hand turns', () => {

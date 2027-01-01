@@ -59,7 +59,9 @@ describe('what a character does one after the other', () => {
     const end = first.frame_end;
     const next = s.run('action.apply', { actor: 'A', clip: 'lie_down', frame: end });
     expect(next.frame_start).toBe(end);
-    expect(worstJolt(s, character, height, ['hand.R', 'forearm.R'], end - 4, end + 12).jolt).toBeLessThan(0.06);
+    expect(worstJolt(s, character, height, ['hand.R', 'forearm.R'], end - 4, end + 12).jolt).toBeLessThan(
+      0.06,
+    );
   });
 
   it('puts such a clip between others: what comes after goes on from there', () => {
@@ -156,5 +158,24 @@ describe('sitting in a skirt or a coat', () => {
         if (p[i + 1] > knee + 0.05 * height && p[i + 1] < 0) low = Math.max(low, hip - p[i + 2]);
       expect(low / height, name).toBeLessThan(0.13);
     }
+  });
+
+  it('drinks from the cup it holds, and carries it before the body again after that', () => {
+    const s = scene();
+    const { character, height } = made(s, { name: 'A', preset: 'otto' });
+    s.run('mesh.primitive_cylinder_add', { radius: 0.035, depth: 0.09, location: [-0.2, -0.3, 0.05] });
+    const cup = s.doc.findObjectByName('Cylinder')!.id;
+    s.run('desk.actor_hold', { actor: 'A', prop: cup, frame: 10 });
+    const r = s.run('action.apply', { actor: 'A', clip: 'drink', frame: 20.4 });
+    const ev = new SceneEvaluator(s.doc);
+    const gap = (f: number) => {
+      const fs = ev.evaluate(f);
+      const o = fs.byId.get(character)!;
+      const head = multiply4(o.worldMatrix, o.pose!.bones.get('head')!.matrix);
+      const c = fs.byId.get(cup)!.worldMatrix;
+      return Math.hypot(c[12] - head[12], c[13] - head[13], c[14] - head[14]) / height;
+    };
+    expect(gap(Math.round((20 + r.frame_end) / 2))).toBeLessThan(0.26);
+    expect(Math.abs(gap(r.frame_end + 10) - gap(15))).toBeLessThan(0.05);
   });
 });

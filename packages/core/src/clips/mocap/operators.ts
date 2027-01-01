@@ -6,7 +6,7 @@ import { nameList } from '../../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { poseBoneOfPath } from '../../armature/edit';
 import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
-import { findObject, frameNumber, freeName, objectRef, round3, Warnings } from '../lookup';
+import { findObject, frameNumber, wholeFrame, freeName, objectRef, round3, Warnings } from '../lookup';
 import { placeStrip } from '../place';
 import { libraryClip } from '../library';
 import { BvhError, looksLikeBvh, parseBvh, type Bvh } from './bvh';
@@ -274,7 +274,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
             "A clip (mocap.import), an armature or actor of the scene, or a clip of the library ('wave')",
           ),
         actor: objectRef.describe('Who does it: actor, character, or armature with a human skeleton'),
-        frame: frameNumber.int().optional().describe('Frame it begins (default: the current one)'),
+        frame: wholeFrame.optional().describe('Frame it begins (default: the current one)'),
         from: frameNumber
           .optional()
           .describe('First frame wanted, of the clip (from 1), or of the scene for an armature'),
@@ -296,7 +296,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
             'Repeat: the stretch of the source that repeats best, or from … to when both are given, made seamless',
           ),
         repeat: z.number().min(0.1).max(500).optional().describe('Loops: how many rounds (keys 2, strip 1)'),
-        until: frameNumber.int().optional().describe('Loops: up to this frame'),
+        until: wholeFrame.optional().describe('Loops: up to this frame'),
         as: z
           .enum(['keys', 'strip'])
           .default('keys')

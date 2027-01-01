@@ -10,6 +10,7 @@ import { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
 import { poseBonePath } from '../../armature/edit';
 import { refreshAttached } from '../../desk/characters';
+import { freeHeldArm } from '../../desk/characters/attach';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
 import { SIDES, requireActor, vadd, vscale, vsub, type ActorMeta } from '../../desk/characters/rig';
 import { addFaceEvents } from '../../character/face-actions';
@@ -795,6 +796,9 @@ export function applyClip(
     const w = addFaceEvents(doc, meta.id, events);
     if (w) out.face = true;
   }
+  // a cup that is drunk from, a telephone: the arm that has it leaves its carrying posture for the clip
+  if (layer !== 'lower' && clip.tags.includes('prop'))
+    for (const S of SIDES) if (clip[`arm${S}`]) freeHeldArm(doc, meta.id, S, from, end);
   refreshAttached(doc, meta.id);
   return out;
 }

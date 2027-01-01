@@ -21,6 +21,8 @@ export const objectRefs = z
 export const channelList = z.array(z.string().min(1)).max(300).optional();
 export const channelsParam = (without: string) => channelList.describe(`${CHANNELS_HELP}. ${without}`);
 export const frameNumber = z.number().min(-1_000_000).max(1_000_000);
+/** A frame something begins or ends at: between two (the arrival of a walk) it is the nearer one. */
+export const wholeFrame = frameNumber.overwrite(Math.round);
 
 export const KEY_INTERPOLATIONS = ['CONSTANT', 'LINEAR', 'BEZIER', ...EASING_INTERPOLATIONS] as const;
 export const KEY_EASINGS = ['AUTO', 'EASE_IN', 'EASE_OUT', 'EASE_IN_OUT'] as const;

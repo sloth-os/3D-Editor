@@ -461,6 +461,8 @@ const channelsOf = (m: Readonly<Mat4>, oldRot: Readonly<Vec3>): { location: Vec3
 const HOLD_ARM: HumanPoseSpec = { arm: [16, 16], armOut: [10, 10], armTwist: [20, 20], elbow: [80, 80] };
 /** … and what hangs from a hand beside the leg, clear of it: a bucket, a bag. */
 const HANG_ARM: HumanPoseSpec = { arm: [4, 4], armOut: [16, 16], armTwist: [0, 0], elbow: [14, 14] };
+/** … and the hand before the shoulder that has an umbrella over the head. */
+const ROOF_ARM: HumanPoseSpec = { arm: [34, 34], armOut: [18, 18], armTwist: [4, 4], elbow: [122, 122] };
 
 /**
  * Frames the arm takes to come up into the carrying posture before the grab (and to go down after
@@ -956,11 +958,11 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
     show_expanded: false,
     params: { set_inverse_pending: false, ...(hangsFromMover(doc, prop.id) ? { without_parent: true } : {}) },
   });
-  const hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
+  let hung = human && o.hang ? hangingOf(doc, new FrameState(doc, grab - RELEASE_EPS), prop.id) : null;
   if (human) {
-    const beside = hung && carriedBeside(hung, meta.height);
+    const posture = hung?.roof ? ROOF_ARM : hung && carriedBeside(hung, meta.height) ? HANG_ARM : HOLD_ARM;
     const wa = new KeyWriter();
-    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, beside ? HANG_ARM : HOLD_ARM);
+    holdArm(doc, meta, side, prop.name, c.id, grab, release, o.free ?? [], wa, posture);
     wa.commit(doc);
   }
 
@@ -968,6 +970,7 @@ export function holdObject(doc: SceneDoc, actorId: string, propId: string, o: Ho
   const before = new FrameState(doc, grab - RELEASE_EPS);
   const fs = new FrameState(doc, grab, null, { base: before });
   const hand = boneWorld(fs, meta.id, bone);
+  if (hung?.stick) hung = hangingOf(doc, before, prop.id, hand.matrix[14] - fs.world(meta.id)![14]) ?? hung;
   const seen = before.world(prop.id) ?? multiply4(before.parent(prop.id), before.local(prop.id));
   // the grip: on the palm side of the hand's middle (the palm of a hanging or carrying hand faces
   // the body: +X, the character's left, for the right hand) or between an animal's jaws
