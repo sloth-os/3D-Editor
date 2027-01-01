@@ -841,6 +841,11 @@ already. It lists the library, and with `project` what another project offers.
   `film.camera {shot, who: "Tove", framing: "close_up", side_deg: 30, lens_mm: 85, focus: "Tove"}`
   puts it before a face, `{shot, at, look, x: 0.33}` to a point with somebody on a third. It answers
   what is seen, so most of it is right before you draw it.
+- **One shot can hold several pictures.** In `film.camera {shot, marks: [...]}` the first mark is
+  the picture it begins with; `{on: "the cellar", framing: "close_up"}` then pushes in when the word
+  falls, and `{on: "goes to the door", look: "Karl"}` turns with Karl. Use it where a cut would
+  break something: a confession, somebody who gets up and goes, a discovery. A camera that waits and
+  then moves for a reason looks like a person held it; one that drifts from cut to cut does not.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
 - What the director wants as it is, such as a line crossed on purpose, accept:

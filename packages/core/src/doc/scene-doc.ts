@@ -154,6 +154,7 @@ const SHOT_FILM_MORE = [
   'transition_out',
   'accepted',
   'approved',
+  'camera_marks',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
 /** A painting in a snapshot. */

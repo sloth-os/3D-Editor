@@ -1,4 +1,5 @@
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import type { CameraMarks } from '../doc/types';
 import { ContentHash } from '../util/content-hash';
 
 /*
@@ -39,4 +40,42 @@ export function markCamera(doc: SceneDoc, shot: { id: string; camera: string | n
 export function placedByProgram(doc: SceneDoc, shot: { id: string; camera: string | null }): boolean {
   const mark = doc.getShotFilm(shot.id).plan?.camera;
   return !!mark && cameraMark(doc, shot.camera) === mark;
+}
+
+/** Whether the camera of a shot still goes through its marks (camera-marks.ts) as it was laid. */
+export function marksStand(doc: SceneDoc, shot: { id: string; camera: string | null }): boolean {
+  const made = doc.getShotFilm(shot.id).camera_marks?.made;
+  return !!made && cameraMark(doc, shot.camera) === made;
+}
+
+/** The marks of a camera in time that changed: `move` says where a scene frame of the shot, counted from its first, is. */
+export function movedMarks(has: CameraMarks, move: (frame: number) => number): CameraMarks {
+  const at = (f: number): number => Math.round(move(f));
+  return {
+    ...has,
+    marks: has.marks.map((m) => ({ ...m, from: at(m.from), to: at(m.to) })),
+    length: at(has.length),
+  };
+}
+
+/**
+ * Changes when or how a shot's camera moves, for a reason of the program's own, and keeps its marks with it: `move` as
+ * for {@link movedMarks}; a camera that stood as its marks laid it still does.
+ */
+export function movingMarks<T>(
+  doc: SceneDoc,
+  shot: { id: string; camera: string | null },
+  move: (frame: number) => number,
+  change: () => T,
+): T {
+  const stood = marksStand(doc, shot);
+  const out = change();
+  const has = doc.getShotFilm(shot.id).camera_marks;
+  if (has) {
+    const now = movedMarks(has, move);
+    doc.updateShotFilm(shot.id, {
+      camera_marks: stood ? { ...now, made: cameraMark(doc, shot.camera) ?? '' } : now,
+    });
+  }
+  return out;
 }

@@ -9,6 +9,7 @@ import type {
   FCurve,
   FModifierData,
   Interpolation,
+  Keyframe,
   ObjectData,
   ShotData,
 } from '../doc/types';
@@ -631,7 +632,7 @@ class CameraKeys {
 }
 
 /** A curve with the handheld NOISE modifier of a shot's range (seeded by the shot and the channel). */
-function withNoise(
+export function withNoise(
   curve: FCurve,
   c: Channel,
   start: number,
@@ -1117,15 +1118,23 @@ export function retimeCameraRange(
     cam,
     holds.filter((f) => (f < a - FRAME_EPS || f > b + FRAME_EPS) && (f < c - FRAME_EPS || f > d + FRAME_EPS)),
   );
-  const map = (f: number) => (b > a ? c + ((f - a) * (d - c)) / (b - a) : c + (f - a));
+  const pace = b > a ? (d - c) / (b - a) : 1;
+  const map = (f: number) => c + (f - a) * pace;
   const inside = (f: number) => f >= a - FRAME_EPS && f <= b + FRAME_EPS;
+  /** A key with its time changed, and how long its own handles are. */
+  const moving = (k: Keyframe): Keyframe => {
+    const out = { ...k, frame: map(k.frame) };
+    if (k.handle_left) out.handle_left = [k.handle_left[0] * pace, k.handle_left[1]];
+    if (k.handle_right) out.handle_right = [k.handle_right[0] * pace, k.handle_right[1]];
+    return out;
+  };
   let moved = 0;
   for (const ch of cameraChannels(cam)) {
     const key = keyOf(ch);
     const fc = doc.getFCurve(key);
     if (!fc) continue;
     const kept = fc.keyframes.filter((k) => !inside(k.frame));
-    const shifted = fc.keyframes.filter((k) => inside(k.frame)).map((k) => ({ ...k, frame: map(k.frame) }));
+    const shifted = fc.keyframes.filter((k) => inside(k.frame)).map(moving);
     if (!shifted.length && !(fc.modifiers ?? []).some((m) => isRangeNoise(m, a, b))) continue;
     moved += shifted.length;
     // keys of the new range replace the ones that were there

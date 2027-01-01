@@ -532,6 +532,66 @@ A camera placed so counts as placed by hand: `film.perform` and `film.shots_from
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
 cameras of a scene anew.
 
+### Several pictures in one shot
+
+An operator gets marks: hold on the two of them, push in on "You knew?", go to the hand on the
+table, turn with Otto when he walks to the window. `marks` says them, two to twelve, from the
+picture the shot begins with:
+
+```json
+{
+  "op": "film.camera",
+  "params": {
+    "shot": "4-030",
+    "marks": [
+      { "who": "Mila", "framing": "medium", "side_deg": 35, "lens_mm": 40, "focus": "Mila" },
+      { "on": "You knew", "framing": "close_up", "travel": 2.5 },
+      { "on": "lays the key", "look": "Key" },
+      { "time": 9, "look": "Otto", "then": "TURN" },
+      { "time": 12, "lands": true, "who": "Otto", "framing": "medium_close", "side_deg": -40 }
+    ]
+  }
+}
+```
+
+| Field of a mark                                                  | What it is                                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `time`                                                           | When the camera sets off for it: seconds of the film from the beginning of the shot                                        |
+| `on`                                                             | Or the words at which it does: of a line heard in the shot, or of an action in it                                          |
+| `lands`                                                          | `true`: the camera is there at that moment, and sets off before                                                            |
+| `travel`                                                         | Seconds on the way; without it as long as an operator would take for the way, the turn and the zoom                        |
+| `who`, `framing`, `distance`, `side_deg`, `height`, `spot`, `at` | Where the camera is then, as above                                                                                         |
+| `look`, `x`, `y`, `lens_mm`, `focus`                             | What it looks at, where that lies in the picture, the lens, what is sharp, as above                                        |
+| `path`                                                           | `ARC` goes round whom both marks are on, `STRAIGHT` does not; without it whichever is free, round them for more than 25°   |
+| `then`                                                           | Once it is there: `STAY` stands still, `TURN` turns with whom it looks at (so without it), `FOLLOW` goes along beside them |
+
+What a mark does not say stays as it was at the mark before.
+`{"on": "You knew", "framing": "close_up"}` goes closer to the same person from the same side;
+`{"time": 4, "look": "Otto"}` turns where the camera stands; `{"time": 4, "focus": "Otto"}` only
+pulls the focus; `{"time": 4, "lens_mm": 85}` zooms. Once a mark has a focus, the focus goes to whom
+a later mark looks at.
+
+- The camera sets off gently and comes to rest gently, and it waits at a mark until the next one
+  calls. Where the next one calls before it is there, it goes through the mark without stopping.
+- Marks without `time` and `on` are spread over the time between the others, or over the shot, with
+  half a second of rest at both ends when the shot is longer than three seconds.
+- Whom it looks at stays where they are in the picture while it moves: the aim is blended in the
+  picture, not in the room. Small stirs of a body do not move the camera.
+- `move: "handheld"` lets the whole shot breathe, `aboard` ties all of its marks to a boat or a
+  cart, `f_stop` is that of the whole shot. Any other move is a mark of its own.
+
+The answer tells for each mark when the camera sets off and when it is there, whom the picture shows
+then, how large, and what hides them; warnings say where the way goes through a wall or through
+somebody, and where it is faster than anybody can follow. The keys it writes are as few as show the
+same picture, so the curves can be changed by hand in the Graph Editor.
+
+The marks are kept with the shot. Trims, splits and `film.shot_time` move them along. `film.perform`
+lays them anew where the people are now. Where somebody has moved since, or words come at another
+time, `film.check` says `marks_outdated`, and `{shot, marks: "AGAIN"}` lays them by what is there
+now. A camera that somebody has changed by hand is left alone by all of them, until it is asked to
+go through its marks `AGAIN`. One call with a new place, `{shot, who: "Otto"}`, replaces them by a
+camera with one picture.
+
 ### Plants before the lens
 
 On a location somebody trims what grows between the lens and the actors. Here a shot does it by
@@ -943,6 +1003,7 @@ timecode and a line of text, as the operator answers them.
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
+| `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |

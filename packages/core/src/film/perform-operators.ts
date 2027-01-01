@@ -2,12 +2,13 @@ import { z } from 'zod';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { getShots } from '../desk/shots';
-import type { OperatorContext } from '../operators/context';
+import { OperatorError, type OperatorContext } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
 import { clearSceneFollow } from '../clips/follow-track';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
-import { placedByProgram } from './camera-mark';
+import { marksStand, placedByProgram } from './camera-mark';
+import { layMarksAgain } from './camera-marks';
 import { asList, listed, refs, refuse, sceneNumberParam } from './params';
 import { performScene, type PerformedScene } from './perform';
 import type { Act } from './perform-stage';
@@ -95,7 +96,9 @@ const hasShots = (doc: SceneDoc, s: ScriptScene): boolean =>
 function filmAgain(ctx: OperatorContext, s: ScriptScene, how: 'AUTO' | 'AGAIN' | 'KEEP') {
   const { doc } = ctx;
   const mine = getShots(doc).filter((x) => x.enabled && doc.getShotFilm(x.id).scene === s.number);
-  const planned = mine.filter((x) => x.camera && doc.getShotFilm(x.id).plan);
+  // a camera with marks goes through them again, where its people are now
+  const marked = mine.filter((x) => x.camera && doc.getShotFilm(x.id).camera_marks?.marks.length);
+  const planned = mine.filter((x) => x.camera && doc.getShotFilm(x.id).plan && !marked.includes(x));
   const free =
     how === 'KEEP' ? [] : how === 'AGAIN' ? planned : planned.filter((x) => placedByProgram(doc, x));
   const done = free.length
@@ -106,6 +109,17 @@ function filmAgain(ctx: OperatorContext, s: ScriptScene, how: 'AUTO' | 'AGAIN' |
       ).solved
     : [];
   const placed = new Set(done.map((x) => x.id));
+  const approved = doc.approvedShots();
+  for (const x of how === 'KEEP' ? [] : marked) {
+    if (approved.has(x.id) || (how === 'AUTO' && !marksStand(doc, x))) continue;
+    try {
+      for (const why of layMarksAgain(doc, x).warnings) ctx.report('WARNING', `Shot ${x.name}: ${why}`);
+      placed.add(x.id);
+    } catch (e) {
+      if (!(e instanceof OperatorError)) throw e;
+      ctx.report('WARNING', `The camera of shot ${x.name} stays as it is: ${e.message}`);
+    }
+  }
   return {
     placed: mine.filter((x) => placed.has(x.id)).map((x) => x.name),
     kept: mine.filter((x) => x.camera && !placed.has(x.id)).map((x) => x.name),

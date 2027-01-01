@@ -11,7 +11,9 @@ import type { FCurve, FilmSceneInfo, ObjectData, ShotData, ShotFilmData, StripDa
 import { frameInput } from '../eval/frame-input';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
-import { placedByProgram, markCamera } from './camera-mark';
+import { OperatorError } from '../operators/context';
+import { cameraMark, markCamera, marksStand, movedMarks, placedByProgram } from './camera-mark';
+import { layMarksAgain } from './camera-marks';
 import { followsAction } from './cut';
 import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
@@ -380,6 +382,11 @@ function movedShotFilm(
     });
   if (plan)
     patch.plan = { ...plan, lines: place(plan.lines), ...(plan.beats ? { beats: place(plan.beats) } : {}) };
+  if (film.camera_marks)
+    patch.camera_marks = movedMarks(
+      film.camera_marks,
+      (f) => map.start(was.frame_start + f) - now.frame_start,
+    );
   if (film.notes.some((x) => x.frame !== null))
     patch.notes = film.notes.map((x) =>
       x.frame === null
@@ -390,6 +397,17 @@ function movedShotFilm(
           },
     );
   return patch;
+}
+
+/** Lays the marks of a shot's camera at the frames they have now; false: that cannot be done any more. */
+function laidAnew(doc: SceneDoc, s: ShotData): boolean {
+  try {
+    layMarksAgain(doc, s, { words: false });
+    return true;
+  } catch (e) {
+    if (e instanceof OperatorError) return false;
+    throw e;
+  }
 }
 
 /** The places and the acting of a scene after the edit. */
@@ -462,6 +480,10 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
   const placed = getShots(doc)
     .filter((s) => placedByProgram(doc, s))
     .map((s) => s.id);
+  /** Cameras that stand as their marks laid them, with the frames of their shots. */
+  const marked = new Map(
+    getShots(doc).flatMap((s) => (marksStand(doc, s) ? [[s.id, s.frame_end - s.frame_start] as const] : [])),
+  );
   const designed = new Set(
     (info.sound_design?.strips ?? []).filter((d) => {
       const s = doc.getStrip(d.strip);
@@ -469,7 +491,14 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
     }),
   );
   const out = change();
-  for (const s of getShots(doc)) if (placed.includes(s.id)) markCamera(doc, s);
+  for (const s of getShots(doc)) {
+    if (placed.includes(s.id)) markCamera(doc, s);
+    const { camera_marks } = doc.getShotFilm(s.id);
+    if (!camera_marks || !marked.has(s.id)) continue;
+    // it follows its people through the time that was put in or taken out; else it only came to other frames
+    if (marked.get(s.id) !== s.frame_end - s.frame_start && laidAnew(doc, s)) continue;
+    doc.updateShotFilm(s.id, { camera_marks: { ...camera_marks, made: cameraMark(doc, s.camera) ?? '' } });
+  }
   markActing(doc, outdated, (number, parts) => {
     const span = sceneSpan(doc, number);
     const kept = mine.get(number);

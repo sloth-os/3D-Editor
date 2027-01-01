@@ -95,6 +95,7 @@ import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/check
 import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { whileStill } from '../eval/still';
+import { movingMarks } from '../film/camera-mark';
 import { keepApproved } from '../film/settled';
 import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
@@ -2653,14 +2654,22 @@ function shotUpdate(ctx: OperatorContext, p: ShotUpdateParams) {
   let solve: SolvedShot | null = null;
   // the shot's keys follow it to its new range (a solve then replaces them there); the other shots
   // on the camera keep their views
-  if (saved.camera && saved.camera === old.camera && rangeChanged)
-    retimeCameraRange(
+  if (saved.camera && saved.camera === old.camera && rangeChanged) {
+    const pace = (saved.frame_end - saved.frame_start) / Math.max(1, old.frame_end - old.frame_start);
+    movingMarks(
       doc,
-      saved.camera,
-      [old.frame_start, old.frame_end],
-      [saved.frame_start, saved.frame_end],
-      cameraHolds(stored, saved.camera, saved.frame_start, saved.frame_end, saved.id),
+      saved,
+      (f) => f * pace,
+      () =>
+        retimeCameraRange(
+          doc,
+          saved.camera!,
+          [old.frame_start, old.frame_end],
+          [saved.frame_start, saved.frame_end],
+          cameraHolds(stored, saved.camera!, saved.frame_start, saved.frame_end, saved.id),
+        ),
     );
+  }
   if (resolve) {
     const how = { enforce_line: true, fit_plan: true, keep_lens: false, ...filmSolve(doc) };
     solve = solveShotCameras(ctx, [saved.id], how)[0] ?? null;
