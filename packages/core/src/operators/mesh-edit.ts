@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
+import type { MeshData } from '../mesh/types';
 import { emptySelection } from '../mesh/selection';
+import { buildTopology } from '../mesh/topology';
 import {
   bevel,
   bridgeEdgeLoops,
@@ -735,7 +737,16 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
         .default('NEGATIVE_X'),
       threshold: z.number().min(0).max(10).default(0.0001),
     }),
-    run: (_ctx, t, p) => symmetrize(t.mesh, t.selection, p.direction, p.threshold),
+    run(_ctx, t, p) {
+      const r = symmetrize(t.mesh, t.selection, p.direction, p.threshold);
+      const crowded = (m: MeshData) => buildTopology(m).edgeFaces.filter((l) => l.length > 2).length;
+      // (what was selected lies over what was not)
+      const warnings =
+        t.selection.faces.size && crowded(r.mesh) > crowded(t.mesh)
+          ? ['The mirrored faces lie over faces that were not selected there: select both sides, or nothing']
+          : [];
+      return { ...r, info: { warnings } };
+    },
   });
 
   edit({

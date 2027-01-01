@@ -127,6 +127,16 @@ describe('symmetrize', () => {
     expect(validateMesh(r.mesh)).toEqual([]);
   });
 
+  it('warns when the image lies over faces that were not selected', () => {
+    const e = editing(createCube());
+    e.run('mesh.select_mode', { type: 'FACE' });
+    const side = e.now().faces.findIndex((f) => f.every((v) => e.now().positions[v * 3] < 0));
+    e.run('mesh.select_elements', { faces: [side] });
+    expect(e.run('mesh.symmetrize').warnings).toHaveLength(1);
+    const all = editing(createCube());
+    expect(all.run('mesh.symmetrize').warnings).toEqual([]);
+  });
+
   it('cuts wires at the plane', () => {
     const m = createMesh({ positions: [-1, 0, 0, 3, 0, 1], looseEdges: [0, 1] });
     const r = symmetrize(m, emptySelection(), 'NEGATIVE_X');
