@@ -4,8 +4,8 @@ import { openDialog, session, toast } from '../app/store';
 import { openLibrary, pickProjectFile } from './hook';
 
 /*
- * The entries of the library and of new films in the menus and the operator search. Registered by the editor's entry (main.tsx) only: the
- * embedded desk, whose host keeps its own library, has none of them.
+ * The entries of the library and of new films in the menus and the operator search. Registered by the
+ * editor's entry (main.tsx) only: the embedded desk, whose host keeps its own library, has none of them.
  */
 
 export function registerLibraryUi(reg: OperatorRegistry): void {

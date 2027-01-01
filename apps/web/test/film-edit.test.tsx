@@ -5,6 +5,7 @@ import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { ClipInspector } from '../src/film/edit/ClipInspector';
 import { EditTimeline } from '../src/film/edit/EditTimeline';
+import { Overview } from '../src/film/review/Overview';
 import { Rhythm } from '../src/film/review/Rhythm';
 import { editStateOf } from '../src/film/edit/state';
 import { transportOf } from '../src/playback/transport';
@@ -316,5 +317,19 @@ describe('the rhythm of the cut', () => {
     expect(transportOf(s).frame.value).toBe(96);
     const found = filmTimeline(s.doc).shots[2].shot.id;
     expect([...editStateOf(s).chosen.value.shots]).toEqual([found]);
+  });
+});
+
+describe('the overview', () => {
+  it('says which pictures are still being drawn: those of shots with a camera', async () => {
+    run('object.camera_add', {}, 'ui');
+    const camera = s.doc.listObjects().find((o) => o.type === 'CAMERA')!.id;
+    run('desk.shot_update', { shot: 'B', camera }, 'ui');
+    const r = render(<Overview s={s} />);
+    expect(r.getAllByTestId('overview-shot')).toHaveLength(3);
+    expect(r.container.querySelectorAll('.overview-picture.waiting')).toHaveLength(
+      getShots(s.doc).filter((x) => x.camera).length,
+    );
+    expect(r.getByTestId('overview-waiting').textContent).toContain('still being drawn');
   });
 });

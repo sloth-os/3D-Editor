@@ -96,6 +96,7 @@ export function Overview({ s }: PanelProps) {
   const now = t.shotNow()?.shot.id;
   void t.frame.value;
   const scenes = useMemo(() => new Set(film.shots.map((x) => x.film.scene)).size, [film]);
+  const waiting = film.shots.filter((x) => x.shot.camera && !thumbs.get(x)).length;
   if (!film.shots.length)
     return (
       <div class="overview-none">
@@ -107,6 +108,7 @@ export function Overview({ s }: PanelProps) {
       <div class="overview-bar">
         <span>
           {film.shots.length} shots{scenes > 1 && `, ${scenes} scenes`}, {filmTimecode(film.length, film.fps)}
+          {waiting > 0 && <em data-testid="overview-waiting"> · {waiting} still being drawn</em>}
         </span>
         <Checkbox
           value={rhythm}
@@ -166,7 +168,10 @@ function Shot({
         goTo(s, x.start);
       }}
     >
-      <span class="overview-picture" style={{ aspectRatio: `${r.resolution_x} / ${r.resolution_y}` }}>
+      <span
+        class={`overview-picture ${x.shot.camera && !canvas ? 'waiting' : ''}`}
+        style={{ aspectRatio: `${r.resolution_x} / ${r.resolution_y}` }}
+      >
         <Thumb canvas={canvas} />
       </span>
       <span class="overview-words">

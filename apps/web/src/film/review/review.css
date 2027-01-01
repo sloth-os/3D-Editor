@@ -280,6 +280,24 @@
   width: 100%;
   height: 100%;
 }
+/* its picture is still being drawn */
+.overview-picture.waiting {
+  animation: overview-waiting 1.6s ease-in-out infinite alternate;
+}
+@keyframes overview-waiting {
+  to {
+    background: #2b2d31;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-picture.waiting {
+    animation: none;
+  }
+}
+.overview-bar em {
+  font-style: normal;
+  opacity: 0.8;
+}
 .overview-shot:hover .overview-picture {
   box-shadow: 0 0 0 1px var(--text-dim);
 }
