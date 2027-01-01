@@ -539,7 +539,8 @@ is there when the stressed vowel of its word sounds, to the frame, also when the
 - **How large:** by the feeling, by what stands in brackets (`quietly` half, `whispers` hardly,
   `shouts` more), by the marks (`!`) and by who it is: one talks with the hands, another does not.
 - **Nobody is a twin:** the same person does a thing again after three other lines of theirs at the
-  earliest, and who answers never does it with the stroke they were given.
+  earliest, and who answers never does it with the stroke they were given. A stroke that was asked
+  for is not done in the lines around it, so that it tells where it is meant.
 - **What the hands do besides comes first.** Who holds a lamp speaks with the other hand; who waves,
   opens a door or hugs does that. Who sits at a table has the hands on it, beside the plate, and the
   flat hand comes down on the wood, which is heard. No hand goes through the table, the body, or
@@ -547,6 +548,10 @@ is there when the stressed vowel of its word sounds, to the frame, also when the
 - **Who listens** is still for long stretches. A nod comes only where a phrase ends, half of them
   slow, and seldom from who is being scolded. Now and then the head tilts, the face turns away, the
   weight goes over, arms close for the length of a line, and often a breath comes before the answer.
+
+What is not done: hands do not go round single things on the table that are moved later; who stands
+with the back right at a worktop has the hands in it, as that is where they were staged; and nobody
+strokes in step with a walk.
 
 It is the same each time a scene is acted again. The answer of `film.perform` tells each stroke with
 its word and its frame: `flat hand down on 'cold.' (right hand, frame 250)`.

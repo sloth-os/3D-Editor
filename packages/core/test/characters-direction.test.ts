@@ -221,11 +221,9 @@ describe('film.perform {direct}', () => {
   }, 120_000);
 });
 
-describe('a thing that is put on a bench', () => {
-  it('is carried to the bench that is named, also by who sits on another', () => {
-    const y = yardFilm(
-      'EXT. YARD - DAY\n\nAnna sits on the first bench.\n\nAnna puts the lantern on the second bench.\n\nANNA\nHere.\n',
-    );
+describe('a bench that is named, of two', () => {
+  const benches = (action: string) => {
+    const y = yardFilm(`EXT. YARD - DAY\n\nAnna sits on the first bench.\n\n${action}\n\nANNA\nHere.\n`);
     for (const [name, x] of [
       ['First Bench', -2],
       ['Second Bench', 3],
@@ -236,10 +234,24 @@ describe('a thing that is put on a bench', () => {
     y.box('Lantern', [-2, 0.4, 0.14], [0.16, 0.16, 0.28]);
     y.actor('Anna');
     y.ok('film.shots_from_script', {});
-    const plan = performScene(y.doc, filmBreakdown(y.doc).scenes[0], { replace: true, apply: false })!;
-    const walk = plan.acts.find((a) => a.type === 'WALK');
-    expect(walk?.type === 'WALK' && walk.points.at(-1)![0]).toBeGreaterThan(1.5);
-    const put = plan.acts.find((a) => a.type === 'FLY')!;
-    expect(put.from).toBeGreaterThan(walk!.to);
+    const { acts } = performScene(y.doc, filmBreakdown(y.doc).scenes[0], { replace: true, apply: false })!;
+    const walk = acts.find((a) => a.type === 'WALK')!;
+    expect(walk.type === 'WALK' && walk.points.at(-1)![0]).toBeGreaterThan(1.5);
+    return { acts, there: walk.to };
+  };
+
+  it('is where a thing is carried to, also by who sits on the other', () => {
+    const { acts, there } = benches('Anna puts the lantern on the second bench.');
+    expect(acts.find((a) => a.type === 'FLY')!.from).toBeGreaterThan(there);
   });
+
+  it.each(['Anna reaches for the second bench.', 'Anna lays a hand on the second bench.'])(
+    'is gone to before the hand is on it: %s',
+    (action) => {
+      const { acts, there } = benches(action);
+      const arm = acts.find((a) => a.type === 'CLIP' && a.clip === 'pose:reach')!;
+      expect(arm).toMatchObject({ at: { what: 'Second Bench' } });
+      expect(arm.from).toBeGreaterThanOrEqual(there);
+    },
+  );
 });

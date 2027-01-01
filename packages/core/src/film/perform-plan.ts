@@ -327,6 +327,8 @@ class Performance extends PerformHands {
     const both = this.togetherIn(d);
     if (both) return this.together(p, both, d, b, at, lead);
     if (d.kind === 'TOUCH' && d.partner) return this.touches(p, d, b, at);
+    const reached = this.handTo(p, d, b, at);
+    if (reached !== undefined) return reached;
     if (d.kind === 'HANDLE') return this.handles(p, d, b, at);
     return this.hands(p, d, b, at);
   }
