@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import type { ObjectData } from '../src/doc/types';
+import { originOf } from '../src/library';
+import { apart, box, drawn, filmEditor, idOf, key, lent, type FilmEditor } from './library-fixture';
+
+/* What is easily lost or misplaced when things move between projects (docs/library.md). */
+
+const modifier = (type: string, params: object) =>
+  ({
+    modifiers: [
+      {
+        id: 'm1',
+        name: type,
+        type,
+        show_viewport: true,
+        show_render: true,
+        show_in_editmode: true,
+        show_expanded: true,
+        params,
+      },
+    ],
+  }) as never;
+
+const shifted = (drawing: ReadonlyMap<string, number[]>, by: readonly number[]) =>
+  new Map([...drawing].map(([name, v]) => [name, v.map((x, i) => x + by[i % 3])]));
+
+/** A block with a hole cut into it by a second one that hangs from nothing. */
+function cutBlock(): FilmEditor & { hull: string; cutter: string } {
+  const a = filmEditor();
+  const hull = box(a, 'Hull', [0, 0, 1], [1, 1, 1]);
+  const cutter = box(a, 'Cutter', [0.5, 0.2, 1.3], [0.4, 0.4, 0.4]);
+  a.doc.updateObject(hull, modifier('BOOLEAN', { operation: 'DIFFERENCE', object: cutter }));
+  return { ...a, hull, cutter };
+}
+
+/** A boat with a mast. */
+function boatYard(): FilmEditor {
+  const a = filmEditor();
+  const boat = box(a, 'Boat', [0, 0, 1], [1, 1, 1]);
+  box(a, 'Boat Mast', [0, 0, 1], [0.1, 0.1, 2], boat);
+  return a;
+}
+
+const tree = (e: FilmEditor): string[] =>
+  e.doc
+    .listObjects()
+    .map((o) => `${o.name}${o.parent ? ` on ${e.doc.getObject(o.parent)!.name}` : ''}`)
+    .sort();
+
+describe('a thing that is made with another object', () => {
+  it.each([
+    ['BOOLEAN', 'object', { operation: 'DIFFERENCE' }],
+    ['MIRROR', 'mirror_object', {}],
+    ['ARRAY', 'offset_object', { use_object_offset: true, use_relative_offset: false, count: 3 }],
+  ])('looks the same wherever it is put: %s', (type, param, more) => {
+    const a = filmEditor();
+    const hull = box(a, 'Hull', [0, 0, 1], [1, 1, 1]);
+    const other = box(a, 'Other', [0.5, 0.2, 1.3], [0.4, 0.4, 0.4]);
+    a.doc.updateObject(hull, modifier(type, { ...more, [param]: other }));
+    const b = filmEditor();
+    const [t] = b.ok('library.append', { data: lent(a.doc), things: ['Hull'], at: [5, 3, 0.5] }).things;
+    expect(
+      apart(shifted(drawn(a.doc, new Set([hull]), 1), [5, 3, 0]), drawn(b.doc, new Set([t.id]), 1)),
+    ).toBeLessThan(1e-5);
+  });
+
+  it('keeps the hole where it was when it is turned, and when a new version comes', () => {
+    const a = cutBlock();
+    const b = filmEditor();
+    const [t] = b.ok('library.append', {
+      data: lent(a.doc),
+      things: ['Hull'],
+      at: [5, 3, 0],
+      rotation_deg: 90,
+    }).things;
+    const cutter = () => b.doc.getObject(idOf(b.doc, 'Cutter'))!;
+    const near = (o: ObjectData, at: number[]) =>
+      o.location.forEach((x, i) => expect(x).toBeCloseTo(at[i], 5));
+    near(cutter(), [4.8, 3.5, 0.8]);
+    // the film carries it somewhere else, and the hole with it
+    b.doc.updateObject(t.id, { location: [0, 0, 0.5], rotation_euler: [0, 0, 0] });
+    a.doc.updateObject(a.cutter, { location: [0.5, 0, 1] });
+    b.ok('library.update', { object: t.id, data: lent(a.doc), thing: 'Hull' });
+    near(cutter(), [0.5, 0, 0.5]);
+    expect(b.doc.listObjects()).toHaveLength(2);
+  });
+
+  it('goes along the path it is on, with the path', () => {
+    const a = filmEditor();
+    const cart = box(a, 'Cart', [0, 0, 0], [1, 1, 1]);
+    a.ok('curve.add_from_points', {
+      points: [
+        [2, 0, 0.5],
+        [8, 0, 0.5],
+      ],
+      name: 'Track',
+    });
+    a.ok('object.constraint_add', { object: 'Cart', type: 'FOLLOW_PATH', target: 'Track' });
+    const b = filmEditor();
+    const r = b.ok('library.append', { data: lent(a.doc), things: ['Cart'], motion: true, at: [0, 9, 0] });
+    const from = drawn(a.doc, new Set([cart]), 1);
+    const to = drawn(b.doc, new Set([r.things[0].id]), 1);
+    expect(apart(shifted(from, [-2, 9, 0]), to)).toBeLessThan(1e-5);
+    // without its ways it is not tied to a path any more
+    const c = filmEditor();
+    c.ok('library.append', { data: lent(a.doc), things: ['Cart'] });
+    expect(tree(c)).toEqual(['Cart']);
+  });
+});
+
+describe('where a thing stands that comes with its way', () => {
+  it('is where it is at the current frame', () => {
+    const a = filmEditor();
+    const cart = box(a, 'Cart', [40, 40, 0.5], [1, 1, 1]);
+    for (const [i, v] of [3, 1, 0.5].entries()) key(a.doc, cart, 'location', i, [[1, v]]);
+    const b = filmEditor();
+    const [t] = b.ok('library.append', {
+      data: lent(a.doc),
+      things: ['Cart'],
+      motion: true,
+      at: [0, 0, 0],
+    }).things;
+    const points = [...drawn(b.doc, new Set([t.id]), 1).values()][0];
+    expect(Math.min(...points.filter((_, i) => i % 3 === 0))).toBeCloseTo(-0.5, 5);
+    expect(Math.max(...points.filter((_, i) => i % 3 === 1))).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('two of one thing', () => {
+  it('can be taken on together, and a place with two of them in it', () => {
+    const yard = boatYard();
+    const b = filmEditor();
+    for (const x of [0, 4]) b.ok('library.append', { data: lent(yard.doc), things: ['Boat'], at: [x, 0, 0] });
+    const c = filmEditor();
+    c.ok('library.append', { data: lent(b.doc), things: ['Boat', 'Boat.001'], at: [0, 0, 0] });
+    expect(tree(c)).toEqual(['Boat', 'Boat Mast on Boat', 'Boat Mast.001 on Boat.001', 'Boat.001']);
+    const [p, q] = ['Boat', 'Boat.001'].map((n) => c.doc.getObject(idOf(c.doc, n))!.location);
+    expect(q[0] - p[0]).toBeCloseTo(4, 6);
+  });
+
+  it('bringing a duplicate up to date leaves the first one alone', () => {
+    const yard = boatYard();
+    const b = filmEditor();
+    const [t] = b.ok('library.append', { data: lent(yard.doc), things: ['Boat'], at: [0, 0, 0] }).things;
+    b.ok('object.select', { objects: b.doc.listObjects().map((o) => o.id) });
+    b.ok('object.duplicate', { offset: [4, 0, 0] });
+    const copy = b.doc.listObjects().find((o) => !o.parent && o.id !== t.id)!;
+    expect(originOf(copy)).toBeTruthy();
+    const before = b.doc.readRecord('objects', t.id);
+    box(yard, 'Boat Flag', [0, 0, 2], [0.3, 0.1, 0.1], idOf(yard.doc, 'Boat'));
+    for (let i = 0; i < 2; i++) {
+      const r = b.ok('library.update', { object: copy.id, data: lent(yard.doc), thing: 'Boat' });
+      expect(r.removed).toEqual([]);
+    }
+    expect(tree(b)).toEqual([
+      'Boat',
+      'Boat Mast on Boat',
+      'Boat Mast.001 on Boat.001',
+      'Boat.001',
+      'Boat.001 Flag on Boat.001',
+    ]);
+    expect(b.doc.readRecord('objects', t.id)).toEqual(before);
+  });
+});
+
+describe('what is asked for and cannot be', () => {
+  it('a role is for one character', () => {
+    const a = filmEditor();
+    a.ok('desk.actor_add', { kind: 'adult', name: 'Ann' });
+    a.ok('desk.actor_add', { kind: 'adult', name: 'Bob', location: [2, 0, 0] });
+    box(a, 'Crate', [0, 3, 0], [1, 1, 1]);
+    const b = filmEditor();
+    const data = lent(a.doc);
+    expect(b.no('library.append', { data, things: ['Ann', 'Bob'], role: 'King' })).toMatch(/one character/);
+    expect(b.no('library.append', { data, things: ['Crate'], role: 'King' })).toMatch(/no character/);
+    expect(b.doc.listObjects()).toEqual([]);
+  });
+
+  it('says whom somebody looked at who stays behind', () => {
+    const a = filmEditor();
+    a.ok('desk.actor_add', { kind: 'adult', name: 'Ann' });
+    a.ok('desk.actor_add', { kind: 'adult', name: 'Bob', location: [2, 0, 0] });
+    a.ok('desk.actor_look_at', { actor: 'Ann', target: 'Bob', frame: 10 });
+    const data = lent(a.doc);
+    const said = (p: object) => filmEditor().ok('library.append', { data, ...p }).warnings;
+    expect(said({ things: ['Ann'], motion: true })).toEqual([expect.stringMatching(/'Ann' looks at 'Bob'/)]);
+    expect(said({ things: ['Ann', 'Bob'], motion: true })).toEqual([]);
+    expect(said({ things: ['Ann'] })).toEqual([]);
+  });
+});

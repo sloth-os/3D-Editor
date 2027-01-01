@@ -72,6 +72,8 @@ class Taking {
   readonly blocks = new Map<DatablockKind, Set<string>>(BLOCK_KINDS.map((k) => [k, new Set<string>()]));
   /** What belongs to the things themselves; the other objects are only needed by them. */
   readonly own = new Set<string>();
+  /** Single things begin anew: their own way and hour stay behind, unless they come with their movement. */
+  readonly fresh = new Set<string>();
   readonly warnings = new Set<string>();
   /** The kind every id of the document has. */
   readonly kinds = new Map<string, DatablockKind>();
@@ -186,6 +188,13 @@ class Taking {
         return;
       case 'constraint':
       case 'constraint_param':
+        // (the path of a way that stays behind)
+        if (
+          this.fresh.has(from) &&
+          this.h.byId.get(from)!.constraints.some((c) => c.target === r.id && CARRIES.has(c.type))
+        )
+          return;
+        return this.aside(r.id, false);
       case 'bone_constraint':
       case 'bone_constraint_param':
         return this.aside(r.id, false);
@@ -265,6 +274,9 @@ function belongings(h: Holdings, thing: Thing): ObjectData[] {
 export function takeThings(doc: SceneDoc, things: readonly Thing[], opts: TakeThingsOptions = {}): Taken {
   const h = new Holdings(doc);
   const t = new Taking(doc, h, !!opts.motion);
+  if (!opts.motion)
+    for (const thing of things)
+      if (thing.kind !== 'SET' && thing.kind !== 'COLLECTION' && thing.objects) t.fresh.add(thing.id);
   for (const thing of things) seed(t, thing);
   t.follow();
 
@@ -285,18 +297,8 @@ export function takeThings(doc: SceneDoc, things: readonly Thing[], opts: TakeTh
       return [thing, { objects: mine.length, roots }];
     }),
   );
-  /** Single things begin anew: their own way and hour stay behind, unless they come with their movement. */
-  const fresh = new Set<string>();
-  if (!opts.motion)
-    for (const thing of things)
-      if (thing.kind !== 'SET' && thing.kind !== 'COLLECTION' && thing.objects) fresh.add(thing.id);
-
-  // what was brought in from a library before has the ids it had there again
-  const back = new Map<string, string>();
-  for (const id of objects) {
-    const from = originOf(h.byId.get(id)!);
-    if (from) for (const was of from.ids ?? []) back.set(idFor(from.key, was), was);
-  }
+  const { fresh } = t;
+  const back = idsOfOrigin(t);
   const idOf = (id: string): string => back.get(id) ?? id;
 
   const out = SceneDoc.create({ empty: true, name: things.length === 1 ? things[0].name : 'Things' });
@@ -330,6 +332,26 @@ export function takeThings(doc: SceneDoc, things: readonly Thing[], opts: TakeTh
     })),
     warnings: [...t.warnings],
   };
+}
+
+/**
+ * What was brought in from a library before has the ids it had there again. Of two copies of one thing only the
+ * first can have them.
+ */
+function idsOfOrigin(t: Taking): Map<string, string> {
+  const back = new Map<string, string>();
+  const given = new Set<string>();
+  for (const id of t.blocks.get('objects')!) {
+    const from = originOf(t.h.byId.get(id)!);
+    if (!from?.ids) continue;
+    const pairs = from.ids.map((was) => [idFor(from.key, was), was] as const).filter(([now]) => t.has(now));
+    if (pairs.some(([, was]) => given.has(was) || t.has(was))) continue;
+    for (const [now, was] of pairs) {
+      back.set(now, was);
+      given.add(was);
+    }
+  }
+  return back;
 }
 
 /** Somebody who comes without their acting stands there as they were made. */
@@ -394,6 +416,7 @@ function objectOf(
       bones[name] = isRecord(b) ? { ...b, constraints: ownConstraints(t, b.constraints, id, true) } : b;
     out.pose = { ...out.pose, bones };
   }
+  if (t.motion) lostTies(t, o);
   if (acts || fresh.has(id)) delete out.nla_tracks;
   if (fresh.has(id)) {
     out.hide_render = false;
@@ -422,11 +445,31 @@ function objectOf(
   return out;
 }
 
+/** Says whom somebody who comes with their acting looked at or was held by, when they stay behind. */
+function lostTies(t: Taking, o: ObjectData): void {
+  const ties = [o.constraints, ...Object.values(o.pose?.bones ?? {}).map((b) => b.constraints)];
+  for (const c of ties.flatMap((l) => l ?? [])) {
+    if (!c.target || t.has(c.target) || !t.h.byId.has(c.target)) continue;
+    // a mark that only says where somebody looked names them
+    const mark = t.h.byId.get(c.target)!;
+    const on = mark.custom_props[LOOK_POINT_PROP] !== undefined ? (mark.parent ?? null) : c.target;
+    const top = on && t.h.top(on);
+    if (top && !t.has(top))
+      t.warnings.add(
+        `'${t.name(t.h.top(o.id))}' ${LOOKS.has(c.type) ? 'looks at' : 'is held or carried by'} '${t.name(top)}', which stays behind: that part of the movement is lost (take both to keep it)`,
+      );
+  }
+}
+const LOOKS: ReadonlySet<string> = new Set(['TRACK_TO', 'DAMPED_TRACK', 'LOCKED_TRACK']);
+
 /** Whether keys move an object itself. */
 const moves = (doc: SceneDoc, id: string): boolean =>
   doc
     .listFCurves(id)
     .some((c) => c.target_type === 'object' && /^(?:location|rotation_euler|scale)$/.test(c.path));
+
+/** Constraints that take an object somewhere: its way, or who holds it. */
+const CARRIES: ReadonlySet<string> = new Set(['CHILD_OF', 'FOLLOW_PATH', 'CLAMP_TO']);
 
 /** The constraints a thing has with itself or its helpers: an actor's twist of the wrist, a lamp's aim. */
 function ownConstraints(t: Taking, list: unknown, id: string, acts: boolean): unknown[] {
@@ -435,7 +478,7 @@ function ownConstraints(t: Taking, list: unknown, id: string, acts: boolean): un
     if (!isRecord(c)) return false;
     const target = typeof c.target === 'string' ? c.target : '';
     if (!target) return !acts || c.type !== 'CHILD_OF';
-    return target === id || (!acts && t.has(target) && c.type !== 'CHILD_OF');
+    return target === id || (!acts && t.has(target) && !CARRIES.has(String(c.type)));
   });
 }
 

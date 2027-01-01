@@ -80,6 +80,17 @@ export class Holdings {
     return out;
   }
 
+  /** What an object hangs from at last. */
+  top(id: string): string {
+    const seen = new Set<string>();
+    for (let o = this.byId.get(id); o?.parent && this.byId.has(o.parent) && !seen.has(o.id);) {
+      seen.add(o.id);
+      id = o.parent;
+      o = this.byId.get(id);
+    }
+    return id;
+  }
+
   /** A collection and those below it. */
   collections(id: string): string[] {
     const out = [id];

@@ -42,9 +42,10 @@ What belongs to a thing comes along; the thing itself does not drag the rest of 
   was made for. `warnings` names what was left behind when it changes what is seen.
 - **It comes without its acting.** A character stands at rest, upright and with its arms down,
   without the walks, looks, words and gestures of its old film. A prop comes without the ways it
-  went, but its own parts go on moving: the wheel of a mill turns, a flame flickers. A set keeps all
-  of its movement. With `motion: true` everything comes with the keys it had, at the frames they
-  were at.
+  went, the path it followed among them, but its own parts go on moving: the wheel of a mill turns,
+  a flame flickers. A set keeps all of its movement. With `motion: true` everything comes with the
+  keys it had, at the frames they were at; who looks at somebody, or is carried by somebody, needs
+  them to come too, in the same call, and `warnings` says so when they do not.
 - **Its names stay** unless they are taken: `Mira` becomes `Mira.001`, a second set `Lamp Room`
   becomes `Lamp Room 2`, with its parts.
 
@@ -54,17 +55,19 @@ fonts that the project has already, byte for byte, are not stored again.
 ## Where it goes
 
 `at` says where it comes to stand: a character with its feet, an object with its lowest point, a
-lamp or an effect with its origin. Without it that is the 3D cursor; several things keep their
-places among each other. A set stays where it stood, since sets lie on top of each other and each
-shot shows its own. A lamp or an effect keeps the height it had when `at` is left out, or with
-`keep_height`. `keep_place` leaves everything where it was in its project.
+lamp or an effect with its origin; with `motion` that is the place it has at the current frame. What
+a thing is made with (the block that cuts a hole into it, the empty it is mirrored at) keeps its
+place beside it. Without `at` that is the 3D cursor; several things keep their places among each
+other. A set stays where it stood, since sets lie on top of each other and each shot shows its own.
+A lamp or an effect keeps the height it had when `at` is left out, or with `keep_height`.
+`keep_place` leaves everything where it was in its project.
 
 In a film, a thing belongs to the set it stands in, as effects do
 ([film-effects.md](film-effects.md)): `set` names another one, `scene` has it seen in some script
 scenes alone. A new set is entered in the film's sets; with `scene`, the shots of that script scene
 play in it, under its sky. A character that has the name of a role of the cast without an actor is
-cast in it, so that a script can come first and its people afterwards; `role` names another one. A
-role the film does not know yet is added with its voice.
+cast in it, so that a script can come first and its people afterwards; `role` names another one, for
+one character at a time. A role the film does not know yet is added with its voice.
 
 What was brought in remembers where it is from: `library` in the custom properties of the object, or
 of the set's root, with the project, the item and which saving of the item it was.
@@ -75,7 +78,8 @@ A character that was changed in the library, or in the film it is from, is broug
 it plays with `library.update`: its shape, rig, clothes, hair and surfaces become those of the new
 version, while its place, its acting, its looks and what it holds stay as they are in this film. The
 same goes for props and other objects. What somebody changed here on the thing itself is replaced:
-the answer lists the parts. Sets are not updated, since every film dresses them for itself.
+the answer lists the parts. A duplicate made here is brought up to date by itself, without touching
+the first one. Sets are not updated, since every film dresses them for itself.
 
 Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
 a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than

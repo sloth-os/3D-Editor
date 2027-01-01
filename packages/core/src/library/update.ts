@@ -7,10 +7,11 @@ import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, DatablockKind, ObjectData, PoseBone } from '../doc/types';
 import { SCENES_PROP } from '../eval/shot-scene';
+import { decompose4, invert4, multiply4 } from '../math/mat4';
 import { OperatorError } from '../operators/context';
 import { idFor, withIds } from './ids';
 import type { Thing } from './kinds';
-import { LIBRARY_PROP, originOf, originProp } from './origin';
+import { LIBRARY_PROP, originOf, originProp, type ThingOrigin } from './origin';
 import { idsOfThing } from './put';
 import { addBlock, replaceBlock, Same, SHARED_KINDS } from './records';
 import { Holdings, kindOfObject } from './things';
@@ -69,6 +70,8 @@ const KEPT_PROPS = [
   LIBRARY_PROP,
 ];
 
+const withoutNumber = (name: string): string => name.replace(/\.\d{3,}$/, '');
+
 /** Pairs the objects of the new version with those it takes the place of: by their ids, or as the same part. */
 function pairs(
   doc: SceneDoc,
@@ -84,6 +87,11 @@ function pairs(
   const part = new Map(mine.map((o) => [String(o.custom_props[CHARACTER_PART_PROP] ?? ''), o.id]));
   const taken = new Set([root]);
   const own = String(h.byId.get(root)!.name);
+  /** What a part is called without the name of the figure and the numbers of copies: 'Mast' of 'Boat Mast.001'. */
+  const loose = (name: string, whole: string): string => {
+    const figure = [whole, withoutNumber(whole)].find((n) => name.startsWith(n)) ?? '';
+    return withoutNumber(name.slice(figure.length));
+  };
   for (const o of asset.family(thing.id)) {
     if (o.id === thing.id) continue;
     const byId = key ? idFor(key, o.id) : '';
@@ -92,7 +100,15 @@ function pairs(
     const rest = o.name.startsWith(thing.name) ? own + o.name.slice(thing.name.length) : o.name;
     const found =
       (under.has(byId) ? byId : undefined) ??
-      (typeof p === 'string' ? part.get(p) : mine.find((x) => x.name === rest && x.type === o.type)?.id);
+      (typeof p === 'string'
+        ? part.get(p)
+        : (
+            mine.find((x) => x.name === rest && x.type === o.type) ??
+            mine.find(
+              (x) =>
+                !taken.has(x.id) && x.type === o.type && loose(x.name, own) === loose(o.name, thing.name),
+            )
+          )?.id);
     if (!found || taken.has(found) || doc.getObject(found)?.type !== o.type) continue;
     out.set(o.id, found);
     taken.add(found);
@@ -109,6 +125,15 @@ function constraintsOf(
   const outside = (now ?? []).filter((c) => c.target && !own.has(c.target));
   const names = new Set((next ?? []).map((c) => c.name));
   return [...(next ?? []), ...outside.filter((c) => !names.has(c.name))];
+}
+
+/**
+ * Where the object at hand is from. A duplicate of it says the same of itself, but the ids it tells of are those
+ * of the first one: nothing may be found, replaced or removed by them.
+ */
+function ownOrigin(root: string, from: ThingOrigin | null): ThingOrigin | null {
+  if (!from?.ids || from.key === root || from.ids.some((id) => idFor(from.key, id) === root)) return from;
+  return { ...from, key: root, ids: [] };
 }
 
 /** Puts `thing` of the small project `asset` in the place of the object `root`. */
@@ -131,7 +156,7 @@ export function updateThing(
       `'${o.name}' is ${kind === 'OBJECT' ? 'an object' : `a ${kind.toLowerCase()}`} and '${thing.name}' is not: they cannot take each other's place`,
       'INVALID_PARAMS',
     );
-  const origin = originOf(o);
+  const origin = ownOrigin(root, originOf(o));
   const key = origin?.key ?? null;
   const warnings: string[] = [];
 
@@ -185,10 +210,19 @@ export function updateThing(
     const changed: string[] = [];
     const added: string[] = [];
     const home = o.collection;
+    const backThere = invert4(asset.worldMatrix(thing.id));
+    const beside = backThere && multiply4(doc.worldMatrix(root), backThere);
     for (const [id, k] of kinds) {
       if (shared.has(id) || k === 'collections') continue;
       const here = to.get(id)!;
       const fields = withIds(asset.readRecord(k, id)!, to);
+      // what it is made with and hangs from nothing (the cutter of a hole) goes where the thing stands here
+      if (k === 'objects' && beside && !objects.has(id) && !fields.parent) {
+        const at = decompose4(multiply4(beside, asset.worldMatrix(id)));
+        fields.location = at.location;
+        fields.rotation_euler = at.rotation;
+        fields.scale = at.scale;
+      }
       if (!doc.has(k, here)) {
         const name = String(fields.name ?? '');
         addBlock(doc, k, here, {

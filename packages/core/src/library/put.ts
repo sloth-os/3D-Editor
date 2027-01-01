@@ -9,9 +9,11 @@ import {
   type ObjectData,
 } from '../doc/types';
 import { defaultRole, defaultSceneInfo } from '../doc/film-defaults';
+import { collectRecordRefs } from '../desk/units/refs';
 import { MAX_ROLES } from '../film/edit';
 import { ownWorld, withSet } from '../film/scene-set';
 import { homeOf, keepToScenes } from '../fx/home';
+import { FrameState } from '../eval/frame-state';
 import { identity4, invert4, multiply4, compose4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import type { Mat4, Vec3 } from '../math/types';
@@ -80,11 +82,15 @@ export function rootsOf(h: Holdings, thing: Thing): ObjectData[] {
   return o ? [o] : [];
 }
 
-/** The place of a thing its new place is measured by. */
-function anchorOf(asset: SceneDoc, h: Holdings, thing: Thing, frame: number): Vec3 | null {
+/** The place of a thing its new place is measured by: where it stands at a frame. */
+function anchorOf(asset: SceneDoc, h: Holdings, thing: Thing, frame: number, state: FrameState): Vec3 | null {
   const roots = rootsOf(h, thing);
   if (!roots.length) return null;
-  const mean = [0, 1, 2].map((k) => roots.reduce((s, o) => s + o.location[k], 0) / roots.length) as Vec3;
+  const places = roots.map((o) => {
+    const m = state.world(o.id);
+    return m ? [m[12], m[13], m[14]] : o.location;
+  });
+  const mean = [0, 1, 2].map((k) => places.reduce((s, p) => s + p[k], 0) / places.length) as Vec3;
   if (thing.kind !== 'OBJECT' && thing.kind !== 'COLLECTION') return mean;
   const all = roots.flatMap((o) => h.family(o.id)).map((o) => o.id);
   const box = meshWorldBounds(asset, all, frame);
@@ -92,6 +98,30 @@ function anchorOf(asset: SceneDoc, h: Holdings, thing: Thing, frame: number): Ve
   return thing.kind === 'OBJECT'
     ? [mean[0], mean[1], box.min[2]]
     : [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.min[2]];
+}
+
+/** Where an object names what belongs beside it: the cutter of a hole, the mirror, the point a lamp is aimed at. */
+const BESIDE: ReadonlySet<string> = new Set([
+  'modifier',
+  'constraint',
+  'constraint_param',
+  'bone_constraint',
+  'bone_constraint_param',
+]);
+
+/** The roots of `things`, and of the helpers they are made with, which keep their place beside them. */
+function movedRoots(asset: SceneDoc, h: Holdings, things: readonly Thing[], stay: readonly Thing[]) {
+  const staying = new Set(stay.flatMap((t) => rootsOf(h, t)).map((o) => o.id));
+  const out = new Set(things.flatMap((t) => rootsOf(h, t)).map((o) => o.id));
+  // grows while it is walked
+  for (const id of out)
+    for (const o of h.family(id))
+      for (const r of collectRecordRefs('objects', asset.readRecord('objects', o.id)!)) {
+        if (!BESIDE.has(r.site) || !h.byId.has(r.id)) continue;
+        const root = h.top(r.id);
+        if (!staying.has(root)) out.add(root);
+      }
+  return out;
 }
 
 /** A name none of `taken` has: 'Lamp Room 2'. */
@@ -121,10 +151,18 @@ export function putThings(
   const key = newId();
   if (opts.name && things.length !== 1)
     throw new OperatorError('`name` is for one thing: bring them in one after the other', 'INVALID_PARAMS');
+  if (opts.role && (things.length !== 1 || things[0].kind !== 'CHARACTER'))
+    throw new OperatorError(
+      things.length > 1
+        ? '`role` is for one character: bring them in one after the other, or leave it out (they keep the roles they had)'
+        : `'${things[0].name}' is no character: only characters play a role (leave out \`role\`)`,
+      'INVALID_PARAMS',
+    );
 
   // ---- where they go
   const placed = things.filter((t) => PLACED.has(t.kind));
-  const anchors = placed.map((t) => anchorOf(asset, h, t, frame)).filter((a): a is Vec3 => !!a);
+  const state = new FrameState(asset, frame);
+  const anchors = placed.map((t) => anchorOf(asset, h, t, frame, state)).filter((a): a is Vec3 => !!a);
   const alone = things.length === 1 && things[0].kind === 'SET' ? rootsOf(h, things[0])[0]?.location : null;
   const from: Vec3 | null = alone
     ? [...alone]
@@ -147,9 +185,16 @@ export function putThings(
           compose4([-from[0], -from[1], -from[2]], [0, 0, 0], [1, 1, 1]),
         )
       : null;
-  const moved = new Set(
-    shift ? (alone ? things : placed).flatMap((t) => rootsOf(h, t)).map((o) => o.id) : [],
-  );
+  const moved = shift
+    ? alone
+      ? movedRoots(asset, h, things, [])
+      : movedRoots(
+          asset,
+          h,
+          placed,
+          things.filter((t) => !PLACED.has(t.kind)),
+        )
+    : new Set<string>();
   if (turn)
     for (const id of moved)
       if (asset.listFCurves(id).some((c) => c.target_type === 'object' && PLACE_PATH.test(c.path)))
@@ -204,7 +249,12 @@ export function putThings(
     const by: Vec3 = shift ? [shift[12], shift[13], shift[14]] : [0, 0, 0];
     for (const c of asset.listFCurves()) {
       const curve =
-        shift && !turn && c.target_type === 'object' && moved.has(c.target_id) && c.path === 'location'
+        shift &&
+        !turn &&
+        c.target_type === 'object' &&
+        moved.has(c.target_id) &&
+        c.path === 'location' &&
+        !onPath(asset.readRecord('objects', c.target_id)!)
           ? raised(c, by[c.index ?? 0] ?? 0)
           : c;
       if (!there.has(c.target_id)) doc.setFCurve(withIds(curve, to));
@@ -257,6 +307,11 @@ const blockOf = (doc: SceneDoc, kind: ThingKind, id: string): unknown =>
     .get(id)
     ?.get('name');
 
+/** Whether a path carries an object: its own place is measured from the path, which is moved with it. */
+const onPath = (record: Readonly<Record<string, unknown>>): boolean =>
+  Array.isArray(record.constraints) &&
+  (record.constraints as ConstraintData[]).some((c) => c.type === 'FOLLOW_PATH' && c.target);
+
 /** Moves the record of a root, and what `CHILD_OF` remembers of where things were. */
 function place(
   record: Record<string, unknown>,
@@ -266,7 +321,7 @@ function place(
   turn: number,
 ): void {
   if (!shift || !moved.size) return;
-  if (moved.has(id)) {
+  if (moved.has(id) && !onPath(record)) {
     record.location = transformPoint3(shift, (record.location as Vec3 | undefined) ?? [0, 0, 0]);
     if (turn) {
       const r = (record.rotation_euler as Vec3 | undefined) ?? [0, 0, 0];
