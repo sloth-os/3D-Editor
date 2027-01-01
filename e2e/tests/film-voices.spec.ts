@@ -266,13 +266,13 @@ test.describe('on a wide screen', () => {
     await voices(page, false);
     const wav = Buffer.from(writeWav(HEARD, 'S16'));
     const drop = await page.evaluateHandle(
-      ([data, names]) => {
+      ({ data, names }) => {
         const t = new DataTransfer();
-        const bytes = Uint8Array.from(atob(data as string), (c) => c.charCodeAt(0));
-        for (const n of names as string[]) t.items.add(new File([bytes], n, { type: 'audio/wav' }));
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        for (const n of names) t.items.add(new File([bytes], n, { type: 'audio/wav' }));
         return t;
       },
-      [wav.toString('base64'), ['01-01 ANNA.wav', '1_2.wav', 'birds.wav']] as const,
+      { data: wav.toString('base64'), names: ['01-01 ANNA.wav', '1_2.wav', 'birds.wav'] },
     );
     await page.getByTestId('voices').dispatchEvent('drop', { dataTransfer: drop });
     await expect

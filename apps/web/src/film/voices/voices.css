@@ -590,8 +590,12 @@
     border-radius: 20px;
     padding: 0 14px;
   }
+  .voices-nudge > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
   .voices-nudge .btn {
-    min-width: 44px;
+    min-width: 56px;
     height: 40px;
   }
   .voices-controls {
