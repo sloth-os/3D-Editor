@@ -51,11 +51,11 @@ async function make(s: ProjectSession, params: Record<string, unknown>, to: Quic
   if (to === 'SCRIPT') return;
   const { seconds, title } = res.result as { seconds: number; title: string };
   run('screen.workspace_set', { name: 'Edit' });
-  // (the first picture fades in from black: what shows is the film with its title)
+  // (the first picture fades in from black: what shows is the film with its title, or what stands after the fade)
   const first = cutOf(s)
     .peek()
     .strips.find((x) => x.strip.type === 'TITLE');
-  transportOf(s).seek(first ? Math.round(first.start + first.length / 2) : 0);
+  transportOf(s).seek(first ? Math.round(first.start + first.length / 2) : s.doc.getFilm().fade_in);
   toast(`“${title}” is there, ${minutesOf(seconds)} min long: Home and Space play it from the beginning`);
 }
 
