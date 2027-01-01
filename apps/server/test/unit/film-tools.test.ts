@@ -288,7 +288,34 @@ describe('film_check', () => {
     });
     expect(body.findings[1].call).toBeUndefined();
     // the limit is a matter of the answer, not of the check
-    expect(asked[0][2]).toEqual({ pictures: true, sound: false, continuity: true, min_severity: 'info' });
+    expect(asked[0][2]).toEqual({
+      pictures: true,
+      sound: false,
+      continuity: true,
+      min_severity: 'info',
+      accepted: false,
+    });
+  });
+
+  it('counts what is accepted as meant, and tells why when it is asked for', async () => {
+    answers.check = () => ({
+      errors: 0,
+      warnings: 0,
+      infos: 0,
+      accepted: 1,
+      findings: [{ ...finding(1), accepted: { why: 'Night', by: 'Ada' } }],
+      looked: 0,
+      not_looked: [],
+      listened: false,
+      left_out: 0,
+      seconds: 1,
+    });
+    const { body } = await call('film_check', { project: 'p1', accepted: true });
+    expect(body).toMatchObject({
+      accepted_as_meant: 1,
+      findings: [{ code: 'face_dark', accepted: { why: 'Night', by: 'Ada' } }],
+    });
+    expect(asked[0][2]).toMatchObject({ accepted: true });
   });
 });
 

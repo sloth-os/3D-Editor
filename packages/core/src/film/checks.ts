@@ -6,6 +6,7 @@ import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '.
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
+import { markAccepted } from './accepted';
 import { filmBreakdown, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
@@ -111,6 +112,8 @@ export interface FilmFinding {
   fix: string;
   /** The call that mends it as it is; absent where somebody has to decide something first. */
   call?: FilmCall;
+  /** It is meant so (film.finding_accept): why, and who said it. */
+  accepted?: { why: string; by?: string };
 }
 
 /** What to do about a finding of the desk. */
@@ -180,6 +183,8 @@ export interface FilmCheckOptions {
   /** Whether everybody is watched frame by frame too: feet, joints, arms, stillness (motion-findings.ts). */
   motion?: boolean;
   breakdown?: ScriptBreakdown;
+  /** Also those that are meant so, with why (`accepted`); else they are left out. */
+  accepted?: boolean;
 }
 
 /** Looks through the film; the worst first, then in the film's order. */
@@ -221,7 +226,8 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkWhole();
 
   const inScope = scope();
-  return sortFindings(out.filter(inScope));
+  const found = markAccepted(doc, out.filter(inScope));
+  return sortFindings(o.accepted ? found : found.filter((f) => !f.accepted));
 
   /** Which findings the call asked for. */
   function scope(): (f: FilmFinding) => boolean {
@@ -1050,21 +1056,31 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   }
 }
 
-/** Findings as film.check answers: counted, each with its shot's name and its timecode, and in words. */
-export function checkReport(doc: SceneDoc, found: readonly FilmFinding[]) {
+/**
+ * Findings as film.check answers: counted, each with its shot's name and its timecode, and in words. Those
+ * that are meant so count on their own (`accepted`) and are told at the end; `more`: how many were left out.
+ */
+export function checkReport(doc: SceneDoc, found: readonly FilmFinding[], more = 0) {
   const { fps } = filmTimeline(doc);
-  const count = (s: FilmSeverity) => found.filter((f) => f.severity === s).length;
+  const wrong = found.filter((f) => !f.accepted);
+  const meant = found.filter((f) => f.accepted);
+  const count = (s: FilmSeverity) => wrong.filter((f) => f.severity === s).length;
   const names = new Map(getShots(doc).map((s) => [s.id, s.name]));
   return {
     errors: count('error'),
     warnings: count('warning'),
     infos: count('info'),
-    findings: found.map((f) => ({
+    accepted: meant.length + more,
+    findings: [...wrong, ...meant].map((f) => ({
       ...f,
       shot_name: f.shot ? (names.get(f.shot) ?? null) : null,
       timecode: f.frame === null ? null : filmTimecode(f.frame, fps),
     })),
-    text: found.length ? found.map((f) => findingLine(f, fps)).join('\n') : 'Nothing is missing or wrong.',
+    text: [
+      ...(wrong.length ? wrong.map((f) => findingLine(f, fps)) : ['Nothing is missing or wrong.']),
+      ...meant.map((f) => `MEANT SO: ${findingLine(f, fps)} ${f.accepted!.why}`),
+      ...(more ? [`${more} ${more > 1 ? 'findings are' : 'finding is'} accepted as meant.`] : []),
+    ].join('\n'),
   };
 }
 

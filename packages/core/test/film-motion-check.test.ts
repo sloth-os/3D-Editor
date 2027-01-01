@@ -170,7 +170,11 @@ describe('film.check {motion}', () => {
     const codes = (motion?: boolean) => filmChecks(e.doc, { motion, desk: false }).map((f) => f.code);
     expect(codes()).not.toContain('foot_slides');
     expect(codes(true)).toContain('foot_slides');
-    const r = e.ok('film.check', { motion: true, continuity: false }) as { findings: FilmFinding[] };
-    expect(r.findings.map((f) => f.code)).toContain('foot_slides');
+    const check = () =>
+      (e.ok('film.check', { motion: true, continuity: false }) as { findings: FilmFinding[] }).findings;
+    const slides = check().find((f) => f.code === 'foot_slides')!;
+    // ice under the feet: meant so, and told no longer
+    e.ok('film.finding_accept', { code: slides.code, shot: slides.shot, says: slides.message, why: 'Ice' });
+    expect(check().map((f) => f.code)).not.toContain('foot_slides');
   }, 30_000);
 });

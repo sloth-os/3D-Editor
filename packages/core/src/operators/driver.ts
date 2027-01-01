@@ -75,7 +75,7 @@ const targetRef = (fallback: string) =>
 const PATH_EXAMPLES =
   'object "location", "rotation_euler" (radians), "scale", "color", \'pose.bones["Bone"].rotation_euler\', ' +
   '\'modifiers["Wave"].height\', \'constraints["Track To"].influence\'; material "base_color", "roughness", ' +
-  '"emission_strength"; light "energy", "color"; camera "lens"; world "strength"; mesh ' +
+  '"emission_strength"; light "energy", "color", "pattern.strength"; camera "lens"; world "strength"; mesh ' +
   '\'shape_keys["Smile"].value\'; curve "bevel_depth", "eval_time"';
 
 /** Paths drivers can drive and variables can read: any numeric property, custom properties too. */

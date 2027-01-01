@@ -38,6 +38,7 @@ import {
   useEditedText,
   composing,
 } from '../fields/fields';
+import { PatternPanel } from './PatternPanel';
 import { animState, animatedValue, setProp } from './prop-edit';
 import { useRowKeys } from '../fields/row-keys';
 import { readableBones } from './bones';
@@ -2400,6 +2401,17 @@ function LightPanel({ s, id }: { s: ProjectSession; id: string }) {
             </Row>
           )}
         </Panel>
+      )}
+      {s.state.activeId && (
+        <PatternPanel
+          s={s}
+          read={() => s.doc.getLight(id)?.pattern}
+          write={(pattern) => s.doc.updateLight(id, { pattern })}
+          now={a.pattern}
+          light={{ object: s.state.activeId }}
+          sun={l.type === 'SUN'}
+          state={(field) => st(`pattern.${field}`)}
+        />
       )}
     </>
   );

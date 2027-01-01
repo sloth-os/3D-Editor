@@ -66,7 +66,8 @@ export function serveFrames(
         return post({ id: r.id, ok: true, result: null }, []);
       }
       if (!entry) throw new Error('No document yet');
-      if (r.type === 'checks') return post({ id: r.id, ok: true, result: filmChecks(entry.doc) }, []);
+      if (r.type === 'checks')
+        return post({ id: r.id, ok: true, result: filmChecks(entry.doc, { accepted: true }) }, []);
       if (r.type === 'motion')
         return post({ id: r.id, ok: true, result: runThrough(motionSteps(entry.doc)) }, []);
       const result = await draw(entry, r.wish);

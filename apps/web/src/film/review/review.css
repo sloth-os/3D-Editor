@@ -165,6 +165,21 @@
   height: 19px;
   margin-left: 8px;
 }
+.review-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.review-why input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.review-found.meant summary {
+  padding: 8px 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
 
 /* what is drawn over the picture */
 .note-lines {

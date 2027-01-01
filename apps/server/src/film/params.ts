@@ -146,6 +146,10 @@ export const filmCheckShape = {
       'Also watch everybody move, frame by frame: sliding feet, snapping joints, statues (some seconds a shot; default false)',
     ),
   min_severity: z.enum(['error', 'warning', 'info']).default('info').describe('Leave out what is less bad'),
+  accepted: z
+    .boolean()
+    .default(false)
+    .describe('Also tell what is accepted as meant (film.finding_accept), with why'),
 };
 
 /** The film frame a caller means. */

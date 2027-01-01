@@ -7,6 +7,7 @@ import {
   filmLibrary,
   filmTimecode,
   filmTimeline,
+  markAccepted,
 } from '@3d-editor/core';
 import { MEDIA_KINDS, MEDIA_OPERATORS, VOICE_OPERATOR, type MediaKind } from '../film/import';
 import {
@@ -114,6 +115,7 @@ const findingOf = (f: FilmCheckAnswer['findings'][number]) => ({
   message: f.message,
   fix: f.fix,
   ...(f.call ? { call: f.call } : {}),
+  ...(f.accepted ? { accepted: f.accepted } : {}),
 });
 
 export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
@@ -179,10 +181,14 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
       if (!h.heard) return { content: [textBlock(JSON.stringify(notYetHeard(h.ready)))] };
       const { samples: _, ...heard } = h.heard;
       const { fps } = filmTimeline(p.scene);
+      const findings = markAccepted(p.scene, heard.findings).filter((f) => !f.accepted);
+      const meant = heard.findings.length - findings.length;
       const answer = {
         begins: filmTimecode(heard.from, fps),
         ends: filmTimecode(heard.to, fps),
         ...heard,
+        findings,
+        ...(meant ? { accepted_as_meant: meant } : {}),
         ...(h.file
           ? {
               url: `${baseUrl(extra, ctx.config)}/api/projects/${p.id}/renders/${h.file.render}/${h.file.name}`,
@@ -200,7 +206,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     {
       title: 'Check the film',
       description:
-        'What is missing or wrong in the film, the worst first: story, people and shots that are not made yet, cuts that jump or cross the line, somebody out of the picture or in a wall, titles and subtitles gone too fast, sounds that lack. Each finding says where it is and what to do; `call`, where there is one, is the operator call that mends it, ready to be sent. `pictures` also draws every shot small: too dark, burnt out, faces that cannot be read. `motion` also watches everybody move: feet that slide or sink, joints that snap, arms in bodies, people who stand like statues. `sound` also listens to the mix: lines that are drowned, too loud, silence.',
+        'What is missing or wrong in the film, the worst first: story, people and shots that are not made yet, cuts that jump or cross the line, somebody out of the picture or in a wall, titles and subtitles gone too fast, sounds that lack. Each finding says where it is and what to do; `call`, where there is one, is the operator call that mends it, ready to be sent. `pictures` also draws every shot small: too dark, burnt out, faces that cannot be read. `motion` also watches everybody move: feet that slide or sink, joints that snap, arms in bodies, people who stand like statues. `sound` also listens to the mix: lines that are drowned, too loud, silence. What is meant so, accept: operator film.finding_accept {code, shot or strip, why, says: its message}; it is told again only when it changes, `accepted` lists it.',
       annotations: READ_ONLY,
     },
     {
@@ -215,6 +221,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         errors: r.errors,
         warnings: r.warnings,
         infos: r.infos,
+        ...(r.accepted ? { accepted_as_meant: r.accepted } : {}),
         ...(r.left_out ? { less_bad_left_out: r.left_out } : {}),
         looked_at: a.pictures
           ? `the pictures of ${r.looked} shot${r.looked === 1 ? '' : 's'}`

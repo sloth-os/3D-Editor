@@ -5,6 +5,7 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { parseFountain } from './fountain';
 import type { SceneDoc } from '../doc/scene-doc';
 import { runThrough } from '../clips/follow-track';
+import { markAccepted } from './accepted';
 import { motionSteps } from './motion-findings';
 import { refuse } from './params';
 import { CallRunner } from './call-runner';
@@ -25,7 +26,8 @@ function sameStory(story: string, script: string): boolean {
 
 /** What watching everybody move finds (film.check {motion}), once all of it is there. */
 const movement = (doc: SceneDoc) =>
-  runThrough(motionSteps(doc))
+  markAccepted(doc, runThrough(motionSteps(doc)))
+    .filter((f) => !f.accepted)
     .slice(0, MOST_TOLD)
     .map(({ code, frame, message, fix, call }) => ({ code, frame, message, fix, ...(call ? { call } : {}) }));
 

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { filmTimecode, type FilmFinding } from '@3d-editor/core';
+import { filmTimecode, markAccepted, type FilmFinding } from '@3d-editor/core';
 import { prefs } from '../../app/prefs';
 import { workspace } from '../../app/store';
 import { registry, run } from '../../editor/editor';
@@ -27,7 +27,7 @@ export function ReviewPanel({ s }: PanelProps) {
   void filmRevisionOf(s).value;
   const notes = filmNotes(s.doc, film);
   const open = notes.filter((n) => !n.note.resolved).length;
-  const found = review.checked.value?.findings.length;
+  const found = foundOf(s)?.wrong.length;
   return (
     <div class="film-panel review" data-testid="review">
       <div class="review-tabs">
@@ -51,6 +51,9 @@ export function ReviewPanel({ s }: PanelProps) {
     </div>
   );
 }
+
+/** A field that opens takes the keyboard (once: one and the same function is called for a new field only). */
+const focusField = (el: HTMLElement | null): void => el?.focus();
 
 /** Goes to a frame of the film, and shows its picture. */
 export function goTo(s: PanelProps['s'], frame: number): void {
@@ -253,7 +256,7 @@ function NoteItem({ s, n }: PanelProps & { n: FilmNote }) {
             rows={3}
             value={editing}
             aria-label="Note"
-            ref={(el) => el?.focus()}
+            ref={focusField}
             onInput={(e) => setEditing(e.currentTarget.value)}
             onBlur={save}
             onKeyDown={(e) => {
@@ -289,6 +292,37 @@ const SEVERITY: Record<FilmFinding['severity'], { title: string; order: number }
   info: { title: 'Good to know', order: 2 },
 };
 
+/** What the checks found, and what of it somebody wants so. */
+function foundOf(s: PanelProps['s']): { wrong: FilmFinding[]; meant: FilmFinding[] } | null {
+  const checked = reviewOf(s).checked.value;
+  if (!checked) return null;
+  const all = markAccepted(s.doc, checked.findings);
+  return { wrong: all.filter((f) => !f.accepted), meant: all.filter((f) => f.accepted) };
+}
+
+/** Accepts a finding as meant, or has it told again. */
+function setMeant(s: PanelProps['s'], f: FilmFinding, how: { why: string } | { remove: true }): boolean {
+  const { checked } = reviewOf(s);
+  const was = checked.peek();
+  const fresh = was?.revision === revisionOfPictures(s);
+  const by = prefs.peek().userName;
+  const done = run(
+    'film.finding_accept',
+    {
+      code: f.code,
+      ...(f.shot && { shot: f.shot }),
+      ...(f.strip && { strip: f.strip }),
+      says: f.message,
+      ...how,
+      ...('why' in how && by && { by }),
+    },
+    'ui',
+  );
+  // (what was looked through has not changed by it)
+  if (done && was && fresh) checked.value = { ...was, revision: revisionOfPictures(s) };
+  return !!done;
+}
+
 async function look(s: PanelProps['s']): Promise<void> {
   const review = reviewOf(s);
   if (review.checking.peek()) return;
@@ -298,9 +332,13 @@ async function look(s: PanelProps['s']): Promise<void> {
     const revision = revisionOfPictures(s);
     // (the open notes are on the other page of this panel)
     const findings = (await picturesOf(s).pool.checks()).filter((f) => f.code !== 'notes_open');
+    let told = false;
     const tell = (more: readonly FilmFinding[], heard: boolean): void => {
       findings.push(...more.filter((h) => !findings.some((f) => f.message === h.message)));
-      review.checked.value = { revision, heard, findings: [...findings] };
+      // (accepting one of them meanwhile is no change of the film: setMeant)
+      const at = told ? (review.checked.peek()?.revision ?? revision) : revision;
+      told = true;
+      review.checked.value = { revision: at, heard, findings: [...findings] };
     };
     tell([], !t.cut.peek().sounds);
     review.checking.value = 'Watching everybody move…';
@@ -321,13 +359,14 @@ function Checks({ s }: PanelProps) {
   void s.revision.value;
   const checked = review.checked.value;
   const checking = review.checking.value;
+  const found = foundOf(s);
   const old = !!checked && checked.revision !== revisionOfPictures(s);
   const groups = Object.entries(SEVERITY)
     .sort((a, b) => a[1].order - b[1].order)
     .map(([severity, { title }]) => ({
       severity,
       title,
-      list: checked?.findings.filter((f) => f.severity === severity) ?? [],
+      list: found?.wrong.filter((f) => f.severity === severity) ?? [],
     }))
     .filter((g) => g.list.length);
   return (
@@ -347,7 +386,7 @@ function Checks({ s }: PanelProps) {
             ? 'Looks through every shot for people out of the picture, jumps over the line, black frames, titles too short to read and missing lines, watches everybody move, then listens to the mix.'
             : old
               ? 'The film was changed since.'
-              : checked.findings.length || checking
+              : found?.wrong.length || checking
                 ? ''
                 : 'Nothing to mend.'}
         </p>
@@ -357,16 +396,26 @@ function Checks({ s }: PanelProps) {
           <h3>
             {g.title} ({g.list.length})
           </h3>
-          <ul>
-            {g.list.map((f, i) => (
-              <Finding key={`${f.code}${i}`} s={s} f={f} />
-            ))}
-          </ul>
+          <FoundList s={s} list={g.list} />
         </section>
       ))}
+      {!!found?.meant.length && (
+        <details class="review-found meant" data-testid="findings-meant">
+          <summary>As meant ({found.meant.length})</summary>
+          <FoundList s={s} list={found.meant} />
+        </details>
+      )}
     </>
   );
 }
+
+const FoundList = ({ s, list }: PanelProps & { list: readonly FilmFinding[] }) => (
+  <ul>
+    {list.map((f) => (
+      <Finding key={[f.code, f.shot, f.strip, f.message].join(' ')} s={s} f={f} />
+    ))}
+  </ul>
+);
 
 /** What to do, with the names operators have in the editor in place of their calls. */
 export function fixWords(fix: string): string {
@@ -381,6 +430,7 @@ function Finding({ s, f }: PanelProps & { f: FilmFinding }) {
   const shot = f.shot ? film.shots.find((x) => x.shot.id === f.shot) : undefined;
   const strip = f.strip ? strips.find((x) => x.strip.id === f.strip) : undefined;
   const frame = f.frame ?? strip?.start ?? shot?.start ?? null;
+  const [why, setWhy] = useState<string | null>(null);
   return (
     <li data-testid="finding" data-code={f.code}>
       <button
@@ -399,21 +449,62 @@ function Finding({ s, f }: PanelProps & { f: FilmFinding }) {
         <span>{strip?.strip.name || shot?.shot.name}</span>
       </button>
       <p>{f.message}</p>
-      <p class="review-fix">
-        {fixWords(f.fix)}
-        {f.call && (
+      {f.accepted ? (
+        <p class="review-fix">
+          “{f.accepted.why}”{f.accepted.by && ` ${f.accepted.by}`}
+          <button type="button" class="btn" onClick={() => setMeant(s, f, { remove: true })}>
+            Tell it again
+          </button>
+        </p>
+      ) : (
+        <p class="review-fix">
+          {fixWords(f.fix)}
+          {f.call && (
+            <button
+              type="button"
+              class="btn"
+              title={`${f.call.operator} ${JSON.stringify(f.call.params)}`}
+              onClick={() => {
+                if (run(f.call!.operator, f.call!.params, 'ui')) void look(s);
+              }}
+            >
+              Do it
+            </button>
+          )}
           <button
             type="button"
             class="btn"
-            title={`${f.call.operator} ${JSON.stringify(f.call.params)}`}
-            onClick={() => {
-              if (run(f.call!.operator, f.call!.params, 'ui')) void look(s);
-            }}
+            title="You want it so: say why, and it is no longer told"
+            aria-expanded={why !== null}
+            onClick={() => setWhy(why === null ? '' : null)}
           >
-            Do it
+            As meant…
           </button>
-        )}
-      </p>
+        </p>
+      )}
+      {why !== null && !f.accepted && (
+        <form
+          class="review-why"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (why.trim() && setMeant(s, f, { why: why.trim() })) setWhy(null);
+          }}
+        >
+          <input
+            class="textfield"
+            ref={focusField}
+            value={why}
+            maxLength={500}
+            placeholder="Why is it meant so?"
+            aria-label="Why it is meant so"
+            onInput={(e) => setWhy(e.currentTarget.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setWhy(null)}
+          />
+          <button type="submit" class="btn primary" disabled={!why.trim()}>
+            Accept
+          </button>
+        </form>
+      )}
     </li>
   );
 }
