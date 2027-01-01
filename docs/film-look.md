@@ -217,8 +217,8 @@ with `look.set` or in the group **Light** of the Look panel:
   then whether a fill light without shadows is stronger than the key. `contact_shade` above 0.5
   draws dirty rims.
 - What is smaller than a few centimetres near the camera, and than half a metre some 50 m away,
-  throws no shade from the sky. People and other moving things throw it up to some 25 m from the
-  camera. Particles throw none, and nor does `visible_shadow: false`.
+  throws no shade from the sky. People, and things that move while the shot runs, throw it up to
+  some 25 m from the camera. Particles throw none, and nor does `visible_shadow: false`.
 - It costs a sixth to a third more time for a frame, most in daylight with many leaves or glass; the
   first frame of a shot costs more, since what stands still is kept for the next ones.
 
@@ -368,7 +368,8 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
 
 - `renderShotPicture(entry, shot, sceneFrame, options)` draws a shot with its look. `plain` leaves
   the grain and the blur of the camera out; `filmFrame` is what the grain goes by; `range` are the
-  frames of the shot, which the shutter never leaves.
+  frames of the shot, which the shutter never leaves and between which a thing moves or stands still
+  (by itself: those the shot runs over).
 - `decodeRadiance(bytes)` (`io/radiance.ts`) reads `.hdr` files and `encodeRadiance` writes them;
   `decodeOpenEXR` (`io/openexr-read.ts`) and `encodeOpenEXR` (`io/openexr.ts`) do so for `.exr`, and
   `radianceFromOpenEXR` makes the one of the other; `render/panorama.ts` samples a round picture of
@@ -381,8 +382,8 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   stands nearest in each (`SkyShade`); `render/film-bounce.ts` has the light that comes back from
   lamps, sky and shining things, `render/film-walls.ts` the walls that stop it;
   `render/film-mirror.ts` follows mirror rays through what a reflection probe near the middle of the
-  picture sees and how far away that is. None of them uses chance. What stands still is kept from
-  frame to frame, and the picture is the same without it.
+  picture sees and how far away that is. None of them uses chance. What stands still while the shot
+  runs (`render/movers.ts`) is kept from frame to frame, and the picture is the same without it.
 - `render/film-shade.ts` holds what skin, coats, cloth, hair and steps of light add to the plain
   shading of the rasterizer, `render/film-ink.ts` lays the lines over the samples of a picture
   (`drawInk`), `render/film-air.ts` follows rays through the air (`addBeams`) and knows the mist on

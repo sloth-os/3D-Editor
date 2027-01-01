@@ -102,6 +102,7 @@ import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
 import { mirrorField } from './film-mirror';
 import { lampPattern, sunPattern, type LampPattern } from './light-pattern';
+import { movers } from './movers';
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
 import { filmRowsToRGBA8 } from './pathtrace/display';
@@ -332,6 +333,11 @@ export interface SoftwareRenderOptions {
   filmLight?: 'draft' | 'standard' | 'high';
   /** RASTER with `filmLight`: how much of the sky's light the things in its way keep off (0 to 1, default 1). */
   skyShade?: number;
+  /**
+   * RASTER with `filmLight`: the first and the last frame of the shot the picture belongs to, the same for all of
+   * its pictures. What stands still between them is drawn into the sky's maps once (default: what never moves).
+   */
+  span?: readonly [number, number];
   /**
    * RASTER: world-space box the sun shadow map covers (else fitted to what the view shows). Pass
    * the same box for every frame of a shot so the map does not move (no shadow swimming).
@@ -1123,8 +1129,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     // alpha-blended and glass surfaces last, back to front
     ras.flushTransparent();
   };
-  /** What does not stand still in the film; worked out when something asks. */
-  const moving = asFilm ? movingItems(doc, draws) : new Set<RenderItem>();
+  /** What does not stand still while the shot runs. */
+  const moves = asFilm ? movers(doc, opts.span) : () => false;
+  const moving = new Set<RenderItem>(draws.flatMap(({ o }) => (moves(o) ? [o] : [])));
   /** Surface colours under an even white light, without the lamps' own glowing parts. */
   const coarse =
     (lamp: Vec3 | null, steady = false): CoarsePass =>
@@ -1203,6 +1210,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           ras.mode = SHADE_DEPTH;
           ras.sortTriangles = false;
           ras.quickDepths = true;
+          ras.allInView = true;
           ras.asLight = true;
           ras.bufferCache = RENDER_BUFFERS;
           ras.worldCache = worldCache;
@@ -1279,6 +1287,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       ras.mode = SHADE_DEPTH;
       ras.sortTriangles = false;
       ras.quickDepths = true;
+      ras.allInView = true;
       ras.asLight = true;
       ras.lodLeast = SKY_LOD_LEAST;
       ras.bufferCache = RENDER_BUFFERS;
@@ -1325,8 +1334,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
             bounds,
             (v, size) => {
               const keys = new Float32Array(size * size);
+              const seen = ({ o, mesh }: (typeof draws)[number]) =>
+                !offscreen(v, mesh, o.upright ?? o.worldMatrix);
               const which = draws.flatMap((d, i) =>
-                casters.balls[i * 4 + 3] > WALL && !moving.has(d.o) ? [i] : [],
+                casters.balls[i * 4 + 3] > WALL && !moving.has(d.o) && seen(d) ? [i] : [],
               );
               casters.draw(v, size, which, keys);
               return keys;
@@ -1832,33 +1843,6 @@ const FIELDS = new WeakMap<SceneDoc, BounceField>();
 
 /** What the sky shone on in a document's last picture, by the marks of the things that were there. */
 const SKY_PATCHES = new WeakMap<SceneDoc, SkyReturn & { marks: Float64Array; walls: Walls }>();
-
-/**
- * The things of a picture that move at some time of the film, by themselves or with what they hang from, and all that
- * bends with an armature: people, what they carry, carts. Told from the document, so it is the same at every frame.
- */
-function movingItems(doc: SceneDoc, draws: readonly { o: RenderItem }[]): Set<RenderItem> {
-  const keyed = new Set([...doc.listFCurves(), ...doc.listDrivers()].map((c) => c.target_id));
-  const known = new Map<string, boolean>();
-  const moves = (id: string, depth = 0): boolean => {
-    const old = known.get(id);
-    if (old !== undefined) return old;
-    const o = doc.getObject(id);
-    const does =
-      !!o &&
-      (keyed.has(id) ||
-        !!o.nla_tracks?.length ||
-        !!o.rigid_body ||
-        !!o.float ||
-        o.parent_type === 'BONE' ||
-        (o.constraints ?? []).length > 0 ||
-        o.modifiers.some((m) => m.type === 'ARMATURE') ||
-        (!!o.parent && depth < 64 && moves(o.parent, depth + 1)));
-    known.set(id, does);
-    return does;
-  };
-  return new Set(draws.flatMap(({ o }) => (o.particle || moves(o.object.id) || moves(o.ownerId) ? [o] : [])));
-}
 
 /** What a thing was when it was drawn last, and the mark it got then. */
 interface Marked {

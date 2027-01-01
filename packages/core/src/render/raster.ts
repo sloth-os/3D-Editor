@@ -3,6 +3,7 @@ import { invert4, normalMatrix4 } from '../math/mat4';
 import type { MeshData } from '../mesh/types';
 import { meshBounds } from '../mesh/types';
 import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
+import { drawDepths, LEFT_OUT, ONE_SIDED } from './quick-depths';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
 import { cloudsBefore, evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
@@ -204,6 +205,11 @@ export const LIGHT_STRIDE = 13;
  */
 const VS = 24;
 const GUARD = 64;
+/** Solid depths reach a hair over the edges of a triangle: no gaps along shared ones. */
+const SOLID_EDGE = -1e-7;
+/** The first pass of a picture stays a hair behind and inside of what is shaded after it. */
+const FIRST_BEHIND = 1 - 1e-6;
+const FIRST_EDGE = 1e-7;
 /**
  * Cached procedural values per output pixel: base rgb, alpha factor, metallic, roughness, emission
  * rgb, bumped normal xyz (NaN until computed), bump height.
@@ -320,6 +326,8 @@ export class Rasterizer {
   lodLeast = LOD_MIN_TRIANGLES;
   /** With `SHADE_DEPTH`: fills triangles the quick way, which knows nothing but how near they are (a lamp's shadows). */
   quickDepths = false;
+  /** Whoever draws has asked already whether a mesh is in the picture. */
+  allInView = false;
   /**
    * With `SHADE_DEPTH`: a first pass over the depths of the solid triangles, for the pass that shades them
    * afterwards to leave out what is hidden. The depths lie a hair behind the surfaces and the triangles are
@@ -541,13 +549,66 @@ export class Rasterizer {
     fallback: SurfaceMaterial,
     texSpace?: { min: Readonly<Vec3>; max: Readonly<Vec3>; orco?: ArrayLike<number> | null } | null,
   ): void {
-    if (!mesh.faces.length || offscreen(this.view, mesh, world)) return;
+    if (!mesh.faces.length || (!this.allInView && offscreen(this.view, mesh, world))) return;
+    if (
+      (this.quickDepths || this.depthsFirst) &&
+      this.mode === SHADE_DEPTH &&
+      this.drawnQuickly(mesh, world, materials, fallback)
+    )
+      return;
     drawing++;
     try {
       this.drawTriangles(`${drawing}:`, mesh, world, materials, fallback, texSpace);
     } finally {
       drawing--;
     }
+  }
+
+  /** The triangles of a mesh, or of its stand-in (`lodCells`). */
+  private buffersOf(mesh: MeshData): RenderBuffers {
+    let rb = this.bufferCache?.get(mesh);
+    if (!rb) {
+      rb = buildRenderBuffers(mesh);
+      this.bufferCache?.set(mesh, rb);
+    }
+    return this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * this.lodLeast
+      ? lodRenderBuffers(rb, this.lodCells)
+      : rb;
+  }
+
+  /** Draws the depths of a solid mesh without more (quick-depths.ts); false where that cannot be done. */
+  private drawnQuickly(
+    mesh: MeshData,
+    world: Mat4,
+    materials: SurfaceMaterial[],
+    fallback: SurfaceMaterial,
+  ): boolean {
+    if (this.wireHalfWidth > 0) return false;
+    const rb = this.buffersOf(mesh);
+    const how: number[] = [];
+    for (const g of rb.groups) {
+      const mat = materials[g.materialIndex] ?? fallback;
+      // (the holes of a cut-out are only known when it is shaded)
+      if (mat.blend === 1 && !this.depthsFirst) return false;
+      const none = mat.blend !== 0 || (mat.transmission ?? 0) > 0;
+      how.push(none ? LEFT_OUT : (mat.cull && !this.asLight) || this.cullBackFaces ? ONE_SIDED : 0);
+    }
+    const drawn = drawDepths(
+      {
+        view: this.view,
+        width: this.width,
+        height: this.height,
+        depth: this.depth,
+        zMin: this.zMin,
+        behind: this.depthsFirst ? FIRST_BEHIND : 1,
+        edge: this.depthsFirst ? FIRST_EDGE : SOLID_EDGE,
+      },
+      rb,
+      world,
+      how,
+    );
+    if (drawn) rasterStats.triangles += rb.indices.length / 3;
+    return drawn;
   }
 
   /** Draws a mesh that is in the picture; `own` names the scratch arrays nobody else uses meanwhile. */
@@ -589,13 +650,7 @@ export class Rasterizer {
     this.curState = procedural
       ? { invWorld: this.invWorld, texMin: this.texMin, texSize: this.texSize }
       : null;
-    let rb = this.bufferCache?.get(mesh);
-    if (!rb) {
-      rb = buildRenderBuffers(mesh);
-      this.bufferCache?.set(mesh, rb);
-    }
-    if (this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * this.lodLeast)
-      rb = lodRenderBuffers(rb, this.lodCells);
+    const rb = this.buffersOf(mesh);
     const nv = rb.positions.length / 3;
     const tris = rb.indices.length / 3;
     if (!tris) return;
@@ -1061,10 +1116,9 @@ export class Rasterizer {
     const S = this.scr;
     const X = [S[oa], S[ob], S[oc]];
     const Y = [S[oa + 1], S[ob + 1], S[oc + 1]];
-    const behind = this.depthsFirst ? 1 - 1e-6 : 1;
+    const behind = this.depthsFirst ? FIRST_BEHIND : 1;
     const Z = [S[oa + 2] * behind, S[ob + 2] * behind, S[oc + 2] * behind];
-    // (a hair wider than the triangle leaves no gaps along shared edges)
-    const edge = this.depthsFirst ? 1e-7 : -1e-7;
+    const edge = this.depthsFirst ? FIRST_EDGE : SOLID_EDGE;
     const depth = this.depth;
     const zMin = this.zMin;
     const W = this.width;

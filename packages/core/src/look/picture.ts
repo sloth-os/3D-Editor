@@ -111,10 +111,25 @@ function renderShot(
     ...drawnOptions(finalLook(entry.doc, shot.id)),
     frame: sceneFrame,
     shot: shot.id,
+    span: shotSpan(entry.doc, shot, opts.range),
     cameraId: shot.camera ?? undefined,
     evaluator: entry.evaluator,
     ...more,
   });
+}
+
+/**
+ * The scene frames a shot runs over. What moves between them decides which things are drawn into the sky's shade
+ * once for all of its pictures (render/movers.ts).
+ */
+export function shotSpan(
+  doc: SceneDoc,
+  shot: Pick<ShotData, 'id'>,
+  range?: readonly [number, number],
+): readonly [number, number] | undefined {
+  if (range) return range;
+  const own = getShots(doc).find((s) => s.id === shot.id);
+  return own && [own.frame_start, own.frame_end];
 }
 
 /** The look a shot is finished with: the film's, its script scene's and its own, whole and in range. */

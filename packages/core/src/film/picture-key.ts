@@ -1,12 +1,13 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ShotData } from '../doc/types';
 import type { EvaluatedScene, SceneEvaluator } from '../eval/evaluate';
-import { renderItems } from '../eval/renderables';
+import { renderItems, type RenderItem } from '../eval/renderables';
 import type { ExportRenderDocument } from '../export/document';
 import { lookMovesWithFilm } from '../look/finish';
-import { finalLook, pictureMoments, type ShotPictureOptions } from '../look/picture';
+import { finalLook, pictureMoments, shotSpan, type ShotPictureOptions } from '../look/picture';
 import { evaluatedOrco } from '../material/orco';
 import type { MeshData } from '../mesh/types';
+import { movers } from '../render/movers';
 import { boxProjectionScale } from '../render/textures';
 import { ContentHash } from '../util/content-hash';
 
@@ -19,7 +20,8 @@ import { ContentHash } from '../util/content-hash';
  * shot's frames, in a set this shot does not show, or hidden, changes nothing. An object outside the
  * camera's view counts: it can throw a shadow into it and is part of what light and occlusion are fitted
  * to. What is evaluated goes in whole, but for the few fields named here that no renderer reads: a field
- * nobody thought of here makes a picture be drawn once too often, never a wrong one be shown.
+ * nobody thought of here makes a picture be drawn once too often, never a wrong one be shown. One thing does
+ * not show in a scene at one frame: what moves while the shot runs (render/movers.ts).
  */
 
 /** Fields of an object that are already in its matrix, mesh and materials, or belong to the editor. */
@@ -145,8 +147,14 @@ function meshHash(m: MeshData): string {
   });
 }
 
-/** Adds what the shot shows at one moment. */
-function addScene(h: ContentHash, doc: SceneDoc, scene: EvaluatedScene, camera: string | null): void {
+/** Adds what the shot shows at one moment; `moves` tells what moves while it runs. */
+function addScene(
+  h: ContentHash,
+  doc: SceneDoc,
+  scene: EvaluatedScene,
+  camera: string | null,
+  moves: (item: RenderItem) => boolean,
+): void {
   // a string that names an image stands for the image's content
   const images = (s: string): string | null => {
     const bytes = doc.getImage(s) && doc.getImageBytes(s);
@@ -198,8 +206,14 @@ function addScene(h: ContentHash, doc: SceneDoc, scene: EvaluatedScene, camera: 
       }
       objects.set(o, (known = c.digest()));
     }
-    h.text(known).word((item.particle ? 1 : 0) + (item.no_shadow ? 2 : 0));
+    h.text(known).word(
+      (item.particle ? 1 : 0) +
+        (item.no_shadow ? 2 : 0) +
+        (item.behind_clouds ? 4 : 0) +
+        (moves(item) ? 8 : 0),
+    );
     h.numbers(item.worldMatrix);
+    if (item.upright) h.numbers(item.upright);
   }
 
   for (const b of scene.sprites)
@@ -244,10 +258,11 @@ export function shotPictureKey(
   // moving grain makes every frame of a held picture another one
   h.value(!opts.plain && lookMovesWithFilm(look) ? (opts.filmFrame ?? Math.round(sceneFrame)) : null);
   const scenes = new Map<number, EvaluatedScene>();
+  const moves = movers(doc, shotSpan(doc, shot, opts.range));
   for (const at of pictureMoments(doc, sceneFrame, opts)) {
     const scene = evaluator.evaluate(at, { forRender: true, shot: shot.id });
     scenes.set(at, scene);
-    addScene(h, doc, scene, shot.camera);
+    addScene(h, doc, scene, shot.camera, moves);
   }
   return { key: h.digest(), scenes };
 }
