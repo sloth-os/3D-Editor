@@ -11,8 +11,12 @@ import {
   presentCut,
   restoreState,
   savedCuts,
+  takeBack,
   type OperatorContext,
 } from '../src/index';
+
+import { marksStand } from '../src/film/camera-mark';
+import { yardFilm } from './film-yard-fixture';
 
 /* Other cuts of a film over the same scene (docs/film-editing.md "Other cuts"). */
 
@@ -176,6 +180,18 @@ describe('another cut', () => {
     expect(warned.join()).toMatch(/cameras of these shots are gone from the scene: 2/);
   });
 
+  it('keeps the cameras it sees through when shots leave the film', () => {
+    run('film.cut_save', { name: 'Short' });
+    const { camera } = getShots(doc)[1]!;
+    const gone = { shots: ['2'], delete_cameras: true };
+    expect(run('desk.shot_remove', gone)).toMatchObject({ deleted_cameras: [] });
+    run('film.cut_use', { name: 'Short' });
+    expect(getShots(doc)[1]!.camera).toBe(camera);
+    expect(warned.join()).not.toMatch(/gone/);
+    run('film.cut_remove', { name: 'Main' });
+    expect(run('desk.shot_remove', gone)).toMatchObject({ deleted_cameras: [camera] });
+  });
+
   it('is one change, and stays when the project is restored to what it was before', () => {
     const before = SceneDoc.fromUpdate(doc.encodeState());
     run('film.cut_save', { name: 'Short' });
@@ -185,5 +201,51 @@ describe('another cut', () => {
     expect(order()).toEqual(['1 48', '2 48', '3 48']);
     expect(savedCuts(doc).map((c) => c.name)).toEqual(['Short']);
     expect(Object.keys(diffDocs(before, doc).keys.film?.set ?? {})).toEqual(['cut:short']);
+  });
+
+  it('keeps the marks of a camera in the cut aside, and in a shot that is taken back', () => {
+    const y = yardFilm('EXT. YARD - DAY\n\nANNA stands at the gate. BEN waits by the bench.\n');
+    for (const name of ['Anna', 'Ben']) y.actor(name);
+    for (const [name, from, to] of [
+      ['Before', 1, 48],
+      ['Take', 49, 240],
+    ] as const) {
+      y.ok('desk.shot_add', {
+        name,
+        frame_start: from,
+        frame_end: to,
+        subjects: ['Anna'],
+        from_view: { position: [0, -5, 1.5], target: [0, 0, 1.4], lens_mm: 35 },
+      });
+      y.ok('film.shot', { shot: name, scene: '1' });
+    }
+    y.ok('film.stage', {
+      scene: '1',
+      places: [
+        { who: 'Anna', at: [0, 0, 0], facing: 0 },
+        { who: 'Ben', at: [4, 0, 0], facing: 0 },
+      ],
+    });
+    y.ok('film.camera', {
+      shot: 'Take',
+      marks: [
+        { who: 'Anna', framing: 'medium' },
+        { time: 3, travel: 1, who: 'Ben', framing: 'medium' },
+      ],
+    });
+    const take = (d = y.doc) => getShots(d).find((s) => s.name === 'Take')!;
+    const good = SceneDoc.fromUpdate(y.doc.encodeState());
+    expect(marksStand(good, take(good))).toBe(true);
+    y.ok('film.cut_save', { name: 'Other' });
+    y.ok('film.shot_time', { shot: 'Before', by: 1 });
+    expect(marksStand(y.doc, take())).toBe(true);
+    y.ok('film.cut_use', { name: 'Other' });
+    expect(take().frame_start).toBe(73);
+    expect(marksStand(y.doc, take())).toBe(true);
+
+    y.ok('desk.shot_remove', { shots: ['Take'] });
+    y.doc.removeObject(take(good).camera!);
+    applyPatch(y.doc, takeBack(y.doc, good, { shots: ['Take'] }, (u) => SceneDoc.fromUpdate(u)).patch);
+    expect(marksStand(y.doc, take())).toBe(true);
   });
 });

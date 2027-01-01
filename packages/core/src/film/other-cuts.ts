@@ -1,8 +1,9 @@
 import { getShots, setShots } from '../desk/shots';
 import { SHOT_FILM_MAP, SceneDoc } from '../doc/scene-doc';
-import type { FilmSettings, MarkerData, StripData } from '../doc/film-types';
+import type { FilmSettings, MarkerData, ShotFilmData, StripData } from '../doc/film-types';
 import type { ShotData } from '../doc/types';
 import { cloneJson, jsonEqual } from '../util/json';
+import { cameraMark } from './camera-mark';
 import { filmTimeline } from './timeline';
 
 /*
@@ -41,6 +42,10 @@ export function savedCuts(doc: SceneDoc): SavedCut[] {
     .map(([, v]) => cloneJson(v) as SavedCut)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** The cameras that cuts put aside see through: taking a shot out of the film leaves these. */
+export const savedCameras = (doc: SceneDoc): string[] =>
+  savedCuts(doc).flatMap((c) => c.shots.flatMap((s) => s.camera ?? []));
 
 export const findCut = (doc: SceneDoc, name: string): SavedCut | null =>
   (cloneJson(doc.map('film').get(keyOf(name)) ?? null) as SavedCut | null) ?? null;
@@ -101,6 +106,41 @@ export function enterCut(doc: SceneDoc, cut: SavedCut): { cameras: string[]; sou
   return {
     cameras: cut.shots.filter((s) => s.camera && !doc.getObject(s.camera)).map((s) => s.name),
     sounds: cut.strips.filter((s) => s.sound && !sounds.has(s.sound)).map((s) => s.name),
+  };
+}
+
+/**
+ * How the cameras of the cuts put aside stand, before the program changes them for a reason of its own. What it
+ * returns is called after that: a camera that stood as it was placed still does, in these cuts too.
+ */
+export function savedCameraMarks(doc: SceneDoc): () => void {
+  const stood = savedCuts(doc).flatMap((cut) =>
+    cut.shots.flatMap((shot) => {
+      const plan = cut.shot_film[`${shot.id}:plan`] as ShotFilmData['plan'];
+      const marks = cut.shot_film[`${shot.id}:camera_marks`] as ShotFilmData['camera_marks'];
+      if (!plan?.camera && !marks) return [];
+      const now = cameraMark(doc, shot.camera);
+      const [placed, laid] = [!!now && plan?.camera === now, !!now && marks?.made === now];
+      return placed || laid ? [{ cut: cut.name, shot: shot.id, camera: shot.camera, now, placed, laid }] : [];
+    }),
+  );
+  return () => {
+    for (const cut of savedCuts(doc)) {
+      let changed = false;
+      for (const s of stood) {
+        const mark = s.cut === cut.name ? cameraMark(doc, s.camera) : null;
+        if (!mark || mark === s.now) continue;
+        const set = (key: string, field: 'camera' | 'made') => {
+          const was = cut.shot_film[`${s.shot}:${key}`] as object | null | undefined;
+          if (!was) return;
+          cut.shot_film[`${s.shot}:${key}`] = { ...was, [field]: mark };
+          changed = true;
+        };
+        if (s.placed) set('plan', 'camera');
+        if (s.laid) set('camera_marks', 'made');
+      }
+      if (changed) keepCut(doc, cut);
+    }
   };
 }
 

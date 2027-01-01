@@ -1,4 +1,4 @@
-import { changeSavedCuts } from './other-cuts';
+import { changeSavedCuts, savedCameraMarks } from './other-cuts';
 import { evaluateFCurve, keyframeHandle } from '../anim/fcurve';
 import { keyIndexAt, mapKeyTimes, SAME_KEY_FRAMES, settleHandles } from '../anim/keys';
 import { stripMark } from '../audio/picture/design';
@@ -494,6 +494,7 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       return s && stripMark(s) === d.mark;
     }),
   );
+  const aside = savedCameraMarks(doc);
   const out = change();
   for (const s of getShots(doc)) {
     if (placed.includes(s.id)) markCamera(doc, s);
@@ -521,6 +522,7 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       },
     });
   }
+  aside();
   return out;
 }
 

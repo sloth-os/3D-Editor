@@ -153,7 +153,7 @@ for (const [where, size] of Object.entries(SIZES))
     });
 
     test('tries another cut and goes back to the first', async ({ page }) => {
-      test.setTimeout(240_000);
+      test.setTimeout(90_000);
       const made = await page.request.post(`${PLAIN}/api/projects`, {
         data: { name: `Two cuts ${tag}`, empty: true },
       });

@@ -15,7 +15,7 @@ import type {
   ShotFilmData,
   StripData,
 } from '../doc/types';
-import { cameraMark, markCamera } from '../film/camera-mark';
+import { cameraMark, markCamera, marksStand } from '../film/camera-mark';
 import { movedPlan } from '../film/cut';
 import { freeStripChannel } from '../film/edit';
 import { keepingMarks, rippleFilm } from '../film/ripple';
@@ -844,6 +844,11 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
       addBlock(doc, 'markers', m.id, { ...b.record(m.id), frame: m.frame + by });
   }
   if (placed) markCamera(doc, entry);
+  const { camera_marks } = doc.getShotFilm(was.id);
+  if (camera_marks && marksStand(old, was))
+    doc.updateShotFilm(was.id, {
+      camera_marks: { ...camera_marks, made: cameraMark(doc, entry.camera) ?? '' },
+    });
 
   const together = getShots(doc).filter(
     (s) =>

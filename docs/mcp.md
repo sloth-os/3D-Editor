@@ -7,7 +7,7 @@ export files, and render stills and animations on the server. Every change syncs
 editors that have the project open. The agent shows up there as a peer named "AI agent (_client
 name_)", with its own selection.
 
-This page is the reference for the endpoint, its 58 tools, the related REST endpoints and the
+This page is the reference for the endpoint, its 59 tools, the related REST endpoints and the
 `scripts/mcp.mjs` client. For a task-oriented guide (workflow, recipes, render budgets, common
 errors, the example projects) see [agent-guide.md](agent-guide.md).
 
@@ -545,7 +545,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 521 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 525 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -665,9 +665,10 @@ Refused operator ids (failures too, with the `code` named here):
   command: 'run_operator', params: {operator, params}}. Use list_operators." The note's advice
   names the id it is for, unless the note is about one id that it names or that is the only
   suggestion and completes the unknown id, so it never reads as advice for the id the agent meant:
-  `wm.save` gets "Did you mean: wm.save_mainfile, wm.share? They are operators of the browser
-  editor's user interface (instead: nothing (the server stores projects) for wm.save_mainfile,
-  get_project for wm.share): a live editor runs them with …";
+  `wm.save` gets "Did you mean: wm.save_mainfile, wm.share, film.cut_save? …", and the note says
+  "wm.save_mainfile and wm.share are operators of the browser editor's user interface (instead:
+  nothing (the server stores projects) for wm.save_mainfile, get_project for wm.share): a live
+  editor runs them with …";
 - the operators of the browser editor's own user interface, `NOT_FOUND`: the web app registers
   them for itself (view navigation such as `view3d.view_all`, `view3d.view_axis`,
   `view3d.view_camera`, the `view3d.toggle_*` switches, `screen.animation_play`,

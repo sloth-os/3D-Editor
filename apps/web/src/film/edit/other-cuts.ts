@@ -33,11 +33,12 @@ export function cutsMenu(s: ProjectSession): MenuItem[] {
   const present = presentCut(s.doc);
   const aside = savedCuts(s.doc);
   return [
-    { label: present, checked: () => true, title: 'The cut that is in the film', enabled: () => false },
+    { title: 'Cuts of the film' },
+    { label: present, checked: () => true, shortcut: 'in the film', enabled: () => false },
     ...aside.map((c) => ({
       label: c.name,
       checked: () => false,
-      title: `${words(c.shots.length, c.seconds)}. The present cut is put aside under its name.`,
+      shortcut: words(c.shots.length, c.seconds),
       action: () => void run('film.cut_use', { name: c.name }, 'ui'),
     })),
     { sep: true as const },

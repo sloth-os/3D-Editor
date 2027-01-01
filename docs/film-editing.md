@@ -1032,13 +1032,15 @@ over: using a cut puts the present one aside first, under its own name.
   strips (sounds, titles, subtitles), and the markers. Approvals belong to the cut they were given
   in: they go aside and come back with it.
 - **All cuts share** the scene: cameras, people, acting, lamps, sets, sounds, script, and the
-  settings of the film. A camera that is moved in one cut is moved in all.
+  settings of the film. A camera that is moved in one cut is moved in all, and one that a cut put
+  aside sees through stays when its shot leaves the film.
 - **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
   aside as well: their shots show the same acting as before. An approved shot that gets another
   length by it is not approved any more. Other changes of scene time
   (`desk.brief_update`) move the cut in the film alone.
-- At most 20 cuts are put aside. Each takes a few kilobytes in the project, and they go along when
-  it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps those put aside since.
+- At most 20 cuts are put aside. Each takes about 100 KB in the project for a film of 34 shots, and
+  they go along when it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps
+  those put aside since.
 
 What is made, looked at and exported is the cut in the film. In the browser the cuts are a menu over
 the edit timeline ([film-interface.md](film-interface.md#the-edit-timeline)).
