@@ -11,5 +11,6 @@ export * from './measure';
 export * from './picture';
 export * from './presets';
 export * from './settings';
+export * from './shot-light';
 export * from './words';
 export * from './effort';

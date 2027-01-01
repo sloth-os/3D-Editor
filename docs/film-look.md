@@ -82,7 +82,9 @@ shows the same glow and grain as the final picture. The same film frame always g
 on every machine and in any order.
 
 `toon`, `outline` and `shafts` belong to a look too, but they need the scene and not only its
-picture: the renderer draws them before the finish (see "Drawn looks" and "Air").
+picture: the renderer draws them before the finish (see "Drawn looks" and "Air"). So do `sky_shade`
+and `contact_shade`. A change of these draws a film's pictures again; a change of anything else is
+laid over light that is kept ([film-export.md](film-export.md#pictures-that-are-kept)).
 
 ## Camera and light
 
@@ -390,6 +392,10 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   the ground. The options are `toon`, `ink` and `beams`, with `filmLight` only.
 - `shotEffort(doc, shotId, look)` is the `effort` that `look.describe` gives for a shot: what makes
   its frames slow, and which settings have no effect.
+- `renderShotLight(entry, shot, sceneFrame, options)` draws the light of a shot's picture in numbers
+  of 16 bits (`KeptLight`, with `keep` also distances and things), and `finishShotLight` lays the
+  look of the shot over it: together they are `renderShotPicture`. `lightToBytes` and
+  `lightFromBytes` write and read it.
 - `finishFilm(film, width, height, look, options)` finishes a scene-linear picture. `planFinish`
   gives the numbers and tables of each step for drawing on a graphics card.
 - `gradePicture(image, look, amount, filmFrame, { lut })` lays a look over a finished picture in

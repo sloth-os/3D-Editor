@@ -126,8 +126,9 @@ export interface FilmSeen {
   /** Pictures of the whole pick, and where to go on (null: all were drawn). */
   of: number;
   next: number | null;
-  /** Pictures of shots drawn and taken from the kept ones. */
+  /** Pictures of shots drawn, finished anew from kept light, and taken from the kept ones. */
   drawn: number;
+  regraded: number;
   kept: number;
   seconds: number;
   warnings: string[];
@@ -344,6 +345,7 @@ export class FilmService {
       of: all.length,
       next: end < all.length ? end : null,
       drawn: pictures.drawn,
+      regraded: pictures.regraded,
       kept: pictures.kept,
       seconds: seconds(t0),
       warnings,
@@ -359,11 +361,11 @@ export class FilmService {
     warnings: string[],
     call: CallOptions,
     t0: number,
-  ): Promise<{ frames: RawFrame[]; drawn: number; kept: number }> {
+  ): Promise<{ frames: RawFrame[]; drawn: number; regraded: number; kept: number }> {
     const { scene: snapshot } = target;
     const doc = this.renderer.docRef(target.id, snapshot);
     const store = await this.keptPictures(target.id);
-    const out = { frames: [] as RawFrame[], drawn: 0, kept: 0 };
+    const out = { frames: [] as RawFrame[], drawn: 0, regraded: 0, kept: 0 };
     const problems = new Set<string>();
     let deaths = 0;
     while (out.frames.length < looks.length) {
@@ -398,6 +400,7 @@ export class FilmService {
           write: (_i, img) => {
             out.frames.push({ width: img.width, height: img.height, data: img.data });
             out.drawn += img.drawn;
+            out.regraded += img.regraded;
             out.kept += img.kept;
             if (img.problem) problems.add(img.problem);
             call.onProgress?.(
@@ -416,8 +419,8 @@ export class FilmService {
       }
     }
     for (const p of problems) warnings.push(`pictures could not be kept for the next look: ${p}`);
-    this.ctx.metrics.filmPictures.inc({ source: 'drawn' }, out.drawn);
-    this.ctx.metrics.filmPictures.inc({ source: 'kept' }, out.kept);
+    for (const source of ['drawn', 'regraded', 'kept'] as const)
+      this.ctx.metrics.filmPictures.inc({ source }, out[source]);
     return out;
   }
 

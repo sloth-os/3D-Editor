@@ -12,9 +12,11 @@ import {
   type SoftwareAovName,
   type SoftwareRenderOptions,
 } from '../render';
-import { estimateFinishBytes, finishFilm, isPlainFinish, planFinish, type FinishOptions } from './finish';
+import { pooledFloat32 } from '../render/buffers';
+import { estimateFinishBytes, finishFilm, type FinishOptions } from './finish';
 import { lookLut } from './lut';
 import { completeLook } from './settings';
+import { filmOfLight, keepLight, keptLightBytes, type KeptLight } from './shot-light';
 
 /*
  * The picture of one shot of the film at one scene frame, finished: the scene as the shot shows it (its
@@ -196,16 +198,59 @@ export function displayOptions(doc: SceneDoc): Pick<FinishOptions, 'exposure' | 
   return { exposure: Math.pow(2, exposure ?? 0), view: view_transform };
 }
 
-/** Whether the camera of a shot can blur anything at a frame: its shutter is open, or its lens has a focus. */
-function blurs(doc: SceneDoc, shot: ShotRef, sceneFrame: number, opts: ShotPictureOptions): boolean {
-  if (opts.plain) return false;
-  return !!shutterOf(doc, sceneFrame, opts).shutter || focuses(doc, shot);
-}
-
 /** Whether the lens of a shot's camera has a focus (also when it is not known which camera it is). */
 function focuses(doc: SceneDoc, shot: Pick<ShotData, 'camera'>): boolean {
   const data = (shot.camera && doc.resolveObject(shot.camera)?.data) || null;
   return !data || !!doc.getCamera(data)?.dof_use;
+}
+
+/** What a look asks the renderer for, as one value: pictures of looks that agree in it have the same light. */
+export const drawnByLook = (look: LookSettings): object => drawnOptions(look);
+
+/** The passes that are kept with a picture's light. */
+const KEPT_PASSES: readonly SoftwareAovName[] = ['depth', 'samples'];
+
+/**
+ * The light of shot `shot` at `sceneFrame`, before its finish: what of a look the renderer draws itself is in
+ * it, everything else comes with `finishShotLight`. With `keep` also distances and things, which any
+ * later look may ask for.
+ */
+export function renderShotLight(
+  entry: ExportRenderDocument,
+  shot: ShotRef,
+  sceneFrame: number,
+  opts: ShotPictureOptions & { keep?: boolean },
+): KeptLight {
+  const { doc } = entry;
+  const image = renderShotLinear(entry, shot, sceneFrame, {
+    ...opts,
+    aovs: opts.keep ? [...KEPT_PASSES] : undefined,
+  });
+  return keepLight(image, (id) => doc.getObject(id)?.name ?? id);
+}
+
+/** Finishes the light of a shot's picture with its look: opaque display pixels. */
+export function finishShotLight(
+  entry: ExportRenderDocument,
+  shot: ShotRef,
+  sceneFrame: number,
+  light: KeptLight,
+  opts: Pick<ShotPictureOptions, 'plain' | 'filmFrame'> = {},
+): RenderedImage {
+  const { doc } = entry;
+  const { width, height } = light;
+  const look = finalLook(doc, shot.id);
+  const film = filmOfLight(light, pooledFloat32('film', width * height * 4));
+  return {
+    width,
+    height,
+    data: finishFilm(film, width, height, look, {
+      filmFrame: opts.filmFrame ?? Math.round(sceneFrame),
+      lut: lookLut(doc, look),
+      plain: opts.plain,
+      ...displayOptions(doc),
+    }),
+  };
 }
 
 /** Renders shot `shot` at `sceneFrame` (which may be fractional): opaque display pixels. */
@@ -215,23 +260,7 @@ export function renderShotPicture(
   sceneFrame: number,
   opts: ShotPictureOptions,
 ): RenderedImage {
-  const { doc } = entry;
-  const { width, height } = opts;
-  const look = finalLook(doc, shot.id);
-  const finish: FinishOptions = {
-    filmFrame: opts.filmFrame ?? Math.round(sceneFrame),
-    lut: lookLut(doc, look),
-    plain: opts.plain,
-  };
-  const plan = planFinish(look, width, height, finish);
-  if (isPlainFinish(plan) && plan.exposure === 1 && !beams(doc, look) && !blurs(doc, shot, sceneFrame, opts))
-    return renderShot(entry, shot, sceneFrame, opts, {});
-  const { film } = renderShotLinear(entry, shot, sceneFrame, opts);
-  return {
-    width,
-    height,
-    data: finishFilm(film!, width, height, look, { ...finish, ...displayOptions(doc) }),
-  };
+  return finishShotLight(entry, shot, sceneFrame, renderShotLight(entry, shot, sceneFrame, opts), opts);
 }
 
 /**
@@ -243,22 +272,21 @@ export function estimateShotPictureBytes(
   shotId: string,
   opts: Pick<ShotPictureOptions, 'width' | 'height' | 'quality'> & { aovs?: SoftwareAovName[] },
 ): number {
-  const { width, height, aovs } = opts;
+  // (a picture whose light is kept comes with its distances and things)
+  const { width, height, aovs = [...KEPT_PASSES] } = opts;
   const look = finalLook(doc, shotId);
-  const plan = planFinish(look, width, height, { lut: lookLut(doc, look) });
   const render = { ...qualityOptions(opts), ...drawnOptions(look), beams: beams(doc, look) ? 1 : 0, aovs };
   const view = shotScene(doc, shotId);
   const textures = estimateTextureBytes(doc, { maps: true, seen: (o) => !view?.hides(o) });
   const shutter = shutterOf(doc, 0, opts).shutter;
   const lensBlur = focuses(doc, { camera: getShots(doc).find((s) => s.id === shotId)?.camera ?? null });
-  if (isPlainFinish(plan) && plan.exposure === 1 && !render.beams && !shutter && !lensBlur && !aovs)
-    return textures + estimateRenderBufferBytes(render, doc);
   return (
     textures +
     estimateRenderBufferBytes(
       { ...render, linear: true, shutter, ways: opening(doc, 0).shutter, lensBlur },
       doc,
     ) +
+    keptLightBytes(width, height) +
     estimateFinishBytes(look, width, height)
   );
 }
