@@ -7,7 +7,7 @@ export files, and render stills and animations on the server. Every change syncs
 editors that have the project open. The agent shows up there as a peer named "AI agent (_client
 name_)", with its own selection.
 
-This page is the reference for the endpoint, its 58 tools, the related REST endpoints and the
+This page is the reference for the endpoint, its 59 tools, the related REST endpoints and the
 `scripts/mcp.mjs` client. For a task-oriented guide (workflow, recipes, render budgets, common
 errors, the example projects) see [agent-guide.md](agent-guide.md).
 
@@ -201,6 +201,7 @@ for long renders. The server's own waits for a browser editor outside path traci
 | Briefs           | `desk_stage_brief`, `desk_shot_results`                                                                                    |
 | Desk states      | `desk_state_export`, `desk_state_import`                                                                                   |
 | Library          | `library_list`, `library_add`, `library_save`, `library_remove`                                                            |
+| Versions         | `project_history`                                                                                                          |
 | Film             | `film_overview`, `film_frames`, `film_listen`, `film_check`, `film_library`, `media_import`, `film_export`, `film_publish` |
 
 Every tool that changes the document is **one undo step** (`batch` included; `delete_project`
@@ -544,7 +545,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 521 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 525 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -664,9 +665,10 @@ Refused operator ids (failures too, with the `code` named here):
   command: 'run_operator', params: {operator, params}}. Use list_operators." The note's advice
   names the id it is for, unless the note is about one id that it names or that is the only
   suggestion and completes the unknown id, so it never reads as advice for the id the agent meant:
-  `wm.save` gets "Did you mean: wm.save_mainfile, wm.share? They are operators of the browser
-  editor's user interface (instead: nothing (the server stores projects) for wm.save_mainfile,
-  get_project for wm.share): a live editor runs them with …";
+  `wm.save` gets "Did you mean: wm.save_mainfile, wm.share, film.cut_save? …", and the note says
+  "wm.save_mainfile and wm.share are operators of the browser editor's user interface (instead:
+  nothing (the server stores projects) for wm.save_mainfile, get_project for wm.share): a live
+  editor runs them with …";
 - the operators of the browser editor's own user interface, `NOT_FOUND`: the web app registers
   them for itself (view navigation such as `view3d.view_all`, `view3d.view_axis`,
   `view3d.view_camera`, the `view3d.toggle_*` switches, `screen.animation_play`,
@@ -1751,6 +1753,27 @@ can be brought up to date: with `update` the object keeps its place, its keys an
 what it is made of is replaced. Without `item` or `from`, the new version is read from where the
 object was brought in from. Removing an item cannot be undone; films keep what they took.
 
+#### Earlier versions
+
+What a project was before ([storage-and-sync.md](storage-and-sync.md#versions)). The server keeps
+states by itself: before an agent's first change, before an operator that deletes or replaces much,
+every 15 minutes of work, at approvals, exports and publishings. `undo` takes back your own last
+steps; this brings back what anybody lost, also yesterday.
+
+| Tool                           | Arguments                                                                                                                       | Answer                                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `project_history` `do: "list"` | `project`, `query`, `limit` (1–500, default 30)                                                                                 | `states[]`: `state` (its id), `time`, `name`, `why`, `who`, `shots`, `seconds`, `objects`; `more` |
+| `do: "save"`                   | `name`                                                                                                                          | `kept`                                                                                            |
+| `do: "compare"`                | `state`, `with` (a later state; default: the project as it is)                                                                  | `differences` (in words), `otherwise`, `gone`, `added` (shots), `things_gone`                     |
+| `do: "take"`                   | `state`; `things` (people, sets, props: names, ids or `KIND:name`), `shots`, or both (only what these things do in these shots) | `taken_back`, `replaced`, `still_otherwise`, `before`                                             |
+| `do: "restore"`                | `state`; `approved: true` also where approved shots were otherwise                                                              | `changed`, `still_otherwise`, `approvals_gone`, `before`                                          |
+| `do: "open"`                   | `state`, `name`                                                                                                                 | `project`, `name`, `url`: a project of its own                                                    |
+
+`state` is an id, a name or `last`. Taking and restoring are one undo step of the agent, and
+`before` is the state kept right before them. Nothing goes into an approved shot:
+`film.approve {shots, remove: true}` first. [`film_frames`](#film) with `state` draws the film as it
+was.
+
 #### Briefs
 
 | Tool                | Arguments                                                                                                                                                  | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1874,16 +1897,16 @@ An animated film is made with operators (`film.*`, `character.*`, `set.*`, `acti
 with them: know how far it is, see it, hear it, find what there is, bring files in and hand the film
 over. [Making an animated short](agent-guide.md#making-an-animated-short) shows them at work.
 
-| Tool            | Arguments                                                                                                                                                                                                                | Returns                                                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                                     | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
-| `film_frames`   | `project`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `notes` (false), `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
-| `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                                             | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
-| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `motion` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                               | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
-| `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                                           | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
-| `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                                           | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
-| `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                                              | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
-| `film_publish`  | `export`, `publish` (true), `name`, `version`, `note`                                                                                                                                                                    | `published {name, version, note, at}`, `files[]` with download links                                                                                                          |
+| Tool            | Arguments                                                                                                                                                                                                                         | Returns                                                                                                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                                              | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
+| `film_frames`   | `project`, `state`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `notes` (false), `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
+| `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                                                      | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
+| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `motion` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                                        | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
+| `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                                                    | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
+| `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                                                    | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
+| `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                                                       | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
+| `film_publish`  | `export`, `publish` (true), `name`, `version`, `note`                                                                                                                                                                             | `published {name, version, note, at}`, `files[]` with download links                                                                                                          |
 
 A moment is a film frame (a number, counted from 0) or a time as text: `"12.5"` seconds, `"1:04.5"`,
 or the timecode `"00:01:04:12"`.
@@ -1896,6 +1919,8 @@ or the timecode `"00:01:04:12"`.
   know stands in angle brackets (`"<title>"`). `step` gives the calls of another step. Under the
   table stand the open notes of a review, with their ids. The resource `project://{id}/film` is the
   same table.
+- **`film_frames`** with `state` draws the film as it was in an [earlier
+  version](#earlier-versions).
 - **`film_frames`** draws what an export would show, with titles, transitions, looks and burnt-in
   subtitles. Without a choice it is the middle of every shot. As a sheet the pictures are quick
   drafts (`quality`), at most 48 and 24 unless `limit` asks for more, the sheet at most 1,568 pixels

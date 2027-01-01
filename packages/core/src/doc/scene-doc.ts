@@ -1384,7 +1384,10 @@ export class SceneDoc {
 
   /** The film's settings, with the defaults of what is not stored (also inside look, mix and cast). */
   getFilm(): FilmSettings {
-    const f = this.readBlock(this.map('film'), defaultFilmSettings())!;
+    const f = defaultFilmSettings();
+    // (cuts that are put aside lie beside the settings: film/other-cuts.ts)
+    for (const [k, v] of this.map('film').entries())
+      if (!k.startsWith('cut:')) (f as unknown as Record<string, unknown>)[k] = cloneJson(v);
     const mix = defaultMix();
     f.look = { ...defaultLook(), ...f.look };
     f.mix = { ...mix, ...f.mix, gain_db: { ...mix.gain_db, ...f.mix?.gain_db } };

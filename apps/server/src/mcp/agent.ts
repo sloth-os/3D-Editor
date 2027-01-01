@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as Y from 'yjs';
 import {
+  applyPatch,
+  replacesMuch,
+  type DocPatch,
   colorForName,
   createEditorState,
   isValidProjectId,
@@ -94,6 +97,8 @@ export interface AgentDeps {
   log: Log;
   /** Limits of the undo history of each agent and project (see {@link AgentHistory}). */
   history?: Partial<HistoryLimits>;
+  /** Keeps a project as it is at this moment (history/keeper.ts). */
+  keep?: (room: Room, why: string) => void;
 }
 
 /**
@@ -342,6 +347,8 @@ export class AgentProject {
     const refused = toolOnlyOperator(operator);
     if (refused) return { ok: false, error: refused, reports: [], durationMs: 0, params };
     this.room.touch();
+    if (replacesMuch(operator, params, this.room.scene, this.state.selectedIds))
+      this.deps.keep?.(this.room, `before ${operator}`);
     const res = this.deps.registry.run<T>(
       { ...this.context(), ...(attached ? { attached } : {}) },
       operator,
@@ -371,6 +378,13 @@ export class AgentProject {
       this.undo.captureTimeout = prev;
       this.undo.stopCapturing();
     }
+  }
+
+  /** Writes the difference to another state (core history/patch.ts) as one undo step. */
+  applyPatch(patch: DocPatch): void {
+    this.room.touch();
+    this.step(() => applyPatch(this.room.scene, patch, this.session.origin));
+    this.syncSelection();
   }
 
   /** Applies direct document edits as the agent (tracked by its undo manager). */
@@ -413,6 +427,7 @@ export class AgentProject {
   publishPresence(force = false): void {
     if (!this.alive || this.session.away) return;
     const state = this.presenceState();
+    this.room.agentNames.set(this.session.origin.session, state.user.name);
     const key = JSON.stringify(state);
     if (!force && key === this.lastPresence) return;
     this.lastPresence = key;

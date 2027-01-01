@@ -960,6 +960,9 @@ timecode.
   flat colours, looks over the edit and markers at the playhead. **Sound…** searches the sounds the
   editor can make and plays them before one is laid in; **Sound file…**, or a file dropped on the
   timeline, imports one.
+- The button with the name of the cut (**Main**) lists the [other cuts](film-editing.md#other-cuts)
+  over the same scene. **New Cut from This One…** puts this one aside and goes on with a copy; a
+  click on another name brings that one into the film. **Remove** takes one away.
 - The right button, or a finger held down, opens the menu of what is there: transitions, speed,
   holds, mute, lock, level points.
 - Each drag is one operator ([film-editing.md](film-editing.md)) and one undo step when it is

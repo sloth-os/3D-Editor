@@ -720,6 +720,10 @@ class MainThread implements RenderThread {
         return this.engine.filmSheet(req.frames, req.labels, req.options);
       case 'library':
         return this.engine.library(req.doc, req.work);
+      case 'history':
+        return this.engine.history(req.doc, req.work);
+      case 'history-state':
+        return this.engine.history(null, req.work);
       case 'project-open':
         return openProjectFile(req.file);
       case 'film-ask':

@@ -26,6 +26,7 @@ export * from './clips';
 export * from './character';
 export * from './fx';
 export * from './library';
+export * from './history';
 export * from './look';
 export * from './sets';
 export * from './paint';

@@ -97,6 +97,7 @@ import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { whileStill } from '../eval/still';
 import { movingMarks } from '../film/camera-mark';
+import { savedCameras } from '../film/other-cuts';
 import { keepApproved } from '../film/settled';
 import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
@@ -2692,7 +2693,7 @@ function shotRemove(ctx: OperatorContext, p: { shots: string[]; delete_cameras: 
   setShots(doc, kept);
   const deleted: string[] = [];
   if (p.delete_cameras) {
-    const still = new Set(kept.map((s) => s.camera).filter((c): c is string => !!c));
+    const still = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
     for (const s of removed)
       if (s.camera && !still.has(s.camera) && !deleted.includes(s.camera)) deleted.push(s.camera);
     doc.removeObjects(deleted);
@@ -2991,7 +2992,7 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
       id: 'desk.shot_remove',
       label: 'Remove Shots',
       description:
-        'Remove shots from the cut; with delete_cameras their cameras too (a camera another shot uses stays). ' +
+        'Remove shots from the cut; with delete_cameras their cameras too (one that another shot or a cut put aside uses stays). ' +
         'Returns the removed shots.',
       category: 'Desk',
       poll: pollObjectMode,

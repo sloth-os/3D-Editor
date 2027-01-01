@@ -20,6 +20,7 @@ import { registerSystemRoutes } from './api/system';
 import { registerOtlpRoutes } from './api/otlp';
 import { registerFilmRoutes } from './api/film';
 import { registerVideoExportRoutes } from './api/video-exports';
+import { registerHistoryRoutes } from './api/history';
 import { registerLibraryRoutes } from './api/library';
 import { registerStoreRoutes } from './api/store';
 import { closeServerServices, createServerServices, type ServerServices } from './services';
@@ -281,6 +282,7 @@ export async function createApp(config: ServerConfig, opts: AppOptions = {}): Pr
   registerFilmRoutes(app, services, rooms);
   registerStoreRoutes(app, services);
   await registerLibraryRoutes(app, services, rooms);
+  registerHistoryRoutes(app, services, rooms);
   app.get('/sync/:projectId', async (_request, reply) =>
     reply
       .code(426)

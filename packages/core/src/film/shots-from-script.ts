@@ -6,6 +6,7 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { giveTime, partWay, planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
+import { savedCameras } from './other-cuts';
 import { clearActing, performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
@@ -104,7 +105,7 @@ export function removeFilmShots(doc: SceneDoc, ids: ReadonlySet<string>): { shot
   const all = getShots(doc);
   const gone = all.filter((s) => ids.has(s.id));
   const kept = all.filter((s) => !ids.has(s.id));
-  const used = new Set(kept.map((s) => s.camera));
+  const used = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
   setShots(doc, kept);
   doc.removeObjects([...new Set(gone.map((s) => s.camera).filter((c): c is string => !!c && !used.has(c)))]);
   let strips = 0;
