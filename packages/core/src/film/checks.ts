@@ -21,6 +21,7 @@ import { motionSteps, type FilmMotionCode } from './motion-findings';
 import type { FilmSeenCode } from './seen';
 import { listed } from './params';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
+import { marksOutdated } from './camera-marks';
 import { outdatedActing, scenesWithoutActing } from './perform';
 import { faultWords } from './perform-stage';
 import { outdatedStagings } from './staging';
@@ -66,6 +67,7 @@ export const FILM_ISSUE_SEVERITY = {
   swing_outdated: 'warning',
   swing_missing: 'info',
   left_behind: 'warning',
+  marks_outdated: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
   sound_missing: 'error',
@@ -199,6 +201,9 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   const settings = doc.getFilm();
   const script = o.breakdown ?? filmBreakdown(doc);
   const all = getShots(doc);
+  let read: DeskScene | null = null;
+  /** The scene as the desk reads it, made once. */
+  const deskScene = (): DeskScene => (read ??= new DeskScene(doc));
   const add = (
     code: FilmIssueCode,
     message: string,
@@ -226,6 +231,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     checkSwings();
   }
   if (o.motion) out.push(...runThrough(motionSteps(doc, { scenes: o.scenes, shots: o.shots })));
+  checkMarks();
   checkStrips();
   checkWhole();
 
@@ -709,8 +715,66 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     return comes && goes ? 'passes through' : comes ? 'comes into' : 'goes out of';
   }
 
+  /** The scene frames a shot's camera rests at each of its marks. */
+  function rests(f: FilmShot): [number, number][] {
+    const { marks } = f.film.camera_marks!;
+    const { frame_start: first, frame_end: last } = f.shot;
+    const within = (at: number): number => Math.min(last, Math.max(first, first + Math.round(at)));
+    return marks.map((m, i) => [within(m.to), marks[i + 1] ? within(marks[i + 1].from) : last]);
+  }
+
+  /** Whether somebody, or a thing, is seen for most of some frames. */
+  function seenFor(s: ShotData, id: string, [a, b]: readonly [number, number]): boolean {
+    const looks = [a, Math.round((a + b) / 2), b].filter(
+      (f) =>
+        subjectInFrame(deskScene(), s.camera!, id, f) !== false &&
+        !(deskScene().isActor(id) && subjectBehind(deskScene(), s.camera!, id, f)),
+    );
+    return looks.length > 1;
+  }
+
+  /**
+   * Cameras with marks that no longer fit where the people are, or when they speak; and whoever a mark is on and is
+   * not seen while the camera rests there.
+   */
+  function checkMarks(): void {
+    const marked = film.shots.filter((f) => f.film.camera_marks && f.shot.camera);
+    if (!marked.length) return;
+    const strips = filmStrips(doc, film);
+    for (const f of marked) {
+      const filmFrame = (frame: number): number =>
+        f.start + Math.round((frame - f.shot.frame_start) / f.speed);
+      for (const [i, rest] of rests(f).entries()) {
+        const id = f.film.camera_marks!.marks[i].saw?.object;
+        if (!id || !doc.has('objects', id) || seenFor(f.shot, id, rest)) continue;
+        out.push({
+          code: 'subject_out_of_frame',
+          severity: 'error',
+          shot: f.shot.id,
+          strip: null,
+          frame: filmFrame(rest[0]),
+          message:
+            `${doc.getObject(id)!.name} is not seen at mark ${i + 1} of shot ${f.shot.name} ` +
+            `(${secondsOf(filmFrame(rest[0]) - f.start, fps)} to ${secondsOf(filmFrame(rest[1]) - f.start, fps)} into it)`,
+          fix: 'Let the camera turn or go with them there ("then": "TURN" or "FOLLOW"), or give that mark another side',
+        });
+      }
+      const why = marksOutdated(doc, deskScene(), f, strips);
+      if (!why) continue;
+      add(
+        'marks_outdated',
+        `The camera of shot ${f.shot.name} goes through marks laid before something changed: ${why.text}`,
+        why.gone
+          ? 'Give its marks anew with film.camera {shot, marks}'
+          : `film.camera {"shot": "${f.shot.name}", "marks": "AGAIN"} lays them by what is there now`,
+        { shot: f.shot.id, frame: filmFrame(why.frame) },
+        why.gone ? undefined : filmCall('film.camera', { shot: f.shot.id, marks: 'AGAIN' }),
+      );
+    }
+  }
+
   function checkDesk(): void {
-    const scene = new DeskScene(doc);
+    const scene = deskScene();
     const groups = new Map<string, ShotData[]>();
     for (const f of film.shots) {
       const list = groups.get(f.film.scene) ?? [];
@@ -734,6 +798,10 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         if (i.code === 'subject_out_of_frame' || i.code === 'subject_blocked') {
           const s = seen.find((x) => x.id === i.shot);
           const [id] = i.objects;
+          // a camera that goes through marks shows one after the other; whom its marks are on, checkMarks tells
+          const marked = film.shots.find((f) => f.shot.id === i.shot && f.film.camera_marks);
+          if (marked?.film.camera_marks!.marks.some((m) => m.saw?.object === id)) continue;
+          if (marked && rests(marked).some((r) => seenFor(marked.shot, id, r))) continue;
           const way = s && scene.isActor(id) ? comesOrGoes(scene, s, id) : null;
           if (s && way) {
             add(

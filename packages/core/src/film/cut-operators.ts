@@ -85,7 +85,7 @@ const trimOp = defineOperator({
       for (const x of cut.shots) {
         const now = r.shots.find((y) => y.shot.id === x.shot.id)!;
         const patch = movedPlan(x.film, x.shot.frame_start - now.shot.frame_start);
-        if (patch.plan) doc.updateShotFilm(x.shot.id, patch);
+        if (Object.keys(patch).length) doc.updateShotFilm(x.shot.id, patch);
       }
       const strips = stripsAfterTrim(
         doc.listStrips().filter((s) => !s.lock),

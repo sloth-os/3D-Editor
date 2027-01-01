@@ -178,14 +178,14 @@ export function* staleSwings(
     const [a, b] = ends.get(key) ?? [Infinity, -Infinity];
     ends.set(key, [Math.min(a, s.strip.frame_start), Math.max(b, s.strip.frame_end)]);
   }
-  /** Whether a scene is longer now, or lies elsewhere, than what swings in it. */
+  /** Whether more of a scene can be seen now, or it lies elsewhere, than what swings in it. */
   const timed = (s: FollowStrip): number | null => {
     const n = s.source.scene;
     if (n === undefined) return null;
     const span = spans.get(n);
     if (!span) return s.strip.frame_start;
     const [a, b] = ends.get(`${n}/${s.object.id}`)!;
-    return a > span.from ? span.from : b < span.to + 1 ? b : null;
+    return a > span.seen[0] ? span.from : b < span.seen[1] + 1 ? b : null;
   };
   const out: StaleFollow[] = [];
   const rest: FollowStrip[] = [];

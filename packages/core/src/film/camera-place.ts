@@ -12,6 +12,7 @@ import {
   inTheOpen,
 } from '../desk/solver';
 import { freeAmount } from '../desk/free-view';
+import { movingFrames } from '../desk/moving';
 import { hiddenBehind } from '../desk/stand';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, DeskFraming, Keyframe, ShotData } from '../doc/types';
@@ -274,6 +275,7 @@ function keyCamera(
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     amount: strength,
+    moving: movingFrames(doc, s),
     seed: s.id,
     subjects: s.subjects,
     start: pose,

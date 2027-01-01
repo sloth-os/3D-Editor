@@ -1247,8 +1247,10 @@ stage('music', async () => {
     ],
   });
   tell(`  ${JSON.stringify(r).slice(0, 1500)}`);
-  // (the encoder of the finished file adds up to 1.2 dB to the peaks)
-  await op('sound.mix_settings', { loudness: -16, peak: -2, music: 1.5, effects: 1.5, ambience: 1 });
+  // a quiet film: every bus is raised, for the mix as a whole goes up by 8 dB at most; the encoder of the finished
+  // file adds up to 1.2 dB to the peaks
+  const raised = { dialogue: 2, music: 3.5, effects: 3.5, ambience: 3 };
+  await op('sound.mix_settings', { loudness: -16, peak: -2, ...raised });
 });
 
 stage('finished', async () => {

@@ -5,6 +5,7 @@ import { findShotIndex, getDeskSettings, getShots } from './shots';
 import { DeskScene } from './layout';
 import { GOES_M, lineSide, mirrorPoint, shotSamples, type LinePoints } from './solver';
 import { applyCameraMove, cameraHolds, viewTarget, type CameraPose } from './moves';
+import { movingFrames, shotPace } from './moving';
 import { layoutView, planAgreement } from './plan';
 import { isFilm } from '../sets/space';
 
@@ -403,6 +404,8 @@ export function enforceLine(
     applyCameraMove(doc, s.camera!, s.move, {
       frame_start: s.frame_start,
       frame_end: s.frame_end,
+      amount: shotPace(scene, s),
+      moving: movingFrames(doc, s),
       seed: s.id,
       subjects: s.subjects,
       start: pose,

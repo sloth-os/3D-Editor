@@ -289,7 +289,10 @@ default):
 | `rack_focus`                        | depth of field on, focus near → far over the middle third                          |
 
 A camera keeps its roll (a dutch angle) through its moves, and a move on a camera that another
-shot also uses keeps that shot's first and last view.
+shot also uses keeps that shot's first and last view. In a [film](film-editing.md) a move is slower
+and the camera rests before and after it
+([shots from the script](film-editing.md#shots-from-the-script)); `frame_start` and `frame_end` of
+`desk.camera_move` say when it moves in any project, and the camera holds outside of them.
 
 ### Continuity checks
 
