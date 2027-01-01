@@ -786,7 +786,7 @@ function coastPaints(
     { token: 'sand', mask: (x, y) => o.sand(x, y) },
     { token: 'path', mask: (x, y) => 0.9 * smoothstep(0.35, -0.3, site.toWay(x, y, ['path', 'road'])) },
     { token: 'stone_b', mask: (x, y, z) => wet(x, y, z) * (1 - 0.75 * o.sand(x, y)) },
-    { token: 'bank', mask: (x, y, z) => 0.62 * wet(x, y, z) * o.sand(x, y) },
+    { token: 'bank', cover: 'ground_sand', mask: (x, y, z) => 0.62 * wet(x, y, z) * o.sand(x, y) },
   ];
 }
 

@@ -133,6 +133,13 @@ describe('kinds of sets', () => {
     expect(share('ground_stone', (i) => dry(i) && up(i) > 0.97)).toBeLessThan(0.1);
     // what the open ground is made of anyway is no cover, and snow lies on paths too
     expect(ground('DESERT').s.slots).not.toContain('ground_sand');
+    // wet sand is sand
+    const beach = ground('COAST', { variant: 'BEACH' });
+    const shore = (i: number) => {
+      const z = beach.s.faces[i].map((v) => beach.s.positions[v * 3 + 2]);
+      return Math.min(...z) > -0.2 && Math.max(...z) < 0.4;
+    };
+    expect(beach.share('ground_earth', shore)).toBeLessThan(0.05);
     expect(ground('CAVE').s.slots).not.toContain('ground_stone');
     expect(ground('FOREST', { season: 'WINTER' }).s.slots).not.toContain('ground_earth');
     expect(ground('FOREST').share('ground_earth')).toBeGreaterThan(0.01);

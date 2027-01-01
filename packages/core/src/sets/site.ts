@@ -2,7 +2,7 @@ import type { Vec2 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
 import { Rng, hash32 } from '../generate/random';
-import { coverOf } from './ground-stuff';
+import { coverOf, type GroundSlot } from './ground-stuff';
 import type { SetSurface, SetWay } from './types';
 
 /*
@@ -275,6 +275,8 @@ export interface SiteOptions {
 /** A colour painted on the ground: where and how strongly (0..1), the last one on top. */
 export interface GroundPaint {
   token: string;
+  /** What the land is there, when the name of the colour does not say it. */
+  cover?: GroundSlot;
   mask: (x: number, y: number, z: number, slope: number) => number;
 }
 
@@ -581,7 +583,7 @@ export class Site {
     const base: [number, number, number] = [1e-4, 1e-4, 1e-4];
     for (const c of colors) for (let k = 0; k < 3; k++) base[k] = Math.max(base[k], c[k]);
     // (the first paint is the open ground, whatever its colour is called)
-    const covers = o.paints.map((p, q) => (q === 0 ? 'ground' : coverOf(p.token)));
+    const covers = o.paints.map((p, q) => (q === 0 ? 'ground' : (p.cover ?? coverOf(p.token))));
     const slots = [...new Set(covers)];
     const slotOf = covers.map((c) => slots.indexOf(c));
     const shares = new Float32Array(W * H * slots.length);
