@@ -29,10 +29,12 @@ What every tool keeps:
   in.
 - **Materials, shading, seams, sharp edges, creases and vertex colours** go to the parts.
 - **Weights and shape keys** follow: a new vertex takes the mean of those it lies between, so a
-  sleeve that is cut bends as before. This holds for Loop Cut, Subdivide and Bevel as well.
+  sleeve that is cut bends as before. This holds for Loop Cut, Subdivide, Bevel and Separate as
+  well. A shape key keeps its distance to a vertex that a tool moves.
 
 What cannot be done is refused with the reason, and the mesh stays as it was. Answers count the
-elements and what is selected, and `warnings` names what was left out.
+elements and what is selected, tools that move say how many vertices went and how far
+(`moved_vertices`, `farthest` in metres), and `warnings` names what was left out.
 
 ## An example: an arched window
 
@@ -83,7 +85,7 @@ the inner face, then `mesh.extrude_region_move` and `mesh.inset` in turns, inwar
 
 | Tool                     | Parameters                                                                    | What it does                                                                                                                                                                                                                                                                                                     |
 | ------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mesh.bisect`            | `plane_co`, `plane_no`, `use_fill`, `clear_inner`, `clear_outer`, `threshold` | Cuts the selected faces, or all, with a plane. Clears the side behind (`clear_inner`) or before it; `use_fill` closes the opening, also a ring (a pipe) and several openings. Vertices nearer than `threshold` are on the plane                                                                                  |
+| `mesh.bisect`            | `plane_co`, `plane_no`, `use_fill`, `clear_inner`, `clear_outer`, `threshold` | Cuts the selected faces, or all, with a plane. Clears the side behind (`clear_inner`) or before it; `use_fill` closes the opening, also a ring (a pipe) and several openings; when no side is cleared it leaves a wall inside, with a warning. Vertices nearer than `threshold` are on the plane                 |
 | `mesh.knife_cut`         | `points`, `cyclic`, `eye`, `direction`, `through`, `only_selected`, `snap`    | Cuts along a line of points. Seen from the point `eye` or along `direction` it cuts what is seen first, with `through` everything behind it too. Without either the points lie on the surface and the line runs straight over it, round edges as well. Points nearer than `snap` to a corner or an edge go to it |
 | `mesh.knife_project`     | `cutter`, `eye`, `direction`, `cut_through`                                   | Cuts with the outline of another object: a circle, a text, the outline of a body                                                                                                                                                                                                                                 |
 | `mesh.vert_connect`      |                                                                               | Joins the selected corners of each face                                                                                                                                                                                                                                                                          |
@@ -110,16 +112,16 @@ it. `use_clamp` stops at the next edge.
 
 ## Opening
 
-| Tool                  | Parameters      | What it does                                                                                                                                               |
-| --------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mesh.rip_move`       | `value`, `side` | Opens the surface along the selected edges and moves the border on one side (V): cracks, lips, slits. `side` is the direction of the side that comes loose |
-| `mesh.edge_split`     |                 | Both sides of the selected edges get borders of their own in the same place                                                                                |
-| `mesh.split`          |                 | Loosens the selected faces from the rest, in place                                                                                                         |
-| `mesh.separate`       | `type`          | Makes the selection, each material or each loose part an object of its own                                                                                 |
-| `mesh.delete`         | `type`          | Removes `VERT`, `EDGE`, `FACE`, `EDGE_FACE` or `ONLY_FACE`                                                                                                 |
-| `mesh.dissolve_verts` |                 | Removes vertices, the faces around them become one                                                                                                         |
-| `mesh.dissolve_edges` | `use_verts`     | Removes edges, the faces beside them become one                                                                                                            |
-| `mesh.dissolve_faces` | `use_verts`     | Makes one face of each connected group                                                                                                                     |
+| Tool                  | Parameters      | What it does                                                                                                                                                                                        |
+| --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mesh.rip_move`       | `value`, `side` | Opens the surface along the selected edges and moves the border on one side (V): cracks, lips, slits. `side` is the direction of the side that comes loose                                          |
+| `mesh.edge_split`     |                 | Both sides of the selected edges get borders of their own in the same place                                                                                                                         |
+| `mesh.split`          |                 | Loosens the selected faces from the rest, in place                                                                                                                                                  |
+| `mesh.separate`       | `type`          | Makes the selection, each material or each loose part an object of its own, with its weights, shape keys and modifiers: a lid that fits its pot is a bisect, a box around the upper faces, and this |
+| `mesh.delete`         | `type`          | Removes `VERT`, `EDGE`, `FACE`, `EDGE_FACE` or `ONLY_FACE`                                                                                                                                          |
+| `mesh.dissolve_verts` |                 | Removes vertices, the faces around them become one                                                                                                                                                  |
+| `mesh.dissolve_edges` | `use_verts`     | Removes edges, the faces beside them become one                                                                                                                                                     |
+| `mesh.dissolve_faces` | `use_verts`     | Makes one face of each connected group                                                                                                                                                              |
 
 ## Building
 
@@ -128,13 +130,13 @@ it. `use_clamp` stops at the next edge.
 | `mesh.extrude_region_move`                                                         | `value`                                                                          | Pulls the selected region out. A sheet that stands alone gets walls and no bottom: close it with `mesh.fill_grid`                                                                                                                                                     |
 | `mesh.extrude_region_shrink_fatten`                                                | `value`, `use_even_offset`                                                       | The same along the normals (object units)                                                                                                                                                                                                                             |
 | `mesh.extrude_faces_move`, `mesh.extrude_edges_move`, `mesh.extrude_vertices_move` | `value`                                                                          | Each face by itself along its normal; edges into faces; vertices into edges                                                                                                                                                                                           |
-| `mesh.inset`                                                                       | `thickness`, `depth`, `use_individual`, `use_even_offset`                        | A frame inside the outline of the region, or of each face (object units)                                                                                                                                                                                              |
+| `mesh.inset`                                                                       | `thickness`, `depth`, `use_individual`, `use_even_offset`                        | A frame inside the outline of the region, or of each face (object units). For a ledge that stands out, extrude by 0 and scale the new faces up                                                                                                                        |
 | `mesh.bevel`                                                                       | `offset`, `offset_type`, `segments`, `profile`, `affect`, `clamp_overlap`        | Breaks or rounds edges or corners (object units)                                                                                                                                                                                                                      |
 | `mesh.fill_grid`                                                                   | `span`, `offset`, `use_interp_simple`                                            | A grid of quads in a closed loop with an even number of vertices, or between two open chains. The corners of a loop are found where it turns most; `span` and `offset` set them. The surface follows all sides, or runs straight between two with `use_interp_simple` |
 | `mesh.fill`                                                                        | `use_beauty`                                                                     | Triangles in the selected loops                                                                                                                                                                                                                                       |
 | `mesh.edge_face_add`                                                               |                                                                                  | An edge or a face from the selected vertices                                                                                                                                                                                                                          |
 | `mesh.bridge_edge_loops`                                                           | `number_cuts`, `twist_offset`                                                    | A band of faces between two loops, or between two faces, which it removes                                                                                                                                                                                             |
-| `mesh.convex_hull`                                                                 | `delete_unused`, `join_triangles`                                                | The tight skin around the selected vertices: stones, simple bodies for physics                                                                                                                                                                                        |
+| `mesh.convex_hull`                                                                 | `delete_unused`, `join_triangles`                                                | The tight skin around the selected vertices: stones, simple bodies for physics. Faces that lie on it already stay, with their texture                                                                                                                                 |
 | `mesh.spin`                                                                        | `steps`, `angle`, `center`, `axis`, `dupli`, `use_auto_merge`, `use_normal_flip` | Turns the selection about an axis like a lathe                                                                                                                                                                                                                        |
 | `mesh.solidify`                                                                    | `thickness`                                                                      | Gives a sheet a thickness (object units)                                                                                                                                                                                                                              |
 | `mesh.symmetrize`                                                                  | `direction`, `threshold`                                                         | Makes one half the mirror image of the other                                                                                                                                                                                                                          |
@@ -213,8 +215,10 @@ They leave the mesh as it is and are added with `object.modifier_add` (MCP: `add
 
 ## Notes from practice
 
-- **Work in the kind of selection the next tool wants.** The knife leaves its line selected as
-  edges: in face mode nothing of it is selected.
+- **Work in the kind of selection the next tool wants.** The knife and the bisect leave their line
+  selected as edges: in face mode nothing of it is selected.
+- **Deselect between two bisects.** With a selection only the selected faces are cut, and after the
+  first cut that is its line: `mesh.select_all` with `DESELECT` makes the next one cut everything.
 - **Give arches fewer points near their corners.** `mesh.inset` moves the sides of a face inwards;
   an edge shorter than the inset, next to a square corner, is used up and folds over.
 - **Panels** of doors and furniture are bisects along the rails and stiles, then `mesh.inset` with

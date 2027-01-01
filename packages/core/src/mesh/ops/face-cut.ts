@@ -405,3 +405,29 @@ export class CutLines implements FaceCuts {
     else if (!list.some(([p, q]) => (p === a && q === b) || (p === b && q === a))) list.push([a, b]);
   }
 }
+
+/**
+ * The cut of a plane through faces and wire edges (given by their places in `looseEdges`), from the
+ * distance of every vertex to it (0: on it) and its normal `n`. `wirePoints` are the points on wires:
+ * `cutFaces` has to keep them.
+ */
+export function linesInPlane(
+  m: MeshData,
+  faces: readonly number[],
+  wires: readonly number[],
+  dist: ArrayLike<number>,
+  n: Readonly<Vec3>,
+): { lines: CutLines; wirePoints: number[] } {
+  const lines = new CutLines();
+  for (const f of faces)
+    for (const [p, q] of planeThroughFace(m, m.faces[f], dist, n))
+      lines.piece(f, lines.point(p.id, p.point), lines.point(q.id, q.point));
+  const wirePoints: number[] = [];
+  for (const i of wires) {
+    const a = Math.min(m.looseEdges[i], m.looseEdges[i + 1]);
+    const b = Math.max(m.looseEdges[i], m.looseEdges[i + 1]);
+    if ((dist[a] > 0 && dist[b] < 0) || (dist[a] < 0 && dist[b] > 0))
+      wirePoints.push(lines.point(edgeKey(a, b), { at: 'EDGE', a, b, t: dist[a] / (dist[a] - dist[b]) }));
+  }
+  return { lines, wirePoints };
+}

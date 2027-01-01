@@ -222,7 +222,7 @@ export function vertSlide(
   }
   if (!chosen.length)
     throw new Error('No edge of the selected vertices points that way: choose another direction or value');
-  const shortest = Math.min(...chosen.map((c) => c.len));
+  const shortest = chosen.reduce((s, c) => Math.min(s, c.len), Infinity);
   const amount = (opts.clamp ?? true) ? Math.min(1, Math.abs(opts.value)) : Math.abs(opts.value);
   const moves = new Map<number, VertexMove>();
   for (const c of chosen) {
@@ -235,8 +235,10 @@ export function vertSlide(
 export interface OffsetLoopsOptions {
   /** 0…1: share of the way from the edges to the next ones. */
   value: number;
-  /** Instead of a share: the same distance on every edge (object units). */
+  /** Instead of a share: the same distance on every edge, in the units of `measure`. */
   distance?: number;
+  /** Length of a way in object space (default: as it is). */
+  measure?: (way: Vec3) => number;
 }
 
 /** Adds an edge loop on both sides of the selected edges. */
@@ -250,8 +252,10 @@ export function offsetEdgeLoops(
   const selected = new Set(keys);
   const dmap = directedEdgeFaces(src);
   const cuts = new CutLines();
+  const measure = opts.measure ?? ((w: Vec3) => Math.hypot(w[0], w[1], w[2]));
   const share = (a: Vec3, b: Vec3): number => {
-    const t = opts.distance === undefined ? opts.value : opts.distance / (gap(a, b) || 1);
+    const way = opts.distance === undefined ? 0 : measure([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const t = opts.distance === undefined ? opts.value : opts.distance / (way || 1);
     return Math.min(0.999, Math.max(0.001, t));
   };
   const overFace = (s: ChainVertex, side: ChainSide, tag: string): number => {

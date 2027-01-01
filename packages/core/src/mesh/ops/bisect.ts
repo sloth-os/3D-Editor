@@ -5,7 +5,7 @@ import { faceNormalRaw } from '../normals';
 import { emptySelection, isSelectionEmpty, type MeshSelection, selectedVertexSet } from '../selection';
 import type { MeshOpResult } from './types';
 import { capOpenings } from './cap';
-import { CutLines, cutFaces, planeThroughFace } from './face-cut';
+import { cutFaces, linesInPlane } from './face-cut';
 import { type FaceRec, faceRec, removeUnusedAmong, writeFaces } from './util';
 
 export interface BisectOptions {
@@ -62,17 +62,7 @@ export function bisect(src: MeshData, sel: MeshSelection, opts: BisectOptions): 
     return into;
   };
   const dist = distances(src, 0, new Array<number>(nv));
-  const lines = new CutLines();
-  for (const f of faces)
-    for (const [p, q] of planeThroughFace(src, src.faces[f], dist, n))
-      lines.piece(f, lines.point(p.id, p.point), lines.point(q.id, q.point));
-  const wirePoints: number[] = [];
-  for (const i of wire) {
-    const a = Math.min(src.looseEdges[i], src.looseEdges[i + 1]);
-    const b = Math.max(src.looseEdges[i], src.looseEdges[i + 1]);
-    if ((dist[a] > 0 && dist[b] < 0) || (dist[a] < 0 && dist[b] > 0))
-      wirePoints.push(lines.point(edgeKey(a, b), { at: 'EDGE', a, b, t: dist[a] / (dist[a] - dist[b]) }));
-  }
+  const { lines, wirePoints } = linesInPlane(src, faces, wire, dist, n);
   const clears = opts.clearInner || opts.clearOuter;
   const touched = new Set<number>();
   for (const f of faces) for (const v of src.faces[f]) touched.add(v);

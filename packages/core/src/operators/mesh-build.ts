@@ -12,7 +12,6 @@ import {
 } from '../mesh/ops';
 import { vec3, type EditTarget } from './helpers';
 import { dirToLocal, meshToolRegistrar, WORLD } from './mesh-edit-base';
-import { lengthToLocal } from './mesh-cut';
 import type { OperatorRegistry } from './registry';
 
 /*
@@ -122,7 +121,8 @@ export function registerMeshBuildOperators(reg: OperatorRegistry): void {
     run(_ctx, t, p) {
       const r = offsetEdgeLoops(t.mesh, t.selection, {
         value: p.value,
-        distance: p.distance === undefined ? undefined : lengthToLocal(t, p.distance),
+        distance: p.distance,
+        measure: (w) => Math.hypot(...transformDirection3(t.matrix, w)),
       });
       const warnings = r.whole ? [`${r.whole} faces could not be cut cleanly and stayed whole`] : [];
       return { ...r, info: { faces_cut: r.cut, warnings } };

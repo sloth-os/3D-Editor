@@ -10,7 +10,7 @@ import { traceTable, type VertexTrace } from './trace-table';
  * from, and with which share; `carryVertexLayers` then writes weights and shape keys for the result.
  *
  * The bookkeeping is done where vertices are made and removed (mesh/types.ts cloneMesh and addVertex,
- * mesh/ops/util.ts addVertexFrom and removeVertices), so every tool built on them has it.
+ * mesh/ops/util.ts addVertexFrom and removeVertices, mesh/ops/duplicate.ts extractMesh), so every tool built on them has it.
  */
 
 /** Runs `run` with `mesh` traced: copies made of it inside know where their vertices come from. */

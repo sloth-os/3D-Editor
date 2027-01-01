@@ -54,7 +54,15 @@ import {
 import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
 import { defineOperator, type OperatorRegistry } from './registry';
-import { commitEdit, editTarget, pollEditMesh, vec3, worldToLocal } from './helpers';
+import {
+  addPartMesh,
+  commitEdit,
+  editingMesh,
+  editTarget,
+  pollEditMesh,
+  vec3,
+  worldToLocal,
+} from './helpers';
 import { dirToLocal, edgePair, meshEditSummary, meshToolRegistrar, WORLD } from './mesh-edit-base';
 
 /*
@@ -546,12 +554,14 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
       poll: pollEditMesh,
       execute(ctx, p) {
         const t = editTarget(ctx);
-        const { mesh, parts } = separateMesh(t.mesh, t.selection, p.type);
+        const { mesh, parts } = editingMesh(ctx.doc, t.meshId, t.mesh, () =>
+          separateMesh(t.mesh, t.selection, p.type),
+        );
         const meshName = ctx.doc.getMeshBlock(t.meshId)?.name ?? t.object.name;
         const objects: string[] = [];
         for (const part of parts) {
           const { id: _id, ...rest } = t.object;
-          const data = ctx.doc.addMesh(meshName, part);
+          const data = addPartMesh(ctx.doc, meshName, t.meshId, t.mesh, part);
           ctx.doc.copyMeshPaint(t.meshId, data);
           objects.push(
             ctx.doc.addObject({
