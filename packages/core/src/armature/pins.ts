@@ -15,7 +15,7 @@ import {
 } from '../math/vec3';
 import { slerpQuat } from '../math/quat';
 import { eulerToMatrix, matrixToStoredEuler, normalizedAxes, quatFromMatrix } from '../constraints/math';
-import { boneRestMatrix, rotateAbout, rotationPart } from './bone-math';
+import { boneRestMatrix, rotationPart } from './bone-math';
 import { PoseEdit, type Limb } from './pose-transform';
 import type { PoseEvaluation } from './pose';
 import type { ArmaturePose, PoseBoneMatrix } from './types';

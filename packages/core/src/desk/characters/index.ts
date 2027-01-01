@@ -2,6 +2,7 @@ import type { Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
+import { filmGround } from '../../sets/footing';
 import { DESK_PROPS } from '../props';
 import { buildActor, keyPose } from './actor';
 import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases } from './attach';
@@ -146,7 +147,8 @@ export function moveAlongPath(
     end_pose?: string;
   } & Manner,
 ): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> & { let_go?: string[] } {
-  const r = moveActor(doc, actorId, points, o);
+  const ground = filmGround(doc, o.frame_start);
+  const r = moveActor(doc, actorId, points, { ...o, ...(ground && { ground }) });
   const gone = letGoToWalk(doc, actorId, o.frame_start, r.frame_settled);
   refreshAttached(doc, actorId);
   return {

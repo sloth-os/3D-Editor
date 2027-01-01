@@ -1,3 +1,4 @@
+import { flightsOn, stairLength, treadUnder, type GroundUnder } from './tread';
 import type { Mat4, Vec3 } from '../../math/types';
 import { compose4, identity4, invert4, multiply4 } from '../../math/mat4';
 import { transformDirection3, transformPoint3 } from '../../math/vec3';
@@ -91,6 +92,25 @@ export class PolyPath {
     const l = this.cum[i + 1] - this.cum[i];
     const t = l > 0 ? (x - this.cum[i]) / l : 0;
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+
+  /** The same way, with the length of every piece of it measured otherwise. */
+  measured(lengths: (cum: readonly number[]) => readonly number[]): PolyPath {
+    const fine = new PolyPath(
+      this.pts.flatMap((p, i) => {
+        if (!i) return [p];
+        const n = Math.max(1, Math.ceil((this.cum[i] - this.cum[i - 1]) / 0.05));
+        return Array.from({ length: n }, (_v, k) =>
+          this.at(this.cum[i - 1] + ((this.cum[i] - this.cum[i - 1]) * (k + 1)) / n),
+        );
+      }),
+    );
+    const cum = [...lengths(fine.cum)];
+    return Object.assign(Object.create(PolyPath.prototype) as PolyPath, {
+      pts: fine.pts,
+      cum,
+      length: cum[cum.length - 1],
+    });
   }
 
   /** Horizontal unit tangent at s (beyond the ends: the end segments'). */
@@ -233,7 +253,12 @@ interface Footprint {
   dir: Vec3;
   toeDir: Vec3 | null;
   fwd: Vec3;
+  /** How the ground tips it (radians, toes up +). */
+  slope?: number;
 }
+
+/** More strides a second than this on stairs, for somebody of 1.7 m, and they take two treads at a time. */
+const HURRIED = 1.5;
 
 /** One step of a turn on the spot: a foot swings from τ = a to b, from one heading's footprint to another's. */
 interface TurnStep {
@@ -298,7 +323,8 @@ function pitched(d: Readonly<Vec3>, fwd: Readonly<Vec3>, a: number): Vec3 {
  */
 function rolled(fp: Footprint, gm: FootGeom, pitch: number): FootPose {
   if (pitch === 0) return { end: fp.end, dir: fp.dir, toeDir: fp.toeDir, fwd: fp.fwd, planted: true };
-  const [pf, pu] = pitch > 0 ? [-gm.heelBack, -gm.endZ] : [gm.ballFwd, gm.ballZ - gm.endZ];
+  const flat = pitch > 0 ? ([-gm.heelBack, -gm.endZ] as const) : ([gm.ballFwd, gm.ballZ - gm.endZ] as const);
+  const [pf, pu] = fp.slope ? rot2(flat[0], flat[1], fp.slope) : flat;
   const [rf, ru] = rot2(-pf, -pu, pitch);
   const f = fp.fwd;
   return {
@@ -319,6 +345,8 @@ export interface MoveOptions extends Manner {
   end_pose?: string;
   /** Steps read from a clip, in place of the gait's (clips/mocap/gait.ts; people only). */
   steps?: GaitDef;
+  /** What is under the feet at a place: each of them stands on that (films; people and animals). */
+  ground?: GroundUnder;
 }
 
 /** A move with what the manner of whoever makes it comes to (clips/act/walks.ts). */
@@ -553,6 +581,8 @@ function moveSegment(
   const styles = family === 'humanoid' && (!!meta.film || Object.keys(mix).length > 0);
   const seed = nameSeed(meta.name);
   const styled = (d: GaitDef): GaitDef => o.steps ?? (styles ? styledGait(d, mix, seed) : d);
+  /** The gait the way without its stairs asks for. */
+  let gaitOfWay: GaitName | null = null;
   const timingOf = (p: PolyPath) => {
     if (turnTo !== null) {
       // a turn on the spot: the walk's steps, the whole time to turn
@@ -569,7 +599,7 @@ function moveSegment(
       };
     }
     const yawStart = faceP ? nearAngle(p.heading(0, w), yaw0) : yaw0;
-    const opts = { asked: asked as GaitName | null, speed: o.speed_mps, total, styled };
+    const opts = { asked: (asked as GaitName | null) ?? gaitOfWay, speed: o.speed_mps, total, styled };
     return { yawStart, ...moveTiming(family, size, p.length, Math.abs(yawStart - yaw0), opts) };
   };
   // the corners rounded, so the actor turns over a step or two: by a quarter stride, as wide as a
@@ -583,6 +613,28 @@ function moveSegment(
   }
   const strays = turnTo === null && styles ? (timingOf(path).g.wander ?? 0) * size : 0;
   if (strays > 0) path = new PolyPath(strayed(path, strays, 1.5 * size, seed));
+  const way = path.length;
+  if (o.ground && turnTo === null && family === 'humanoid' && faceP) {
+    const { ground } = o;
+    const line = path;
+    const flights = flightsOn(ground, way, (s) => line.at(s));
+    // (a stride depends on the time there is for it: found in a few rounds)
+    if (flights.length) {
+      gaitOfWay = timingOf(line).gait;
+      const on = (two: boolean) => {
+        path = line;
+        for (let i = 0; i < 3; i++) {
+          const { S: S1, g: g1 } = timingOf(path);
+          const first = g1.mid - Math.ceil(g1.mid * g1.grid - 1e-9) / g1.grid;
+          path = line.measured((cum) => stairLength(cum, flights, S1, first, two));
+        }
+        const at = timingOf(path);
+        return at.v / at.S;
+      };
+      // who has no time for every tread takes two at a time
+      if (on(false) > HURRIED * Math.sqrt(1.7 / size)) on(true);
+    }
+  }
   const L = path.length;
   const timed = timingOf(path);
   const { yawStart, gait: gaitName, g, turnT } = timed;
@@ -687,8 +739,14 @@ function moveSegment(
     if (turnT > 0) return y;
     return yaw0 + (y - yaw0) * smooth(t / (0.5 * Tc));
   };
+  /** How high the body is by the feet under it, once they are known. */
+  let carried: ((t: number) => number) | null = null;
+  const bodyAt = (t: number): Vec3 => {
+    const p = path.at(bodyS(t));
+    return carried ? [p[0], p[1], carried(t)] : p;
+  };
   const objWorld = (t: number): Mat4 =>
-    compose4(path.at(bodyS(t)), [obj0.rotation_euler[0], obj0.rotation_euler[1], bodyYaw(t)], obj0.scale);
+    compose4(bodyAt(t), [obj0.rotation_euler[0], obj0.rotation_euler[1], bodyYaw(t)], obj0.scale);
   const objEnd = objWorld(tEnd);
 
   // footprints: the nominal one of a footstep, or where the start or end pose puts the foot. Facing
@@ -733,6 +791,29 @@ function moveSegment(
       fwd: points,
     };
   };
+  /** Sets a flat footprint on what is there; the height of that. */
+  const onGround = (ground: GroundUnder, leg: LegRig, fp: Footprint): number => {
+    const gm = geom.get(leg.id)!;
+    if (family === 'quadruped') {
+      const tip = [0, 1, 2].map((i) => fp.end[i] + fp.dir[i] * gm.len);
+      const z = ground(tip[0], tip[1], tip[2]) ?? tip[2];
+      fp.end = [fp.end[0], fp.end[1], fp.end[2] + z - tip[2]];
+      return z;
+    }
+    const base = fp.end[2] - gm.endZ;
+    const toe = gm.toeDir ? 0.3 * gm.ballFwd : 0;
+    const sole = { heel: gm.heelBack, ball: gm.ballFwd, tip: gm.ballFwd + toe };
+    const t = treadUnder(ground, [fp.end[0], fp.end[1], base], fp.fwd, sole, 0.9 * gm.ballFwd);
+    if (!t) return base;
+    const [f, u] = rot2(0, gm.endZ, t.slope);
+    fp.end = [fp.end[0] + fp.fwd[0] * (t.shift + f), fp.end[1] + fp.fwd[1] * (t.shift + f), t.z + u];
+    if (t.slope) {
+      fp.slope = t.slope;
+      fp.dir = pitched(fp.dir, fp.fwd, t.slope);
+      fp.toeDir = fp.toeDir && pitched(fp.toeDir, fp.fwd, t.slope);
+    }
+    return t.z;
+  };
   const posedPrint = (pose: ArmaturePose, leg: LegRig, m: Readonly<Mat4>): Footprint | null => {
     const f = footIn(pose, leg);
     if (!f) return null;
@@ -746,6 +827,8 @@ function moveSegment(
     };
   };
   const prints = new Map<Stance, Footprint>();
+  /** Heights of what the footprints are on. */
+  const heights = new Map<Stance, number>();
   for (const leg of legs)
     for (const st of schedules.get(leg.id)!) {
       let fp: Footprint | null = null;
@@ -759,6 +842,11 @@ function moveSegment(
           const f = along(st.s);
           fp.end = [fp.end[0] - f[1] * a + f[0] * b, fp.end[1] + f[0] * a + f[1] * b, fp.end[2]];
         }
+      }
+      if (o.ground) {
+        const stands = (st.start && startStands) || (st.final && endStands);
+        if (!stands || st.final) heights.set(st, onGround(o.ground, leg, fp));
+        else heights.set(st, start[2]);
       }
       prints.set(st, fp);
     }
@@ -780,6 +868,66 @@ function moveSegment(
       if (held) pitch -= held * (1 - Math.max(0, Math.min(1, u)));
     }
     return rolled(prints.get(st)!, gm, pitch);
+  };
+
+  if (o.ground && turnTo === null) {
+    // the body goes as high as the feet under it on average, one that swings on its way between two places
+    const heightOf = (leg: LegRig, phi: number): number => {
+      const list = schedules.get(leg.id)!;
+      for (let i = 0; i < list.length; i++) {
+        const [st, next] = [list[i], list[i + 1]];
+        if (!next || phi <= st.lift) return heights.get(st)!;
+        if (phi >= next.contact) continue;
+        const u = smooth((phi - st.lift) / (next.contact - st.lift));
+        return heights.get(st)! + (heights.get(next)! - heights.get(st)!) * u;
+      }
+      return start[2];
+    };
+    carried = (t) => {
+      const line = path.at(bodyS(t))[2];
+      const mean = legs.reduce((sum, leg) => sum + heightOf(leg, phiAt(t)), 0) / Math.max(1, legs.length);
+      return (
+        line +
+        (mean - line) * smooth(t / (0.5 * Tc)) * (t <= T ? 1 : 1 - smooth((t - T) / Math.max(1e-6, tEnd - T)))
+      );
+    };
+  }
+
+  /** How much higher a foot has to be lifted between two places to get over what is there. */
+  const clearing = new Map<Stance, number>();
+  const clears = (
+    leg: LegRig,
+    st: Stance,
+    at: (u: number, more: number) => Vec3,
+    dirAt: (u: number) => Vec3,
+  ): number => {
+    if (!o.ground) return 0;
+    let more = clearing.get(st);
+    if (more !== undefined) return more;
+    const gm = geom.get(leg.id)!;
+    more = 0;
+    const rise = (d: number, u: number) => Math.atan2(u, d);
+    const floor = Math.min(at(0, 0)[2], at(1, 0)[2]) - gm.endZ + 0.02 * size;
+    for (let round = 0; round < 4; round++) {
+      let add = 0;
+      for (const u of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) {
+        const p = at(u, more);
+        const f = prints.get(st)!.fwd;
+        const dir = dirAt(u);
+        const pitch = rise(Math.hypot(dir[0], dir[1]), dir[2]) - rise(gm.dir[0], gm.dir[1]);
+        for (const a of [-gm.heelBack, 0.5 * gm.ballFwd, gm.ballFwd]) {
+          const [along, up] = rot2(a, -gm.endZ, pitch);
+          const z = o.ground(p[0] + f[0] * along, p[1] + f[1] * along, p[2]);
+          if (z === null || z <= floor) continue;
+          const low = z + 0.01 * size - (p[2] + up);
+          if (low > 0) add = Math.max(add, low / (3 * u * (1 - u) * (1 - 0.7 * u)));
+        }
+      }
+      if (add <= 1e-4) break;
+      more += add;
+    }
+    clearing.set(st, more);
+    return more;
   };
 
   /** A swinging toe: flat as it left the ground, back to its rest bend on the foot by mid-swing. */
@@ -830,15 +978,29 @@ function moveSegment(
           c[0] -= t[1] * arc;
           c[1] += t[0] * arc;
         }
-      const end = bezier3(a.end, c1, c2, b.end, u);
+      // up a step the foot rises first and then goes ahead, down one it goes ahead first
+      const d0 = o.ground ? heights.get(next)! - heights.get(st)! : 0;
+      if (prints.get(st)!.slope || prints.get(next)!.slope) {
+        // (over a hill it goes along it)
+        c1[2] += d0 / 3;
+        c2[2] -= d0 / 3;
+      } else if (d0 > 0) c1[2] += d0;
+      else c2[2] -= 0.6 * d0;
+      const lifted = (x: number, more: number): Vec3 =>
+        bezier3(a.end, [c1[0], c1[1], c1[2] + more], [c2[0], c2[1], c2[2] + 0.3 * more], b.end, x);
       // the foot turns from its lift-off to its contact angle, curling back mid-swing (a hoof folds)
       // and straight again before it comes down, so it lands from above rather than skimming in
       // (pitched in the plane of the travel direction: a foot pointing straight down at lift-off
       // curls back whichever way its pastern leans)
-      const k = smooth(Math.min(1, u / 0.8));
-      const fwd = unitMix(t0, t1, k);
-      const curl = amp * (family === 'humanoid' ? 0.15 : 1.2) * Math.sin(Math.PI * Math.min(1, u / 0.8));
-      const dir = pitched(unitMix(a.dir, b.dir, k), fwd, -curl);
+      const turned = (x: number) => smooth(Math.min(1, x / 0.8));
+      const fwdAt = (x: number) => unitMix(t0, t1, turned(x));
+      const fwd = fwdAt(u);
+      const dirAt = (x: number) => {
+        const curl = amp * (family === 'humanoid' ? 0.15 : 1.2) * Math.sin(Math.PI * Math.min(1, x / 0.8));
+        return pitched(unitMix(a.dir, b.dir, turned(x)), fwdAt(x), -curl);
+      };
+      const dir = dirAt(u);
+      const end = o.ground ? lifted(u, clears(leg, next, lifted, dirAt)) : bezier3(a.end, c1, c2, b.end, u);
       return { end, dir, toeDir: swingToe(leg, a.toeDir, dir, u), fwd, planted: false };
     }
     return plantedPose(leg, list[list.length - 1], phi);
@@ -1236,12 +1398,34 @@ function moveSegment(
     if (leg.toe) putRot(leg.toe, st.frame, blend(leg.toe, sol.toe), interp);
   }
 
+  /** The legs of the end pose where the ground is not flat under it; null where it is. */
+  function standing(): Map<string, Vec3> | null {
+    const last = legs.map((leg) => schedules.get(leg.id)!.at(-1)!);
+    if (last.every((st) => !prints.get(st)!.slope && Math.abs(heights.get(st)! - objEnd[14]) < 0.003))
+      return null;
+    const out = new Map<string, Vec3>();
+    legs.forEach((leg, i) => {
+      const fp = prints.get(last[i])!;
+      const frame = legFrame(leg, multiply4(objEnd, endFK.bones.get(leg.parent)!.matrix));
+      const sol = solveLeg(leg, frame, fp.end, fp.dir, fp.fwd, fp.toeDir);
+      out.set(leg.upper, sol.upper).set(leg.lower, sol.lower).set(leg.foot, sol.foot);
+      if (leg.toe) out.set(leg.toe, sol.toe);
+    });
+    return out;
+  }
+
   // the end pose, once the steps have closed (a turn on the spot ends in the pose it started in)
   const fFinal = turnTo === null ? frameOf(tEnd) + Math.max(2, Math.round(0.25 * fps)) : frameOf(0);
   if (turnTo === null) {
+    const stood = o.ground && family === 'humanoid' && endStands ? standing() : null;
     for (const b of keyed)
       if (b.name !== 'root')
-        putRot(b.name, fFinal, (endBones[b.name]?.rotation_euler ?? zero) as Vec3, 'BEZIER');
+        putRot(
+          b.name,
+          fFinal,
+          (stood?.get(b.name) ?? endBones[b.name]?.rotation_euler ?? zero) as Vec3,
+          'BEZIER',
+        );
     for (let i = 0; i < 3; i++) put('hips', bonePath('hips', 'location'), i, fFinal, endHips[i], 'BEZIER');
   }
 
@@ -1266,9 +1450,9 @@ function moveSegment(
   wr.commit(doc);
   return {
     frame_end: frameOf(T),
-    length_m: L,
+    length_m: way,
     gait: gaitName,
-    speed_mps: v,
+    speed_mps: (v * way) / Math.max(1e-9, L),
     frame_settled: fFinal,
     frame_closed: turnTo === null ? Math.min(fFinal, frameOf(tAt(Math.min(phiDown, phiEnd)))) : fFinal,
     keys,

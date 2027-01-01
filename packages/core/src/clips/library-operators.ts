@@ -36,6 +36,7 @@ import { groundFeet } from './ground';
 import { findObject, frameNumber, wholeFrame, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
 import { isFilm } from '../sets/space';
+import { filmGround } from '../sets/footing';
 import { footContacts, keepContacts, pinContacts, restContacts } from './pins';
 import { goThere, pinParam, reached, targetOf, targetSchema } from './reach-operators';
 
@@ -463,7 +464,12 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         actor: z.string().describe('Actor, character or animal of the desk (name or id)'),
         from: wholeFrame.optional().describe('First frame (the scene)'),
         to: wholeFrame.optional().describe('Last frame (the scene)'),
-        ground: z.number().optional().describe("Height of the ground (the figure's own origin)"),
+        ground: z
+          .number()
+          .optional()
+          .describe(
+            "Height of the ground (in a film what the set has under each foot; else the figure's own origin)",
+          ),
         hold: z
           .boolean()
           .default(true)
@@ -486,10 +492,12 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
       execute: (ctx, p) => {
         const meta = requireActor(ctx.doc, p.actor);
         const [from, to] = rangeOf(ctx, p.from, p.to);
+        const under = p.ground === undefined ? filmGround(ctx.doc, from) : undefined;
         const r = groundFeet(ctx.doc, meta, {
           from,
           to,
           ground: p.ground,
+          ...(under && { under }),
           hold: p.hold,
           slide: p.slide,
           ease: p.ease,

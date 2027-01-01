@@ -6,6 +6,8 @@ import { isHumanoidKind } from '../../desk/characters/kinds';
 import { requireActor } from '../../desk/characters/rig';
 import { OperatorError } from '../../operators/context';
 import { isFilm } from '../../sets/space';
+import { filmGround } from '../../sets/footing';
+import { groundFeet } from '../ground';
 import { nameList } from '../../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
@@ -345,6 +347,18 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           ...(r.still.some((s) => /\.\d\./.test(s)) ? ['fingers'] : []),
         ];
         const person = isActor(ctx.doc, target.id) && isHumanoidKind(requireActor(ctx.doc, target.id).kind);
+        const under = r.feet && person && p.as === 'keys' ? filmGround(ctx.doc, frame) : undefined;
+        // what was recorded on a floor goes over what the set has there
+        if (under)
+          r.keys += groundFeet(ctx.doc, requireActor(ctx.doc, target.id), {
+            from: r.frames[0],
+            to: Math.round(r.frames[1]),
+            under,
+            uneven: true,
+            hold: true,
+            slide: 0.9,
+            ease: 4,
+          }).keys;
         const pins =
           r.feet && person && (p.pin ?? (isFilm(ctx.doc) && p.as === 'keys'))
             ? pinContacts(

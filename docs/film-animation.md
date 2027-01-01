@@ -253,6 +253,31 @@ beside it.
 }
 ```
 
+### Feet on stairs and hills
+
+In a film every step is set on what the set has there: `desk.actor_move`, `film.perform` and
+whatever walks somebody up to a thing, a door or a partner look it up. On the desk, and in a film
+without sets, a walk goes over the line it was given.
+
+| On                  | What happens                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stairs, up and down | A foot on every tread, all of the sole on it, in its middle where there is room. Treads shorter than a shoe carry the ball, the heel hangs over         |
+| A kerb, one step    | The foot comes down before it or on it, never half on the edge, and is lifted over it                                                                   |
+| A hill              | The sole lies on the slope, as far as an ankle bends: 20 degrees up, 30 down. Steeper than that the toes or the heel carry                              |
+| Cobbles, planks     | The sole lies on the stones, not in the gaps                                                                                                            |
+| The body            | Goes as high as both feet on average, the one in the air on its way from one to the other, and as much lower as the leg behind needs to reach its place |
+
+- On stairs a step is one tread, so the way takes longer than over level ground; `film.perform`
+  reckons with that. Where `frame_end` or the script leaves too little time for it, they take two
+  treads at a time.
+- Who stands still on a slope or with one foot higher than the other has the soles on it too, after
+  a walk and while `film.perform` has them wait. Put there by hand, `anim.ground` does it.
+- The points of `desk.actor_move` keep their heights: give those of the ground, at least where a
+  stair begins and ends. What is more than a step (0.32 m) above the line is not looked for.
+- Animals set their paws and hooves at the height that is there. They climb no stairs tread by
+  tread.
+- Ladders are not climbed rung by rung: use `anim.pin` for hands and feet.
+
 ### Stances
 
 `character.stance` is how somebody stands and sits from a frame on: the same styles without steps,
@@ -622,8 +647,10 @@ without being asked: Mixamo, MotionBuilder, Maya, 3ds Max, Blender and game engi
 ### Limits of motion capture
 
 - Of files, BVH and FBX are read; C3D, TRC and AMC are not.
-- The ground is taken as flat, at the height the figure stands on. Feet on stairs or a box are left
-  as they were recorded, not held.
+- On the desk the ground is taken as flat, at the height the figure stands on. In a film held feet
+  are set on what the set has there, [as in a walk](#feet-on-stairs-and-hills), and the hips go
+  along: a walk recorded on a floor goes up a stair or a hill. Its steps stay as long as they were
+  recorded, so they meet treads by chance, and with `as: "strip"` they stay as recorded.
 - What the recorded person touched is not known. Bring the hand to the thing with `anim.reach`, or
   the seat to the figure. A child with a large head and short arms does not get a hand in front of
   its eyes.
@@ -700,13 +727,13 @@ Pure functions of `packages/core/src/armature` that a viewport calls while somet
 
 ## Life
 
-| Operator              | Main parameters                                                                                                                | What it does                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `anim.jump`           | `actor`, `to`, `height` (0.35 m), `frame`, `turn`, `face`                                                                      | A person jumps to a point, also up onto something or down: gathers, flies as long as gravity asks for the height, lands in the knees |
-| `anim.ground`         | `actor`, `from`, `to`, `ground`, `hold`, `slide` (0.9 m/s), `ease` (4)                                                         | Finds where each foot stands, holds it there and lifts it out of the ground; the knee follows                                        |
-| `anim.follow_through` | `object`, `scenes`, `outdated`, `chains`, `bones`, `stiffness`, `damping`, `gravity`, `wind`, `limit`, `collide`, `from`, `to` | What hangs on a figure swings after it                                                                                               |
-| `anim.overlap`        | `object`, `bones`, `delay` (2), `first`, `from`, `to`                                                                          | The keys of each bone of a list come a little after those of the bone before it                                                      |
-| `anim.motion`         | `object`, `preset`, `frame`, `length`, `amount`, `times`, `squash`, `decay`, `axis`, `to`, `path`                              | A ready movement with weight for a prop                                                                                              |
+| Operator              | Main parameters                                                                                                                | What it does                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anim.jump`           | `actor`, `to`, `height` (0.35 m), `frame`, `turn`, `face`                                                                      | A person jumps to a point, also up onto something or down: gathers, flies as long as gravity asks for the height, lands in the knees                                  |
+| `anim.ground`         | `actor`, `from`, `to`, `ground`, `hold`, `slide` (0.9 m/s), `ease` (4)                                                         | Finds where each foot stands, holds it there and lifts it out of the ground; the knee follows. In a film on the stairs, slopes and boxes of its set, without `ground` |
+| `anim.follow_through` | `object`, `scenes`, `outdated`, `chains`, `bones`, `stiffness`, `damping`, `gravity`, `wind`, `limit`, `collide`, `from`, `to` | What hangs on a figure swings after it                                                                                                                                |
+| `anim.overlap`        | `object`, `bones`, `delay` (2), `first`, `from`, `to`                                                                          | The keys of each bone of a list come a little after those of the bone before it                                                                                       |
+| `anim.motion`         | `object`, `preset`, `frame`, `length`, `amount`, `times`, `squash`, `decay`, `axis`, `to`, `path`                              | A ready movement with weight for a prop                                                                                                                               |
 
 ### Follow-through
 
@@ -936,6 +963,7 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `speechClip`, `strokeOf`, `strokeInWords`                    | Strokes at their seconds as one clip; a stroke by its name, or by words for it                   |
 | `clipsForVerb`, `searchClips`, `libraryClip`                 | Clips by a verb, by words, by id; `animalClip` … for animals                                     |
 | `followThrough`, `groundFeet`, `applyMotion`                 | The operators of 'Life' as functions                                                             |
+| `filmGround(doc, frame)`, `treadUnder`                       | What is under the feet in the sets of a film; where a sole stands on it                          |
 | `reachWithHand`, `applyClipAt`, `goToReach`                  | `anim.reach`, `action.apply` with `reach`, and the walk to where a thing is in reach             |
 | `addPins`, `pinContacts`, `pinsOf`, `movedPins`, `pinMisses` | Pins as data: made, made of contacts that rest, read, moved in time, measured                    |
 | `actTogether`, `openDoor`                                    | `action.together` and `action.door`                                                              |
