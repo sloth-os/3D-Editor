@@ -8,9 +8,10 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { markAccepted } from './accepted';
 import { sinceApproval } from './approve';
-import { filmBreakdown, type ScriptBreakdown } from './breakdown';
+import { filmBreakdown, tellsLine, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { cutHeadsTold, turnForHeads } from './cut-heads';
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { isOnlyHeard } from './scenes';
@@ -22,7 +23,8 @@ import { motionSteps, type FilmMotionCode } from './motion-findings';
 import type { FilmSeenCode } from './seen';
 import { listed } from './params';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
-import { marksOutdated } from './camera-marks';
+import { placedByProgram } from './camera-mark';
+import { marksOutdated, wholeMark } from './camera-marks';
 import { outdatedActing, scenesWithoutActing } from './perform';
 import { faultWords } from './perform-stage';
 import { outdatedStagings } from './staging';
@@ -71,6 +73,7 @@ export const FILM_ISSUE_SEVERITY = {
   swing_missing: 'info',
   left_behind: 'warning',
   marks_outdated: 'warning',
+  head_cut: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
   sound_missing: 'error',
@@ -231,6 +234,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkPlaces();
   if (o.desk !== false) {
     checkDesk();
+    checkHeads();
     checkSwings();
   }
   if (o.motion) out.push(...runThrough(motionSteps(doc, { scenes: o.scenes, shots: o.shots })));
@@ -657,7 +661,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       );
     for (const l of plan?.lines ?? []) {
       const over = (l.frame + l.length) / f.speed - f.length;
-      if (over > fps * 0.12)
+      if (over > fps * 0.12 && !isHeardOn(f, l.text, over))
         add(
           'line_cut_off',
           `Shot ${s.name} ends ${secondsOf(over, fps)} before ${l.speaker} has said ${quoted(l.text)}`,
@@ -666,6 +670,17 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           longer(f, Math.ceil(over + fps * 0.2)),
         );
     }
+  }
+
+  /** Whether the rest of a line is heard over the cut, under the next picture: so many film frames of it. */
+  function isHeardOn(f: FilmShot, line: string, rest: number): boolean {
+    const cut = f.start + f.length;
+    if (cut + rest > film.length + 1) return false;
+    return filmStrips(doc, film).some((x) => {
+      const said = x.strip.type === 'SOUND' && x.strip.sound && doc.getSound(x.strip.sound)?.speech?.text;
+      // (a line ends with a little silence)
+      return !!said && x.start < cut && x.start + x.length > cut + rest - fps * 0.2 && tellsLine(said, line);
+    });
   }
 
   /** Makes a shot longer by film frames: with what the scene goes on with, else with its last frame. */
@@ -805,6 +820,45 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           : `film.camera {"shot": "${f.shot.name}", "marks": "AGAIN"} lays them by what is there now`,
         { shot: f.shot.id, frame: filmFrame(why.frame) },
         why.gone ? undefined : filmCall('film.camera', { shot: f.shot.id, marks: 'AGAIN' }),
+      );
+    }
+  }
+
+  /** Pictures whose sides cut through the head of somebody who stays there: half a face is seen before all else. */
+  function checkHeads(): void {
+    const scene = deskScene();
+    for (const f of film.shots) {
+      const { name, id } = f.shot;
+      const marks = f.film.camera_marks?.marks;
+      if (marks) {
+        for (const [i, [frame_start, frame_end]] of rests(f).entries()) {
+          const rest = { ...f.shot, frame_start, frame_end, framing: wholeMark(marks, i).framing ?? null };
+          const cut = cutHeadsTold(scene, rest);
+          if (!cut) continue;
+          const frame = f.start + Math.round((frame_start - f.shot.frame_start) / f.speed);
+          const fix = 'Give that mark another x, side_deg or framing with film.camera_mark';
+          add('head_cut', `At mark ${i + 1} of shot ${name} ${cut}`, fix, { shot: id, frame });
+        }
+        continue;
+      }
+      const cut = cutHeadsTold(scene, f.shot);
+      if (!cut) continue;
+      const turn = turnForHeads(scene, f.shot);
+      const call = !turn
+        ? undefined
+        : placedByProgram(doc, f.shot)
+          ? filmCall('desk.shot_solve', { shots: [id] })
+          : filmCall('film.camera', { shot: id, ...turn });
+      add(
+        'head_cut',
+        `In shot ${name} ${cut}`,
+        !call
+          ? 'Give it another framing or angle, or stand them farther apart'
+          : call.operator === 'desk.shot_solve'
+            ? 'Solve its camera again (desk.shot_solve)'
+            : `film.camera ${JSON.stringify({ shot: name, ...turn })} turns it away from that`,
+        { shot: id, frame: f.start },
+        call,
       );
     }
   }

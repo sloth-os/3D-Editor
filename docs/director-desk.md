@@ -261,7 +261,10 @@ In a film (a project with a script, or with sets: `film.sets`) the solver also:
   result says where it went (`freed: {turned_deg, risen_m, nearer, move}`, `move` the part of the
   camera move there is room for) or that no view near its own sees its subjects (`blocked`);
 - frames people as large as they are standing, however they sit or lie (`SolveSpec.stature`): a
-  seated face is as large in a close-up as a standing one.
+  seated face is as large in a close-up as a standing one;
+- keeps heads whole (`desk/heads.ts`: how large a head is with its hair): those the shot is of with
+  as much room at either side, and who sits beside them whole or not there, for which it turns on
+  the spot or takes a little longer a lens (`desk/whole-heads.ts`).
 
 `desk.shot_add` with `from_view: {position, target, lens_mm}` places the camera at a view (the
 viewport's, in the editor) instead of solving it.
@@ -286,13 +289,15 @@ default):
 | `steadicam_walk`, `tracking_follow` | follows the subjects, a key on every frame (steadicam with a 1.2 cm bob at 1.8 Hz) |
 | `dolly_zoom`                        | the lens against the distance, keeping the subject's size                          |
 | `drone_flyover`                     | a high arc that rises at least 4 m                                                 |
-| `rack_focus`                        | depth of field on, focus near → far over the middle third                          |
+| `rack_focus`                        | depth of field on, focus from the nearest subject to the farthest, middle third    |
 
 A camera keeps its roll (a dutch angle) through its moves, and a move on a camera that another
 shot also uses keeps that shot's first and last view. In a [film](film-editing.md) a move is slower
 and the camera rests before and after it
 ([shots from the script](film-editing.md#shots-from-the-script)); `frame_start` and `frame_end` of
-`desk.camera_move` say when it moves in any project, and the camera holds outside of them.
+`desk.camera_move` say when it moves in any project, and the camera holds outside of them. Several
+moves one after the other, and a focus that goes to anybody at any moment or word, are
+[marks of the camera](film-editing.md#several-pictures-in-one-shot) in a film.
 
 ### Continuity checks
 

@@ -1,11 +1,9 @@
-import type { ExpressionName } from '../character/face-controls';
 import { animalClipsForVerb, clipsForVerb, libraryClip } from '../clips/library';
 import type { ActClip, BodyStance } from './perform-stage';
-import type { ScriptLine } from './scenes';
 
 /*
  * Which movement of the library a scene's action means, by its verb, the words after it and how somebody is
- * held; what the hands do while somebody speaks, and what a body does that has nothing to do.
+ * held; and what a body does that has nothing to do.
  */
 
 /** Clips by the words after a verb, before the library is asked for the verb alone; '' has none. */
@@ -114,6 +112,12 @@ export function clipFor(person: boolean, verb: string, rest: string, stance: Bod
   return clip ? asAct(clip) : null;
 }
 
+/** A clip of the library by its name, for somebody who was told to do it. */
+export function clipNamed(id: string): ActClip | null {
+  const clip = libraryClip(id);
+  return clip ? asAct(clip) : null;
+}
+
 const stanceOfClip = (s: BodyStance) => (s === 'crouch' ? 'kneel' : s);
 
 function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {
@@ -127,18 +131,4 @@ function asAct(c: NonNullable<ReturnType<typeof libraryClip>>): ActClip {
     holds: c.holdAt !== undefined,
     loops: !!c.loop,
   };
-}
-
-/** How somebody's hands talk. */
-export function talkClip(l: ScriptLine, mood: ExpressionName | null): ActClip | null {
-  const how = l.parenthetical;
-  const id = /\bwhisper/i.test(how)
-    ? 'whisper'
-    : mood === 'anger' || mood === 'rage' || mood === 'determined'
-      ? 'talk_firm'
-      : /!/.test(l.text) || mood === 'joy' || mood === 'laugh'
-        ? 'talk_excited'
-        : 'talk';
-  const clip = libraryClip(id);
-  return clip ? asAct(clip) : null;
 }

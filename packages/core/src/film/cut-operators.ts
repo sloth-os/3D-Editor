@@ -3,9 +3,10 @@ import { MAX_SHOTS, getShots, newShotId, setShots, MAX_SHOT_NAME } from '../desk
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData, StripData } from '../doc/types';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { cueInShot, wordsOfShot } from './camera-marks';
 import { movedPlan, splitShot, stripsAfterTrim, trimShot, TRIM_MODES } from './cut';
 import { freeStripChannel, MAX_CHANNEL, MAX_STRIPS } from './edit';
-import { asList, filmFrame, refs, refuse, shotOf } from './params';
+import { asList, filmFrame, listed, refs, refuse, shotOf } from './params';
 import { leavingActing } from './perform';
 import { keepApproved } from './settled';
 import { outdatedStagings, refreshStaging } from './staging';
@@ -139,21 +140,86 @@ function seenTwice(before: FilmTimeline, now: FilmTimeline, id: string): string 
   return both?.shot.name ?? null;
 }
 
+/** The film frame a shot is cut at: as it is given, so far into the shot, or where its words come. */
+function whereToCut(
+  doc: SceneDoc,
+  film: FilmTimeline,
+  p: { frame?: number; shot?: string; time?: number; on?: string },
+): number {
+  if ([p.frame, p.time, p.on].filter((x) => x !== undefined).length !== 1)
+    refuse(
+      'Say in one way where the shot is cut: frame (of the film), time (seconds into the shot) or on (words that are ' +
+        'heard in it, or something done in it)',
+    );
+  const named = p.shot === undefined ? null : shotOf(doc, p.shot);
+  const own = named && film.shots.find((s) => s.shot.id === named.id);
+  if (named && !own) refuse(`Shot ${named.name} is switched off: it is not in the film`, 'FAILED');
+  if (p.on !== undefined) {
+    const strips = filmStrips(doc, film);
+    const found = (own ? [own] : film.shots).flatMap((s) => {
+      const at = cueInShot(doc, s, p.on!, strips);
+      return at === null ? [] : [{ s, frame: s.start + Math.round(at / s.speed) }];
+    });
+    const words = `“${p.on}”`;
+    if (!found.length)
+      return refuse(
+        own
+          ? `Nobody says or does ${words} in shot ${own.shot.name}${wordsOfShot(own)}`
+          : `Nobody says or does ${words} in the film: film.describe has the words of every shot`,
+        'NOT_FOUND',
+      );
+    if (found.length > 1)
+      refuse(`${words} comes in shots ${listed(found.map((x) => x.s.shot.name))}: say which one with shot`);
+    return found[0].frame;
+  }
+  if (p.time !== undefined) {
+    if (!own) return refuse('time counts from the beginning of a shot: say which one with shot');
+    const at = Math.round(p.time * film.fps);
+    if (at >= own.length)
+      refuse(`Shot ${own.shot.name} lasts ${(own.length / film.fps).toFixed(2)} s: cut it before that`);
+    return own.start + at;
+  }
+  const frame = Math.round(p.frame!);
+  if (own && filmShotAt(film, frame) !== own)
+    refuse(
+      `Film frame ${frame} is not in shot ${own.shot.name}, which has ${own.start} to ${own.start + own.length - 1}`,
+    );
+  return frame;
+}
+
 const shotSplit = defineOperator({
   id: 'film.shot_split',
   label: 'Split Shot',
   description:
-    'Cuts a shot in two at a film frame: both halves keep camera, light and speed, and play on as if there were no cut, ' +
-    'until one is trimmed, gets another camera, or something is put between them.',
+    'Cuts a shot in two at a film frame, or at words that are said in it: both halves keep camera, light and speed, and ' +
+    'play on as if there were no cut, until one is trimmed, gets another camera, or something is put between them.',
   category: 'Film',
   schema: z.object({
-    frame: filmFrame('The film frame the second half begins at'),
+    frame: filmFrame('The film frame the second half begins at').optional(),
+    shot: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('Name or id of the shot, for time; with on it says in which shot the words are looked for'),
+    time: z
+      .number()
+      .min(0)
+      .max(36_000)
+      .optional()
+      .describe('Instead of frame: seconds of the film from the beginning of the shot'),
+    on: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('Instead of frame: words the second half begins with, of a line heard or of an action'),
     name: z.string().min(1).max(MAX_SHOT_NAME).optional().describe('Name of the second half'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
     const film = filmTimeline(doc);
-    const frame = Math.round(p.frame);
+    const frame = whereToCut(doc, film, p);
     const at = filmShotAt(film, frame);
     if (!at) return refuse(`No shot shows at film frame ${frame}; the film has ${film.length} frames`);
     const cut = filmCut(doc);

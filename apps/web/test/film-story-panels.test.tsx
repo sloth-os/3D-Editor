@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
-import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
+import { SceneDoc, filmStrips, filmTimeline, getShots, setShots, type FilmFinding } from '@3d-editor/core';
 import { prefs } from '../src/app/prefs';
 import { session as sessionSignal, toasts } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
+import { picturesOf } from '../src/film/pictures';
 import { ReviewPanel } from '../src/film/review/ReviewPanel';
 import { reviewOf } from '../src/film/review/state';
 import { BoardsPage } from '../src/film/story/BoardsPage';
@@ -74,6 +75,58 @@ describe('the script page', () => {
     expect(ui.queryByTestId('script-example')).toBeNull();
     act(() => void s.undo.undo());
     expect(s.doc.getScript()).toBe('');
+  });
+});
+
+describe('a line is directed on the script page', () => {
+  const caretIn = (ui: ReturnType<typeof render>, words: string) => {
+    const el = within(ui.getByTestId('script-page')).getByText(words);
+    document.getSelection()!.setBaseAndExtent(el.firstChild!, 2, el.firstChild!, 2);
+    act(() => void document.dispatchEvent(new Event('selectionchange')));
+  };
+  const directions = () => s.doc.getFilm().scenes['1']?.directions;
+  const choose = (el: HTMLElement, value: string) =>
+    act(() => void fireEvent.change(el, { target: { value } }));
+
+  beforeEach(() => {
+    run('film.script_set', { text: SCRIPT.replace('DAY', 'DAY #1#') }, 'ui');
+  });
+
+  it('says for the line at the caret what hands and eyes do, and writes it over the line', () => {
+    const ui = render(<ScriptPage s={s} />);
+    expect(ui.queryByTestId('script-direct')).toBeNull();
+    caretIn(ui, 'Not yet.');
+    expect(ui.getByTestId('script-direct').textContent).toContain('BEN Not yet.');
+    choose(ui.getByTestId('direct-hands'), 'shake');
+    choose(ui.getByTestId('direct-word'), 'not');
+    choose(ui.getByTestId('direct-look'), 'ANNA');
+    expect(directions()).toEqual([
+      {
+        id: 'd1',
+        line: { index: 1, text: 'Not yet.' },
+        hands: [{ stroke: 'shake', word: 'not' }],
+        look: 'ANNA',
+      },
+    ]);
+    const line = within(ui.getByTestId('script-page')).getByText('Not yet.');
+    expect(line.dataset.told).toBe("shake the head on 'not'; looks at ANNA");
+    // the script itself is as it was
+    expect(s.doc.getScript()).not.toContain('shake');
+    choose(ui.getByTestId('direct-hands'), '');
+    expect(directions()![0]).not.toHaveProperty('hands');
+    choose(ui.getByTestId('direct-look'), '');
+    expect(directions()).toBeUndefined();
+    expect(line.dataset.told).toBeUndefined();
+  });
+
+  it('is about the whole scene with the caret in its action, and cannot act before there are shots', () => {
+    const ui = render(<ScriptPage s={s} />);
+    caretIn(ui, 'Wind. ANNA, 8, holds a kite.');
+    expect(ui.getByTestId('script-direct').textContent).toContain('Scene 1');
+    expect(ui.queryByTestId('direct-pause')).toBeNull();
+    choose(ui.getByTestId('direct-hands'), 'still');
+    expect(directions()).toEqual([{ id: 'd1', hands: 'still' }]);
+    expect((ui.getByTestId('direct-act') as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -437,6 +490,64 @@ describe('what the checks find', () => {
     expect(ui.queryByTestId('approve-again')).toBeNull();
     expect(ui.getByTestId('review-tab').textContent).toContain('Checks (2)');
     expect(ui.queryByText('The film was changed since.')).toBeNull();
+  });
+
+  describe('while it still watches everybody move', () => {
+    const of = (code: FilmFinding['code'], message: string): FilmFinding => ({
+      code,
+      severity: 'warning',
+      shot: getShots(s.doc)[0]!.id,
+      strip: null,
+      frame: 0,
+      message,
+      fix: 'Light it',
+    });
+    /** Presses the button, and gives what is found as soon as the film has been looked through. */
+    const begin = async (found: () => FilmFinding[]) => {
+      look();
+      cleanup();
+      reviewOf(s).checked.value = null;
+      const { pool } = picturesOf(s);
+      const checks = vi.spyOn(pool, 'checks').mockImplementation(() => Promise.resolve(found()));
+      const watched: ((moves: FilmFinding[]) => void)[] = [];
+      vi.spyOn(pool, 'motion').mockImplementation(() => new Promise((done) => watched.push(done)));
+      const ui = render(<ReviewPanel s={s} />);
+      act(() => ui.getByTestId('film-check').click());
+      await ui.findAllByTestId('finding');
+      expect(ui.getByTestId('film-check').textContent).toBe('Watching everybody move…');
+      const codes = () => ui.queryAllByTestId('finding').map((f) => f.dataset.code);
+      return { ui, checks, codes, moves: (x: FilmFinding[]) => act(async () => watched.shift()!(x)) };
+    };
+
+    it('does not tell again what was settled meanwhile', async () => {
+      const { ui, codes, moves } = await begin(() => [
+        of('approved_changed', 'Shot A is no longer as it was'),
+        of('face_dark', 'Her face in A is dark'),
+      ]);
+      act(() => ui.getByTestId('approve-again').click());
+      expect(codes()).toEqual(['face_dark']);
+      await moves([of('foot_slides', 'Her foot slides')]);
+      expect(ui.getByTestId('film-check').textContent).toBe('Check again');
+      expect(codes()).toEqual(['face_dark', 'foot_slides']);
+      expect(ui.queryByText('The film was changed since.')).toBeNull();
+    });
+
+    it('looks once more when something was mended meanwhile', async () => {
+      const call = { operator: 'film.shot', params: { shot: 'A', status: 'ANIMATION' } };
+      const mended = () => s.doc.getShotFilm(getShots(s.doc)[0]!.id).status === 'ANIMATION';
+      const { ui, checks, codes, moves } = await begin(() => [
+        of('face_dark', 'Her face in A is dark'),
+        ...(mended() ? [] : [{ ...of('no_scene', 'It is in no scene'), call }]),
+      ]);
+      await act(async () => ui.getByText('Do it').click());
+      expect(checks).toHaveBeenCalledTimes(1);
+      await moves([]);
+      await vi.waitFor(() => expect(codes()).toEqual(['face_dark']));
+      await moves([]);
+      expect(checks).toHaveBeenCalledTimes(2);
+      expect(ui.getByTestId('film-check').textContent).toBe('Check again');
+      expect(ui.queryByText('The film was changed since.')).toBeNull();
+    });
   });
 
   it('asks why, and goes back on Escape', () => {

@@ -69,3 +69,17 @@ export {
   type Retargeted,
 } from './mocap/retarget';
 export { MAX_BVH_TEXT } from './mocap/operators';
+export {
+  STROKES,
+  STROKE_NAMES,
+  speechClip,
+  strokeInWords,
+  strokeOf,
+  strokeTimes,
+  tableClip,
+  type SpeechClipOptions,
+  type Stroke,
+  type StrokeAt,
+  type StrokeTemper,
+} from './speech';
+export type { TableBefore } from './act/perform';

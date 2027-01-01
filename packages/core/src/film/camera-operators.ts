@@ -4,13 +4,13 @@ import { isActor } from '../desk/characters';
 import { shotPace } from '../desk/moving';
 import { DeskScene, viewFromPose } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
-import { getShots } from '../desk/shots';
+import { getShots, SHOT_LENS_MAX, SHOT_LENS_MIN } from '../desk/shots';
 import { FOLLOW_MOVES, FRAMING_TABLE, followedPose, followMap } from '../desk/solver';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { DESK_MOVES, type DeskMove, type ShotData } from '../doc/types';
 import { invert4, multiply4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
-import { transformPoint3 } from '../math/vec3';
+import { transformDirection3, transformPoint3 } from '../math/vec3';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { OperatorContext } from '../operators/context';
 import { cameraRide, Carriers, rideOn } from './aboard';
@@ -24,6 +24,7 @@ import {
   placeRound,
   putCamera,
   seenIn,
+  turnCamera,
   type SeenInShot,
 } from './camera-place';
 import { cameraMark, marksStand } from './camera-mark';
@@ -32,9 +33,12 @@ import {
   cameraMarkParam,
   cameraPlaceShape,
   focusParam,
+  pointParam,
   ShotWords,
   type CameraMarkWords,
 } from './camera-words';
+import { cutHeadsTold, turnForHeads } from './cut-heads';
+import { changeMark, MARK_CLEAR } from './mark-change';
 import { listed, refuse, shotOf } from './params';
 import { movedTo } from './set-marks';
 import { keepApproved } from './settled';
@@ -271,9 +275,11 @@ const camera = defineOperator({
         const q = v.position.map((c, i) => c + 5 * v.forward[i]) as Vec3;
         return along ? transformPoint3(along, q) : q;
       };
-      const seen =
-        typeof p.look === 'string' ? words.place(p.look)(frame, scene) : p.look ? given(p.look) : null;
-      if (typeof p.look === 'string' && !seen)
+      const looked = typeof p.look === 'string' ? words.object(p.look) : null;
+      // whom it is put before it frames as it is asked to, also when it is told to look at them
+      const look = about && looked === about.id ? undefined : p.look;
+      const seen = typeof look === 'string' ? words.place(look)(frame, scene) : look ? given(look) : null;
+      if (typeof look === 'string' && !seen)
         refuse(`'${p.look}' is not there at frame ${frame} of the scene`, 'FAILED');
       // who is to be at some height of the picture is so with their face
       const face = about && p.y !== undefined ? words.place(p.who!)(frame, scene) : null;
@@ -297,7 +303,6 @@ const camera = defineOperator({
         .sort((a, b) => b.size - a.size)
         .map((x) => x.id);
       // it goes along with the one it is put before or looks at, whoever else is in the picture and stays there
-      const looked = typeof p.look === 'string' ? words.object(p.look) : null;
       const one = about?.id ?? (looked && isActor(doc, looked) ? looked : null);
       const goes = !!one && !!s.move && FOLLOW_MOVES.has(s.move);
       const subjects = goes ? [one] : about ? [about.id, ...there.filter((id) => id !== about.id)] : there;
@@ -321,22 +326,27 @@ const camera = defineOperator({
           : about
             ? { position: back(position, frame), target: back(target, frame), lens }
             : { position, target: back(laid(on(position, frame)), frame), lens };
-      const kept = p.aboard === undefined ? with_ : boat;
-      const ride = back
-        ? null
-        : p.aboard === undefined && places
-          ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
-          : kept && rideOn(scene, kept, position, frame);
-      const amount = putCamera(
-        doc,
-        s,
-        pose,
-        p.amount ?? null,
-        ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
-      );
-      const room = amount / shotPace(scene, s);
-      if (s.move && p.amount === undefined && room < 0.95)
-        ctx.report('INFO', `There is room for ${Math.round(100 * room)} % of the move ${s.move}`);
+      // one that is only turned, or gets another lens, goes the way it went
+      const turns = !places && !back && [p.look, p.move, p.amount, p.aboard].every((v) => v === undefined);
+      const was = turns && (along ? transformDirection3(along, now!.forward) : now!.forward);
+      if (!was || !turnCamera(doc, s, { forward: was, lens: now!.lens }, pose)) {
+        const kept = p.aboard === undefined ? with_ : boat;
+        const ride = back
+          ? null
+          : p.aboard === undefined && places
+            ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
+            : kept && rideOn(scene, kept, position, frame);
+        const amount = putCamera(
+          doc,
+          s,
+          pose,
+          p.amount ?? null,
+          ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
+        );
+        const room = amount / shotPace(scene, s);
+        if (s.move && p.amount === undefined && room < 0.95)
+          ctx.report('INFO', `There is room for ${Math.round(100 * room)} % of the move ${s.move}`);
+      }
     }
 
     const data = s.camera ? doc.getObject(s.camera)?.data : null;
@@ -384,6 +394,15 @@ const camera = defineOperator({
       ...cameraFaults(after, last, reach(last, shot.frame_end), shot.frame_end),
     ]))
       ctx.report('WARNING', `Shot ${shot.name}: ${why}`);
+    const cut = cutHeadsTold(after, shot);
+    if (cut) {
+      const turn = turnForHeads(after, shot);
+      const call = turn && JSON.stringify({ shot: shot.name, ...turn });
+      ctx.report(
+        'WARNING',
+        `Shot ${shot.name}: ${cut}${call ? `; film.camera ${call} turns it away from that` : ''}`,
+      );
+    }
     const cam = doc.getCamera(doc.getObject(shot.camera!)!.data!)!;
     const carrier = carrierOfCamera(doc, shot.camera);
     return {
@@ -402,6 +421,66 @@ const camera = defineOperator({
   },
 });
 
+const one = defineOperator({
+  id: 'film.camera_mark',
+  label: 'Change a Camera Mark',
+  description:
+    'Changes one of the marks the camera of a shot goes through (film.camera marks), puts another in, or takes one ' +
+    'out. mark: its number; without it the moment (time, on) says which: the one that is there then, else a new one. ' +
+    'The marks beside it stay where they are in time and show what they showed. What it shows: the words of a mark, or ' +
+    'from_view, a view as it is: whom it shows then stays at that place of the picture. A camera without marks gets ' +
+    'its first one from what it shows as the shot begins; the move it had goes.',
+  category: 'Film',
+  redoable: true,
+  schema: z.object({
+    shot: z.string().min(1).max(200).describe('Name or id of the shot'),
+    mark: z
+      .number()
+      .int()
+      .min(1)
+      .max(MOST_MARKS)
+      .optional()
+      .describe('Which one: 1 is where the shot begins'),
+    remove: z.boolean().default(false).describe('true: takes that mark out'),
+    from_view: z
+      .object({
+        position: pointParam.describe('Where the camera stands (m)'),
+        target: pointParam.describe('What it looks at (m)'),
+        lens_mm: z.number().min(SHOT_LENS_MIN).max(SHOT_LENS_MAX).default(35),
+      })
+      .optional()
+      .describe('The picture as a view shows it, instead of who, spot, at, look, x, y and lens_mm'),
+    clear: z
+      .array(z.enum(MARK_CLEAR))
+      .max(MARK_CLEAR.length)
+      .default([])
+      .describe('Words it no longer says: there it is as the mark before it'),
+    ...cameraMarkParam.shape,
+  }),
+  execute(ctx, { shot: ref, mark, remove, from_view, clear, ...words }) {
+    const { doc } = ctx;
+    const s: ShotData = { ...shotOf(doc, ref) };
+    keepApproved(doc, [s.id], 'PICTURE', 'its camera stays');
+    const byHand = !!doc.getShotFilm(s.id).camera_marks && !marksStand(doc, s);
+    const r = changeMark(doc, s, { mark, remove, words, clear, ...(from_view ? { view: from_view } : {}) });
+    if (byHand) ctx.report('INFO', `Shot ${s.name}: what was changed by hand on its camera went with that`);
+    if (r.began === 'MOVED')
+      ctx.report(
+        'INFO',
+        `Shot ${s.name}: its camera goes by marks now: from the picture it began with to the one it ended with`,
+      );
+    for (const why of r.warnings) ctx.report('WARNING', `Shot ${s.name}: ${why}`);
+    return {
+      shot: s.name,
+      camera: doc.getObject(r.camera)!.name,
+      mark: r.mark,
+      keys: r.keys,
+      marks: r.marks,
+    };
+  },
+});
+
 export function registerCameraOperators(reg: OperatorRegistry): void {
   reg.register(camera);
+  reg.register(one);
 }

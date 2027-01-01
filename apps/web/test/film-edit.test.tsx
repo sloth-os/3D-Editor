@@ -264,12 +264,18 @@ describe('the clip inspector', () => {
         strips: new Set([strip('TITLE').strip.id]),
         shots: new Set(),
         transition: null,
+        mark: null,
       };
     });
     expect(r.container.textContent).toContain('Letters');
     await act(() => {
       const shot = filmTimeline(s.doc).shots[1].shot.id;
-      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set([shot]), transition: null };
+      editStateOf(s).chosen.value = {
+        strips: new Set(),
+        shots: new Set([shot]),
+        transition: null,
+        mark: null,
+      };
     });
     expect(r.container.textContent).toContain('Transition');
   });
@@ -284,7 +290,12 @@ describe('the clip inspector', () => {
     s.undo.clear();
     const r = render(<ClipInspector s={s} />);
     await act(() => {
-      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set([shot().shot.id]), transition: null };
+      editStateOf(s).chosen.value = {
+        strips: new Set(),
+        shots: new Set([shot().shot.id]),
+        transition: null,
+        mark: null,
+      };
     });
     const choose = (id: string, value: string) =>
       act(() => void fireEvent.change(r.getByTestId(id), { target: { value } }));
@@ -309,7 +320,7 @@ describe('a shot that is approved', () => {
   const choose = (...names: string[]) =>
     act(() => {
       const ids = getShots(s.doc).flatMap((x) => (names.includes(x.name) ? [x.id] : []));
-      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set(ids), transition: null };
+      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set(ids), transition: null, mark: null };
     });
   const inspect = async (...names: string[]) => {
     const r = render(<ClipInspector s={s} />);

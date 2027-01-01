@@ -25,6 +25,7 @@ import {
   type ScriptEdit,
   type SetKind,
 } from './script-model';
+import { DirectionBar, toldOnPage } from './DirectionBar';
 import { openVoices } from '../voices/studio';
 import { pageMarks, type LineMark } from './rewritten';
 import { readTyped, storyOf } from './state';
@@ -105,6 +106,9 @@ export function ScriptPage({ s }: PanelProps) {
   // what the line at the caret is meant to become while nothing says so yet
   const meant = useRef<{ index: number; kind: LineKind } | null>(null);
 
+  /** Where the caret was last, in the text. */
+  const lastAt = useRef(0);
+
   const draft = useMemo(
     () => new TextDraft(stored, (text) => run('film.script_set', { text }, 'ui')),
     // (a draft belongs to its project)
@@ -123,6 +127,11 @@ export function ScriptPage({ s }: PanelProps) {
   const kinds = useMemo(() => kindsOf(script), [script, meant.current]);
 
   const rewritten = useRewritten(s, text, breakdown, revision);
+
+  const told = useMemo(
+    () => toldOnPage(text, kinds, breakdown.scenes, (n) => s.doc.getFilm().scenes[n]?.directions ?? []),
+    [s, text, kinds, breakdown, revision],
+  );
 
   const look = useRef({ text, kinds, breakdown });
   look.current = { text, kinds, breakdown };
@@ -152,6 +161,7 @@ export function ScriptPage({ s }: PanelProps) {
     const sel = el?.selection();
     if (!el || !sel) return;
     const [at] = sel;
+    lastAt.current = at;
     const now = look.current.text;
     const { index } = lineAt(now, at);
     if (meant.current && meant.current.index !== index) {
@@ -240,6 +250,7 @@ export function ScriptPage({ s }: PanelProps) {
     if (!el || el.composing) return;
     el.show(text, kinds);
     if (rewritten.text === text) el.mark(rewritten.marks);
+    el.tell(told);
     const go = next.current ?? (places?.length === 2 ? { from: places[0], to: places[1] } : null);
     next.current = null;
     if (go) {
@@ -354,6 +365,9 @@ export function ScriptPage({ s }: PanelProps) {
   for (const x of story.told.value.film.shots)
     shotsOf.set(x.film.scene, (shotsOf.get(x.film.scene) ?? 0) + 1);
   const kindNow = caret ? (caret.kind === 'BLANK' ? 'ACTION' : caret.kind) : 'ACTION';
+  // (the page keeps its caret while something else has the keys)
+  const sceneNow = caret && breakdown.scenes.find((x) => x.heading && x.number === chosen);
+  const lineNow = sceneNow?.lines.find((l) => l.from <= lastAt.current && l.to >= lastAt.current) ?? null;
   const isKnownKind = LINE_KINDS.some((k) => k.value === kindNow);
   return (
     <div class="column script" data-testid="script">
@@ -421,6 +435,16 @@ export function ScriptPage({ s }: PanelProps) {
           Record voices
         </button>
       </div>
+      {sceneNow && (
+        <DirectionBar
+          key={`${sceneNow.number}:${lineNow?.index ?? ''}`}
+          s={s}
+          scene={sceneNow}
+          line={lineNow}
+          shots={shotsOf.has(sceneNow.number)}
+          onBefore={() => draft.flush()}
+        />
+      )}
       <div class="script-desk">
         <SceneList
           breakdown={breakdown}

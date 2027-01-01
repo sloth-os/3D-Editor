@@ -130,6 +130,15 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     });
     e.doc.updateObject(e.doc.listObjects().find((o) => o.name === 'Pip')!.id, { location: [2, 1, 0] });
   },
+  head_cut: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    for (const [name, x] of [
+      ['Pip', 0],
+      ['Nan', 0.75],
+    ] as const)
+      e.ok('desk.actor_add', { kind: 'adult', name, location: [x, 0, 0] });
+    e.ok('film.camera', { shot: 'A', at: [0.1, -1.8, 1.55], look: [0.1, 0, 1.55], lens_mm: 50 });
+  },
   acting_outdated: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
     e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
@@ -305,6 +314,7 @@ describe('film.check', () => {
       'swing_outdated',
       'swing_missing',
       'not_final',
+      'head_cut',
       'acting_fault',
       'not_acted',
       'shot_too_long',
@@ -344,6 +354,31 @@ describe('film.check', () => {
       expect.stringMatching(/^error subject_out_of_frame: Pip is not in the frame of shot 'Gone'/),
       'info enters_or_leaves: Pip comes into the picture of shot Behind the wall',
     ]);
+  });
+
+  it('lets a line go on under the next picture, and says where its end is heard nowhere', () => {
+    const e = cut();
+    const text = 'Here we are. And now it rains.';
+    const a = shot(e.doc, 0);
+    const { strip: line, sound } = e.ok('sound.speak', { voice: 'GIRL', text, shot: 'A', frame: 10 });
+    const length = e.doc.getSound(sound)!.duration * 24;
+    expect(length).toBeGreaterThan(45);
+    const plan = { purpose: 'SINGLE', who: ['ANNA'], what: '', text: '' };
+    const lines = [{ line: 1, speaker: 'ANNA', text, frame: 10, length, skip: 0 }];
+    e.doc.updateShotFilm(a, { plan: { ...plan, lines } });
+    const told = () => filmChecks(e.doc).filter((f) => f.code === 'line_cut_off' && f.shot === a);
+    expect(told()).toEqual([]);
+    // its sound ends with the shot, is not heard, or the film is over then
+    const set = (patch: object) => e.doc.updateStrip(line, patch);
+    set({ frame_length: 38 });
+    expect(told()).toHaveLength(1);
+    set({ frame_length: 0 });
+    expect(told()).toEqual([]);
+    set({ mute: true });
+    expect(told()).toHaveLength(1);
+    set({ mute: false });
+    e.ok('desk.shot_remove', { shots: ['B', 'C'] });
+    expect(told()).toHaveLength(1);
   });
 
   it('says the worst first, and only what is asked for', () => {

@@ -18,6 +18,7 @@ export * from './going';
 export * from './scene-times';
 export * from './camera-mark';
 export * from './camera-place';
+export { cameraMarkRows, MARK_CLEAR, type MarkRow } from './mark-change';
 export * from './scene-keys';
 export type {
   Act,
@@ -31,6 +32,16 @@ export type {
 } from './perform-stage';
 export * from './perform-plan';
 export * from './perform';
+export {
+  addDirections,
+  directionInWords,
+  placedDirections,
+  placeNow,
+  postureInWords,
+  toldInWords,
+  type DirectionWords,
+  type PlacedDirection,
+} from './directions';
 export * from './title-layout';
 export * from './titles';
 export * from './script-lines';

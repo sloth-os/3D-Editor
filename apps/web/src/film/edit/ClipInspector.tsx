@@ -25,7 +25,8 @@ import type { PanelProps } from '../../ui/panels';
 import { FilmSettingsPanel } from '../FilmSettings';
 import { ApprovalRow } from '../review/approval';
 import { openVoices } from '../voices/studio';
-import { copyLook, ENDINGS, remove, split, TRANSITION_NAMES } from './actions';
+import { copyLook, ENDINGS, remove, removeShots, split, TRANSITION_NAMES } from './actions';
+import { CameraMarks } from './CameraMarks';
 import { stripColor } from './paint';
 import { editStateOf } from './state';
 import './edit.css';
@@ -654,6 +655,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
           </Row>
         </Panel>
       )}
+      {!many && <CameraMarks s={s} shot={shot} />}
       <Panel title="Timing" id="shot-timing">
         <Num
           label="Speed"
@@ -700,7 +702,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
         <button type="button" class="btn" onClick={() => split(s)}>
           Split at the playhead
         </button>
-        <button type="button" class="btn" onClick={() => remove(s)}>
+        <button type="button" class="btn" onClick={() => removeShots(s, ids)}>
           Delete
         </button>
       </div>

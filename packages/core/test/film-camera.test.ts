@@ -71,6 +71,19 @@ describe('aimAside', () => {
   });
 });
 
+describe('a camera that goes right through what it looks at', () => {
+  it('still has a direction', () => {
+    for (const from of [
+      [0, -0.037, 1.6],
+      [0, -0.001, 1.6],
+      [0.01, 0.02, 1.58],
+    ] as const) {
+      const aim = aimAside([...from], [0, 0, 1.6], 35, 16 / 9, [-0.77, 0.34]);
+      expect(aim.every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+
 describe('near pictures', () => {
   it('have room for the head of a creature, which is half of it, and leave people as they are', () => {
     const y = yard();
@@ -329,6 +342,36 @@ describe('film.camera', () => {
     expect(now.position.map((c, i) => Math.abs(c - was.position[i])).every((d) => d < 1e-6)).toBe(true);
     expect(now.forward.map((c, i) => Math.abs(c - was.forward[i])).every((d) => d < 1e-5)).toBe(true);
     expect(now.lens).toBeCloseTo(85, 5);
+  });
+
+  it('goes the way it went when its picture is only shifted, or its lens changed', () => {
+    const y = yard();
+    const shot = y.shot.name;
+    /** From where to where it goes, and by how much it turns and zooms on the way. */
+    const way = () => {
+      const [a, b] = (['frame_start', 'frame_end'] as const).map((at) => view(y, shot, at).v);
+      const yaw = (v: typeof a) => Math.atan2(v.forward[0], v.forward[1]);
+      return [...a.position, ...b.position, yaw(b) - yaw(a), b.forward[2] - a.forward[2], b.lens / a.lens];
+    };
+    for (const move of [
+      'push_in',
+      'orbit_left',
+      'crane_up',
+      'pan_right',
+      'dolly_zoom',
+      'handheld',
+    ] as const) {
+      const placed = { who: 'Anna', framing: 'medium_close', side_deg: 75, height: 1.4 };
+      const stood = anna(y.ok('film.camera', { shot, ...placed, move, amount: 0.4 }) as never);
+      const was = way();
+      const shifted = anna(y.ok('film.camera', { shot, x: 0.15 }) as never);
+      expect(shifted.eyes[0] - stood.eyes[0], move).toBeCloseTo(0.15, 1);
+      y.ok('film.camera', { shot, lens_mm: 60 });
+      const now = way();
+      for (const [i, v] of now.entries()) expect(v, `${move} ${i}`).toBeCloseTo(was[i], 2);
+      expect(view(y, shot).v.lens).toBeCloseTo(60, 5);
+      expect(view(y, shot).s.move).toBe(move);
+    }
   });
 
   it('is left alone by the acting, and refuses what makes no sense', () => {

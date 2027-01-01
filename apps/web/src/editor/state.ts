@@ -175,6 +175,13 @@ export class ViewState {
    */
   readonly filmView = signal(false);
   /**
+   * One looks round from the film's picture for another one: the view has left it where it stood, with the frame of
+   * the film over it (film/Viewfinder.tsx). Never on in the embedded desk.
+   */
+  readonly finder = signal(false);
+  /** Dragging turns the view where it stands then, instead of round whom it shows. */
+  readonly finderTurns = signal(false);
+  /**
    * Rendered shading shows the scene as the film will: the shot at the frame with its own sets, world and
    * lights, finished with its look (viewport/film-hook.ts). Never on in the embedded desk.
    */

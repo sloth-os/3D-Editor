@@ -1,5 +1,5 @@
 import { createFCurve } from '../anim/fcurve';
-import { tieTo } from '../desk/aboard';
+import { isTie, tieTo } from '../desk/aboard';
 import { DeskScene, projectPoint, viewFromPose, type CameraView, type DeskSubject } from '../desk/layout';
 import { applyCameraMove, addDeskCamera, prepareDeskCamera, type CameraPose } from '../desk/moves';
 import { getShots, setShots } from '../desk/shots';
@@ -15,7 +15,7 @@ import { freeAmount } from '../desk/free-view';
 import { movingFrames } from '../desk/moving';
 import { hiddenBehind } from '../desk/stand';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { ConstraintData, DeskFraming, Keyframe, ShotData } from '../doc/types';
+import type { ConstraintData, DeskFraming, FCurve, Keyframe, ShotData } from '../doc/types';
 import { whileStill } from '../eval/still';
 import type { Mat4, Vec3 } from '../math/types';
 
@@ -113,7 +113,8 @@ export function aimAside(
   for (let i = 0; i < 12; i++) {
     const v = viewFromPose(position, target(), lens, aspect);
     const p = projectPoint(v, aim);
-    if (!(p.depth > 0)) break;
+    // (nearer than a camera sees, or behind it)
+    if (!Number.isFinite(p.x)) break;
     // it lies too far to the right: the camera turns there
     yaw -= Math.atan(p.x * v.tanH) - Math.atan(x * v.tanH);
     pitch += Math.atan(p.y * v.tanV) - Math.atan(y * v.tanV);
@@ -235,6 +236,61 @@ export function ownCamera(doc: SceneDoc, s: ShotData, lens: number): string {
     return has.id;
   }
   return addDeskCamera(doc, { name: s.name, shotId: s.id, lens });
+}
+
+/** How a camera that looks some way is turned: about its own x and about the vertical (rotation_euler x and z). */
+const anglesOf = ([x, y, z]: Readonly<Vec3>): [number, number] => [
+  Math.atan2(z, Math.hypot(x, y)),
+  Math.atan2(-x, y),
+];
+
+/**
+ * Turns the camera of a shot from the way it looks to another picture from the same place, with another lens, and
+ * leaves its way over the shot as it is, however it came by that. False: it cannot be turned by itself, for another
+ * shot uses it too, or something else says how it looks.
+ */
+export function turnCamera(
+  doc: SceneDoc,
+  s: ShotData,
+  now: Pick<CameraView, 'forward' | 'lens'>,
+  pose: CameraPose,
+): boolean {
+  const shots = getShots(doc);
+  const cam = s.camera ? doc.getObject(s.camera) : null;
+  if (!cam?.data || cam.parent || !cam.constraints.every(isTie)) return false;
+  if (shots.some((x) => x.id !== s.id && x.camera === s.camera)) return false;
+  setShots(
+    doc,
+    shots.map((x) => (x.id === s.id ? s : x)),
+  );
+  ownCamera(doc, s, pose.lens);
+  const was = anglesOf(now.forward);
+  const is = anglesOf(pose.target.map((c, i) => c - pose.position[i]) as Vec3);
+  const aside = is[1] - was[1];
+  const by = [is[0] - was[0], 0, Math.atan2(Math.sin(aside), Math.cos(aside))];
+  const change = (
+    c: Pick<FCurve, 'target_type' | 'target_id' | 'path' | 'index'>,
+    how: (k: Keyframe) => Keyframe,
+  ) => {
+    const curve = doc.getFCurve(fcurveKey(c));
+    if (curve) doc.setFCurve({ ...curve, keyframes: curve.keyframes.map(how) });
+  };
+  for (const index of [0, 2])
+    change({ target_type: 'object', target_id: cam.id, path: 'rotation_euler', index }, (k) => ({
+      ...k,
+      value: k.value + by[index],
+    }));
+  doc.updateObject(cam.id, { rotation_euler: cam.rotation_euler.map((v, i) => v + by[i]) as Vec3 });
+  const zoom = pose.lens / now.lens;
+  const longer = (h: Keyframe['handle_left']): typeof h => h && [h[0], h[1] * zoom];
+  change({ target_type: 'camera', target_id: cam.data, path: 'lens', index: 0 }, (k) => ({
+    ...k,
+    value: k.value * zoom,
+    ...(k.handle_left && { handle_left: longer(k.handle_left) }),
+    ...(k.handle_right && { handle_right: longer(k.handle_right) }),
+  }));
+  doc.updateCamera(cam.data, { lens: doc.getCamera(cam.data)!.lens * zoom });
+  return true;
 }
 
 /**

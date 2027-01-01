@@ -95,13 +95,13 @@ editor can be improved from real usage.
   clothes; figures from Mixamo, VRoid or Ready Player Me that act like them; 14 kinds of places in
   60 variants with hours, weather and light that sets itself; 87 ready movements, 16 ways to walk
   and stand, motion capture from BVH and FBX files, and `film.perform`, which acts what the script
-  says with voices, moving lips, and hair and coats that swing; fire, rain, snow, clouds, sea,
-  cloth, ropes, swarms, crowds, lightning and things that break; motion blur, focus, soft shadows,
-  reflections, beams of light, ink lines and 22 finished looks; spoken lines, a score and sound
-  effects made without any recording, or lines recorded from people, and a mix at the right
-  loudness; an edit timeline that plays the film with its sound; the rhythm of the cut in numbers,
-  and cut lists for other programs; checks that say what is wrong and what mends it. See
-  [docs/film.md](docs/film.md).
+  says with voices, moving lips, gestures on the words that carry a line, and hair and coats that
+  swing, and plays a line anew as it is told to; fire, rain, snow, clouds, sea, cloth, ropes,
+  swarms, crowds, lightning and things that break; motion blur, focus, soft shadows, reflections,
+  beams of light, ink lines and 22 finished looks; spoken lines, a score and sound effects made
+  without any recording, or lines recorded from people, and a mix at the right loudness; an edit
+  timeline that plays the film with its sound; the rhythm of the cut in numbers, and cut lists for
+  other programs; checks that say what is wrong and what mends it. See [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
   subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
   between exports, so a changed title or a new mix takes seconds. For editing, grading and

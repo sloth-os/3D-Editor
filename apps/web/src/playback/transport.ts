@@ -265,7 +265,10 @@ export class Transport {
     return this.film.fps;
   }
 
-  /** Shows a film frame: the scene, its shot and the pictures over it. */
+  /**
+   * Shows a film frame: the scene, its shot and the pictures over it. While one looks round in the scene only that
+   * goes along: its frame, and the places of the shot.
+   */
   private show(frame: number): void {
     const { s, film } = this;
     if (!film.length) {
@@ -276,16 +279,18 @@ export class Transport {
     const picture = filmPictureAt(film, f);
     batch(() => {
       this.frame.value = f;
-      if (!s.view.filmView.peek()) return;
+      const shown = s.view.filmView.peek();
       const view = picture?.view ?? picture?.mix?.to ?? null;
       if (view) {
         shotPin(s.view).value = view.shot.shot.id;
         this.set = Math.round(view.sceneFrame);
-        s.view.followShots.value = true;
-        s.view.cameraView.value = true;
+        if (shown) {
+          s.view.followShots.value = true;
+          s.view.cameraView.value = true;
+        }
         if (s.state.frame !== this.set) s.state.frame = this.set;
       }
-      s.view.filmPicture.value = picture && { ...picture, frame: f };
+      if (shown) s.view.filmPicture.value = picture && { ...picture, frame: f };
     });
   }
 
