@@ -175,7 +175,7 @@ test.describe('on a wide screen', () => {
     await newProject(page);
     expect(await run(page, 'film.script_set', { text: SCRIPT })).toBe(true);
     for (const [kind, name] of [
-      ['girl', 'Anna'],
+      ['child', 'Anna'],
       ['man', 'Ben'],
     ])
       expect(await run(page, 'desk.actor_add', { kind, name })).toBe(true);
