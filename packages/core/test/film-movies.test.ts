@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import {
   SceneDoc,
+  clipAt,
   createExportRenderDocument,
   encodeOpenEXR,
   filmChecks,
@@ -375,6 +376,37 @@ describe('on a surface', () => {
     e.no('film.screen', { object: 'TV', movie: 'nothing of that name' });
     expect(e.ok('film.screen', { object: 'TV', off: true })).toEqual({ object: 'TV', removed: 1 });
     expect(draw(e.doc, 3).data).toEqual(dark.data);
+  });
+
+  it('both halves of a split screen are covered in every frame while the line goes', () => {
+    for (const shape of ['VERTICAL', 'SLANTED'] as const)
+      for (const side of [-1, 1]) {
+        const e = room();
+        const { doc } = e;
+        // whom each half is about stands far off the middle of its picture
+        const ball = (name: string, x: number, y: number) =>
+          e.ok('mesh.primitive_cube_add', { name, size: 0.3, location: [x, y, 1] });
+        ball('One', side * 1.8, 0);
+        ball('Two', 60 + side * 3.5, -3);
+        e.ok('film.split_screen', {
+          ...{ left: 'A', right: 'B', left_who: 'One', right_who: 'Two', shape, come: 7 },
+          ...{ wipe: side > 0 ? 'LEFT' : 'RIGHT', wipe_frames: 9 },
+        });
+        const strips = doc.listStrips().filter((s) => s.type === 'CLIP');
+        const [left, right] = ['Left', 'Right'].map((n) => strips.find((s) => s.name.startsWith(n))!);
+        expect([left, right].some((s) => Math.abs(s.shift[0]) > 0.2)).toBe(true);
+        const spread = shape === 'SLANTED' ? Math.tan(Math.PI / 18) / 2 / (16 / 9) : 0;
+        for (let f = 0; f < left.frame_length; f++) {
+          const [l, r] = [clipAt(left, f), clipAt(right, f)];
+          const edge = r.window!.x;
+          const at = `${shape} ${side} frame ${f}`;
+          // the edge of the right picture lies left of the line, that of the left one right of it
+          if (edge - spread < 1)
+            expect(r.shift[0] / (16 / 9), at).toBeLessThanOrEqual(Math.max(0, edge - spread) + 1e-4);
+          if (edge + spread > 0)
+            expect(1 + l.shift[0] / (16 / 9), at).toBeGreaterThanOrEqual(Math.min(1, edge + spread) - 1e-4);
+        }
+      }
   });
 
   it('refuses a shot that would show itself, and things without a screen', () => {

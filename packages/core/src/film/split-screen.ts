@@ -4,6 +4,7 @@ import type { ClipKey, ClipWindow, ShotData, StripData } from '../doc/types';
 import { defaultStrip } from '../doc/film-defaults';
 import { DeskScene } from '../desk/layout';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { smooth } from './compose';
 import { freeStripChannel, MAX_STRIPS } from './edit';
 import { colorParam, filmFrame, frames, refuse, rgba, shotOf } from './params';
 import { lookedAt, placeInPicture } from './stage-shots';
@@ -145,8 +146,27 @@ const split = defineOperator({
 
     const out = length - 1 - wipe;
     const keys: { left: ClipKey[]; right: ClipKey[] } = { left: [], right: [] };
-    /** Who is alone on the picture before the line comes, and after it has gone. */
-    const stays = (alone: 'LEFT' | 'RIGHT', frame: number): void => {
+    /**
+     * The frame, on the way from `frame` (one side alone) to `other` (both there), up to which the picture of who is
+     * alone stands in its own place: it has to cover its half in every frame, and the line goes past its edge.
+     */
+    const ownPlace = (alone: 'LEFT' | 'RIGHT', frame: number, other: number): number => {
+      const shift = Math.abs(alone === 'LEFT' ? leftShift : rightShift) / aspect;
+      const way = Math.sign(other - frame);
+      const eased = (v: number) => smooth(Math.min(1, Math.max(0, v)));
+      const covers = (at: number): boolean => {
+        for (let f = frame; f !== other; f += way) {
+          const half = 0.5 - AWAY * eased((other - f) / (other - frame)) - spread;
+          if (shift * eased((f - at) / (other - at)) > Math.max(0, half)) return false;
+        }
+        return true;
+      };
+      let at = frame;
+      while (at + way !== other && !covers(at)) at += way;
+      return at;
+    };
+    /** Who is alone on the picture before the line comes, and after it has gone; `other`: where both are there. */
+    const stays = (alone: 'LEFT' | 'RIGHT', frame: number, other: number): void => {
       if (round) {
         // (the circle closes; or it grows over everything)
         const big = alone === 'RIGHT';
@@ -164,6 +184,8 @@ const split = defineOperator({
         shift: alone === 'RIGHT' ? [0, 0] : [rightShift, 0],
       });
       keys.left.push({ frame, shift: alone === 'LEFT' ? [0, 0] : [leftShift, 0] });
+      const own = ownPlace(alone, frame, other);
+      if (own !== frame) keys[alone === 'LEFT' ? 'left' : 'right'].push({ frame: own, shift: [0, 0] });
     };
     const size = { width: even(ROUND_SIZE / aspect), height: ROUND_SIZE };
     const zoom = 1.15;
@@ -203,11 +225,11 @@ const split = defineOperator({
       }
     };
     const base = under.shot.id === right.shot.id ? 'RIGHT' : 'LEFT';
-    if (p.come) stays(base, -1);
+    if (p.come) stays(base, -1, p.come - 1);
     open(p.come ? p.come - 1 : 0);
     if (wipe) {
       open(out);
-      stays(p.wipe === 'LEFT' ? 'RIGHT' : 'LEFT', length - 1);
+      stays(p.wipe === 'LEFT' ? 'RIGHT' : 'LEFT', length - 1, out);
     }
 
     const has = doc.listStrips().length;
@@ -238,6 +260,7 @@ const split = defineOperator({
       const { id: _id, ...data } = strip as StripData;
       return doc.addStrip(data);
     };
+    for (const k of [keys.left, keys.right]) k.sort((x, y) => x.frame - y.frame);
     const a = lay(left, 'Left', keys.left, null, [leftShift, 0]);
     const b = lay(right, 'Right', keys.right, middle, round ? roundShift : [rightShift, 0]);
     const laid = sounds.map((x) => {
