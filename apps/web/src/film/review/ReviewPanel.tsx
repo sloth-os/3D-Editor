@@ -3,6 +3,7 @@ import { filmNotes, filmTimecode, markAccepted, type FilmFinding, type FilmNote 
 import { prefs } from '../../app/prefs';
 import { workspace } from '../../app/store';
 import { registry, run } from '../../editor/editor';
+import { operatorWords } from '../../editor/words';
 import { filmRevisionOf, revisionOfPictures } from '../../project/revisions';
 import { transportOf } from '../../playback/transport';
 import { EnumButtons } from '../../ui/fields/fields';
@@ -11,6 +12,7 @@ import { showMain, type PanelProps } from '../../ui/panels';
 import { chooseShots, chooseStrips, editStateOf } from '../edit/state';
 import { Dropped } from '../frames/pool';
 import { picturesOf } from '../pictures';
+import { approve } from './approval';
 import { PENS, reviewOf } from './state';
 import '../edit/edit.css';
 import './review.css';
@@ -322,6 +324,19 @@ function setMeant(s: PanelProps['s'], f: FilmFinding, how: { why: string } | { r
   return !!done;
 }
 
+/** Approves a shot as it is now; what was found of it is settled by that, and the rest as true as before. */
+function approveAgain(s: PanelProps['s'], f: FilmFinding): void {
+  const { checked } = reviewOf(s);
+  const was = checked.peek();
+  const fresh = was?.revision === revisionOfPictures(s);
+  if (!approve([f.shot!], s.doc.getShotFilm(f.shot!).approved?.what ?? 'ALL') || !was) return;
+  checked.value = {
+    ...was,
+    findings: was.findings.filter((x) => x !== f && !(x.code === f.code && x.shot === f.shot)),
+    ...(fresh ? { revision: revisionOfPictures(s) } : {}),
+  };
+}
+
 async function look(s: PanelProps['s']): Promise<void> {
   const review = reviewOf(s);
   if (review.checking.peek()) return;
@@ -412,12 +427,7 @@ const FoundList = ({ s, list }: PanelProps & { list: readonly FilmFinding[] }) =
 );
 
 /** What to do, with the names operators have in the editor in place of their calls. */
-export function fixWords(fix: string): string {
-  return fix.replace(/\b([a-z_]+\.[a-z0-9_]+)(?: ?\{[^}]*\})?/g, (all, id: string) => {
-    const label = registry.get(id)?.label;
-    return label ? `“${label}”` : all;
-  });
-}
+export const fixWords = (fix: string): string => operatorWords(registry, fix);
 
 function Finding({ s, f }: PanelProps & { f: FilmFinding }) {
   const { film, strips } = transportOf(s).cut.value;
@@ -463,6 +473,17 @@ function Finding({ s, f }: PanelProps & { f: FilmFinding }) {
               }}
             >
               Do it
+            </button>
+          )}
+          {f.code === 'approved_changed' && f.shot && (
+            <button
+              type="button"
+              class="btn"
+              title="It is fine as it is now"
+              data-testid="approve-again"
+              onClick={() => approveAgain(s, f)}
+            >
+              Approve it again
             </button>
           )}
           <button

@@ -150,6 +150,19 @@ export function paintShots(
         room -= bw + 4;
       }
     }
+    if (s.film.approved && room > 40) {
+      // a tick; only its outline while the cut alone is approved
+      const cx = tx + room - 9;
+      const cy = y + 2 + SHOT_BAR / 2;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + 3, cy + 3);
+      g.lineTo(cx + 9, cy - 4);
+      g.strokeStyle = s.film.approved.what === 'ALL' ? '#a5ebb0' : 'rgba(165,235,176,0.55)';
+      g.lineWidth = s.film.approved.what === 'ALL' ? 2.2 : 1.2;
+      g.stroke();
+      room -= 14;
+    }
     g.font = FONT;
     g.fillStyle = '#f3f6fb';
     g.fillText(fit(g, s.shot.name, room), tx, y + 2 + SHOT_BAR / 2 + 0.5);

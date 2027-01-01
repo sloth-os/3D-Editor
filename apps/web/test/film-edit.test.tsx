@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import { SceneDoc, filmStrips, filmTimeline, getShots } from '@3d-editor/core';
-import { session as sessionSignal } from '../src/app/store';
+import { prefs } from '../src/app/prefs';
+import { session as sessionSignal, toasts } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { ClipInspector } from '../src/film/edit/ClipInspector';
 import { EditTimeline } from '../src/film/edit/EditTimeline';
@@ -301,6 +302,82 @@ describe('the clip inspector', () => {
     expect(shot().length).toBe(length + 12);
     await choose('shot-ending', 'CUT');
     expect(shot().ending ?? null).toBeNull();
+  });
+});
+
+describe('a shot that is approved', () => {
+  const choose = (...names: string[]) =>
+    act(() => {
+      const ids = getShots(s.doc).flatMap((x) => (names.includes(x.name) ? [x.id] : []));
+      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set(ids), transition: null };
+    });
+  const inspect = async (...names: string[]) => {
+    const r = render(<ClipInspector s={s} />);
+    await choose(...names);
+    return r;
+  };
+  const approved = (name: string) =>
+    s.doc.getShotFilm(getShots(s.doc).find((x) => x.name === name)!.id).approved;
+  const pressed = (r: ReturnType<typeof render>) =>
+    [...r.getByTestId('shot-approved').children].map((b) => b.getAttribute('aria-pressed')).join(' ');
+
+  it('says by whom, refuses a trim, and may change again when that is taken back', async () => {
+    const was = prefs.peek();
+    prefs.value = { ...was, userName: 'Ana' };
+    const r = await inspect('B');
+    expect(pressed(r)).toBe('true false false');
+    await act(() => r.getByTestId('shot-approved-NO').click());
+    expect(steps()).toBe(0);
+    await act(() => r.getByTestId('shot-approved-ALL').click());
+    expect(steps()).toBe(1);
+    expect(approved('B')).toMatchObject({ what: 'ALL', by: 'Ana', frames: 48 });
+    expect(pressed(r)).toBe('false false true');
+    expect(r.getByTestId('shot-approval').textContent).toMatch(/^Approved by Ana, .*2\d\d\d.*\.$/);
+
+    // the edge dragged in the edit goes back to where it was, and the reason is told
+    const el = edit().getByTestId('edit-canvas');
+    await drag(el, [95.5, Y.shots], [87.5, Y.shots]);
+    expect(lengths()).toBe('A48 B48 C48');
+    expect(steps()).toBe(1);
+    expect(toasts.value.at(-1)).toMatchObject({
+      level: 'error',
+      message: expect.stringMatching(/^Shot B is approved by Ana .*“Approve Shots”/),
+    });
+    // its neighbour can still be trimmed
+    await drag(el, [143.5, Y.shots], [135.5, Y.shots]);
+    expect(lengths()).toBe('A48 B48 C40');
+
+    await choose('B');
+    await act(() => r.getByTestId('shot-approved-NO').click());
+    expect(approved('B')).toBeNull();
+    expect(r.queryByTestId('shot-approval')).toBeNull();
+    prefs.value = was;
+  });
+
+  it('is one of several chosen: the choice is for all of them', async () => {
+    run('film.approve', { shots: ['A'], what: 'TIMING' }, 'ui');
+    const r = await inspect('A', 'B');
+    expect(pressed(r)).toBe('false false false');
+    await act(() => r.getByTestId('shot-approved-TIMING').click());
+    expect([approved('A')?.what, approved('B')?.what, approved('C')]).toEqual([
+      'TIMING',
+      'TIMING',
+      undefined,
+    ]);
+    // the cut alone: the look may change, the speed not
+    expect(run('film.shot', { shot: 'A', look: { contrast: 0.3 } }, 'ui')).toBe(true);
+    expect(run('film.shot', { shot: 'A', speed: 2 }, 'ui')).toBe(false);
+  });
+
+  it('has a tick in the overview', () => {
+    run('film.approve', { shots: ['A'], by: 'Ana' }, 'ui');
+    run('film.approve', { shots: ['B'], what: 'TIMING', note: 'For the music' }, 'ui');
+    const r = render(<Overview s={s} />);
+    const ticks = r.getAllByTestId('overview-approved');
+    expect(ticks.map((t) => t.title)).toEqual([
+      expect.stringMatching(/^Approved by Ana, /),
+      expect.stringMatching(/^Its cut is approved, .*: “For the music”$/),
+    ]);
   });
 });
 

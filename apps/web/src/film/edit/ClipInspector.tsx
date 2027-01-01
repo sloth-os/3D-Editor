@@ -23,6 +23,7 @@ import {
 } from '../../ui/fields/fields';
 import type { PanelProps } from '../../ui/panels';
 import { FilmSettingsPanel } from '../FilmSettings';
+import { ApprovalRow } from '../review/approval';
 import { openVoices } from '../voices/studio';
 import { copyLook, ENDINGS, remove, split, TRANSITION_NAMES } from './actions';
 import { stripColor } from './paint';
@@ -693,6 +694,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
             onChange={(status) => set({ status })}
           />
         </Row>
+        <ApprovalRow shots={many ? shots : [shot]} />
       </Panel>
       <div class="film-buttons">
         <button type="button" class="btn" onClick={() => split(s)}>

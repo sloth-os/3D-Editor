@@ -31,6 +31,7 @@ import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from '../../ui/t
 import { formatFrame, snapFrame, type TimeCount } from '../../ui/time/time-view';
 import { timeViewOf, useTimeCanvas } from '../../ui/time/use-time-canvas';
 import { previewOf } from '../preview';
+import { approve } from '../review/approval';
 import { thumbsOf } from '../thumbs';
 import {
   addItems,
@@ -809,7 +810,15 @@ export function EditTimeline({ s }: PanelProps) {
           action: () => run('film.shot', { shot: id, gap: x.gap ? 0 : Math.round(film.fps / 2) }, 'ui'),
         },
         ...(h.on === 'SHOT'
-          ? [{ sep: true as const }, { label: 'Delete', shortcut: 'X', action: () => remove(s) }]
+          ? [
+              {
+                label: 'Approved',
+                checked: () => !!x.film.approved,
+                action: () => void approve([id], x.film.approved ? 'NO' : 'ALL'),
+              },
+              { sep: true as const },
+              { label: 'Delete', shortcut: 'X', action: () => remove(s) },
+            ]
           : []),
       ];
     }

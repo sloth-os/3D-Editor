@@ -284,6 +284,38 @@ describe('what the checks find', () => {
     expect(tab()).toContain('Checks (1)');
   });
 
+  it('that an approved shot has changed goes when it is approved again', () => {
+    look();
+    cleanup();
+    const shot = getShots(s.doc)[0]!;
+    run('film.approve', { shots: [shot.name], what: 'TIMING', by: 'Ana' }, 'ui');
+    const { checked } = reviewOf(s);
+    checked.value = {
+      heard: true,
+      revision: revisionOfPictures(s),
+      findings: [
+        {
+          code: 'approved_changed',
+          severity: 'warning',
+          shot: shot.id,
+          strip: null,
+          frame: 0,
+          message: `Shot ${shot.name}, approved by Ana, is no longer as it was: it had 20 frames and has 24`,
+          fix: 'Look at it: approve it again with film.approve when it is fine so, or take the change back',
+        },
+        ...checked.value!.findings,
+      ],
+    };
+    const ui = render(<ReviewPanel s={s} />);
+    const finding = ui.getAllByTestId('finding')[0]!;
+    expect(finding.textContent).toContain('approve it again with “Approve Shots” when it is fine so');
+    act(() => within(finding).getByTestId('approve-again').click());
+    expect(s.doc.getShotFilm(shot.id).approved).toMatchObject({ what: 'TIMING', frames: 24 });
+    expect(ui.queryByTestId('approve-again')).toBeNull();
+    expect(ui.getByTestId('review-tab').textContent).toContain('Checks (2)');
+    expect(ui.queryByText('The film was changed since.')).toBeNull();
+  });
+
   it('asks why, and goes back on Escape', () => {
     const ui = look();
     act(() => ui.getAllByText('As meant…')[1]!.click());

@@ -11,6 +11,7 @@ import type {
 import type { ProjectSession } from '../project/session';
 import { telemetry } from '../telemetry/telemetry';
 import { session as openSession, toast } from '../app/store';
+import { operatorWords } from './words';
 
 export interface InfoLine {
   id: number;
@@ -253,8 +254,8 @@ export function runOperator(
     ...(attached ? { attached } : {}),
     report: (level, message) => {
       logInfo(level, message, id);
-      if (level === 'ERROR') toast(message, 'error');
-      else if (level === 'WARNING') toast(message, 'warning');
+      if (level === 'ERROR') toast(operatorWords(registry, message), 'error');
+      else if (level === 'WARNING') toast(operatorWords(registry, message), 'warning');
     },
   };
   const before = selectionSnapshot(session);

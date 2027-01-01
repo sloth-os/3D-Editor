@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { SceneDoc, createOperatorRegistry } from '@3d-editor/core';
+import { toasts } from '../src/app/store';
 import { runOperator, redoLast, lastOperator, infoLog } from '../src/editor/runner';
 import { EditorStateSignals, ViewState } from '../src/editor/state';
+import { operatorWords } from '../src/editor/words';
 import type { ProjectSession } from '../src/project/session';
 
 function fakeSession(): ProjectSession {
@@ -58,5 +60,27 @@ describe('operator runner', () => {
     const r = runOperator(s, reg, 'object.join', {}, 'test');
     expect(r.ok).toBe(false);
     expect(infoLog.value.at(-1)?.level).toBe('ERROR');
+  });
+
+  it('tells people what operators are called, where messages have their calls', () => {
+    const reg = createOperatorRegistry();
+    const said = (message: string) => operatorWords(reg, message);
+    expect(said('Put it back (film.approve {"shots": ["B"], "remove": true})')).toBe(
+      'Put it back (“Approve Shots”)',
+    );
+    // with things inside things, several, and without anything to send
+    expect(said('light_rig.add {"rig": "MOON", "only": {"scene": 3}}, then film.check.')).toBe(
+      '“Add Light Rig”, then “Check Film”.',
+    );
+    // a number, a file and an unknown name are left as they are
+    expect(said('0.5 s of kite.wav in film.nothing {"a": 1}')).toBe(
+      '0.5 s of kite.wav in film.nothing {"a": 1}',
+    );
+    const s = fakeSession();
+    runOperator(s, reg, 'film.shots_from_script', {}, 'test');
+    const raw = infoLog.value.at(-1)!.message;
+    expect(raw).toMatch(/film\.\w+/);
+    expect(toasts.value.at(-1)!.message).toBe(said(raw));
+    expect(toasts.value.at(-1)!.message).not.toMatch(/film\.\w+/);
   });
 });

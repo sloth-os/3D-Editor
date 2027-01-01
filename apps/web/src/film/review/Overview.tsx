@@ -5,8 +5,10 @@ import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import { transportOf } from '../../playback/transport';
 import type { PanelProps } from '../../ui/panels';
 import { Checkbox } from '../../ui/fields/fields';
+import { Icon } from '../../ui/icons';
 import { chooseShots, editStateOf } from '../edit/state';
 import { thumbsOf } from '../thumbs';
+import { approvalWords } from './approval';
 import { goTo } from './ReviewPanel';
 import { Rhythm } from './Rhythm';
 import './review.css';
@@ -176,6 +178,15 @@ function Shot({
       </span>
       <span class="overview-words">
         <b>{x.shot.name}</b>
+        {x.film.approved && (
+          <em
+            class={x.film.approved.what === 'TIMING' ? 'part' : ''}
+            title={approvalWords(x.film.approved)}
+            data-testid="overview-approved"
+          >
+            <Icon name="check" size={13} />
+          </em>
+        )}
         {open > 0 && <i title={open === 1 ? 'One open note' : `${open} open notes`}>{open}</i>}
         <span>{(x.length / fps).toFixed(1)} s</span>
       </span>

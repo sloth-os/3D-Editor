@@ -971,7 +971,10 @@ all chosen strips. **Time in it** gives a shot time where nobody moves or speaks
 there; its frames alone show more or less of the same. **How it ends** lets a shot go into a colour
 by itself: as a fade, a wipe, or a circle that closes, in the middle or on somebody it follows. With
 nothing chosen it shows the settings of the film: title, picture size, bars, frame rate, fades and
-subtitles.
+subtitles. **Approved**, for a shot or several, settles the cut or all of it: from then on whatever
+would change that is refused and says who approved it
+([film-editing.md](film-editing.md#approved-shots)). A tick on the clip shows it, a thin one when
+the cut alone is approved.
 
 ## The mixer
 
@@ -1008,13 +1011,15 @@ The time goes there; **Do it** opens the operator that helps, filled in. Then it
 through as well: silence, clipping, voices the music covers. **As meant…** asks why you want
 something as it is; from then on nobody who works on the film is told of it until it changes. What
 is meant so stands folded at the end of the list, with its reason; **Tell it again** there takes
-that back.
+that back. When an approved shot looks different because of something else, a lamp or a coat, the
+list says what it is; **Approve it again** takes the shot as it is now.
 
 ### The overview
 
 **Overview** in place of the viewport shows a picture of every shot at once, as large as the slider
 says. **Grey** leaves out the colours: does the light alone say where to look? Above it lie the
-colours of the film over its time. A click on a shot goes there; a red number is its open notes.
+colours of the film over its time. A click on a shot goes there; a red number is its open notes, a
+green tick an approval.
 
 **Rhythm** shows how the film is cut (`film.pacing`): a bar for each shot, as high as it is long,
 the mean length as a line over them, and in words which kind of film cuts like that. Below stands

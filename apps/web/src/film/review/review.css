@@ -346,6 +346,13 @@
   font-weight: 600;
   text-align: center;
 }
+.overview-words em {
+  display: inline-flex;
+  color: #8fdc9c;
+}
+.overview-words em.part {
+  opacity: 0.55;
+}
 .overview-words span {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
