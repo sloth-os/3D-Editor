@@ -8,7 +8,7 @@ import {
   filmTimecode,
   filmTimeline,
 } from '@3d-editor/core';
-import { MEDIA_KINDS, MEDIA_OPERATORS, type MediaKind } from '../film/import';
+import { MEDIA_KINDS, MEDIA_OPERATORS, VOICE_OPERATOR, type MediaKind } from '../film/import';
 import {
   filmCheckShape,
   filmFramesShape,
@@ -287,6 +287,20 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         .max(8192)
         .optional()
         .describe('Pictures: longer side in pixels at most; larger ones are made smaller'),
+      scene: z
+        .string()
+        .max(20)
+        .optional()
+        .describe('With `line`: a recorded voice for this scene of the script, by its number'),
+      line: z
+        .number()
+        .int()
+        .min(1)
+        .max(10000)
+        .optional()
+        .describe(
+          "The line of the scene the recording says, from 1 (sound.lines lists them): it becomes a take and is heard in place of the made voice; mouth, subtitles and the picture's sound follow (sound.take)",
+        ),
       params: z
         .record(z.string(), z.unknown())
         .optional()
@@ -303,7 +317,10 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         ...(media.notes.length ? { notes: media.notes } : {}),
         operator: media.operator,
         result: done.result,
-        use: USES[media.kind],
+        use:
+          media.operator === VOICE_OPERATOR
+            ? 'It says its line now: sound.take_set chooses between takes, trims and moves them'
+            : USES[media.kind],
       };
     },
   );

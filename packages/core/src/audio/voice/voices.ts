@@ -82,7 +82,7 @@ const speechParams = {
 };
 
 /** Loudness of a line (LUFS) by how it is given: dialogue is about −20. */
-const SPOKEN = { NORMAL: -18, SOFT: -21, WHISPER: -24, SHOUT: -15 } as const;
+export const SPOKEN_LEVEL = { NORMAL: -18, SOFT: -21, WHISPER: -24, SHOUT: -15 } as const;
 
 /** What a microphone and a mixer do to a voice: evens it out and takes the boom away. */
 function booth(x: Float32Array): Wave {
@@ -117,7 +117,7 @@ export const SPEECH_SOUND = defineSound({
   loops: false,
   channels: 1,
   seconds: (p) => planLine(p).seconds,
-  level: (p) => SPOKEN[p.delivery],
+  level: (p) => SPOKEN_LEVEL[p.delivery],
   make(stage, p, rng) {
     stage.add(booth(sayLine(p satisfies LineOptions, rng)));
     stage.room('small', 0.035);

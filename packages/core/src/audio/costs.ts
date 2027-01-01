@@ -5,6 +5,7 @@ import { LONGEST_SCORE } from './music/score';
 import { SOUND_RATE } from './pcm';
 import { LONGEST_ALIGNED } from './voice/align';
 import { MAX_SPOKEN_LINES } from './voice/operators';
+import { TAKE_SPARE } from './voice/takes';
 
 /*
  * What the operators of sound cost (operators/memory-base.ts OperatorCosts). Samples lie outside the
@@ -120,6 +121,27 @@ const align: Estimator = (ctx, p) => {
   };
 };
 
+const take: Estimator = (ctx, p) => {
+  const ref = typeof p.sound === 'string' ? p.sound : '';
+  const sound = ref ? (ctx.doc.getSound(ref) ?? ctx.doc.listSounds().find((s) => s.name === ref)) : null;
+  const file =
+    typeof p.data_base64 === 'string'
+      ? p.data_base64.length * 0.75
+      : sound
+        ? (ctx.doc.getSoundBytes(sound.id)?.length ?? 0)
+        : 0;
+  // a take has at most a minute and what is kept beside it, 16 bit in one channel
+  const stored = Math.min(file * 3, (LONGEST_ALIGNED + 2 * TAKE_SPARE) * SOUND_RATE * 2) + STRIP_BYTES;
+  return {
+    // the bytes decoded, as samples, as one channel at the film's rate, and filtered; and the fitting of the words
+    bytes: OPERATOR_FIXED_BYTES + file * 14 + stored * 8,
+    faces: 0,
+    addedStoredBytes: stored,
+    addedSaveBytes: stored * 2,
+    lower: 'the length of the recording',
+  };
+};
+
 export const SOUND_COSTS: OperatorCosts = {
   estimates: {
     'sound.design': picture,
@@ -131,6 +153,7 @@ export const SOUND_COSTS: OperatorCosts = {
     'sound.speak_script': speakScript,
     'sound.score': score,
     'sound.align': align,
+    'sound.take': take,
     'sound.import': (_ctx, p) => {
       const text = typeof p.data_base64 === 'string' ? p.data_base64.length : 0;
       const file = text * 0.75;
@@ -147,6 +170,8 @@ export const SOUND_COSTS: OperatorCosts = {
   unestimated: [
     { match: 'sound.library', reason: 'reads the list of generators, changes nothing' },
     { match: 'sound.remove_unused', reason: 'only removes sounds' },
+    { match: 'sound.lines', reason: 'reads the script and the strips, changes nothing' },
+    { match: 'sound.take_set', reason: 'writes a few values, or a line of text spoken again' },
     { match: 'sound.space', reason: 'writes a few values and at most 400 levels into strips that are there' },
     { match: 'sound.mix_settings', reason: 'writes a few values' },
   ],

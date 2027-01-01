@@ -77,6 +77,8 @@ export class Transport {
   /** Buses this person listens to alone; none: to all. */
   readonly solo = signal<ReadonlySet<SoundBus>>(new Set());
   private readonly meters: { start: number; count: number; levels: MixBlock['levels'] }[] = [];
+  /** Strips that are not heard while somebody speaks them into a microphone, by id: only for this listener. */
+  readonly without = signal<readonly string[]>([]);
   readonly player: SoundPlayer;
 
   private readonly mixing: SoundThread;
@@ -133,6 +135,7 @@ export class Transport {
       start,
       count,
       ...(solo.size ? { buses: [...solo] } : {}),
+      ...(this.without.peek().length ? { without: [...this.without.peek()] } : {}),
     });
     this.meters.push({ start, levels: b.levels, count });
     if (this.meters.length > METERS_KEPT) this.meters.shift();
