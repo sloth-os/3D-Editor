@@ -812,7 +812,9 @@ already. It lists the library, and with `project` what another project offers.
   `library_add {project, from: "The Red Boat", things: ["Otto", "SET:Workshop"]}` things of another
   project, each as one undo step. What a thing needs comes along; it comes without its acting
   (`motion: true`: with it). A character with the name of a role nobody plays yet is cast in it, and
-  a set with `scene` plays that script scene. Then stage it like anything you made.
+  a set with `scene` plays that script scene. People belong to no set and are seen wherever they
+  play; an object belongs to the set it lands in, so give what somebody carries from place to place
+  `set: null`. Then stage it like anything you made.
 - `library_save {project, thing, tags}` keeps what turned out well. Look at the picture it answers
   with.
 - When somebody in the library was changed, `library_add {project, update: "Mila"}` brings the one

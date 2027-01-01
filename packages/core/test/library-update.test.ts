@@ -119,6 +119,9 @@ describe('a character', () => {
     });
     const r = film.ok('library.update', { object: 'Mila', data: data() });
     expect(r.id).toBe(id);
+    expect(r.added).toContain('Mila.Coat');
+    expect(r.removed).toContain('Mila.Shorts');
+    expect(r.changed).toContain('Mila.Hair');
     const spec = (e: FilmEditor, o: string) =>
       JSON.parse(String(e.doc.getObject(o)!.custom_props.film_character));
     expect(spec(film, id)).toEqual(spec(studio, idOf(studio.doc, 'Mila')));
@@ -144,5 +147,20 @@ describe('a character', () => {
         ),
         `frame ${frame}`,
       ).toBeLessThan(1e-5);
+
+    // nothing but a colour: that part alone
+    studio.ok('character.dress', {
+      actor: 'Mila',
+      clothes: [
+        { item: 'coat', color: '#aa4411' },
+        { item: 'trousers', color: '#333333' },
+        { item: 'boots', color: '#883322' },
+      ],
+      hair: { style: 'long' },
+    });
+    const again = film.ok('library.update', { object: 'Mila', data: data() });
+    expect(again.changed).toEqual(expect.arrayContaining(['Mila.Coat']));
+    expect(again.changed).not.toContain('Mila.Boots');
+    expect([...again.added, ...again.removed]).toEqual([]);
   }, 120_000);
 });

@@ -88,6 +88,8 @@ const LIMITS: Readonly<Record<string, number>> = {
   'picture.png': MAX_PICTURE_BYTES,
 };
 
+const OTHER_DOCUMENT = 'The project file is damaged: its document is not the one that was saved';
+
 /** What a project file says of itself and its picture, without unpacking the document in it. */
 export function readProjectCard(bytes: Uint8Array): Omit<ProjectFile, 'update'> {
   const files = entries(bytes, (name) => name !== DOCUMENT_ENTRY);
@@ -96,30 +98,38 @@ export function readProjectCard(bytes: Uint8Array): Omit<ProjectFile, 'update'> 
 
 /** Reads a project file; refuses what is none, a damaged one, and one of a later version. */
 export function readProjectFile(bytes: Uint8Array): ProjectFile {
-  const files = entries(bytes);
-  const card = cardOf(files['project.json']);
+  // the card first: a document of another size than it says is not worth unpacking
+  const { card } = readProjectCard(bytes);
+  const files = entries(bytes, (name, size) => {
+    if (name === DOCUMENT_ENTRY && size !== card.document.bytes) refuse(OTHER_DOCUMENT);
+    return name !== 'project.json';
+  });
   const update = files[DOCUMENT_ENTRY];
   if (!update) return refuse(`This archive is no project file: it has no ${DOCUMENT_ENTRY}`);
   const { document } = card;
-  if (document.bytes !== update.length || document.crc32 !== crc32(update))
-    refuse('The project file is damaged: its document is not the one that was saved');
+  if (document.bytes !== update.length || document.crc32 !== crc32(update)) refuse(OTHER_DOCUMENT);
   return { card, update, picture: files['picture.png'] ?? null };
 }
 
 /** The entries of a project file that are asked for, unpacked. */
 function entries(
   bytes: Uint8Array,
-  wanted: (name: string) => boolean = () => true,
+  wanted: (name: string, size: number) => boolean,
 ): Record<string, Uint8Array> {
   if (!isProjectFile(bytes)) refuse(`This is no project file (${PROJECT_FILE_EXTENSION})`);
+  const seen = new Set<string>();
   try {
     // an entry is unpacked into as many bytes as it says it has, and never into more
     return unzipSync(bytes, {
       filter: (f) => {
         const most = LIMITS[f.name];
-        if (most === undefined || !wanted(f.name)) return false;
+        if (most === undefined || !wanted(f.name, f.originalSize)) return false;
         if (f.originalSize > most)
           refuse(`'${f.name}' of the project file is too large: ${Math.round(f.originalSize / 1e6)} MB`);
+        // a name that comes a thousand times, or much packed for little, is there to keep the reader busy
+        if (seen.has(f.name) || f.size > f.originalSize * 1.01 + 1000)
+          refuse('The project file is damaged: its directory is wrong');
+        seen.add(f.name);
         return true;
       },
     });

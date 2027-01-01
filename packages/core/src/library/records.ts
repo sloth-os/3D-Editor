@@ -92,7 +92,8 @@ export class Same {
   }
 }
 
-function sameFields(a: unknown, b: unknown): boolean {
+/** Whether two values of stored fields are the same; a field that is undefined counts as absent. */
+export function sameFields(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (a instanceof Uint8Array && b instanceof Uint8Array) return sameBytes(a, b);
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;

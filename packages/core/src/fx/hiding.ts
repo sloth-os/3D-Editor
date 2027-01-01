@@ -8,8 +8,8 @@ import type { FCurve, Keyframe } from '../doc/types';
  */
 
 const SWITCHES = ['hide_viewport', 'hide_render'] as const;
-/** Custom property: the keys an object had before it was hidden, to give them back. */
-const HAD = 'fx_hidden';
+/** Custom property: the keys an object had before an effect took its place, to give them back. */
+export const HIDDEN_PROP = 'fx_hidden';
 
 function baseOf(id: string, path: string) {
   return { target_type: 'object' as const, target_id: id, path, index: 0 };
@@ -40,13 +40,14 @@ export function showUntil(doc: SceneDoc, id: string, frame: number, from = false
     };
     doc.setFCurve(curve);
   }
-  if (!from) doc.updateObject(id, { custom_props: { ...o.custom_props, [HAD]: JSON.stringify(had) } });
+  if (!from)
+    doc.updateObject(id, { custom_props: { ...o.custom_props, [HIDDEN_PROP]: JSON.stringify(had) } });
 }
 
 /** Undoes showUntil. */
 export function showAgain(doc: SceneDoc, id: string): void {
   const o = doc.getObject(id);
-  const text = o?.custom_props[HAD];
+  const text = o?.custom_props[HIDDEN_PROP];
   if (!o || typeof text !== 'string') return;
   let had: Record<string, unknown> = {};
   try {
@@ -69,7 +70,7 @@ export function showAgain(doc: SceneDoc, id: string): void {
       });
     else if (old) doc.removeFCurve(key);
   }
-  const { [HAD]: _gone, ...props } = o.custom_props;
+  const { [HIDDEN_PROP]: _gone, ...props } = o.custom_props;
   doc.updateObject(id, { custom_props: props });
 }
 

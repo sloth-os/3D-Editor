@@ -87,7 +87,7 @@ const CORS_ALLOW_HEADERS =
   'authorization, content-type, depth, destination, overwrite, if, if-match, if-none-match, lock-token, timeout, ' +
   'mcp-session-id, mcp-protocol-version, x-mcp-agent-id, last-event-id, traceparent, tracestate';
 const CORS_EXPOSE_HEADERS =
-  'etag, dav, location, lock-token, content-disposition, mcp-session-id, mcp-protocol-version';
+  'etag, dav, location, lock-token, content-disposition, x-warnings, mcp-session-id, mcp-protocol-version';
 
 /** Request start/end lines are written by the observability hook; Fastify keeps logging errors. */
 class ServerLogController extends LogController {

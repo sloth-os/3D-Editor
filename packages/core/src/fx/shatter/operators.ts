@@ -28,7 +28,8 @@ export const SHATTER_PROP = 'fx_shatter';
 /** And what it is made of: a key of SHATTER_KINDS. */
 export const SHATTER_KIND_PROP = 'fx_shatter_kind';
 const PART_PROP = 'fx_shatter_part';
-const DUST_PROP = 'fx_shatter_dust';
+/** On the pieces: the effect of the dust they throw up. */
+export const DUST_PROP = 'fx_shatter_dust';
 
 interface Kind {
   what: string;
