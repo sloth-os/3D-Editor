@@ -338,6 +338,35 @@ describe('reading', () => {
     expect(isOpenEXR(file.subarray(0, 3))).toBe(false);
   });
 
+  it('reserves no memory for what a small file cannot hold', () => {
+    // 1000 channels of 8192 × 8192 numbers: the header says so, and a table of blocks is there
+    const channels = ['R', 'G', 'B', ...Array.from({ length: 997 }, (_, i) => `c${i}`)];
+    const file = encodeOpenEXR({
+      width: 1,
+      height: 1,
+      channels: channels.map((name) => ({ name, type: 'FLOAT', data: [1] })),
+    });
+    const text = new TextDecoder('latin1').decode(file);
+    const window = text.indexOf('dataWindow\0box2i\0') + 'dataWindow\0box2i\0'.length + 4;
+    for (const [width, height] of [
+      [8192, 8192],
+      [8192 * 8192, 1],
+    ]) {
+      const b = new Uint8Array(file.length + 16 * 512);
+      b.set(file);
+      const v = new DataView(b.buffer);
+      v.setInt32(window + 8, width - 1, true);
+      v.setInt32(window + 12, height - 1, true);
+      expect(() => radianceFromOpenEXR(b)).toThrow(/^the OpenEXR file is damaged: the picture is cut off$/);
+    }
+    // one that is as empty as can be packs well below that
+    const dark = encodeOpenEXR({
+      ...{ width: 512, height: 256 },
+      channels: ['R', 'G', 'B'].map((name) => ({ name, type: 'FLOAT', data: new Float32Array(512 * 256) })),
+    });
+    expect(radianceFromOpenEXR(dark).data.every((n) => n === 0)).toBe(true);
+  });
+
   it('ends damaged files with one sentence, whatever is wrong', () => {
     const small = sample(24, 34);
     const files = [

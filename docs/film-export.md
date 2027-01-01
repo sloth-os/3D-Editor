@@ -155,6 +155,10 @@ does not fit goes on in `layers-<shot>.2.zip`.
   open shutter, and fit `SHARP`. Composite with that, then blur the result by `MOTION` and `DEPTH`.
   In a film without motion blur, and in drafts, `MOTION` still counts the way of a shutter open for
   half a frame, or for `motion_blur_shutter` of the render settings.
+- **Edges and the sky.** Where a pixel shows two things, depth, normals and motion are those of the
+  nearer one, never a mean. `A` is 1 wherever the picture shows the world behind the scene. The matte
+  of the sky, with soft edges, is what the mattes leave: 1 minus the sum of `CryptoObject00.g`,
+  `CryptoObject00.a`, `CryptoObject01.g` and `CryptoObject01.a`.
 - **Glass and air.** A pane counts in depth, normals and mattes from half its opacity up. Sprites
   (rain, sparks, fireflies), mist and beams of light are in the light only.
 - **Numbers.** The first frame of a shot is 1001 as in other studios, `2-080.1001.exr`, also when
