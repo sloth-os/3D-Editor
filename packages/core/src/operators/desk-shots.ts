@@ -95,6 +95,7 @@ import { checkShots, jumpCut, jumpCutViews, type DeskIssue } from '../desk/check
 import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { whileStill } from '../eval/still';
+import { keepApproved } from '../film/settled';
 import { isFilm } from '../sets/space';
 import { exportRideoOperator, importRideoOperator } from '../desk/rideo/operators';
 import type { OperatorContext } from './context';
@@ -2641,6 +2642,9 @@ function shotUpdate(ctx: OperatorContext, p: ShotUpdateParams) {
     (k) => p[k] !== undefined && !same(s[k], old[k]),
   );
   const resolve = p.resolve ?? specChanged;
+  if (start !== old.frame_start || end !== old.frame_end)
+    keepApproved(doc, [old.id], 'TIMING', 'its frames stay');
+  if (resolve) keepApproved(doc, [old.id], 'PICTURE', 'its camera stays');
   shots[i] = s;
   const stored = setShots(doc, shots);
   extendScene(ctx, end);
@@ -2715,6 +2719,19 @@ function shotSolve(
     ? p.shots.map((ref) => shots[shotRefIndex(shots, ref)])
     : shots.filter((s) => s.enabled);
   if (p.only_missing) targets = targets.filter((s) => !s.camera);
+  if (p.shots)
+    keepApproved(
+      ctx.doc,
+      targets.map((s) => s.id),
+      'PICTURE',
+      'its camera stays',
+    );
+  const approved = ctx.doc.approvedShots();
+  const settled = targets.filter((s) => approved.get(s.id)?.what === 'ALL');
+  if (settled.length) {
+    ctx.report('INFO', `Approved, their cameras stay: ${settled.map((s) => s.name).join(', ')}`);
+    targets = targets.filter((s) => !settled.includes(s));
+  }
   const ids = [...new Set(targets.map((s) => s.id))];
   // solveShotCameras warns of each shot that reads as another framing, loses a subject or its plan, or has
   // a subject hidden behind an actor outside the shot
@@ -2737,6 +2754,7 @@ function cameraMove(
   const shots = getShots(doc);
   const i = p.shot !== undefined ? shotRefIndex(shots, p.shot) : -1;
   const shot = i >= 0 ? shots[i] : null;
+  if (shot) keepApproved(doc, [shot.id], 'PICTURE', 'its camera stays');
   const camera = p.camera !== undefined ? cameraRef(ctx, p.camera) : shot?.camera;
   if (!camera)
     throw new OperatorError(

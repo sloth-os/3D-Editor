@@ -36,6 +36,7 @@ import {
   shotOf,
   worldParam,
 } from './params';
+import { updateShotFilms } from './settled';
 import { writeHour } from '../sets/light/hours';
 import { hourOfHeading, withSet } from './scene-set';
 import { scriptScenes, type ScriptScene } from './scenes';
@@ -663,6 +664,7 @@ const shotOp = defineOperator({
       const said = saidOf(doc, sets === undefined ? film : { ...film, sets });
       return [p.hide, p.show].map((x) => thingsIn(doc, x ? asList(x) : [], said));
     });
+    const patches: [string, Partial<ShotFilmData>][] = [];
     for (const [i, s] of targets.entries()) {
       const old = doc.getShotFilm(s.id);
       const patch: Partial<ShotFilmData> = {};
@@ -709,8 +711,9 @@ const shotOp = defineOperator({
             `Its lines take ${Math.ceil(over)} frames, shot ${s.name} has ${has}: make it longer`,
           );
       }
-      if (Object.keys(patch).length) doc.updateShotFilm(s.id, patch);
+      patches.push([s.id, patch]);
     }
+    updateShotFilms(doc, patches);
     const film = filmTimeline(doc);
     return {
       shots: targets.map((s) => {
@@ -788,11 +791,8 @@ const transitionOp = defineOperator({
     const field = p.end ? 'transition_out' : 'transition';
     if (p.center && p.type !== 'IRIS') refuse('center is the middle of an IRIS: give type IRIS with it');
     const { fps } = filmTimeline(doc);
-    for (const s of targets) {
-      if (p.type === 'CUT') {
-        doc.updateShotFilm(s.id, { [field]: null });
-        continue;
-      }
+    const patches = targets.map((s): [string, Partial<ShotFilmData>] => {
+      if (p.type === 'CUT') return [s.id, { [field]: null }];
       const film = doc.getShotFilm(s.id);
       const old = film[field];
       const keep = old?.type === p.type ? old : null;
@@ -803,22 +803,22 @@ const transitionOp = defineOperator({
           Math.round((p.type === 'WHIP' ? 1 / 3 : p.end && p.type === 'IRIS' ? 1.5 : 1) * (fps / 2)) * 2,
         ),
       };
-      doc.updateShotFilm(s.id, {
-        [field]: {
-          ...t,
-          ...(p.length === undefined ? {} : { length: p.length }),
-          ...(p.color === undefined ? {} : { color: rgb(p.color) }),
-          ...(p.angle_deg === undefined ? {} : { angle: (p.angle_deg * Math.PI) / 180 }),
-          ...(p.softness === undefined ? {} : { softness: p.softness }),
-          ...(p.center === undefined
-            ? {}
-            : {
-                center:
-                  typeof p.center === 'string' ? thingsIn(doc, [p.center], saidOf(doc, film))[0] : p.center,
-              }),
-        },
-      });
-    }
+      const next = {
+        ...t,
+        ...(p.length === undefined ? {} : { length: p.length }),
+        ...(p.color === undefined ? {} : { color: rgb(p.color) }),
+        ...(p.angle_deg === undefined ? {} : { angle: (p.angle_deg * Math.PI) / 180 }),
+        ...(p.softness === undefined ? {} : { softness: p.softness }),
+        ...(p.center === undefined
+          ? {}
+          : {
+              center:
+                typeof p.center === 'string' ? thingsIn(doc, [p.center], saidOf(doc, film))[0] : p.center,
+            }),
+      };
+      return [s.id, { [field]: next }];
+    });
+    updateShotFilms(doc, patches);
     const film = filmTimeline(doc);
     const found = filmChecks(doc, { shots: targets.map((s) => s.id), desk: false }).filter((f) =>
       f.code.startsWith('transition_'),

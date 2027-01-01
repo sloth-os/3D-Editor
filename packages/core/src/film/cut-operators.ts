@@ -7,6 +7,7 @@ import { movedPlan, splitShot, stripsAfterTrim, trimShot, TRIM_MODES } from './c
 import { freeStripChannel, MAX_CHANNEL, MAX_STRIPS } from './edit';
 import { asList, filmFrame, refs, refuse, shotOf } from './params';
 import { leavingActing } from './perform';
+import { keepApproved } from './settled';
 import { outdatedStagings, refreshStaging } from './staging';
 import {
   filmCut,
@@ -72,6 +73,7 @@ const trimOp = defineOperator({
           ? 'There is nothing to roll: no neighbour on that side, or no frames left to give'
           : `Shot ${shot.name} has no frames left to take away`,
       );
+    keepApproved(doc, changed(cut.shots, r.shots), 'TIMING', 'its frames stay');
     const placed = !outdatedStagings(doc).length;
     const moved = leavingActing(doc, () => {
       setShots(
@@ -164,6 +166,7 @@ const shotSplit = defineOperator({
       name = `${at.shot.name.slice(0, MAX_SHOT_NAME - 5)} (${k})`;
     const parts = splitShot(cut.shots[i], frame - at.start, { id, name });
     if (!parts) return refuse(`Shot ${at.shot.name} already begins at film frame ${frame}`);
+    keepApproved(doc, [at.shot.id], 'TIMING', 'it stays in one piece');
     const shots = cut.shots.map((x) => x.shot);
     shots.splice(i, 1, parts.first.shot, parts.second.shot);
     leavingActing(doc, () => {

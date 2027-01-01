@@ -87,7 +87,7 @@ function bytesWord(v: Uint8Array): string {
 
 /** A number as far as it counts: a curve that moved along with its shot gives its values but for their last bits. */
 const near = (v: number): number =>
-  Number.isFinite(v) ? (Math.abs(v) < 1 ? Math.round(v * 1e6) / 1e6 : Number(v.toPrecision(7))) + 0 : 0;
+  Number.isFinite(v) ? (Math.abs(v) < 1 ? Math.round(v * 1e5) / 1e5 : Number(v.toPrecision(6))) + 0 : 0;
 
 /** Values with their numbers as far as they count, files as their words. */
 function plain(v: unknown): unknown {

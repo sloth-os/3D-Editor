@@ -2,6 +2,7 @@ import { getShots, setShots } from '../../desk/shots';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { CallRunner } from '../call-runner';
 import { filmCall } from '../calls';
+import { keepApproved } from '../settled';
 import { filmTimeline, type FilmTimeline } from '../timeline';
 import type { ReadCut, ReadPiece } from './edl';
 
@@ -63,6 +64,21 @@ function partsOf(piece: ReadPiece, film: FilmTimeline): Omit<Part, 'gap'>[] {
   return out;
 }
 
+/** The shots a cut list changes: trims, splits, takes out, or puts at another place among the others it has. */
+function changedBy(parts: readonly Part[], film: FilmTimeline, removes: boolean): string[] {
+  const listed = [...new Set(parts.map((p) => p.id))];
+  const order = film.shots.map((s) => s.shot.id).filter((id) => listed.includes(id));
+  return film.shots
+    .filter((s) => {
+      const own = parts.filter((p) => p.id === s.shot.id);
+      if (!own.length) return removes;
+      const [p] = own;
+      const whole = own.length === 1 && p!.from === 0 && p!.length === s.length && p!.gap === s.gap;
+      return !whole || order.indexOf(s.shot.id) !== listed.indexOf(s.shot.id);
+    })
+    .map((s) => s.shot.id);
+}
+
 export function applyCut(
   doc: SceneDoc,
   run: CallRunner,
@@ -90,6 +106,12 @@ export function applyCut(
   }
   const out: AppliedCut = { trimmed: [], split: [], reordered: false, pauses: 0, missing: [], notes };
   if (!parts.length) return out;
+  keepApproved(
+    doc,
+    changedBy(parts, film, o.removeMissing === true),
+    'TIMING',
+    'the cut list would change it',
+  );
 
   const nameOf = (id: string) => getShots(doc).find((s) => s.id === id)?.name ?? id;
   /** The film frames of its shot each part has now. */

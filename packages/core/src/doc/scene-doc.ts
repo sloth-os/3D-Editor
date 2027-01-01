@@ -1450,15 +1450,22 @@ export class SceneDoc {
     return out;
   }
 
-  /** Changes what the film keeps of a shot. Throws when it is approved and `patch` changes what is settled. */
-  updateShotFilm(shotId: string, patch: Partial<ShotFilmData>): void {
+  /** Throws when a shot is approved and `patch` changes what is settled of it (doc/approved.ts). */
+  checkShotFilm(shotId: string, patch: Partial<ShotFilmData>): void {
+    const approved = this.map(SHOT_FILM_MAP).get(`${shotId}:approved`) as ShotApproval | null | undefined;
+    if (!approved || patch.approved !== undefined) return;
+    const shots = this.map('scene').get('shots') as ShotData[] | undefined;
+    const name = shots?.find((s) => s.id === shotId)?.name ?? shotId;
+    keepApprovedFilm(name, approved, this.getShotFilm(shotId), patch);
+  }
+
+  /**
+   * Changes what the film keeps of a shot. Throws when it is approved and `patch` changes what is settled, but for the
+   * `upkeep` of what it names (a lamp that is gone).
+   */
+  updateShotFilm(shotId: string, patch: Partial<ShotFilmData>, upkeep = false): void {
+    if (!upkeep) this.checkShotFilm(shotId, patch);
     const map = this.map(SHOT_FILM_MAP);
-    const approved = map.get(`${shotId}:approved`) as ShotApproval | null | undefined;
-    if (approved && patch.approved === undefined) {
-      const shots = this.map('scene').get('shots') as ShotData[] | undefined;
-      const name = shots?.find((s) => s.id === shotId)?.name ?? shotId;
-      keepApprovedFilm(name, approved, this.getShotFilm(shotId), patch);
-    }
     this.transact(() => {
       for (const [k, v] of Object.entries(patch))
         if (v !== undefined) map.set(`${shotId}:${k}`, cloneJson(v));

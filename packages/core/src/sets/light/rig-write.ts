@@ -335,7 +335,7 @@ export function unscope(doc: SceneDoc, ...ids: string[]): void {
   for (const id of doc.shotFilmIds()) {
     const s = doc.getShotFilm(id);
     const [objects, lights] = [without(s.objects, gone), without(s.lights, gone)!];
-    if (objects !== s.objects || lights !== s.lights) doc.updateShotFilm(id, { objects, lights });
+    if (objects !== s.objects || lights !== s.lights) doc.updateShotFilm(id, { objects, lights }, true);
   }
 }
 
