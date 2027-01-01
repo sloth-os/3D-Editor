@@ -1001,7 +1001,8 @@ took less than 0.1 s.
 
 Of water, cloth and swarms:
 
-- Waves do not feel what floats on them but for its wake. Rain rings lie on the level of the water,
+- Waves do not feel what floats on them but for its wake. The wakes of several boats add up where
+  they cross, and in a stream they drift with the water. Rain rings lie on the level of the water,
   so in high waves many are hidden by the crests.
 - The bright patterns that waves throw on the ground under water are not drawn: the renderer has no
   light that a pattern shapes.

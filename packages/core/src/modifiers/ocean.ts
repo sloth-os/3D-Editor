@@ -13,18 +13,23 @@ import type { ModifierContext, ModifierDef } from './registry';
  * Water that moves: the sea to the horizon, a lake, a pond, a river (fx/water/).
  */
 
-/** Where the boats were: every quarter of a second back in time, on whole frames, and now. */
+/**
+ * Where the boats were in the water, which a stream carries along: every quarter of a second back in time, on
+ * whole frames, and now.
+ */
 function tracksOf(p: OceanParams, ctx: ModifierContext, inv: Mat4): WakeTrack[] {
   const { history } = ctx;
   if (!history) return [];
   const fps = ctx.fps ?? 24;
   const step = Math.max(1, Math.round(fps / 4));
+  const { flow, speed } = waterSettings(p);
   return p.wakes.flatMap((id, i): WakeTrack[] => {
     const places: { x: number; y: number; frame: number }[] = [];
     const add = (frame: number, m: Mat4 | null) => {
       if (!m) return;
       const w = multiply4(inv, m);
-      places.push({ x: w[12], y: w[13], frame });
+      const t = (frame / fps) * speed;
+      places.push({ x: w[12] - flow[0] * t, y: w[13] - flow[1] * t, frame });
     };
     add(ctx.frame, ctx.getObjectMatrix?.(id) ?? null);
     const first = Math.floor((ctx.frame - 1e-6) / step) * step;
@@ -36,16 +41,16 @@ function tracksOf(p: OceanParams, ctx: ModifierContext, inv: Mat4): WakeTrack[] 
       const b = places[Math.min(places.length - 1, k + 1)];
       const seconds = (a.frame - b.frame) / fps;
       const [vx, vy] = [(a.x - b.x) / seconds, (a.y - b.y) / seconds];
-      const speed = Math.hypot(vx, vy);
+      const fast = Math.hypot(vx, vy);
       // a boat that jumps to another place leaves nothing between the two
-      if (speed > 60) break;
+      if (fast > 60) break;
       points.push({
         x: places[k].x,
         y: places[k].y,
         age: (ctx.frame - places[k].frame) / fps,
-        speed,
-        hx: speed > 1e-6 ? vx / speed : 0,
-        hy: speed > 1e-6 ? vy / speed : 0,
+        speed: fast,
+        hx: fast > 1e-6 ? vx / fast : 0,
+        hy: fast > 1e-6 ? vy / fast : 0,
       });
     }
     const [length, width] = p.wake_sizes[i] ?? [4, 1.6];
