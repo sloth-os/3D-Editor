@@ -701,7 +701,7 @@ stands in them in angle brackets.
 | Cameras         | `film.camera {shot, who, framing, side_deg, lens_mm, focus}` where a picture is not yet right             | Its answer: who is seen, how large, what is before them; the picture |
 | Weather, magic  | `fx.add {preset, scene}`, `fx.ocean_add`, `fx.cloth_add`, `fx.crowd`, `fx.swarm`, `fx.bolt`               | `film_frames {shots}` of the shots that show them                    |
 | Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
-| Look            | `look.apply_preset`, `film.scene {look}`                                                                  | `film_check {pictures: true}`                                        |
+| Look            | `look.apply_preset`, `film.scene {look}`; only a face or a wall: `look.correction_set {where}`            | `film_check {pictures: true}`                                        |
 | Rhythm          | `film.pacing`; then `film.shot_time {shot, by}`, `film.trim`, `film.reorder`                              | Its `hints`: shots that stand still, or are too short to read        |
 | Titles          | `film.title`, `film.credits`, `film.subtitles`                                                            | `film_frames` of the first and the last shot                         |
 | Music, ambience | `sound.score {by_scene: true}`, `sound.place` with an `ambience.*`, then sounds on what is seen to happen | `film_listen`                                                        |
