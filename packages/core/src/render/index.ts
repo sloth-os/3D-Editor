@@ -131,6 +131,8 @@ export * from './aov';
 export { releaseRenderBuffers } from './buffers';
 export {
   TextureCache,
+  thrownPictures,
+  type MipTexture,
   worldPictures,
   boxProjectionScale,
   slotMapping,
@@ -155,6 +157,15 @@ export {
   type EnvironmentLighting,
   type EnvironmentSun,
 } from './env-light';
+export {
+  LIGHT_PATTERNS,
+  PATTERN_AT,
+  lampPattern,
+  patternAt,
+  sunPattern,
+  type LampPattern,
+  type PatternTile,
+} from './light-pattern';
 export { panoramaPreview } from './panorama';
 export { farthestFirst, fitWorldLight, visibleSprites } from './sprites';
 export * from './sky';

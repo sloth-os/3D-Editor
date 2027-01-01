@@ -74,6 +74,10 @@ export function emptyLines(type: EmptyDisplayType, size: number): number[] {
   return out;
 }
 
+/** What the lines of a lamp depend on. */
+export const lightLinesKey = (l: LightData): string =>
+  [l.type, l.spot_size, l.shape, l.size, l.size_y].join();
+
 export function lightLines(l: LightData): number[] {
   const out: number[] = [];
   const r = 0.1;
@@ -187,9 +191,17 @@ export function cameraLines(c: CameraData, aspect: number, size = 1): number[] {
   return out;
 }
 
+const linesGeometry = (positions: number[]): THREE.BufferGeometry =>
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+
+/** Gives a helper other lines. Its material stays: a new one would link its program again, at every frame. */
+export function setLines(l: THREE.LineSegments, positions: number[]): void {
+  l.geometry.dispose();
+  l.geometry = linesGeometry(positions);
+}
+
 export function linesObject(positions: number[], color: THREE.ColorRepresentation): THREE.LineSegments {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const g = linesGeometry(positions);
   const m = new THREE.LineBasicMaterial({ color, depthTest: true, transparent: true, opacity: 0.95 });
   const l = new THREE.LineSegments(g, m);
   return l;

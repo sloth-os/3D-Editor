@@ -487,9 +487,13 @@ them, and tells what is outside the frame: a tree, a cell, a street with a windo
 - It takes light away. The answer says how much arrives in the mean (`lets_through`): raise `energy`
   to have as much light as before.
 - A beam (`beam`, `shafts`) is cut into sheets and shafts by it, and coloured by a church window.
-- Keys go to `pattern.strength`, `pattern.size` and `pattern.turn` of the light.
+- Keys go to `pattern.strength`, `pattern.size` and `pattern.turn` of the light, and to
+  `sun_pattern.strength` and its siblings of the world.
 - A set brings its own where it has one: `UNDERWATER` lies under the moving net of its waves. What
   somebody puts before the sun of a scene stays when its set or its hour changes.
+- In the browser, **Shines Through** in the Object Data tab of a lamp, or in the World tab for the
+  sun of the sky, does the same by hand. Rendered shading shows it where the film has it, for the
+  first eight lights that have a pattern.
 
 `light.pattern_set {sky_sun: true, scene: "3", kind: "LEAVES"}` puts a wood above a whole scene;
 `{sky_sun: true, kind: "CLOUDS"}` lets cloud shadows pass over the hills.

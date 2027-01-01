@@ -2,6 +2,7 @@ import type { OperatorRegistry } from '../operators/registry';
 import { registerCameraOperators } from './camera-operators';
 import { registerCutOperators } from './cut-operators';
 import { registerEditOperators } from './edit-operators';
+import { registerFindingOperators } from './finding-operators';
 import { registerFontOperators } from './font-operators';
 import { registerMediaOperators } from './media';
 import { registerPaceOperators } from './pace-operators';
@@ -15,6 +16,7 @@ import { registerStoryOperators } from './story-operators';
 /** Registers the operators of the film: script, shots, edit, titles, transitions, review and edit lists (film.*). */
 export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStoryOperators(reg);
+  registerFindingOperators(reg);
   registerStageOperators(reg);
   registerCameraOperators(reg);
   registerPerformOperators(reg);

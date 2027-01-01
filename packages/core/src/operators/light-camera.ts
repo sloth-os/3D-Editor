@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CameraData, LightData, ObjectData } from '../doc/types';
+import { LIGHT_PATTERN_KINDS, type CameraData, type LightData, type ObjectData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { ANIMATABLE } from '../anim/properties';
 import { defineOperator, type OperatorRegistry } from './registry';
@@ -22,6 +22,20 @@ export const LIGHT_TYPES = ['POINT', 'SUN', 'SPOT', 'AREA'] as const;
 export const AREA_SHAPES = ['SQUARE', 'RECTANGLE', 'DISK', 'ELLIPSE'] as const;
 
 const rgb = z.tuple([z.number().min(0), z.number().min(0), z.number().min(0)]);
+
+/** What a light shines through (`LightData.pattern`), as `data.set_property` takes it whole. */
+export const lightPatternField = z
+  .strictObject({
+    kind: z.enum(LIGHT_PATTERN_KINDS),
+    image: z.string().min(1).nullish(),
+    size: z.number().min(0.01).max(2000),
+    softness: z.number().min(0).max(1),
+    strength: z.number().min(0).max(1),
+    speed: z.number().min(0).max(20),
+    turn: z.number().min(-1000).max(1000),
+    seed: z.number().int().min(0).max(1_000_000),
+  })
+  .nullable();
 
 /** Light data fields (Blender names, all optional). Shared by light.properties_set and object.light_add. */
 export const lightFields = {

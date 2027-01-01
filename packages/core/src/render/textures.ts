@@ -120,6 +120,16 @@ export function sunPictures(doc: SceneDoc): Set<string> {
 const pictureOf = (p: LightPattern | null | undefined): string | null =>
   (p?.kind === 'IMAGE' && p.image) || null;
 
+/** The pictures that lamps and suns throw (image ids). */
+export function thrownPictures(doc: SceneDoc): Set<string> {
+  const out = sunPictures(doc);
+  for (const light of doc.listLights()) {
+    const image = pictureOf(light.pattern);
+    if (image) out.add(image);
+  }
+  return out;
+}
+
 /** The pictures that stand behind and light the project, its film scenes and its shots (image ids). */
 export function worldPictures(doc: SceneDoc): Set<string> {
   const worlds = worldsOf(doc);
@@ -176,11 +186,7 @@ function materialPictureBytes(
     uses.set(image, list);
   };
   for (const sky of skies) add(sky, null);
-  const thrown = sunPictures(doc);
-  for (const l of doc.listLights()) {
-    const image = pictureOf(l.pattern);
-    if (image) thrown.add(image);
-  }
+  const thrown = thrownPictures(doc);
   for (const image of thrown) add(image, 'colour');
   for (const m of materials)
     for (const [channel, s] of Object.entries(m.textures ?? {}) as [MaterialMapChannel, TextureSlot][]) {

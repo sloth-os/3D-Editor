@@ -862,14 +862,14 @@ that are resolved.
 
 ## Checks
 
-`film.check {scene?, shots?, min_severity?, continuity?}` (`filmChecks(doc)`) looks through the film
-and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the worst first. An
-`error` shows in the finished film as a fault; a `warning` probably does; an `info` says what is not
-done yet. `fix` says in words what to do. `call` is there where nobody has to decide anything first:
-`{operator, params}` that mends it, ready to be sent as it is, such as a longer strip for a subtitle
-that is gone too fast. `continuity: false` leaves out the desk's checks, which read the scene at
-every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
-timecode and a line of text, as the operator answers them.
+`film.check {scene?, shots?, min_severity?, continuity?, accepted?}` (`filmChecks(doc)`) looks
+through the film and gives findings `{code, severity, shot, strip, frame, message, fix, call?}`, the
+worst first. An `error` shows in the finished film as a fault; a `warning` probably does; an `info`
+says what is not done yet. `fix` says in words what to do. `call` is there where nobody has to
+decide anything first: `{operator, params}` that mends it, ready to be sent as it is, such as a
+longer strip for a subtitle that is gone too fast. `continuity: false` leaves out the desk's checks,
+which read the scene at every shot. `checkReport(doc, findings)` counts findings and gives each the
+name of its shot, its timecode and a line of text, as the operator answers them.
 
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
@@ -953,6 +953,27 @@ of the same form:
 | `sound_clipped`   | warning  | A sound file was recorded too loud and is cut off flat                |
 | `sound_unused`    | info     | Sounds of the project are played nowhere                              |
 | `sound_outdated`  | info     | The cut has changed since `sound.design` made its strips              |
+
+### Findings that are meant so
+
+A line is crossed on purpose, because she loses her footing. A take lasts forty seconds, because
+nothing may interrupt it. `film.finding_accept {code, why, shot?, strip?, scene?, by?}` accepts what
+a check finds: no check tells it any more, neither `film.check` nor the one with pictures and sound
+([film_check](mcp.md)) nor the browser's Review. Without a place it accepts every finding of this
+code in the film. A finding of the picture or of the sound is named by its `message`, as `says`.
+
+```json
+{
+  "op": "film.finding_accept",
+  "params": { "code": "line_crossed", "shot": "2-030", "why": "She loses her footing here" }
+}
+```
+
+What was said and why is kept with the shot, or with the film where there is no shot. The finding is
+told again as soon as it says something else: other people on the line, another shot before the cut,
+a measure that has changed by more than a tenth, such as a take of 14 s that lasts 20 s now.
+`film.check` always says how many findings are accepted, and `accepted: true` lists them after the
+others, with their reasons. `remove: true` has them told again.
 
 ## What to do next
 

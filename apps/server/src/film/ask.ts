@@ -171,6 +171,7 @@ export function answerFilm(
         scenes: q.what.scenes,
         shots: q.what.shots,
         desk: q.what.continuity ?? true,
+        accepted: true,
       });
     case 'look':
       return look(entry, q.what.shot);

@@ -149,6 +149,7 @@ const SHOT_FILM_MORE = [
   'hour',
   'through_plants',
   'transition_out',
+  'accepted',
 ] as const satisfies readonly (keyof ShotFilmData)[];
 
 /** A painting in a snapshot. */

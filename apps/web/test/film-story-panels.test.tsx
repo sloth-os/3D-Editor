@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
 import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
 import { ReviewPanel } from '../src/film/review/ReviewPanel';
+import { reviewOf } from '../src/film/review/state';
 import { BoardsPage } from '../src/film/story/BoardsPage';
 import { ScenePanel, voiceName } from '../src/film/story/ScenePanel';
 import { ScriptPage } from '../src/film/story/ScriptPage';
 import { runTogether } from '../src/film/edit/actions';
 import { transportOf } from '../src/playback/transport';
+import { revisionOfPictures } from '../src/project/revisions';
 import { closeOperator, operatorWindow } from '../src/ui/operators/state';
 import type { ProjectSession } from '../src/project/session';
 import { filmSession } from './film-session';
@@ -217,5 +219,76 @@ describe('notes', () => {
     act(() => transportOf(s).seek(0));
     act(() => ui.getAllByTestId('note-go')[0].click());
     expect(transportOf(s).frame.value).toBe(30);
+  });
+});
+
+describe('what the checks find', () => {
+  const look = (): ReturnType<typeof render> => {
+    for (const [i, name] of ['A', 'B'].entries())
+      run('desk.shot_add', { name, frame_start: 1 + i * 24, frame_end: 24 + i * 24 }, 'ui');
+    const shots = getShots(s.doc);
+    const review = reviewOf(s);
+    review.tab.value = 'CHECKS';
+    review.checked.value = {
+      revision: revisionOfPictures(s),
+      heard: true,
+      findings: shots.map((x) => ({
+        code: 'face_dark',
+        severity: 'warning',
+        shot: x.id,
+        strip: null,
+        frame: null,
+        message: `Her face in ${x.name} is at 4 % of white`,
+        fix: 'Light it',
+      })),
+    };
+    return render(<ReviewPanel s={s} />);
+  };
+
+  it('is accepted as meant with a reason, and told again on request', () => {
+    const ui = look();
+    const tab = () => ui.getByTestId('review-tab').textContent;
+    expect(tab()).toContain('Checks (2)');
+    expect(ui.queryByTestId('findings-meant')).toBeNull();
+    const first = ui.getAllByTestId('finding')[0]!;
+    act(() => within(first).getByText('As meant…').click());
+    const why = within(first).getByLabelText('Why it is meant so') as HTMLInputElement;
+    expect(document.activeElement).toBe(why);
+    // (only then: whoever goes on elsewhere while the film changes is left there)
+    const again = ui.getByTestId('film-check');
+    again.focus();
+    act(() => void run('film.shot', { shot: 'B', status: 'ANIMATION' }, 'ui'));
+    expect(document.activeElement).toBe(again);
+    const accept = within(first).getByText('Accept') as HTMLButtonElement;
+    expect(accept.disabled).toBe(true);
+    act(() => void fireEvent.input(why, { target: { value: 'It is night' } }));
+    act(() => void fireEvent.submit(why.form!));
+    expect(tab()).toContain('Checks (1)');
+    const meant = ui.getByTestId('findings-meant');
+    expect(meant.textContent).toMatch(/As meant \(1\).*Her face in A.*“It is night”/);
+    expect(ui.getAllByTestId('finding')[0]!.textContent).toContain('Her face in B');
+    // the next finding asks for a reason of its own
+    expect(ui.queryByLabelText('Why it is meant so')).toBeNull();
+    // an answer makes what was looked through no older; the change of shot B did
+    const old = () => ui.queryByText('The film was changed since.');
+    expect(old()).not.toBeNull();
+    const { checked } = reviewOf(s);
+    act(() => void (checked.value = { ...checked.value!, revision: revisionOfPictures(s) }));
+    expect(old()).toBeNull();
+    act(() => within(meant).getByText('Tell it again').click());
+    expect(old()).toBeNull();
+    expect(tab()).toContain('Checks (2)');
+    expect(ui.queryByTestId('findings-meant')).toBeNull();
+    // one step back: accepted again
+    act(() => void s.undo.undo());
+    expect(tab()).toContain('Checks (1)');
+  });
+
+  it('asks why, and goes back on Escape', () => {
+    const ui = look();
+    act(() => ui.getAllByText('As meant…')[1]!.click());
+    act(() => void fireEvent.keyDown(ui.getByLabelText('Why it is meant so'), { key: 'Escape' }));
+    expect(ui.queryByLabelText('Why it is meant so')).toBeNull();
+    expect(getShots(s.doc).flatMap((x) => s.doc.getShotFilm(x.id).accepted ?? [])).toEqual([]);
   });
 });
