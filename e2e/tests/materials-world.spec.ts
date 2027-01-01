@@ -176,11 +176,12 @@ test.describe('materials and world', () => {
 
     // the same rows fit a phone
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('bottom-tab-properties').click();
+    await page.getByTestId('prop-tab-world').click();
     const row = page.getByTestId('world-picture-open');
-    if (await row.isVisible()) {
-      const box = (await row.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(390);
-    }
+    await row.scrollIntoViewIfNeeded();
+    const box = (await row.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
     await client.close();
   });
 });
