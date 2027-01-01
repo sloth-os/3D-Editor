@@ -766,11 +766,17 @@ export class Performance {
       // the wrist stands back from the place by the hand that gets there
       const goal = aim.wrist;
       const rot: Record<string, Vec3> = {};
+      let best = { wrist: goal, miss: goal, far: Infinity };
+      let step = 0.7;
       for (let i = 0; i < 9; i++) {
         solveArm(b, posed, S, aim, rot);
         const hand = posed.get(`hand.${S}`)!;
-        const reach = transformPoint3(hand, [0, touch * b.handLen, 0]);
-        aim = { ...aim, wrist: vadd(aim.wrist, vscale(vsub(goal, reach), 0.7)) };
+        const miss = vsub(goal, transformPoint3(hand, [0, touch * b.handLen, 0]));
+        const far = length3(miss);
+        // a wrist that gives (`flat`) can throw the hand to and fro about its place: then by half the way
+        if (far > best.far) step /= 2;
+        else best = { wrist: aim.wrist, miss, far };
+        aim = { ...aim, wrist: vadd(best.wrist, vscale(best.miss, step)) };
       }
       aim.mark = { at: goal, touch, share: 1 };
     }

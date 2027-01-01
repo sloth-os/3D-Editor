@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import {
   characterSkeleton,
   faceEvents,
@@ -365,6 +365,21 @@ describe('figures from other programs', () => {
     studio.stop();
   });
 
+  it('that are gone before their picture is drawn leave the worker to the others', async () => {
+    const id = bring();
+    const w = slowWorkers();
+    const studio = new Studio(w.make, 1);
+    const wish: StudioWish = { kind: 'person', ...figureLook(s.doc, id), view: 'body', turn: 0 };
+    s.doc.removeObject(id);
+    await expect(studio.draw(wish, 8, 8)).rejects.toThrow('This figure is gone');
+    const next = studio.draw({ kind: 'person', spec: {}, view: 'body', turn: 0 }, 8, 8);
+    await tick();
+    expect(w.asked).toHaveLength(1);
+    w.asked[0].answer();
+    await expect(next).resolves.toBeDefined();
+    studio.stop();
+  }, 60_000);
+
   it('go by another key when their surfaces or meshes change', () => {
     const id = bring();
     const was = figureOf(figureLook(s.doc, id));
@@ -433,6 +448,56 @@ describe('figures from other programs', () => {
     expect(titles).not.toContain('Brows');
     expect(titles).not.toContain('Cheeks and nose');
     expect(get('face-expression-surprise')).not.toBeNull();
+  }, 60_000);
+
+  it('may be taken away by somebody else while their card is open', async () => {
+    const id = bring({ head: 'Bone.017' });
+    op('desk.actor_add', { kind: 'adult', name: 'Tom', location: [4, 0, 0] });
+    const [tom] = actorsIn(s.doc);
+    s.state.activeId = null;
+    render(<CreatorPanel s={s} />);
+    fireEvent.change(get('creator-target'), { target: { value: id } });
+    fireEvent.change(get('figure-bone-head'), { target: { value: 'Bone.017' } });
+    fireEvent.change(get('figure-plays'), { target: { value: tom.id } });
+    const remove = (object: string) =>
+      act(() => {
+        // as it comes from another browser: no operator of this one, no step of its undo
+        s.doc.ydoc.transact(() => s.doc.removeObject(object), 'remote');
+      });
+    // whoever it was to play is gone: it becomes somebody new again
+    remove(tom.id);
+    await waitFor(() => expect(get('figure-make').textContent).toBe('Make it an actor'));
+    const look = figureOf(figureLook(s.doc, id));
+    remove(id);
+    await waitFor(() => expect(get('figure-make')).toBeNull());
+    expect((get('creator-target') as HTMLSelectElement).value).toBe('');
+    expect(get('creator-create')).not.toBeNull();
+    // a picture of it that was still to be drawn says so instead of breaking
+    expect(() => figureProject(look)).toThrow('is gone');
+  }, 60_000);
+
+  it('have a card and a Face panel without any face, and may go while they are open', async () => {
+    const { there, figure } = foreignFigure({ units: 1, shapes: {}, preset: 'pip' });
+    const { doc } = there;
+    const data = doc.getObject(figure)!.data!;
+    doc.updateArmature(data, {
+      bones: doc.getArmature(data)!.bones.filter((b) => !/eye|jaw/i.test(b.name)),
+    });
+    s = filmSession(doc);
+    sessionSignal.value = s;
+    const { character } = op<{ character: string }>('character.from_model', { model: figure });
+    expect(modelOf(s.doc.getObject(character))!.acts).toEqual([]);
+    s.state.activeId = character;
+    render(<CreatorPanel s={s} />);
+    expect(get('model-face-none').textContent).toContain('no blend shapes');
+    cleanup();
+    const { container } = render(<FacePanel s={s} />);
+    const titles = [...container.querySelectorAll('.panel .title')].map((t) => t.textContent);
+    for (const part of FACE_PARTS) expect(titles).not.toContain(part.title);
+    act(() => {
+      s.doc.ydoc.transact(() => s.doc.removeObject(character), 'remote');
+    });
+    await waitFor(() => expect(get('face-who')?.textContent ?? '').not.toContain('Figure'));
   }, 60_000);
 });
 

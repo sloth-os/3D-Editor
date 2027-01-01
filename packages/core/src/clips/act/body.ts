@@ -292,14 +292,14 @@ function setPlaces(b: ActBody, kind: HumanoidKind): void {
       point: [knee[0], -thick - 0.01 * h, knee[2] + 0.035 * h],
       touch: 0.55,
       pole: 48,
-      palm: sideways(S, [0, 0, -1]),
+      palm: sideways(S, [0, -1, 0]),
     });
     set(S, 'thigh', {
       bone: `thigh.${S}`,
       point: [knee[0], -thick - 0.018 * h, knee[2] + 0.45 * (hip[2] - knee[2])],
       touch: 0.55,
       pole: 40,
-      palm: sideways(S, [0, 0, -1]),
+      palm: sideways(S, [0, -1, 0]),
     });
   }
   // from the desk's poses, which are fitted to the trunk this body has

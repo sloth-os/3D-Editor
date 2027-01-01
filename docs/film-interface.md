@@ -606,11 +606,14 @@ under **Whom** as "not an actor yet". Choose it there or in the scene:
 | Stands          | Where somebody new stands: where it is, a free mark of the set, or the 3D cursor            |
 | Bones not found | Only when their names say nothing: which of its bones is the hips, the left thigh and so on |
 
-**Make it an actor** gives it the film's skeleton (`character.from_model`; [what that
-does](film-characters.md#characters-from-other-programs)). From then on it walks, acts and talks
-like everybody else. The Creator shows it with what its face can do and what it lacks. How it looks
-is changed on its materials and meshes; **Play it by one of the film's own** opens the tiles and
-dials for somebody else in its place.
+**Make it an actor** gives it the film's skeleton (`character.from_model`;
+[what that does](film-characters.md#characters-from-other-programs)). From then on it walks, acts
+and talks like everybody else. The Creator shows it with what its face can do and what it lacks. How
+it looks is changed on its materials and meshes; **Play it by one of the film's own** opens the
+tiles and dials for somebody else in its place.
+
+When somebody else deletes a figure while its card is open, the card gives way to a new character,
+and a picture still to be drawn of it is left out.
 
 ## The face
 

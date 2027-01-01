@@ -203,6 +203,13 @@ export function modelBones(
   return { shares, extra, merged };
 }
 
+/** How far a point is from the line between two others. */
+function offSegment(p: Readonly<Vec3>, a: Readonly<Vec3>, b: Readonly<Vec3>): number {
+  const d = vsub(b, a);
+  const k = Math.min(1, Math.max(0, dot3(vsub(p, a), d) / Math.max(1e-12, dot3(d, d))));
+  return vlen(vsub(p, [a[0] + k * d[0], a[1] + k * d[1], a[2] + k * d[2]]));
+}
+
 /** The film's bone that carries most of what one of the model's bones carried at a height; null for no bone. */
 export function boneAt(bones: ModelBones, name: string, z: number): string | null {
   const shares = bones.shares.get(name);
@@ -229,20 +236,44 @@ const FILM_BONES: readonly string[] = [
   ),
 ];
 
-/** The weights of a mesh of the model by the film's bones. */
+/**
+ * The weights of a mesh of the model by the film's bones. What hangs on no bone in its file goes with the bone that is
+ * nearest: it would stay behind when the figure leaves the pose it was modelled in.
+ */
 export function filmWeights(
   positions: ArrayLike<number>,
   groups: ReadonlyMap<string, Float32Array>,
   bones: ModelBones,
+  rig: Pick<ModelRig, 'bones' | 'slots'>,
 ): Map<string, Float32Array> {
   const n = positions.length / 3;
   const out = new Map<string, Float32Array>();
+  const of = (bone: string): Float32Array => {
+    let to = out.get(bone);
+    if (!to) out.set(bone, (to = new Float32Array(n)));
+    return to;
+  };
+  const held = new Uint8Array(n);
   for (const [name, w] of groups)
     for (const [bone, share] of bones.shares.get(name) ?? []) {
-      let to = out.get(bone);
-      if (!to) out.set(bone, (to = new Float32Array(n)));
-      for (let v = 0; v < n; v++) if (w[v] > 0) to[v] += w[v] * share(positions[3 * v + 2]);
+      const to = of(bone);
+      for (let v = 0; v < n; v++)
+        if (w[v] > 0) {
+          to[v] += w[v] * share(positions[3 * v + 2]);
+          held[v] = 1;
+        }
     }
+  const own = [...rig.slots.values()].flatMap((b) => rig.bones.get(b) ?? []);
+  for (let v = 0; v < n; v++) {
+    if (held[v]) continue;
+    const p: Vec3 = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
+    let [best, far] = [own[0], Infinity];
+    for (const b of own) {
+      const d = offSegment(p, b.head, b.tail);
+      if (d < far) [best, far] = [b, d];
+    }
+    for (const [bone, share] of bones.shares.get(best.name) ?? []) of(bone)[v] += share(p[2]);
+  }
   for (const [bone, w] of out) if (!w.some((x) => x > 0)) out.delete(bone);
   return out;
 }
@@ -407,7 +438,7 @@ export function measureModel({ rig, lay, skins, kind: given, eyes, jaw }: Measur
   const kind = given ?? kindOf(height);
 
   // ---- hands and feet
-  const fingers = FIVE.map((f) => fingerOf(rig, lay, f, each, j.hand));
+  const fingers = FIVE.map((f) => fingerOf(rig, lay, f, j.hand));
   const [heel, toe] = footOf(each, j.ankleZ, height);
   const toeJoint = SIDES.map((S) => rig.slots.get(`toe.${S}`)).every(Boolean)
     ? SIDES.reduce((sum, S) => {
@@ -471,7 +502,7 @@ export function measureModel({ rig, lay, skins, kind: given, eyes, jaw }: Measur
       return [t, pick(g.w, w), pick(g.f, f), pick(g.b, b)];
     });
   };
-  const { hipZ, chestZ: _c, neckBase, T, shZ } = marks;
+  const { hipZ, neckBase, T, shZ } = marks;
   const z0 = hipZ - 0.05 * h;
   const z1 = neckBase + 0.012 * h;
   const TRUNK: [number, [number, number, number]][] = [
@@ -659,7 +690,7 @@ function footOf(each: Each, ankleZ: number, h: number): [heel: number, toe: numb
 }
 
 /** A finger's measures in the hand's frame: the model's own where it has the finger, else the usual ones. */
-function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, each: Each, hand: number): FingerPlan {
+function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, hand: number): FingerPlan {
   const found: { base: Vec3; lengths: number[] }[] = [];
   for (const S of SIDES) {
     const p = fingerPoints(rig, usual.finger, S);
@@ -689,12 +720,12 @@ function fingerOf(rig: ModelRig, lay: ModelLayout, usual: FingerPlan, each: Each
     ...usual,
     base: [0, 1, 2].map((c) => mean((x) => x.base[c])) as Vec3,
     lengths,
-    radius: radiusOf(rig, usual, each, hand),
+    radius: radiusOf(rig, usual, hand),
   };
 }
 
 /** How thick a finger is at its root and its tip (hand lengths). */
-function radiusOf(rig: ModelRig, usual: FingerPlan, _each: Each, hand: number): [number, number] {
+function radiusOf(rig: ModelRig, usual: FingerPlan, hand: number): [number, number] {
   const far: [number[], number[]] = [[], []];
   for (const S of SIDES)
     for (const [k, i] of [

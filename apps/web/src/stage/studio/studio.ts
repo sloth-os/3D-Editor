@@ -119,14 +119,16 @@ export class Studio {
       // a worker always has the scene it drew last: a figure need not be sent for each of its pictures
       const project = mine.scene !== scene && wish.kind === 'person' && 'figure' in wish;
       mine.scene = scene;
-      mine.thread
-        .ask<StudioPicture>({
+      // (a figure may be gone or changed by now: that fails this picture, and the worker goes on)
+      const ask = async () =>
+        mine.thread.ask<StudioPicture>({
           type: 'studio',
           wish,
           width,
           height,
           ...(project ? { project: figureProject(wish.figure) } : {}),
-        })
+        });
+      ask()
         .then(
           (p) => {
             this.keep(job.key, p);

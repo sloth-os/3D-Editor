@@ -374,6 +374,21 @@ describe('a figure from another program', () => {
     expect(ask('character.blink', {})).toEqual([]);
   });
 
+  it('says so when next to nothing of an expression is seen', () => {
+    const { jawOpen, mouthSmileLeft, mouthSmileRight } = SHAPES;
+    const { there, figure } = foreignFigure({ shapes: { jawOpen, mouthSmileLeft, mouthSmileRight } });
+    // (without bones for its eyes)
+    const data = there.doc.getObject(figure)!.data!;
+    there.doc.updateArmature(data, {
+      bones: there.doc.getArmature(data)!.bones.filter((b) => !/Eye/.test(b.name)),
+    });
+    const { character } = there.run('character.from_model', { model: 'Figure' });
+    const ask = (expression: string): string =>
+      (there.run('character.expression', { character, expression, frame: 1 }).warnings ?? []).join();
+    expect(ask('fear')).toMatch(/hardly anything of fear/);
+    expect(ask('laugh')).toBe('');
+  });
+
   it('can be copied, and the copy has a face of its own', () => {
     const { there, id } = both();
     there.run('object.select', { objects: [id, ...characterParts(there.doc, id).values()], active: id });
@@ -401,8 +416,62 @@ describe('a figure from another program', () => {
     expect(no({ face: { winks: 'eyeBlinkLeft' } })).toThrow(/no control/);
     const cube = there.doc.addObject({ type: 'EMPTY', name: 'Box' });
     expect(no({ model: cube })).toThrow(/no skeleton/);
-    there.doc.updateObject(f.figure, { scale: [-0.01, 0.01, 0.01] });
-    expect(no({})).toThrow(/mirrored/);
+    there.doc.updateObject(f.figure, { scale: [0.01, 0, 0.01] });
+    expect(no({})).toThrow(/scale 0 on an axis/);
+    there.doc.updateObject(f.figure, { scale: [0.01, 0.01, 0.01] });
+    there.doc.updateArmature(there.doc.getObject(f.figure)!.data!, { bones: [] });
+    expect(no({})).toThrow(/has no bones/);
+  });
+
+  it('stands as it is seen when it is mirrored or stretched, left on its left', () => {
+    const sizes: number[][] = [];
+    for (const scale of [
+      [0.01, 0.01, 0.01],
+      [-0.01, 0.01, 0.01],
+      [0.01, 0.01, 0.012],
+    ] as Vec3[]) {
+      const { there } = pair(f);
+      there.doc.updateObject(f.figure, { scale });
+      const { character: id } = there.run('character.from_model', { model: 'Figure' });
+      there.run('desk.actor_pose', { actor: id, pose: 'sit', frame: 1 });
+      const s = new SceneEvaluator(there.doc).evaluate(1, { forRender: true });
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const o of s.byId.values())
+        for (let i = 0; i < (o.mesh?.positions.length ?? 0); i += 3) {
+          const q = transformPoint3(o.worldMatrix, o.mesh!.positions.slice(i, i + 3) as Vec3);
+          for (const c of [0, 1, 2]) {
+            lo[c] = Math.min(lo[c], q[c]);
+            hi[c] = Math.max(hi[c], q[c]);
+          }
+        }
+      sizes.push([...[0, 1, 2].map((c) => hi[c] - lo[c]), requireActor(there.doc, id).height]);
+      const rig = there.doc.getArmature(there.doc.getObject(id)!.data!)!;
+      // its left is towards +X when it looks along −Y
+      expect(rig.bones.find((b) => b.name === 'hand.L')!.head[0]).toBeGreaterThan(0);
+      expect(there.reports.filter((r) => /hardly meant/.test(r))).toEqual([]);
+    }
+    const [as, over, tall] = sizes;
+    as.forEach((v, c) => expect(over[c]).toBeCloseTo(v, 2));
+    expect(tall[3] / as[3]).toBeGreaterThan(1.1);
+  });
+
+  it('takes along what hangs on no bone in its file', () => {
+    const { there } = pair(f);
+    const { doc } = there;
+    // a file without fingers, whose hands kept their weights for them
+    const data = doc.getObject(f.figure)!.data!;
+    doc.updateArmature(data, {
+      bones: doc.getArmature(data)!.bones.filter((b) => !/Hand[A-Z]/.test(b.name)),
+    });
+    const { character: id } = there.run('character.from_model', { model: 'Figure' });
+    const s = new SceneEvaluator(doc).evaluate(1, { forRender: true });
+    const at = transformPoint3(s.byId.get(id)!.worldMatrix, [0, 0, 0]);
+    for (const o of s.byId.values())
+      for (let i = 0; i < (o.mesh?.positions.length ?? 0); i += 3) {
+        const q = transformPoint3(o.worldMatrix, o.mesh!.positions.slice(i, i + 3) as Vec3);
+        expect(Math.hypot(q[0] - at[0], q[1] - at[1])).toBeLessThan(0.4);
+      }
   });
 
   it('comes through a glTF file with its clip, which others can play', () => {

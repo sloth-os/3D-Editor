@@ -229,7 +229,8 @@ export class PerformMoves {
 
   /** What somebody needs to turn into a way before the first step (s). */
   private turnsIn(p: Player, start: Readonly<Vec3>, points: readonly Vec3[]): number {
-    const by = Math.abs(wrap(headingOf(start, points, p.yaw) - p.yaw));
+    const first = points.find((q) => flat(q, start) > 0.05);
+    const by = first ? Math.abs(wrap(yawTo(start, first) - p.yaw)) : 0;
     return firstTurnTime(p.b.person ? 'humanoid' : 'quadruped', p.b.height, by);
   }
 

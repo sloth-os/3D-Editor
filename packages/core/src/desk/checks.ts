@@ -1320,7 +1320,7 @@ const OFF_GROUND_M = 0.12;
 
 /**
  * off_ground: the actors in a shot's frame that a film's set carries, who are over its ground or under it: all through
- * the shot (one who jumps comes down). Not a rider, one who sits or lies, nor a bird over it.
+ * the shot (one who jumps comes down). Not a rider, one who sits down, sits or lies, nor a bird over it.
  */
 function offGround(
   scene: DeskScene,
@@ -1359,6 +1359,9 @@ function offGround(
       const d = over(id, f);
       down = d !== null && !wrong(d);
     }
+    // (half-way to a seat, or up from one, its feet are under it)
+    for (let f = Math.max(1, s.frame_start - fps); f <= s.frame_end + fps && !down; f += step)
+      down = !!scene.seat(id, f);
     if (down) continue;
     const by = at.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
     out.push(
