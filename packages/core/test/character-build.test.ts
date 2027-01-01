@@ -220,6 +220,31 @@ describe('clothes without sleeves', () => {
 });
 
 describe('the skin under clothes', () => {
+  it.each([
+    ['heavy', { weight: 1, bust: 0.8 }, 'sweater'],
+    ['thin', { weight: -1 }, 'longsleeve'],
+    ['plain', {}, 'shirt'],
+  ] as const)('is left out at the armpits and the ribs of a %s figure', (_name, body, item) => {
+    const made = build({ kind: 'adult', build: body, clothes: [{ item }, { item: 'trousers' }] });
+    const { h, skeleton } = made.shape;
+    const { neckBase, hipZ, shX } = skeleton.marks;
+    const skin = made.parts.find((p) => p.name === 'Body')!.mesh.positions;
+    let deep = 0;
+    for (let i = 0; i < skin.length; i += 3) {
+      const z = skin[i + 2];
+      if (Math.abs(skin[i]) < shX && z < neckBase - 0.12 * h && z > hipZ + 0.1 * h) deep++;
+    }
+    expect(deep).toBe(0);
+  });
+
+  it('a cape lies on the shoulders: it rises with them as the cloth below does', () => {
+    const made = build({ kind: 'adult', clothes: [{ item: 'sweater' }, { item: 'cape' }] });
+    const most = (name: string, bone: string) =>
+      Math.max(...made.parts.find((p) => p.name === name)!.groups.find((g) => g.name === bone)!.weights);
+    for (const bone of ['shoulder.L', 'shoulder.R'])
+      expect(most('Cape', bone)).toBeGreaterThan(0.6 * most('Sweater', bone));
+  });
+
   it('is drawn in past an opening and left as it is outside', () => {
     const shape = bodyShape(resolveCharacter({}));
     const h = shape.h;

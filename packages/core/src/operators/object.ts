@@ -42,7 +42,7 @@ import {
   selectedObjects,
   setSelection,
   vec3,
-  withPartLamps,
+  withParts,
 } from './helpers';
 import {
   keepChildrenWorld,
@@ -690,14 +690,15 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       id: 'object.delete',
       label: 'Delete',
       description:
-        'Delete the selected objects (or the given objects by id/name), and with a prop of set.prop its lamp.',
+        'Delete the selected objects (or the given objects by id/name), and with them what is ' +
+        'a part of them: the body and the clothes of a character or an actor, the lamp of a prop of set.prop.',
       category: 'Object',
       schema: z.object({ objects: z.array(z.string()).optional() }),
       poll: pollObjectMode,
       execute(ctx, p) {
         const named = resolveObjectIds(ctx, p.objects);
         if (named.length === 0) throw new OperatorError('Nothing selected', 'POLL_FAILED');
-        const ids = withPartLamps(ctx.doc, named);
+        const ids = withParts(ctx.doc, named);
         // children keep their world matrices where the scene shows them
         const fs = new FrameState(ctx.doc, ctx.state.frame);
         removeObjectsAt(ctx, fs, ids);
@@ -719,7 +720,8 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       label: 'Duplicate Objects',
       description:
         'Duplicate selected objects (linked=true shares the object data, a mesh, curve, text, armature, light or ' +
-        'camera, like Alt+D). The copies become the selection. ' +
+        'camera, like Alt+D). A character or an actor is copied with its body and its ' +
+        'clothes, a prop of set.prop with its lamp. The copies become the selection. ' +
         'References between duplicated objects (parents, modifier objects such as the Armature modifier, ' +
         'constraint and bone constraint targets, driver variables) point at the copies. As Blender does by ' +
         'default, each copy gets its own copy of the animation (keyframes and drivers) of the object and, ' +
@@ -731,7 +733,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       schema: z.object({ linked: z.boolean().default(false), offset: vec3.default([0, 0, 0]) }),
       poll: (ctx) => (pollObjectMode(ctx) === true ? pollHasSelection(ctx) : pollObjectMode(ctx)),
       execute(ctx, p) {
-        const sel = withPartLamps(
+        const sel = withParts(
           ctx.doc,
           selectedObjects(ctx).map((o) => o.id),
         ).map((id) => ctx.doc.getObject(id)!);
@@ -1490,7 +1492,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       label: 'Move to Collection',
       description:
         'Move selected objects to a collection (id or name). Use new_collection_name to create one. The parts ' +
-        'of a character or an actor go with it; other children stay where they are.',
+        'of a character or an actor and the lamp of a prop go with them; other children stay where they are.',
       category: 'Object',
       schema: z.object({
         collection: z.string().default(ROOT_COLLECTION_ID),
@@ -1509,15 +1511,12 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           if (!byName) throw new OperatorError(`Collection '${cid}' not found`, 'NOT_FOUND');
           cid = byName.id;
         }
-        const moved = new Set(selectedObjects(ctx).map((o) => o.id));
-        // a figure is one thing: the parts of a character or an actor go where it goes
-        const figures = selectedObjects(ctx).filter((o) => o.type === 'ARMATURE');
-        const children = figures.length > 0 ? ctx.doc.childrenIndex() : null;
-        for (const figure of figures)
-          for (const part of children?.get(figure.id) ?? [])
-            if (ctx.doc.getObject(part)?.custom_props?.[DESK_PROPS.actor] === figure.id) moved.add(part);
+        const moved = withParts(
+          ctx.doc,
+          selectedObjects(ctx).map((o) => o.id),
+        );
         for (const id of moved) ctx.doc.updateObject(id, { collection: cid });
-        return { collection: cid, moved: moved.size };
+        return { collection: cid, moved: moved.length };
       },
     }),
   );

@@ -259,6 +259,21 @@ describe('a character on the desk', () => {
     expect(t.doc.getObject(bag)!.collection).toBe(before);
   });
 
+  it('copied or deleted by its armature, its body and clothes go along', () => {
+    const { doc, run, create } = scene();
+    const r = create({ name: 'Twin' });
+    const bag = run('object.empty_add', {}).object;
+    doc.updateObject(bag, { parent: r.character });
+    run('object.select', { objects: ['Twin'] });
+    expect(run('object.duplicate').objects).toHaveLength(r.parts.length + 1);
+    const copy = doc.listObjects().find((o) => o.type === 'ARMATURE' && o.id !== r.character)!;
+    expect(characterParts(doc, copy.id).size).toBe(r.parts.length);
+    run('object.select', { objects: ['Twin'] });
+    expect(run('object.delete')).toEqual({ deleted: r.parts.length + 1 });
+    expect(doc.getObject(bag)).toBeDefined();
+    expect(characterParts(doc, copy.id).size).toBe(r.parts.length);
+  });
+
   it('copied, the copy follows itself', () => {
     const { doc, run, create } = scene();
     const r = create({ clothes: [] });

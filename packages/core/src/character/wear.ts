@@ -20,6 +20,8 @@ export interface Worn {
   /** What swings with chains (character/chains.ts); the rest hangs on `bone`, or goes with the body under it. */
   holds: HairHold[];
   bone: 'head' | 'chest' | null;
+  /** Bones whose share of the cloth below is taken over from `bone`: the cape rises with a shoulder. */
+  lies?: readonly string[];
   colors?: number[];
 }
 
@@ -209,7 +211,12 @@ export function scarfTails(shape: { design: BodyShape['design'] }) {
 // ------------------------------------------------------------------ cape, apron, bag
 
 function cape(shape: BodyShape, d: Drape, trunk: Drape): Worn {
-  const w: Worn = { surface: surfaceOf([], []), holds: [], bone: 'chest' };
+  const w: Worn = {
+    surface: surfaceOf([], []),
+    holds: [],
+    bone: 'chest',
+    lies: ['shoulder.L', 'shoulder.R'],
+  };
   const { h } = shape;
   const m = shape.skeleton.marks;
   const neck = shape.neck.sections[0].w + 0.024 * h;
@@ -239,7 +246,7 @@ function cape(shape: BodyShape, d: Drape, trunk: Drape): Worn {
         const y = 0.004 * h + lerp(neck, deep, on) * e[1];
         const inner = Math.min(Math.abs(x), m.shX - 0.004 * h) * Math.sign(x);
         const lie = d.top(inner, y, m.neckBase + 0.08 * h);
-        const edge: Vec3 = [x, y, Math.max(lie[2], m.shZ - 0.005 * h) + (0.011 - 0.01 * on ** 3) * h];
+        const edge: Vec3 = [x, y, Math.max(lie[2], m.shZ - 0.005 * h) + (0.012 - 0.007 * on ** 3) * h];
         if (v <= lies) return edge;
         // … and falls from their edge, beside the arms and behind the back, in folds that open downwards
         const w = (v - lies) / (1 - lies);

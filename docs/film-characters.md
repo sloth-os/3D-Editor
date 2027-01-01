@@ -433,8 +433,10 @@ property `film_face` of the armature.
   single place (a shopkeeper, a double far out in a boat), select it and move it to the collection
   of the set with `object.move_to_collection`: its parts go along, and only the shots of that set
   show it. For cameras and checks of all other shots it is not there either.
-- **Copies.** `object.duplicate` of a character with its parts gives a second one, independent of
-  the first.
+- **Copies and goodbyes.** `object.duplicate` of a character (its armature selected) copies body,
+  clothes and hair along and gives a second one, independent of the first. `object.delete` takes
+  them all away. Who looked at it then has constraints without a target: they do nothing, the
+  picture reports them as errors, and a new `character.look_at` takes their place.
 - **Briefs.** `desk.update_from_brief` gives mannequins and store figures new looks and leaves
   characters alone: `character.dress` and `character.update` change those.
 
