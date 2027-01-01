@@ -54,7 +54,7 @@ length, and choices are written in capitals: `{"surface": "GRAVEL", "gait": "RUN
 | `sfx.footsteps`     | Footsteps                | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal; `shoe` barefoot, sneaker, shoe, boot, heels, paws, hooves; `gait` walk, run, sneak, stomp, land, shuffle | `steps`, `pace`, `weight` |
 | `sfx.cloth`         | Cloth                    | `fabric` cotton, silk, coat, jacket, leather; `move` rustle, swish, flap                                                                                                                            | `seconds`, `energy`       |
 | `sfx.steps_in_time` | Steps at given moments   | `surface`, `shoe` as in `sfx.footsteps`; `steps`: up to 400 of `{at, gait, force, foot}`, seconds up to 60                                                                                          | `weight`                  |
-| `sfx.crowd_steps`   | Steps of many            | `surface`, `shoe` as in `sfx.footsteps`; `gait` walk, run, march (in step); goes round                                                                                                              | `many`, `weight`          |
+| `sfx.crowd_steps`   | Walking crowd            | `surface`, `shoe` as in `sfx.footsteps`; `gait` walk, run, march (in step); goes round                                                                                                              | `many`, `weight`          |
 | `sfx.moves_in_time` | Clothes at given moments | `fabric` as in `sfx.cloth`; `moves`: up to 200 of `{at, seconds, energy}`                                                                                                                           |                           |
 | `sfx.body_fall`     | Body fall                | `surface` wood, stone, tile, carpet, gravel, grass, leaves, snow, sand, mud, water, metal                                                                                                           | `weight`, `force`         |
 
@@ -298,14 +298,16 @@ celesta, marimba, strings, cello, flute, clarinet, horn, choir, basses, drums an
 written, not looped: a motif of a few notes is stated, answered, varied and brought back, over
 chords whose voices move by small steps. On a strong beat the melody has a tone of the chord.
 Accents, changes of mood and the last chord are laid out first, on their exact seconds, and whole
-beats are fitted between them.
+beats are fitted between them. Four phrases are a wave: it begins with few, grows, is strongest in
+the third, and at its end the melody is left alone for half a bar. Two films of one mood differ by
+their `theme` in motif, key, pace (up to 8 %) and in who begins with the melody.
 
 | Parameter  | Default   | Range or choices                                                                               | Meaning                                                              |
 | ---------- | --------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `mood`     | `TENDER`  | the moods below                                                                                | What it feels like                                                   |
 | `seconds`  | 30        | 3 to 300                                                                                       | Length; the last chord dies away at its end                          |
 | `energy`   | -1        | 0 to 1, or -1                                                                                  | Hardly there to everybody; -1: as the mood does                      |
-| `tempo`    | 0         | 0 to 220                                                                                       | Beats a minute, met within a tenth; 0: the mood's                    |
+| `tempo`    | 0         | 0 to 220                                                                                       | Beats a minute, met within a tenth; 0: the mood's, by the theme      |
 | `key`      | `AUTO`    | `C`, `Db`, `D` … `B`                                                                           | Its tonic; `AUTO`: by the theme                                      |
 | `density`  | 0.5       | 0 to 1                                                                                         | Few notes to many                                                    |
 | `players`  | `MOOD`    | `MOOD`, `PIANO`, `MUSIC_BOX`, `STRINGS`, `SMALL`, `FULL`                                       | Who plays; `SMALL` is without brass, choir and large drums           |

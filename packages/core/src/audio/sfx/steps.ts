@@ -916,7 +916,7 @@ const CROWD_SECONDS = 9;
 
 const crowdSteps = defineSound({
   id: 'sfx.crowd_steps',
-  label: 'Steps of many',
+  label: 'Walking crowd',
   group: 'Footsteps and movement',
   about:
     'Many people who walk, run or march by: each with a pace, a place and shoes of their own. Goes round without a seam.',
