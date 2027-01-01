@@ -309,14 +309,15 @@ const GLOW_CELL = [0.7, 5];
 
 /**
  * Bounds in wide steps: what moves at the edge of the scene, as waves do, changes them seldom, and what is worked
- * out within them for one picture is the same number by number as for the next.
+ * out within them for one picture is the same number by number as for the next. The steps go by the largest side,
+ * with `each` by every side of its own: closer about what is flat.
  */
-export function steadyBounds({ min, max }: Bounds): Bounds {
-  const size = Math.max(1e-3, max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-  const step = 2 ** Math.ceil(Math.log2(size)) / 8;
+export function steadyBounds({ min, max }: Bounds, each = false): Bounds {
+  const sides = min.map((v, k) => Math.max(1e-3, max[k] - v));
+  const steps = sides.map((side) => 2 ** Math.ceil(Math.log2(each ? side : Math.max(...sides))) / 8);
   return {
-    min: min.map((v) => Math.floor(v / step - 0.1) * step) as Vec3,
-    max: max.map((v) => Math.ceil(v / step + 0.1) * step) as Vec3,
+    min: min.map((v, k) => Math.floor(v / steps[k] - 0.1) * steps[k]) as Vec3,
+    max: max.map((v, k) => Math.ceil(v / steps[k] + 0.1) * steps[k]) as Vec3,
   };
 }
 

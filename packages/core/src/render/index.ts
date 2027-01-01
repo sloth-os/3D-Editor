@@ -1293,7 +1293,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;
     // (grass that sways at the edge of a wood does not turn all its maps into others)
-    const lit = bounds && draws.some((d) => d.mesh.normals) ? steadyBounds(bounds) : bounds;
+    const lit = bounds && draws.some((d) => d.mesh.normals) ? steadyBounds(bounds, true) : bounds;
     const maps = lights.casters.map((c, i) => {
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
       if (c.kind === 'lamp')
@@ -1898,17 +1898,6 @@ const SKY_LOD_LEAST = 1500;
 
 /** The maps of the sky of a document's last picture. */
 const SKY_MAPS = new WeakMap<SceneDoc, SkyMaps>();
-/** Bounds in steps of about a tenth of their size, a little wider. */
-function steadyBounds(b: Bounds): Bounds {
-  const [min, max] = [[...b.min] as Vec3, [...b.max] as Vec3];
-  for (let k = 0; k < 3; k++) {
-    const step = 2 ** Math.ceil(Math.log2(Math.max(1e-3, max[k] - min[k]))) / 8;
-    min[k] = Math.floor(min[k] / step - 0.1) * step;
-    max[k] = Math.ceil(max[k] / step + 0.1) * step;
-  }
-  return { min, max };
-}
-
 /** A thing that bends in the wind as it stands without. */
 const uprightOf = <T extends { o: RenderItem }>(d: T): T =>
   d.o.upright ? { ...d, o: { ...d.o, worldMatrix: d.o.upright } } : d;
