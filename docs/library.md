@@ -174,5 +174,6 @@ routes, so Ctrl+Z takes back what they did and only that.
 ## What is left out
 
 Things are copied, not linked: a change in the library reaches a film when somebody brings it up to
-date there. Whole scenes with their shots and their acting are not taken over; a project can be
-duplicated instead, and its film re-cut. `.blend` files are not read.
+date there. Whole scenes with their shots and their acting are not taken over. Instead, duplicate
+the project (**File → Save a Copy…**, then **File → Open File…** as a project of its own) and cut
+its film anew. `.blend` files are not read.
