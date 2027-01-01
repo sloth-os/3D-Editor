@@ -23,7 +23,7 @@ Code: `packages/core/src/library`, `apps/server/src/library` and `apps/web/src/l
 | `COLLECTION` | A collection that is no set                                                 | Everything in it, and the collections below it                         |
 | `MATERIAL`   | A surface                                                                   | Its pictures                                                           |
 | `CLIP`       | A movement of the library of clips ([film-animation.md](film-animation.md)) |                                                                        |
-| `SOUND`      | A recording, or a recipe of the sound generators                            |                                                                        |
+| `SOUND`      | A recording, or a recipe of the sound generators                            | The words spoken in it; in the next film it is no take of a line       |
 | `LOOK`       | The look of the film's picture ([film-look.md](film-look.md))               | Its look-up table                                                      |
 
 A thing is named by its name, by `KIND:name` where two kinds share a name (`SET:Lamp Room`), or by

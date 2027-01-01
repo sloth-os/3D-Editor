@@ -344,6 +344,8 @@ function rest(out: SceneDoc, id: string): void {
 /** A record without what it names and does not come along. */
 function cut(t: Taking, kind: DatablockKind, record: Record<string, unknown>): Record<string, unknown> {
   const out = mapRecordRefs(kind, record, (_k, id) => (t.has(id) ? id : null));
+  // a recording is a take of a line of its own script: in another film that place is somebody else's line
+  if (kind === 'sounds') delete out.take;
   if (kind === 'lights' && Array.isArray(out.only)) {
     const only = (out.only as string[]).filter((id) => t.has(id));
     // a lamp for one figure alone, without that figure, lights whatever stands there

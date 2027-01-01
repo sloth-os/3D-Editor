@@ -163,6 +163,17 @@ describe('what comes along', () => {
     expect(b.doc.getMeshPaint(data)!.strokes.length).toBe(before.strokes.length + 1);
   });
 
+  it('brings a recorded line as a sound, not as a take of whatever line stands there', () => {
+    const a = filmEditor();
+    a.ok('sound.generate', { generator: 'sfx.door', params: { action: 'SLAM' }, name: 'Hello 1' });
+    const id = a.doc.listSounds()[0].id;
+    a.doc.updateSound(id, { take: { scene: '1', line: 1, number: 1, from: 0, to: 0.2, said: [0, 0.2] } });
+    const b = filmEditor();
+    append(a, b, ['Hello 1']);
+    expect(b.doc.listSounds().map((s) => [s.name, s.take])).toEqual([['Hello 1', undefined]]);
+    expect(a.doc.listSounds()[0].take?.line).toBe(1);
+  });
+
   it('pictures, clips and sounds once, however often they come', () => {
     const a = filmEditor();
     box(a, 'Crate', [0, 0, 0], [1, 1, 1]);
