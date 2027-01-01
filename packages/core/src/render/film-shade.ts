@@ -12,8 +12,11 @@ import type { ShadowMap } from './shadows';
  * materials that ask for something pay for it.
  */
 
-/** Numbers of a lamp in `FilmShader.lit`: the unit direction to it, its strength, the share that arrives. */
-export const LIT_STRIDE = 5;
+/**
+ * Numbers of a lamp in `FilmShader.lit`: the unit direction to it, its strength, the share that arrives, and
+ * its light per channel (with what its pattern lets through).
+ */
+export const LIT_STRIDE = 8;
 /** Kind of a sun in the packed list of lamps (raster.ts LIGHT_SUN). */
 const SUN = 3;
 /** The share of a lamp that was not looked up: the surface is turned away from it. */
@@ -326,9 +329,9 @@ export class FilmShader {
       const vis = lit[o + 4];
       const glint = glints === null ? 1 : glints[i];
       const ndl = nx * lx + ny * ly + nz * lz;
-      const er = L[i * stride + 7] * e;
-      const eg = L[i * stride + 8] * e;
-      const eb = L[i * stride + 9] * e;
+      const er = lit[o + 5] * e;
+      const eg = lit[o + 6] * e;
+      const eb = lit[o + 7] * e;
       const seen = vis > 0 ? vis : 0;
       let hx = lx + vx;
       let hy = ly + vy;

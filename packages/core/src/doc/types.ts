@@ -421,6 +421,42 @@ export interface MeshBlock {
 export type LightType = 'POINT' | 'SUN' | 'SPOT' | 'AREA';
 export type AreaShape = 'SQUARE' | 'RECTANGLE' | 'DISK' | 'ELLIPSE';
 
+export const LIGHT_PATTERN_KINDS = [
+  'LEAVES',
+  'BRANCHES',
+  'BLINDS',
+  'BARS',
+  'GRID',
+  'WINDOW',
+  'GLASS',
+  'WATER',
+  'CLOUDS',
+  'STARS',
+  'SPOTS',
+  'IMAGE',
+] as const;
+export type LightPatternKind = (typeof LIGHT_PATTERN_KINDS)[number];
+
+/** What a lamp shines through: its light falls in spots, stripes or as a picture (render/light-pattern.ts). */
+export interface LightPattern {
+  kind: LightPatternKind;
+  /** IMAGE: id of a picture of the project. */
+  image?: string | null;
+  /** How large one piece of it falls (metres): at any place for a sun, 3 m away from every other lamp. */
+  size: number;
+  /** 0 sharp … 1 hardly more than a change of light and shade. */
+  softness: number;
+  /** Share of the light that it shapes (0 … 1). */
+  strength: number;
+  /** How fast it moves: 0 it stands still, 1 as in life. */
+  speed: number;
+  /** Turned about the way of the light (radians). */
+  turn: number;
+  seed: number;
+  /** Seconds it has moved for: what the evaluation of a frame says, never stored. */
+  time?: number;
+}
+
 export interface LightData {
   id: string;
   name: string;
@@ -455,6 +491,8 @@ export interface LightData {
    * as a pale disc on still water. Rendered pictures; viewport and path tracer show it as it is. Absent: 1.
    */
   specular_factor?: number;
+  /** What stands in its light: leaves, blinds, moving water, a picture. Absent or null: nothing. */
+  pattern?: LightPattern | null;
 }
 
 export type CameraType = 'PERSP' | 'ORTHO';
@@ -650,6 +688,8 @@ export interface WorldSettings {
   mist_base?: number;
   /** Clouds in the procedural sky. Absent: a clear one. */
   clouds?: SkyClouds | null;
+  /** What the sun of the world shines through: water above the sea floor, leaves, clouds. Absent: nothing. */
+  sun_pattern?: LightPattern | null;
 }
 
 export const CLOUD_KINDS = ['FAIR', 'TOWERS', 'BANKS', 'HIGH', 'OVERCAST', 'STORM'] as const;

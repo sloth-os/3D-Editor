@@ -4,8 +4,9 @@ import type { CameraData, LightData, MaterialData, WorldSettings } from '../../d
 import type { MeshData } from '../../mesh/types';
 import { meshBounds } from '../../mesh/types';
 import type { RenderItem } from '../../eval/renderables';
+import { lampPattern, sunPattern } from '../light-pattern';
 import type { SampledTexture } from '../raster';
-import { undeformedNormals } from '../textures';
+import { undeformedNormals, type MipTexture } from '../textures';
 import type { RenderView } from '../view';
 import { buildBVH, type BVH } from './bvh';
 import { buildCamera, type CameraModel } from './camera';
@@ -93,6 +94,8 @@ export interface CompileInput {
   image: (id: string) => SampledTexture | null;
   /** The picture of the world, which may have the full range of light (default: `image`). */
   panorama?: (id: string) => SampledTexture | null;
+  /** Pictures that lamps throw (`LightData.pattern`), or null when missing / unsupported. */
+  thrown?: (id: string) => MipTexture | null;
   /**
    * Undeformed ("orco") object-space position of every vertex of an item's mesh (xyz per vertex,
    * see material/orco.ts), or null when the mesh positions are the orco. Asked only for items with
@@ -446,16 +449,22 @@ export function compileScene(input: CompileInput): CompiledScene {
 
   // ---- lamps
   const lamps: LampData[] = [];
+  const thrown = input.thrown ?? (() => null);
   for (const l of input.lights) {
     const lamp = buildLamp(l.id, l.light, l.matrix, sceneRadius);
-    if (lamp) lamps.push(lamp);
+    if (!lamp) continue;
+    if (l.light.pattern) lamp.pattern = lampPattern(l.light, l.matrix, thrown);
+    lamps.push(lamp);
   }
   const world = input.world;
   // the sun of a procedural sky is lit like a sun lamp (its disc only shows on the background)
   const skySun = skySunLamp(world);
   if (skySun) {
     const lamp = makeSunLamp('world:sun', skySun.direction, skySun.halfAngle, skySun.irradiance);
-    if (lamp) lamps.push(lamp);
+    if (lamp) {
+      lamp.pattern = sunPattern(world, skySun.direction, thrown);
+      lamps.push(lamp);
+    }
   }
 
   // ---- environment

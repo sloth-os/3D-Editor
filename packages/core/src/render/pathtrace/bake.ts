@@ -5,6 +5,7 @@ import type { RenderItem } from '../../eval/renderables';
 import type { MeshData } from '../../mesh/types';
 import type { SurfaceAtlas } from '../../paint/surface';
 import type { SampledTexture } from '../raster';
+import type { MipTexture } from '../textures';
 import type { RenderView } from '../view';
 import { CameraRays } from './camera';
 import { compileScene, type CompileInput } from './compile';
@@ -33,7 +34,7 @@ const VIEW: RenderView = {
 
 /** What reading a surface needs of the project. */
 export interface BakeDeps {
-  images: { get(id: string): SampledTexture | null };
+  images: { get(id: string): SampledTexture | null; thrown?(id: string): MipTexture | null };
   orco?: CompileInput['orco'];
   boxScale?: CompileInput['boxScale'];
 }
@@ -88,6 +89,7 @@ export class SurfaceReader {
       width: 1,
       height: 1,
       image: (id) => deps.images.get(id),
+      thrown: (id) => deps.images.thrown?.(id) ?? null,
       orco: deps.orco,
       boxScale: deps.boxScale,
     });

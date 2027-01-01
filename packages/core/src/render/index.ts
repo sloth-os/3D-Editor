@@ -85,10 +85,18 @@ import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } 
 import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
 import { mirrorField } from './film-mirror';
+import { lampPattern, sunPattern, type LampPattern } from './light-pattern';
 import { drawLines, type ScreenLine } from './lines';
 import { renderPathTracedImage, viewCameraData, viewTransformOf, type PathTraceProgress } from './pathtrace';
 import { filmRowsToRGBA8 } from './pathtrace/display';
-import { TextureCache, boxProjectionScale, leastOf, surfaceMaps, usesMaterialMaps } from './textures';
+import {
+  TextureCache,
+  boxProjectionScale,
+  leastOf,
+  surfaceMaps,
+  usesMaterialMaps,
+  type MipTexture,
+} from './textures';
 
 /*
  * CPU software renderer used when no browser (WebGL) is available — e.g. MCP agents asking the
@@ -630,11 +638,14 @@ function buildLights(
   otherLight = false,
   skyCaster: LightCaster | null = null,
   film = false,
+  picture: (image: string) => MipTexture | null = () => null,
 ): {
   data: Float64Array;
   count: number;
   studio: boolean;
   casters: (LightCaster | null)[];
+  /** What each shines through (light-pattern.ts); null: nothing stands in any light. */
+  patterns: (LampPattern | null)[] | null;
   /** For the lamps that light certain objects only: which (null: all). */
   only: (readonly string[] | null)[];
   /** How much the air shows of each (LightData.beam). */
@@ -646,6 +657,7 @@ function buildLights(
   const beams: number[] = [];
   const glints: number[] = [];
   const only: (readonly string[] | null)[] = [];
+  const patterns: (LampPattern | null)[] = [];
   // per packed light: how it casts shadows (`SoftwareRenderOptions.shadows`), or null
   const casters: (LightCaster | null)[] = [];
   // a procedural sky lights the scene itself (its sun, when up): no studio rig
@@ -654,6 +666,7 @@ function buildLights(
     if (skyLight.length) {
       casters.push(skyCaster);
       only.push(null);
+      patterns.push(sunPattern(scene.world, [-skyLight[4], -skyLight[5], -skyLight[6]], picture));
       beams.push(0);
       glints.push(1);
     }
@@ -677,6 +690,7 @@ function buildLights(
     const cosHalf = Math.cos(Math.min(Math.PI, Math.max(0, l.spot_size)) / 2);
     const radius = Math.max(0.01, l.type === 'AREA' ? l.size / 2 : l.shadow_soft_size);
     only.push(l.only?.length ? l.only : null);
+    patterns.push(lampPattern(l, M, picture));
     beams.push(kind === LIGHT_SUN ? 0 : Math.min(1, Math.max(0, l.beam ?? 0)));
     glints.push(Math.min(1, Math.max(0, l.specular_factor ?? 1)));
     out.push(
@@ -741,6 +755,7 @@ function buildLights(
       studio: false,
       casters,
       only,
+      patterns: patterns.some((p) => p) ? patterns : null,
       beams,
       glints: glints.some((g) => g < 1) ? new Float64Array(glints) : null,
     };
@@ -766,6 +781,7 @@ function buildLights(
     studio: true,
     casters: none,
     only: none,
+    patterns: null,
     beams: rig.map(() => 0),
     glints: null,
   };
@@ -916,6 +932,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         otherLight,
         sun?.sunCaster ?? null,
         !!opts.filmLight,
+        (image) => textures.thrown(image),
       );
   /** Shadow maps of the packed lights (built below, before anything is shaded). */
   let shadowMaps: (ShadowMap | null)[] | null = null;
@@ -927,6 +944,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.lights = lights.data;
     ras.lightCount = lights.count;
     ras.glints = lights.glints;
+    ras.patterns = lights.patterns;
     ras.shadowMaps = shadowMaps;
     ras.bounce = bounce;
     const boost = lights.studio ? 0.03 : 0;
@@ -1173,12 +1191,13 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         if (!c || !maps[i] || lights.only[i]) return [];
         const o = i * LIGHT_STRIDE;
         const color: Vec3 = [packed[o + 7], packed[o + 8], packed[o + 9]];
-        if (c.kind === 'sun') return [{ kind: 'sun', toLight: c.toLight, color }];
+        const pattern = lights.patterns?.[i] ?? null;
+        if (c.kind === 'sun') return [{ kind: 'sun', toLight: c.toLight, color, pattern }];
         if (c.kind === 'spot') return [];
         if (c.kind === 'lamp')
-          return [{ kind: packed[o] === LIGHT_AREA ? 'area' : 'point', lamp: c.lamp, color }];
+          return [{ kind: packed[o] === LIGHT_AREA ? 'area' : 'point', lamp: c.lamp, color, pattern }];
         const [cosHalf, smooth] = [packed[o + 10], packed[o + 11]];
-        return [{ kind: 'spot', lamp: c.lamp, color, angle: c.angle, cosHalf, smooth }];
+        return [{ kind: 'spot', lamp: c.lamp, color, pattern, angle: c.angle, cosHalf, smooth }];
       });
       /** Surface colours under an even white light, without the lamps' own glowing parts. */
       const coarse =
@@ -1579,6 +1598,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           size2: L[12],
           lens: 2 * Math.sqrt(L[12]),
           map,
+          pattern: lights.patterns?.[i] ?? null,
           strength: shafts,
           own: lights.beams[i],
         },
