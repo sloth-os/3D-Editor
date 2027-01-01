@@ -8,6 +8,7 @@ import {
   waterHeightAt,
   waterRecord,
   type EvaluatedScene,
+  type Mat4,
   type MeshData,
 } from '../src/index';
 import { waveSet, SHORTEST } from '../src/fx/water/waves';
@@ -16,6 +17,8 @@ import { rippleTile } from '../src/fx/water/ripples';
 import { OpenWater, waterOf } from '../src/fx/water/surface';
 import { wakeAt, wakeMap } from '../src/fx/water/wake';
 import { hullAt, inHull } from '../src/fx/water/hull';
+import { oceanSchema } from '../src/fx/water/settings';
+import { waterAt } from '../src/modifiers/ocean';
 import { estimateModifier } from '../src/eval/memory';
 import { fxScene, type FxScene } from './fx-helpers';
 
@@ -139,9 +142,10 @@ describe('a whole grid at once', () => {
       ],
       { x: 0, y: 0, hx: 20, hy: 20 },
     );
+    // (places of a wake are places in the water, which the stream has carried along for 611.3 s)
     const track = Array.from({ length: 30 }, (_, i) => ({
-      x: 9,
-      y: 6 - i,
+      x: 9 - 0.4 * 611.3,
+      y: 6 - i + 0.2 * 611.3,
       age: i / 2,
       speed: 2,
       hx: 0,
@@ -233,6 +237,67 @@ describe('wakes', () => {
     // its lace is well seen, and does not slide along with the boat
     expect(lumpy).toBeGreaterThan(0.08);
     expect(change).toBeLessThan(0.02);
+  });
+
+  it('of several boats lie in the water together, in whichever order they are named', () => {
+    const boat = (x: number, y: number) => ({
+      points: Array.from({ length: 50 }, (_, i) => ({
+        ...{ x, y: y - (3 * i) / 4, age: i / 4, speed: 3, hx: 0, hy: 1 },
+      })),
+      length: 5,
+      width: 2,
+    });
+    // side by side: the water each of them moves reaches over the way of the other
+    const [a, b] = [boat(0, 0), boat(6, -10)];
+    const maps = [[a], [b], [a, b], [b, a]].map((tracks) => wakeMap(tracks)!);
+    const at = maps.map(() => new Float64Array(3));
+    let white = 0;
+    for (let x = -4; x <= 10; x += 0.25)
+      for (let y = -25; y <= -13; y += 0.5) {
+        maps.forEach((m, i) => wakeAt(m, x, y, at[i]));
+        const [one, other, both, turned] = at;
+        // (the cells of the maps do not begin at the same place)
+        expect(both[1]).toBeGreaterThan(Math.max(one[1], other[1]) - 0.15);
+        expect(both[0]).toBeCloseTo(one[0] + other[0], 1);
+        expect([turned[0], turned[1]]).toEqual([both[0], both[1]]);
+        white = Math.max(white, Math.min(one[1], 1));
+      }
+    expect(white).toBeGreaterThan(0.5);
+  });
+
+  it('drift with a stream, and what drifts with it leaves none', () => {
+    const at = (x: number, y: number): Mat4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1];
+    const water = (frame: number, flow: number, way: (f: number) => Mat4) =>
+      waterAt(
+        oceanSchema.parse({
+          flow_x: flow,
+          height: 0,
+          ripples: 0,
+          foam: 0,
+          wakes: ['boat'],
+          wake_sizes: [[5, 2]],
+        }),
+        {
+          ...{ frame, fps: 24, objectMatrix: IDENTITY, forRender: true, editMode: false },
+          getObjectMesh: () => null,
+          getObjectMatrix: () => way(frame),
+          history: { worldAt: (_id: string, f: number) => way(f) },
+        } as never,
+        null,
+      );
+    const foam = (w: OpenWater, x: number, y: number) => {
+      const out = new Float64Array(5);
+      w.move(x, y, 0, out, true);
+      return out[3];
+    };
+    // across a stream of 2 m/s: two seconds after the boat the foam of its way is 4 m further down
+    const across = (f: number) => at(0, (3 * f) / 24);
+    const [frame, behind] = [480, 60 - 6];
+    expect(foam(water(frame, 0, across), 0, behind)).toBeGreaterThan(0.3);
+    expect(foam(water(frame, 2, across), 0, behind)).toBeLessThan(0.05);
+    expect(foam(water(frame, 2, across), 4, behind)).toBeGreaterThan(0.3);
+    // and what lies still in the water
+    expect(water(frame, 2, (f) => at((2 * f) / 24, 0)).wakes).toBeNull();
   });
 });
 

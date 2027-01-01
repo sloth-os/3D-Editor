@@ -379,7 +379,8 @@ export class OpenWater {
     out[2] = z * calm + this.surfNow[0];
     let f = Math.max(best * calm * calm, this.surfNow[1]);
     if (this.wakes) {
-      wakeAt(this.wakes, x, y, this.wake);
+      const { flow } = this.s;
+      wakeAt(this.wakes, x - flow[0] * this.t, y - flow[1] * this.t, this.wake);
       out[2] += this.wake[0];
       f = Math.max(f, this.wake[1]);
     }
