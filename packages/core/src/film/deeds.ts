@@ -165,7 +165,8 @@ mood(
   1,
   'content contented calm calmly peaceful peacefully gentle gently warm warmly kind kindly friendly',
 );
-mood('content', 1, 'hopeful hope grateful gratefully softly tenderly tender');
+mood('content', 1, 'hopeful hope grateful gratefully tenderly tender');
+mood('content', 0.35, 'softly');
 mood(
   'sad',
   1,

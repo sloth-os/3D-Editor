@@ -5,7 +5,9 @@ import type { TogetherPlace, TogetherWhat } from '../clips/act/together';
 import type { StyleMix } from '../desk/characters/gait-styles';
 import type { PresenceScene } from './going';
 import type { ScriptLine, ScriptScene } from './scenes';
-import { cutAt, shotAt, type SceneTimes } from './scene-times';
+import { cutAt, shotAt, type SceneTimes, type ScriptTime } from './scene-times';
+import type { LineDirection } from './perform-speech';
+import type { LineWord } from './spoken-words';
 import type { ActingFault } from '../doc/film-types';
 import { fitsWords, isCalled, type StageMark } from './stage-marks';
 import type { StageBody, StageRoom, StageThing } from './stage-plan';
@@ -162,7 +164,28 @@ export type Act = ActOf &
     /** How they feel shows in how they stand and sit, from there on. */
     | { type: 'CARRY'; styles: StyleMix; feels: string }
     | { type: 'SPEAK'; line: number }
+    /** What hands, head and chest do on the words of a line, their own or one they listen to. */
+    | { type: 'STROKES'; line: number; listens: boolean; beats: StrokeBeat[] }
   );
+
+/** A stroke (clips/speech) on a word. */
+export interface StrokeBeat {
+  stroke: string;
+  /** The word as the line has it. */
+  word: string;
+  /** The frame it is stressed at (may be fractional). */
+  at: number;
+  /** The hand that leads. */
+  hand: 'L' | 'R';
+  size: number;
+  tempo: number;
+  /** Frames it stays there, null: as long as it does by itself. */
+  stays: number | null;
+  /** What it points at. */
+  target?: ActTarget;
+  /** So many fingers are held up. */
+  count?: number;
+}
 export type ActType = Act['type'];
 export type LookAct = Extract<Act, { type: 'LOOK' }>;
 export type ClipAct = Extract<Act, { type: 'CLIP' }>;
@@ -221,8 +244,16 @@ export interface PerformInput {
   ): TogetherPlace;
   /** What the mood of the scene gives everybody's body. */
   mood?: StyleMix;
-  /** Somebody's way to talk: a clip for a line of so many seconds. */
-  talk(line: ScriptLine, stance: BodyStance, mood: ExpressionName | null): ActClip | null;
+  /** The words of a line at the frames they are said. */
+  words(line: ScriptLine, time: ScriptTime): LineWord[];
+  /** How a line is to be played, by whoever says it or listens. */
+  direction?(who: string, line: number): LineDirection;
+  /** What the small choices of the hands are made by: the number of the scene. */
+  seed?: string;
+  /** Which version of the acting this is, from 1. */
+  take?: number;
+  /** Whether there is a table, or what serves as one, before somebody who is at a place and faces so. */
+  table?(who: string, at: Readonly<Vec3>, yaw: number, stance: BodyStance): boolean;
   /** The way to the sun in the sky of the scene; null: none is seen. */
   sun?: Vec3 | null;
 }

@@ -1,5 +1,5 @@
 import type { Mat4, Vec3 } from '../../math/types';
-import { invert4, multiply4 } from '../../math/mat4';
+import { identity4, invert4, multiply4 } from '../../math/mat4';
 import { cross3, dot3, length3, normalize3, transformDirection3, transformPoint3 } from '../../math/vec3';
 import { SIDES, eulerOf, rotEuler, sideSign, vadd, vscale, vsub, type Side } from '../../desk/characters/rig';
 import { legFrame, solveLeg } from '../../desk/characters/gait';
@@ -40,6 +40,26 @@ import {
 
 const LEG_PLACES: ReadonlySet<string> = new Set(['thigh', 'knee', 'lap']);
 
+/** A table, or what serves as one, before somebody: metres in the figure's own space, facing −Y. */
+export interface TableBefore {
+  /** How high its top is. */
+  top: number;
+  /** How far ahead of the figure its near edge is, and how far it goes from there. */
+  edge: number;
+  deep: number;
+  /** How far it goes to the figure's right (−) and left. */
+  right: number;
+  left: number;
+  /** Where the wrists lie on it, by side: aside (+ to the left) and ahead. */
+  lies: Record<Side, readonly [x: number, ahead: number]>;
+}
+
+/** How high over a table the middle of a wrist lies on it, and within how much of its top it lies there (heights). */
+const WRIST_OVER = 0.019;
+const ON_IT = 0.05;
+/** How steeply a hand comes up over the edge of a table. */
+const EDGE_SLOPE = 1.6;
+
 /** A pose of a figure: bone rotations and where the hips are (offset from rest, character space). */
 export interface BodyPose {
   rot: Record<string, Vec3>;
@@ -61,6 +81,8 @@ export interface PerformOptions {
   underneath?: (t: number) => StyleMix;
   /** A shift of the small life, so that two bodies do not breathe together. */
   phase?: number;
+  /** What hands lie on, and do not go through. */
+  table?: TableBefore;
 }
 
 type Num = Knot<number>[];
@@ -649,7 +671,13 @@ export class Performance {
     const b = this.body;
     if (was) {
       // the arm of the pose below, carried along with the chest
-      const carry = multiply4(deltaOf(b, posed, 'chest'), invert4(deltaOf(b, was, 'chest')));
+      // (one that lies on a table stays there)
+      const o = this.opts.table;
+      const at = headOf(was.get(`hand.${S}`)!);
+      const lies = !!o && Math.abs(at[2] - o.top) < ON_IT * b.height && -at[1] > o.edge - 0.02 * b.height;
+      const carry = lies
+        ? identity4()
+        : multiply4(deltaOf(b, posed, 'chest'), invert4(deltaOf(b, was, 'chest')));
       const [a, e, w] = [`upper_arm.${S}`, `forearm.${S}`, `hand.${S}`].map((x) => headOf(was.get(x)!));
       const d = normalize3(vsub(w, a));
       const to = vsub(e, a);
@@ -706,6 +734,65 @@ export class Performance {
     return normalize3(turnDir(yaw, sideways(S, v)));
   }
 
+  /** The place on the table before the figure, or in its lap. */
+  private onTable(S: Side): Place {
+    const { table } = this.opts;
+    if (!table) return this.body.places.get(`lap.${S}`)!;
+    const [x, ahead] = table.lies[S];
+    const point: Vec3 = [x, -ahead, table.top + WRIST_OVER * this.body.height];
+    return { bone: 'hips', point, touch: 0, pole: 52, palm: [0, 0, -1] };
+  }
+
+  /** A table stays where it is whatever the back does. */
+  private tableAim(S: Side, p: Place, k: ArmKey): ArmAim {
+    const wrist = vadd(p.point, vscale(sideways(S, k.by ?? [0, 0, 0]), this.body.armLen));
+    const a = rad(52);
+    const pole = sideways(S, [Math.sin(a), -0.5, -Math.cos(a)]);
+    return { wrist, pole, palm: p.palm, bend: 0, thumb: 0, flat: 1 };
+  }
+
+  /**
+   * Keeps a hand and the forearm behind it out of the top of the table: lifted by what they are in it, or under it.
+   */
+  private overTable(S: Side, posed: Map<string, Mat4>, rot: Record<string, Vec3>, was: ArmAim): number | null {
+    const { table: o } = this.opts;
+    if (!o) return null;
+    const b = this.body;
+    const thick = [WRIST_OVER * b.height, 0.014 * b.height];
+    let aim = was;
+    let turn: number | null = null;
+    for (let pass = 0; pass < 5; pass++) {
+      const elbow = headOf(posed.get(`forearm.${S}`)!);
+      const hand = posed.get(`hand.${S}`)!;
+      const wrist = headOf(hand);
+      const tip = transformPoint3(hand, [0, 0.95 * b.handLen, 0]);
+      let lift = 0;
+      let arm = 0;
+      const over = (p: Vec3, r: number): number => {
+        const ahead = -p[1] - o.edge;
+        if (ahead > o.deep || p[0] < o.right || p[0] > o.left) return 0;
+        // before the edge it must be on its way up already
+        return Math.max(0, o.top + r + EDGE_SLOPE * Math.min(0, ahead) - p[2]);
+      };
+      for (let i = 0; i <= 4; i++) {
+        const u = i / 4;
+        lift = Math.max(lift, over(vadd(wrist, vscale(vsub(tip, wrist), u)), thick[0] + (thick[1] - thick[0]) * u));
+      }
+      // (beyond the wrist's own part the elbow must go up for it)
+      for (let i = 1; i <= 8; i++) {
+        const u = i / 9;
+        const p = vadd(elbow, vscale(vsub(wrist, elbow), u));
+        arm = Math.max(arm, over(p, 0.02 * b.height) * (1 - u));
+      }
+      if (lift < 5e-4 && arm < 2e-3) break;
+      const pole: Vec3 =
+        arm >= 2e-3 ? normalize3(vadd(normalize3(aim.pole), [0.35 * sideSign(S), 0, 0.45])) : aim.pole;
+      aim = { ...aim, pole, wrist: vadd(aim.wrist, [0, 0, lift + (arm >= 2e-3 ? 0.3 * arm : 0)]) };
+      turn = solveArm(b, posed, S, aim, rot);
+    }
+    return turn;
+  }
+
   /** What an arm key aims at with the body as it is. */
   private armAim(
     S: Side,
@@ -739,9 +826,9 @@ export class Performance {
         aim = this.restAim(S, posed, k.to === 'hang' ? was : null);
         if (k.by) aim.wrist = vadd(aim.wrist, vscale(sideways(S, k.by), b.armLen));
       } else {
-        const p = b.places.get(`${k.to}.${S}`);
+        const p = k.to === 'table' ? this.onTable(S) : b.places.get(`${k.to}.${S}`);
         if (!p) throw new Error(`a hand cannot go to '${k.to}' (${HAND_PLACES.join(', ')})`);
-        aim = this.placeAim(S, p, k, posed);
+        aim = k.to === 'table' && this.opts.table ? this.tableAim(S, p, k) : this.placeAim(S, p, k, posed);
         touch = k.touch ?? p.touch;
       }
       if (k.elbow !== undefined) aim.pole = this.poleOf(S, k.elbow, posed);
@@ -880,6 +967,7 @@ export class Performance {
       const push = clearHead(b, posed, S, [along(-0.4), along(0.1), along(0.6), along(1.05)]);
       if (length3(push) > 1e-5) turn = solveArm(b, posed, S, { ...aim, wrist: vadd(aim.wrist, push) }, rot);
     }
+    turn = this.overTable(S, posed, rot, aim) ?? turn;
     if (this.lay) {
       const way = normalize3(vsub(headOf(posed.get(`hand.${S}`)!), root()));
       this.lay[S] = { turn, elbow: across(vsub(headOf(posed.get(`forearm.${S}`)!), root()), way) };

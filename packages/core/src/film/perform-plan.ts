@@ -20,6 +20,7 @@ import {
   type PerformThing,
   type Player,
 } from './perform-stage';
+import { speechActs, type SaidLine } from './perform-speech';
 import type { ScriptLine } from './scenes';
 import { shotAt, type ScriptTime } from './scene-times';
 import { headNoun } from './script-words';
@@ -73,8 +74,6 @@ const FETCHES = /^(?:pick|take|grab|lift|snatch|fetch|get)$/;
 const BUSY: ReadonlySet<Act['type']> = new Set(['WALK', 'TURN', 'STANCE', 'CLIP', 'FLY', 'DOOR', 'TOGETHER']);
 /** A moment after what somebody did, before the picture goes on (s). */
 const REST_S = 0.2;
-/** Shorter lines than this are said without hands (s). */
-const HANDS_S = 1.3;
 /** So near where the words lead a seat, or a thing to take, is meant by them (m). */
 const THERE_M = 2.6;
 /** The longest anybody's deed waits for them to be done with the one before (s). */
@@ -100,6 +99,8 @@ class Performance extends PerformHands {
   private order = 0;
   private readonly needs = new Map<number, number>();
   private readonly arrives = new Map<number, number>();
+  /** What is said, for the hands once all else is known. */
+  private readonly said: SaidLine[] = [];
 
   plan(): Performed {
     const { scene, times } = this.o;
@@ -116,6 +117,21 @@ class Performance extends PerformHands {
     for (const p of this.s.players.values()) this.keepsSight(p, times.end + this.frames(0.4));
     const acts = this.s.acts.filter((a) => a.from <= times.end || a.type === 'CUT');
     acts.sort((a, b) => a.from - b.from);
+    const speech = speechActs({
+      acts,
+      said: this.said,
+      people: this.o.people,
+      fps: this.s.fps,
+      start: times.start,
+      end: times.end,
+      seed: this.o.seed ?? '',
+      take: this.o.take ?? 1,
+      table: (who, at, yaw, stance) => this.o.table?.(who, at, yaw, stance) ?? false,
+      listens: (who, line) => this.o.direction?.(who, line) ?? {},
+    });
+    acts.push(...speech.acts);
+    acts.sort((a, b) => a.from - b.from);
+    for (const n of speech.not) this.s.leave(n.text, n.frame, `${n.who}: ${n.why}`);
     return { acts, not: this.s.not, late: this.s.late, needs: this.needs, arrives: this.arrives };
   }
 
@@ -463,28 +479,28 @@ class Performance extends PerformHands {
     for (const x of [p, ...this.s.others(p)]) this.keepsSight(x, t.from - 5);
     this.gaze.speaks(p, listener, l, t.from, t.to);
     if (mood) this.feel(p, mood, t.from - 2, t.to, l.text);
-    const manner = l.parenthetical ? mannerInWords(l.parenthetical) : {};
+    // (a low voice does not make anybody creep)
+    const manner = mannerInWords(l.parenthetical.replace(/\b(?:quietly|silently|carefully|cautiously)\b/gi, ''));
     if (Object.keys(manner).length) this.carry(p, manner, t.from - 2, l.text, l.parenthetical);
     if (p.b.face)
       this.s.acts.push({ type: 'SPEAK', who: p.b.who, from: t.from, to: t.to, text: l.text, line: l.index });
-    if (t.to - t.from > this.frames(HANDS_S)) {
-      // whoever holds something up keeps it there
-      const clip = p.raised ? null : this.o.talk(l, p.stance, mood?.expression ?? null);
-      const free = Math.max(t.from - 2, p.way && p.way.to > t.from ? t.from : p.free);
-      if (clip && free < t.to - this.frames(0.8))
-        this.play(p, clip, free, t.to, l.text, l.index % 2 ? 0.8 : 1);
-    }
     // who listens turns to who speaks a moment after they begin
     for (const x of this.s.others(p)) {
       if (x.stance === 'lie') continue;
-      const later = t.from + (x === listener ? 7 : 12);
-      this.look(x, { type: 'WHO', who: p.b.who }, later, l.text);
-      const nods =
-        x === listener && t.to - t.from > this.frames(2.5)
-          ? this.o.clip(x.b.who, 'listen', '', x.stance)
-          : null;
-      if (nods && x.free <= later) this.play(x, nods, later, t.to, l.text, 0.8);
+      this.look(x, { type: 'WHO', who: p.b.who }, t.from + (x === listener ? 7 : 12), l.text);
     }
+    if (p.b.person)
+      this.said.push({
+        line: l,
+        time: t,
+        who: p.b.who,
+        listener: listener?.b.who ?? null,
+        others: this.s.others(p).flatMap((x) => (x.b.person ? [x.b.who] : [])),
+        mood: p.mood,
+        words: this.o.words(l, t),
+        heard: listener?.mood ?? null,
+        direct: this.o.direction?.(p.b.who, l.index) ?? {},
+      });
   }
 
   /** To whom a line is said: whoever speaks before or after it, else who is nearest. */

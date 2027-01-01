@@ -20,8 +20,10 @@ import { filmBreakdown } from './breakdown';
 import { clearSceneFollow } from '../clips/follow-track';
 import { doorPlace } from '../clips/act/door';
 import { togetherPlace } from '../clips/act/together';
-import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
+import { clipFor, poseOf, STANCE_OF } from './perform-clips';
 import { planPerformance } from './perform-plan';
+import { tableBefore, tableHeights } from './perform-table';
+import { lineWords } from './spoken-words';
 import type { ActingFault } from '../doc/film-types';
 import type { Act, LateAct, NotActed, Performer, PerformThing } from './perform-stage';
 import { DOOR_DEG, PerformWriter } from './perform-write';
@@ -168,6 +170,8 @@ function performOnGround(
     if (asked) out.cast.push({ who, actor });
     people.push({ ...performerOf(doc, desk, who, meta, times, place), ...(aboard && { aboard }) });
   }
+  const sets = info?.set ? [info.set] : undefined;
+  const solid = (frame: number) => desk.setSpace(frame, sets);
   const mood = bodyOfScene(info?.mood ?? '');
   const plan = planPerformance({
     scene,
@@ -181,7 +185,16 @@ function performOnGround(
       doorPlace(doc, metas.get(who)!.id, id, times.start, from, { ...how, angle: DOOR_DEG }),
     meet: (who, other, what, from, to) =>
       togetherPlace(doc, metas.get(who)!.id, metas.get(other)!.id, what, times.start, from, to),
-    talk: (l, _stance, mood) => (isHumanoidKind(metas.get(l.speaker)!.kind) ? talkClip(l, mood) : null),
+    seed: scene.number,
+    words: (l, t) => lineWords(doc, l.text, t, heard.get(l.index)?.strip ?? null, times.fps),
+    table: (who, at, yaw, stance) => {
+      const p = people.find((x) => x.who === who);
+      const rays = p && solid(times.start);
+      if (!rays) return false;
+      const { height } = p;
+      const arm = { shoulder: 0.11 * height, arm: 0.31 * height };
+      return !!tableBefore(rays, { at, yaw, height, ...arm, ...tableHeights(at, height, stance === 'sit') });
+    },
   });
   /** Things that stay as they are. */
   const stays = new Set<string>();
@@ -214,7 +227,10 @@ function performOnGround(
     for (const id of ids) dropUnused(doc, id);
     const restore = workInScene(doc, ids, span);
     const spoken = (line: number) => heard.get(line)?.strip ?? null;
-    const writer = new PerformWriter(doc, times, span, spoken, out.faults, scene.number, mood);
+    const writer = new PerformWriter(doc, times, span, spoken, out.faults, scene.number, mood, (frame) => {
+      const space = solid(frame);
+      return space ?? { cast: () => null };
+    });
     const mine = (p: Performer) => out.acts.filter((a) => a.who === p.who);
     const cast = people.filter((p) => plays.has(p.who));
     writer.bodies(

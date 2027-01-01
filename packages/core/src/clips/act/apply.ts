@@ -21,7 +21,7 @@ import { rigKind, rigSize, emptyCurve, mixEuler, tracksOf } from '../action';
 import { placeStrip } from '../place';
 import { actBody, headOf, placeBone, type ActBody } from './body';
 import { easeSnaps } from './ease';
-import { Performance, type BodyPose } from './perform';
+import { Performance, type BodyPose, type TableBefore } from './perform';
 import type { ArmKey, FaceAct, HumanClip } from './types';
 
 /*
@@ -57,6 +57,8 @@ export interface ApplyClipOptions {
   hold?: number;
   /** Metres the clip carries the figure, for clips that travel. */
   travel?: number;
+  /** What is before the figure that hands lie on and do not go through. */
+  table?: TableBefore;
   /** Seconds into a clip that goes round at which it begins (standing about: by the name, no two are in step). */
   start?: number;
 }
@@ -593,6 +595,7 @@ export function applyClip(
       ...(stances ? { posture: (t: number) => stances(from + (strip ? 0 : frameOf(t - start))) } : {}),
       upper: layer === 'upper',
       phase,
+      ...(opts.table ? { table: opts.table } : {}),
       ...(based ? { base: (t: number) => under.at(from + frameOf(t - start)) } : {}),
       ...(based && stances
         ? { underneath: (t: number) => stances(Math.min(lastUnder, from + frameOf(t - start))) }

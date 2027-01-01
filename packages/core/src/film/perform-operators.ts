@@ -5,6 +5,7 @@ import type { Vec3 } from '../math/types';
 import { getShots } from '../desk/shots';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
+import { strokeOf } from '../clips/speech';
 import { clearSceneFollow } from '../clips/follow-track';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { filmBreakdown } from './breakdown';
@@ -39,6 +40,18 @@ const stylesInShort = (mix: StyleMix): string =>
   Object.entries(mix)
     .map(([s, a]) => `${s} ${round(a)}`)
     .join(', ');
+
+const HAND = { L: 'left', R: 'right' } as const;
+/** 'push away on "never" (right, frame 612), slow nod on "sea"'. */
+function strokesInWords(a: Extract<Act, { type: 'STROKES' }>): string {
+  const all = a.beats.map((b) => {
+    const s = strokeOf(b.stroke);
+    const where = s?.hands === 'ONE' ? `${HAND[b.hand]} hand, ` : '';
+    const at = b.word ? ` on '${b.word}'` : '';
+    return `${(s?.label ?? b.stroke).toLowerCase()}${at} (${where}frame ${Math.round(b.at)})`;
+  });
+  return `${a.listens ? 'listens: ' : ''}${all.join(', ')}`;
+}
 
 /** What somebody does in a few words, for a caller who cannot see it. */
 function inWords(a: Act): string {
@@ -76,6 +89,8 @@ function inWords(a: Act): string {
       return `stands and sits ${stylesInShort(a.styles)} from here on`;
     case 'SPEAK':
       return 'speaks';
+    case 'STROKES':
+      return strokesInWords(a);
   }
 }
 
