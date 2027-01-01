@@ -188,6 +188,9 @@ const cameraCost: Estimator = (ctx, p) => {
   };
 };
 
+/** One mark changed: the camera goes its whole way anew. */
+const cameraMarkCost: Estimator = (ctx, p) => cameraCost(ctx, { ...p, marks: [], move: undefined });
+
 /** Pixels of the widest panel, as a picture there is; stored it is a PNG of a few flat tones. */
 const PANEL = { width: 1300, height: 540, engine: 'RASTER', samples: 1 } as const;
 const PANEL_STORED_BYTES = 0.6 * PANEL.width * PANEL.height;
@@ -228,7 +231,10 @@ export const FILM_COSTS: OperatorCosts = {
     'film.conform': conformCost,
     'film.stage': stageCost,
     'film.camera': cameraCost,
+    'film.camera_mark': cameraMarkCost,
     'film.perform': performCost,
+    // (it acts the scene)
+    'film.take_use': performCost,
     'film.board': boardCost,
     'film.check': checkCost,
     // (it looks for what it accepts)
@@ -296,6 +302,10 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.font_remove', reason: 'takes fonts out' },
     { match: 'film.credits', reason: 'adds a strip for a card, at most 60 blocks of names' },
     { match: 'film.subtitles', reason: 'adds a strip with a short text for each cue, at most 2000' },
+    {
+      match: 'film.direction',
+      reason: 'lists what is kept with a scene, at most 200 directions, or takes it out',
+    },
     { match: 'film.marker_set', reason: 'writes one marker' },
     { match: 'film.marker_remove', reason: 'takes markers out' },
   ],

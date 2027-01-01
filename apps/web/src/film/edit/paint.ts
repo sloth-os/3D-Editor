@@ -9,7 +9,16 @@ import {
 import type { Peaks } from '../../playback/protocol';
 import { TIME_COLORS } from '../../ui/time/paint';
 import type { TimeMap } from '../../ui/time/time-canvas';
-import { levelY, SHOT_BAR, TRANSITION_H, type EditRow } from './model';
+import {
+  levelY,
+  markPlaces,
+  MARKS_FROM,
+  MARKS_H,
+  SHOT_BAR,
+  TRANSITION_H,
+  type EditRow,
+  type MovedMark,
+} from './model';
 
 /* What the edit timeline draws: shots with their pictures, strips with their words and waveforms. */
 
@@ -75,7 +84,13 @@ export interface ShotPaint {
   fades: { fade_in: number; fade_out: number };
   /** Draws the handles of what can be dragged. */
   hover: string | null;
+  /** The chosen mark of the chosen shot's camera, and one that is being dragged. */
+  mark: number | null;
+  moved?: MovedMark;
 }
+
+/** What a mark is called among the things the pointer can be over. */
+export const markId = (shot: string, mark: number): string => `${shot} ${mark}`;
 
 export function paintShots(
   g: CanvasRenderingContext2D,
@@ -134,6 +149,7 @@ export function paintShots(
     }
     g.fillStyle = on ? '#6b8fc9' : SHOT_BAR_FILL;
     g.fillRect(x0, y + 2, w, SHOT_BAR);
+    if (w >= MARKS_FROM && s.film.camera_marks) paintMarks(g, m, s, y + 2 + SHOT_BAR, on, o);
     g.restore();
     const tx = Math.max(4, x0 + 6);
     let room = Math.min(x1, m.width) - tx - 5;
@@ -167,6 +183,8 @@ export function paintShots(
     g.fillStyle = '#f3f6fb';
     g.fillText(fit(g, s.shot.name, room), tx, y + 2 + SHOT_BAR / 2 + 0.5);
     if (on) {
+      // (with a mark of its camera chosen, that is what the keys are for)
+      g.globalAlpha *= o.mark === null ? 1 : 0.5;
       g.strokeStyle = TIME_COLORS.selected;
       g.lineWidth = 2;
       box(g, x0 + 1.5, y + 3, x1 - 1.5, h - 2, 4);
@@ -178,6 +196,65 @@ export function paintShots(
   for (const s of film.shots) if (s.ending) paintEnding(g, m, s, y + 2, h);
   for (const s of film.shots)
     if (s.transition) paintTransition(g, m, s, y + height - TRANSITION_H - 3, o.transition === s.shot.id);
+}
+
+/** The marks a shot's camera goes through: a diamond where it is there, and a line for its way. */
+function paintMarks(
+  g: CanvasRenderingContext2D,
+  m: TimeMap,
+  s: FilmShot,
+  y: number,
+  on: boolean,
+  o: ShotPaint,
+): void {
+  const places = markPlaces(s, o.moved);
+  const [x0, x1] = [m.toX(s.start), m.toX(s.start + s.length)];
+  const cy = y + MARKS_H / 2;
+  g.fillStyle = 'rgba(12,15,21,0.58)';
+  g.fillRect(x0, y, x1 - x0, MARKS_H);
+  const r = 5;
+  for (const [i, { mark, leaves, there }] of places.entries()) {
+    const x = mark === 1 ? x0 + 1 : m.toX(there);
+    const from = m.toX(leaves);
+    if (x < -40 || Math.min(from, x) > m.width + 10) continue;
+    const chosen = on && o.mark === mark;
+    const over = o.hover === markId(s.shot.id, mark);
+    const color = chosen ? TIME_COLORS.selected : over ? '#ffffff' : TIME_COLORS.key;
+    g.strokeStyle = color;
+    g.fillStyle = color;
+    if (mark > 1 && x - from > r) {
+      g.globalAlpha *= 0.8;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(from, cy);
+      g.lineTo(x - r, cy);
+      // where the camera sets off
+      g.moveTo(from + 0.5, cy - 3.5);
+      g.lineTo(from + 0.5, cy + 3.5);
+      g.stroke();
+      g.globalAlpha /= 0.8;
+    }
+    g.beginPath();
+    g.moveTo(x, cy - r);
+    g.lineTo(x + r, cy);
+    g.lineTo(x, cy + r);
+    // half of it at the shot's beginning
+    if (mark > 1) g.lineTo(x - r, cy);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = TIME_COLORS.keyEdge;
+    g.lineWidth = 1;
+    g.stroke();
+    // its number, where the next way leaves room for it
+    const next = places[i + 1];
+    const room = (next ? m.toX(next.leaves) : x1) - x - r;
+    g.font = SMALL;
+    const name = String(mark);
+    if (room > g.measureText(name).width + 7) {
+      g.fillStyle = color;
+      g.fillText(name, x + r + 3, cy + 0.5);
+    }
+  }
 }
 
 function paintGap(g: CanvasRenderingContext2D, m: TimeMap, s: FilmShot, y: number, h: number): void {

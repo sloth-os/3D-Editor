@@ -1,84 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DeskScene, getShots, projectPoint, type ShotData, type Vec3 } from '../src';
+import { DeskScene, getShots, projectPoint, type Vec3 } from '../src';
 import { cameraMark, marksStand } from '../src/film/camera-mark';
 import { between, followed, passing, wayKeys } from '../src/film/camera-way';
 import { evaluateFCurve } from '../src/anim/fcurve';
 import { createFCurve } from '../src/anim/fcurve';
 import type { FilmFinding } from '../src/film/checks';
 import type { MarkShown } from '../src/film/camera-marks';
-import { yardFilm, type Yard } from './film-yard-fixture';
+import { far, FPS, seen, take, type Take } from './film-take-fixture';
 
 /*
  * Several pictures in one shot (film.camera {marks}): when the camera sets off for them, what it shows there and on
  * the way, and what becomes of them when the film changes.
  */
-
-const SCRIPT = `EXT. YARD - DAY
-
-ANNA stands at the gate. BEN waits by the bench.
-
-ANNA
-You knew?
-
-BEN
-Since the spring, and I never said a word of it.
-
-Ben lays a key on the bench.
-`;
-const FPS = 24;
-
-interface Take extends Yard {
-  shot: () => ShotData;
-  /** The camera at seconds of the shot. */
-  at: (seconds: number) => NonNullable<ReturnType<DeskScene['camera']>>;
-  marks: (marks: object[], more?: object) => MarkShown[];
-  kept: () => NonNullable<ReturnType<Yard['doc']['getShotFilm']>['camera_marks']>;
-}
-
-/** One take of twelve seconds: Anna at the gate, Ben four metres to her left, both looking to the audience. */
-function take(seconds = 12): Take {
-  const y = yardFilm(SCRIPT);
-  for (const name of ['Anna', 'Ben']) y.actor(name);
-  y.ok('desk.shot_add', {
-    name: 'Take',
-    frame_start: 1,
-    frame_end: 1 + seconds * FPS,
-    subjects: ['Anna'],
-    from_view: { position: [0, -5, 1.5], target: [0, 0, 1.4], lens_mm: 35 },
-  });
-  y.ok('film.shot', { shot: 'Take', scene: '1' });
-  y.ok('film.stage', {
-    scene: '1',
-    places: [
-      { who: 'Anna', at: [0, 0, 0], facing: 0 },
-      { who: 'Ben', at: [4, 0, 0], facing: 0 },
-    ],
-  });
-  const shot = (): ShotData => getShots(y.doc).find((s) => s.name === 'Take')!;
-  const plan = {
-    ...{ purpose: 'MASTER' as const, who: ['ANNA', 'BEN'], what: '', text: '' },
-    lines: [
-      { line: 0, speaker: 'ANNA', text: 'You knew?', frame: 72, length: 20, skip: 0 },
-      {
-        ...{ line: 1, speaker: 'BEN', text: 'Since the spring, and I never said a word of it.' },
-        ...{ frame: 120, length: 72, skip: 0 },
-      },
-    ],
-    beats: [{ beat: 2, text: 'Ben lays a key on the bench.', frame: 216, length: 48 }],
-  };
-  y.doc.updateShotFilm(shot().id, { plan });
-  return {
-    ...y,
-    shot,
-    at: (t) => new DeskScene(y.doc).camera(shot().camera!, shot().frame_start + Math.round(t * FPS))!,
-    marks: (marks, more = {}) => y.ok('film.camera', { shot: 'Take', marks, ...more }).marks,
-    kept: () => y.doc.getShotFilm(shot().id).camera_marks!,
-  };
-}
-
-const far = (a: Readonly<Vec3>, b: Readonly<Vec3>): number =>
-  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const seen = (m: MarkShown, name: string) => m.shows.find((x) => x.name === name);
 
 describe('the way of a camera', () => {
   it('rests at both ends, and goes through a mark it does not stop at', () => {
@@ -179,6 +112,27 @@ describe('film.camera marks', () => {
     }
   });
 
+  it('comes back to whom it is put before when it is told to look at them, framed as it is asked', () => {
+    const t = take();
+    const [whole, , elsewhere, back] = t.marks([
+      { who: 'Ben', framing: 'full', side_deg: 20, lens_mm: 35 },
+      { time: 2, look: 'Anna' },
+      // (the look at the mark before stays, as everything it does not say)
+      { time: 4, framing: 'medium' },
+      { time: 7, framing: 'full', look: 'Ben' },
+    ]);
+    expect(seen(elsewhere, 'Anna')).toBeDefined();
+    expect(seen(elsewhere, 'Ben')).toBeUndefined();
+    expect(seen(back, 'Ben')!.size).toBeCloseTo(seen(whole, 'Ben')!.size, 2);
+    expect(back.at).toEqual(whole.at);
+    expect(far(t.at(11).forward, t.at(0).forward)).toBeLessThan(0.001);
+    // one picture, too
+    const one = (more: object) =>
+      t.ok('film.camera', { shot: 'Take', who: 'Ben', framing: 'full', side_deg: 20, ...more }).looks;
+    expect(one({ look: 'Ben' })).toEqual(one({}));
+    expect(one({ look: 'Anna' })).not.toEqual(one({}));
+  });
+
   it('goes round somebody, and straight when it is told to or when something stands there', () => {
     const near = (t: Take): number =>
       Math.min(
@@ -226,6 +180,30 @@ describe('film.camera marks', () => {
     expect(speed(4.4)).toBeLessThan(0.001);
     expect(speed(6)).toBeGreaterThan(0.2);
     expect(speed(9)).toBeLessThan(0.001);
+  });
+
+  it('shares the time between two that have too little', () => {
+    const t = take();
+    const marks = t.marks([
+      { who: 'Anna', framing: 'full' },
+      { time: 3, framing: 'medium', travel: 2 },
+      { time: 5, lands: true, look: 'Ben', travel: 3 },
+    ]);
+    expect(marks.slice(1).map((m) => [m.leaves_s, m.there_s])).toEqual([
+      [3, 3.79],
+      [3.79, 5],
+    ]);
+    // as little as it is, laid again it is the same
+    t.marks([
+      { who: 'Anna', framing: 'full' },
+      { time: 3, framing: 'medium' },
+      { time: 3.04, framing: 'close_up' },
+      { time: 4, lands: true, look: 'Ben' },
+    ]);
+    const was = t.kept().marks.map((m) => [m.from, m.to]);
+    expect(was[1]).toEqual([72, 73]);
+    t.ok('film.camera', { shot: 'Take', marks: 'AGAIN' });
+    expect(t.kept().marks.map((m) => [m.from, m.to])).toEqual(was);
   });
 
   it('spreads marks without a time, and rests at both ends', () => {

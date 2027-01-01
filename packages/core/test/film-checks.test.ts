@@ -370,6 +370,31 @@ describe('film.check', () => {
     ]);
   });
 
+  it('lets a line go on under the next picture, and says where its end is heard nowhere', () => {
+    const e = cut();
+    const text = 'Here we are. And now it rains.';
+    const a = shot(e.doc, 0);
+    const { strip: line, sound } = e.ok('sound.speak', { voice: 'GIRL', text, shot: 'A', frame: 10 });
+    const length = e.doc.getSound(sound)!.duration * 24;
+    expect(length).toBeGreaterThan(45);
+    const plan = { purpose: 'SINGLE', who: ['ANNA'], what: '', text: '' };
+    const lines = [{ line: 1, speaker: 'ANNA', text, frame: 10, length, skip: 0 }];
+    e.doc.updateShotFilm(a, { plan: { ...plan, lines } });
+    const told = () => filmChecks(e.doc).filter((f) => f.code === 'line_cut_off' && f.shot === a);
+    expect(told()).toEqual([]);
+    // its sound ends with the shot, is not heard, or the film is over then
+    const set = (patch: object) => e.doc.updateStrip(line, patch);
+    set({ frame_length: 38 });
+    expect(told()).toHaveLength(1);
+    set({ frame_length: 0 });
+    expect(told()).toEqual([]);
+    set({ mute: true });
+    expect(told()).toHaveLength(1);
+    set({ mute: false });
+    e.ok('desk.shot_remove', { shots: ['B', 'C'] });
+    expect(told()).toHaveLength(1);
+  });
+
   it('says the worst first, and only what is asked for', () => {
     const { doc, ok, no } = cut();
     ok('film.shot', { shot: 'C', status: 'ANIMATION' });

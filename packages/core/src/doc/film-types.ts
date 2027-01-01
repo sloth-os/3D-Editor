@@ -997,12 +997,55 @@ export interface FilmSceneInfo {
   staging?: SceneStaging;
   /** What its people do by the script (film.perform); absent: nobody was told to act. */
   acting?: SceneActing;
+  /** How its people were told to play it (film.perform {direct}); absent: nobody was told anything. */
+  directions?: SceneDirection[];
+  /** The version of its acting that counts, from 1 (film.take_use); absent: the first. */
+  take?: number;
   /** What its light was laid for (light_rig.auto, sets/light/lit.ts); absent: it was not laid by itself. */
   lit?: string;
   /** The exposure light_rig.auto gave its look; another value there is somebody's own, and stays. */
   lit_exposure?: number;
   /** The room its lines and effects sound in (absent: none). */
   room?: SoundRoom;
+}
+
+/** A stroke of the hands or the head (clips/speech), or a clip of the library, somebody is to do. */
+export interface DirectedStroke {
+  stroke: string;
+  /** The word of the line it falls on; absent: the one that weighs most. */
+  word?: string;
+  hand?: 'left' | 'right';
+}
+
+/** What somebody of a script scene was told: about a line, a sentence of the action, a time, or all of the scene. */
+export interface SceneDirection {
+  id: string;
+  /** A name of the cast; absent: whoever says the line or does the action, and everybody for a time or the scene. */
+  who?: string;
+  /** The place of the line, or of the sentence of the action, among the scene's from 0, and its words to find it by. */
+  line?: { index: number; text: string };
+  beat?: { index: number; text: string };
+  /** Seconds after the beginning of the scene. */
+  from?: number;
+  to?: number;
+  /** How much of everything: 0 next to nothing, 1 as the line has it, 2 twice as much. */
+  energy?: number;
+  hands?: 'still' | DirectedStroke[];
+  /** Seconds of silence before the line, and the film frames that were put in for it. */
+  pause_before?: number;
+  paused?: number;
+  /** How fast hands and head go (1: as the line has it). */
+  tempo?: number;
+  /** Somebody's name, 'away', 'down', or a thing of the set in words. */
+  look?: string;
+  /** How they hold themselves, in words. */
+  posture?: string;
+  /** An expression of the face. */
+  face?: string;
+  /** Another version of this line alone. */
+  take?: number;
+  /** The direction as it was given in words. */
+  note?: string;
 }
 
 /** Where somebody of a script scene is when it begins. */

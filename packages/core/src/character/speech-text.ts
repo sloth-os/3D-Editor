@@ -1,4 +1,4 @@
-import type { SpeechCue, Viseme } from '../doc/film-types';
+import type { SpeechCue, SpeechWord, Viseme } from '../doc/film-types';
 
 /*
  * Mouth shapes of a line nobody has recorded yet: read off its letters, with the time a voice would
@@ -67,8 +67,12 @@ const TIME = { vowel: 0.125, consonant: 0.065, word: 0.035, comma: 0.22, stop: 0
 export const SPOKEN_TEXT_LIMIT = 5000;
 
 /** The mouth shapes of a text and how long it takes to say (seconds), or stretched to `seconds`. */
-export function speechCues(text: string, seconds?: number): { cues: SpeechCue[]; duration: number } {
+export function speechCues(
+  text: string,
+  seconds?: number,
+): { cues: SpeechCue[]; words: SpeechWord[]; duration: number } {
   const cues: SpeechCue[] = [];
+  const words: SpeechWord[] = [];
   let t = 0;
   const add = (viseme: Viseme, strength: number, long: number) => {
     const last = cues[cues.length - 1];
@@ -83,6 +87,7 @@ export function speechCues(text: string, seconds?: number): { cues: SpeechCue[];
       continue;
     }
     const word = token.replace(/['’]/g, '');
+    const begins = t;
     let stressed = false;
     for (let i = 0; i < word.length;) {
       const group = GROUPS.find(([g]) => word.startsWith(g, i));
@@ -104,13 +109,16 @@ export function speechCues(text: string, seconds?: number): { cues: SpeechCue[];
       }
       i += size;
     }
+    words.push({ text: token, start: begins, end: t });
     t += TIME.word;
   }
   if (cues.length && cues[cues.length - 1].viseme !== 'REST')
     cues.push({ time: t, viseme: 'REST', strength: 1 });
   const k = seconds && t > 0 ? seconds / t : 1;
+  const round = (v: number): number => Math.round(v * k * 1000) / 1000;
   return {
-    cues: cues.map((c) => ({ ...c, time: Math.round(c.time * k * 1000) / 1000 })),
+    cues: cues.map((c) => ({ ...c, time: round(c.time) })),
+    words: words.map((w) => ({ ...w, start: round(w.start), end: round(w.end) })),
     duration: Math.round(t * k * 1000) / 1000,
   };
 }

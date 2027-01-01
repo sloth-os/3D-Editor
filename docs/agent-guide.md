@@ -697,7 +697,7 @@ stands in them in angle brackets.
 | Things          | `film_overview {step: "things"}`: what stands there, what they hold; `set.prop`; `film.scene {only}`      | `render_image`: on the ground, clear of the marks                    |
 | Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side    |
 | Voices          | `sound.speak_script`                                                                                      | The lengths of the shots follow the lines                            |
-| Acting          | `film.perform`: walks, looks, faces, words; hair, scarves and coats swing by themselves                   | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
+| Acting          | `film.perform`: walks, looks, faces, hands on the words; `{direct}` says how a line is played             | `film_frames {per_shot: 3}`; its `not_acted` and `late`              |
 | Cameras         | `film.camera {shot, who, framing, side_deg, lens_mm, focus}` where a picture is not yet right             | Its answer: who is seen, how large, what is before them; the picture |
 | Weather, magic  | `fx.add {preset, scene}`, `fx.ocean_add`, `fx.cloth_add`, `fx.crowd`, `fx.swarm`, `fx.bolt`               | `film_frames {shots}` of the shots that show them                    |
 | Light           | `set.time_of_day {time: "SCRIPT"}`, `light_rig.auto`: the hour of each scene, lamps for its people        | `light_rig.report`; `film_frames {grey: true}`                       |
@@ -857,6 +857,8 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
   falls, and `{on: "goes to the door", look: "Karl"}` turns with Karl. Use it where a cut would
   break something: a confession, somebody who gets up and goes, a discovery. A camera that waits and
   then moves for a reason looks like a person held it; one that drifts from cut to cut does not.
+  When one of the pictures is weak, `film.camera_mark {shot, mark: 2, framing: "medium_close"}`
+  changes that one and leaves the others.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
 - What the director wants as it is, such as a line crossed on purpose, accept:

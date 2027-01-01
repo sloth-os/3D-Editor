@@ -36,6 +36,7 @@ export function enterWorkspace(s: Entered, workspace: Workspace): void {
   const v = s.view;
   batch(() => {
     for (const h of entered.get(v)?.held ?? []) if (h.signal.peek() === h.set) h.signal.value = h.before;
+    v.finder.value = false;
     const { enter } = WORKSPACES[workspace];
     const held: Held[] = [];
     const set = <T>(signal: Signal<T>, value: T | undefined) => {

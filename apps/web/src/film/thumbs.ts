@@ -6,8 +6,9 @@ import { Dropped, URGENCY } from './frames/pool';
 import { picturesOf } from './pictures';
 
 /*
- * The shots' little pictures: drawn in workers when the timeline shows them, kept with the shot's range,
- * and drawn anew some time after the last change of the scene, the old picture standing meanwhile.
+ * The shots' little pictures, and those of the marks their cameras go through: drawn in workers when something
+ * shows them, kept with the shot's range, and drawn anew some time after the last change of the scene, the old
+ * picture standing meanwhile.
  */
 
 const HEIGHT = 96;
@@ -23,11 +24,22 @@ interface Thumb {
   busy: boolean;
 }
 
+/** A moment of a shot that has a picture of its own: the film frame, and a name among those of the shot. */
+export interface ThumbMoment {
+  name: string;
+  frame: number;
+}
+
+interface Wanted {
+  shot: FilmShot;
+  moment?: ThumbMoment;
+}
+
 export class ShotThumbs {
   /** Goes up when a picture came. */
   readonly revision = signal(0);
   private readonly thumbs = new Map<string, Thumb>();
-  private wanted = new Map<string, FilmShot>();
+  private wanted = new Map<string, Wanted>();
   private readonly images = new Map<string, ImageBitmap | null>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private settled = -1;
@@ -37,16 +49,22 @@ export class ShotThumbs {
     private readonly height = HEIGHT,
   ) {}
 
-  private keyOf(x: FilmShot): string {
+  private keyOf({ shot: x, moment }: Wanted): string {
     const { frame_start, frame_end, camera } = x.shot;
-    return `${frame_start}-${frame_end} ${camera} ${this.settled}`;
+    return `${frame_start}-${frame_end} ${camera} ${moment ? moment.frame - x.start : ''} ${this.settled}`;
   }
 
-  /** The picture of a shot as far as there is one; a missing one is asked for. */
-  get(x: FilmShot): HTMLCanvasElement | null {
-    const t = this.thumbs.get(x.shot.id);
-    if (!t || t.key !== this.keyOf(x) || this.settled !== sceneRevisionOf(this.s).peek()) {
-      this.wanted.set(x.shot.id, x);
+  private placeOf({ shot, moment }: Wanted): string {
+    return moment ? `${shot.shot.id} ${moment.name}` : shot.shot.id;
+  }
+
+  /** The picture of a shot, or of a moment in it, as far as there is one; a missing one is asked for. */
+  get(shot: FilmShot, moment?: ThumbMoment): HTMLCanvasElement | null {
+    const w: Wanted = { shot, moment };
+    const place = this.placeOf(w);
+    const t = this.thumbs.get(place);
+    if (!t || t.key !== this.keyOf(w) || this.settled !== sceneRevisionOf(this.s).peek()) {
+      this.wanted.set(place, w);
       this.later(this.settled < 0 ? 50 : AFTER_MS);
     }
     return t?.canvas ?? null;
@@ -83,9 +101,10 @@ export class ShotThumbs {
     }, ms);
   }
 
-  private draw(x: FilmShot): void {
-    const { id } = x.shot;
-    const key = this.keyOf(x);
+  private draw(w: Wanted): void {
+    const { shot: x, moment } = w;
+    const id = this.placeOf(w);
+    const key = this.keyOf(w);
     const old = this.thumbs.get(id);
     if (old?.key === key && (old.busy || old.canvas)) return;
     const t: Thumb = { key, canvas: old?.canvas ?? null, busy: true };
@@ -96,7 +115,7 @@ export class ShotThumbs {
       .pool.draw(
         {
           // past a transition, where the shot is itself
-          frame: x.start + Math.floor((x.length - x.hold) / 2),
+          frame: moment?.frame ?? x.start + Math.floor((x.length - x.hold) / 2),
           width: Math.min(Math.round((this.height * 8) / 3), width),
           height: this.height,
           quality: 'draft',

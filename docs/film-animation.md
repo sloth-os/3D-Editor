@@ -280,6 +280,74 @@ For parts of the program: `habitOf(meta)`, `walkMix(meta, style, amount)`,
 data in `desk/characters/gait-styles.ts`, as factors on and additions to the numbers of the plain
 walk.
 
+## Strokes on words
+
+What hands do with what is said. A stroke is data (`packages/core/src/clips/speech/strokes.ts`):
+where the hand gets ready, where it is on the word, how it stays and goes back, and what head, chest
+and shoulders do along with it. Places are by the body's own measure, so that a child and a giant do
+the same. `film.perform` chooses them ([hands that speak](film-editing.md#acting-the-script)); these
+are their names.
+
+| One hand       | What is seen                                                                           |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `open_palm`    | Opens one hand to the other and lays the word on it.                                   |
+| `weigh`        | One hand, palm up, weighs something: up, and down on the word.                         |
+| `count`        | Holds up as many fingers as it is.                                                     |
+| `pinch`        | Thumb and forefinger take one small thing out of the air.                              |
+| `push_away`    | The flat hand keeps something off.                                                     |
+| `wave_off`     | The back of the hand throws it aside.                                                  |
+| `point_at`     | The forefinger shows who or what is meant.                                             |
+| `palm_at`      | The open hand shows who or what is meant.                                              |
+| `here`         | Shows the place, or the moment, right before them.                                     |
+| `there`        | The arm goes out to the side: away, over there, for a long time.                       |
+| `self`         | The hand goes to the heart: me, I mean it.                                             |
+| `to_mouth`     | The fingers go to the lips.                                                            |
+| `to_chin`      | Thinks with the fingers at the chin.                                                   |
+| `to_neck`      | Rubs the back of the neck: ill at ease, or tired.                                      |
+| `through_hair` | The hand goes over the head from the forehead back.                                    |
+| `forehead`     | The fingers go to the temple or the forehead: I should have known.                     |
+| `flat_down`    | The flat hand comes down on the word: on the table when there is one, else on the air. |
+| `chop`         | The edge of the hand cuts the word out.                                                |
+| `fist_beat`    | The fist beats the word.                                                               |
+| `finger_beat`  | The hand hardly leaves its place: the fingers lift and fall with the word.             |
+| `adjust`       | Pulls the clothes straight that were straight.                                         |
+
+| Both hands      | What is seen                                                 |
+| --------------- | ------------------------------------------------------------ |
+| `palms_up`      | Both hands open: what else, tell me.                         |
+| `shrug`         | Shoulders and palms go up a little and fall: I do not know.  |
+| `spread_wide`   | Both arms open wide: all of it, everybody, the whole of it.  |
+| `fist_palm`     | The fist falls into the other hand.                          |
+| `push_both`     | Both flat hands stop it.                                     |
+| `arms_crossed`  | Folds the arms and keeps them so.                            |
+| `hands_on_hips` | Plants both hands on the hips.                               |
+| `hands_behind`  | Puts both hands behind the back.                             |
+| `clasp`         | One hand lies in the other before the body, or on the table. |
+| `wring`         | The hands work on each other.                                |
+| `hold_on`       | Both hands take hold of the edge before them.                |
+| `rub_arm`       | One hand holds and rubs the other arm.                       |
+
+| Head and chest | What is seen                                                |
+| -------------- | ----------------------------------------------------------- |
+| `nod`          | One short nod.                                              |
+| `nod_slow`     | The head goes down slowly, stays, and comes up: understood. |
+| `head_beat`    | The head goes along with the word, no more.                 |
+| `shake`        | The head goes from side to side: no.                        |
+| `tilt`         | The head leans to one side and stays there.                 |
+| `chin_up`      | The chin goes up: I heard that.                             |
+| `look_off`     | The face goes down and aside for a moment.                  |
+| `lean_in`      | The trunk goes forward to the other, and the chin with it.  |
+| `lean_back`    | The trunk goes back from the other.                         |
+| `breath`       | Breathes in before they answer: chest and shoulders rise.   |
+| `shift`        | The trunk goes over to the other side.                      |
+
+- The strokes of a line become one clip (`speechClip`) over what the body does: a hand with nothing
+  to do lies where it lay, and one that has two things to do goes from one to the other.
+- `strokeInWords('slams the table')` finds the stroke that words mean.
+- **Limits:** hands know the table before them, their own trunk and head, and keep away from whoever
+  stands close. They do not know single things on the table once they move, nor a railing. A stroke
+  by who walks is smaller, not in step. Hips and feet stay as the pose under it has them.
+
 ## Hands that reach
 
 `anim.reach` brings a hand to a thing, a point or somebody while the figure goes on with what it
@@ -804,6 +872,7 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `pushDownKeys(doc, object, options)`                | The object's keys as a clip on a track                                                           |
 | `clipMotions(doc, match)`                           | What strips move, and between which frames: for whoever goes through the F-curves to find motion |
 | `applyClip(doc, actor, clip, options)`              | Acts a clip of the library, as `action.apply` does                                               |
+| `speechClip`, `strokeOf`, `strokeInWords`           | Strokes at their seconds as one clip; a stroke by its name, or by words for it                   |
 | `clipsForVerb`, `searchClips`, `libraryClip`        | Clips by a verb, by words, by id; `animalClip` … for animals                                     |
 | `followThrough`, `groundFeet`, `applyMotion`        | The operators of 'Life' as functions                                                             |
 | `reachWithHand`, `applyClipAt`, `goToReach`         | `anim.reach`, `action.apply` with `reach`, and the walk to where a thing is in reach             |

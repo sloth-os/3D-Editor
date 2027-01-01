@@ -113,7 +113,8 @@ export function aimAside(
   for (let i = 0; i < 12; i++) {
     const v = viewFromPose(position, target(), lens, aspect);
     const p = projectPoint(v, aim);
-    if (!(p.depth > 0)) break;
+    // (nearer than a camera sees, or behind it)
+    if (!Number.isFinite(p.x)) break;
     // it lies too far to the right: the camera turns there
     yaw -= Math.atan(p.x * v.tanH) - Math.atan(x * v.tanH);
     pitch += Math.atan(p.y * v.tanV) - Math.atan(y * v.tanV);

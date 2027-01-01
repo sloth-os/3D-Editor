@@ -8,9 +8,11 @@ export interface Chosen {
   shots: ReadonlySet<string>;
   /** The shot whose transition is chosen. */
   transition: string | null;
+  /** A mark of the camera of the one chosen shot, by its number; 0: its marks, and none of them. */
+  mark: number | null;
 }
 
-export const NOTHING: Chosen = { strips: new Set(), shots: new Set(), transition: null };
+export const NOTHING: Chosen = { strips: new Set(), shots: new Set(), transition: null, mark: null };
 
 export interface EditState {
   chosen: Signal<Chosen>;
@@ -41,6 +43,8 @@ export function editStateOf(s: { view: object }): EditState {
 
 export const chooseStrips = (ids: Iterable<string>): Chosen => ({ ...NOTHING, strips: new Set(ids) });
 export const chooseShots = (ids: Iterable<string>): Chosen => ({ ...NOTHING, shots: new Set(ids) });
+/** A mark of a shot's camera, and the shot with it. */
+export const chooseMark = (shot: string, mark: number): Chosen => ({ ...chooseShots([shot]), mark });
 
 /** The chosen strips that still exist. */
 export const known = (c: Chosen, strips: readonly { strip: StripData }[]): { strip: StripData }[] =>

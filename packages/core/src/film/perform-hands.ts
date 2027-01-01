@@ -79,6 +79,9 @@ const FLIES_M_S = 7;
 const FLIGHT_S = [0.4, 2] as const;
 /** One's own body: no thing. */
 const OWN = /^(?:hands?|arms?|fingers?|head|eyes?|fists?|palms?|shoulders?|face|chin|hair|nose|foot|feet)$/i;
+/** How far a place is from the sides of a thing, seen from above (m). */
+const farFrom = (t: PerformThing, q: Readonly<Vec3>): number =>
+  Math.hypot(...[0, 1].map((i) => Math.max(t.min[i] - q[i], 0, q[i] - t.max[i])));
 /** Holding somebody. */
 const HUGS = /^(?:hug|embrace|hold|cuddle)$/;
 /** The clips of standing, sitting or kneeling there. */
@@ -520,6 +523,26 @@ export class PerformHands extends PerformMoves {
     return this.takes(p, d, b, t, what, own ? null : (thing ?? null));
   }
 
+  /** 'reaches for the lantern', 'lays a hand on the bench': goes there, and the hand to it; undefined when it is not that. */
+  protected handTo(p: Player, d: ScriptDeed, b: ScriptBeat, t: ActTime): string | null | undefined {
+    if (d.partner || d.ways.some((w) => w.who)) return undefined;
+    const to = /^(?:reach|stretch)$/.test(d.verb)
+      ? /\b(?:for|towards?|to)\s+(.+)$/i
+      : /^(?:put|set|lay|place)$/.test(d.verb) && /\bhands?\b/i.test(d.object)
+        ? /\b(?:on|onto|to|against)\s+(.+)$/i
+        : null;
+    const what = to?.exec(d.rest)?.[1];
+    if (!what || OWN.test(headNoun(what))) return undefined;
+    const [thing] = this.s.things(what, p.at);
+    if (!thing || (p.holds && p.holds.act.thing === thing.id)) return undefined;
+    // who sits gets up for what is out of reach
+    const at =
+      p.stance !== 'stand' && farFrom(thing, p.at) > REACH_M && this.goals.atThing(p, thing, 'to', true);
+    const why = at && this.walk(p, at, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
+    if (why) return why;
+    return this.takes(p, d, b, t, what, thing);
+  }
+
   /** Whether a thing that is lifted or carried cannot be the one that is meant: too large, too high, too far away. */
   private outOfReach(p: Player, t: PerformThing, verb: string): boolean {
     // (what is small is brought to the hand from wherever it was put)
@@ -741,13 +764,13 @@ export class PerformHands extends PerformMoves {
     // 'on the ground' is where they are, no place to go to
     const on = d.ways.find((w) => w.where && /^(?:on|in|to|by|under)$/.test(w.how) && !BARE.test(w.where));
     const [place] = on ? this.s.things(on.where, p.at) : [];
-    const goal = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
-    if (
-      goal &&
-      !goal.seat &&
-      goal.places.length &&
-      Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6
-    ) {
+    const to = on ? this.goals.goalOf(p, { ...d, object: '', partner: null }, b, null) : null;
+    // a bench to put something on is no seat to take, and of two benches the one that is named is meant: they go
+    // before that, unless it is at hand already
+    let goal = to?.seat ? null : to;
+    if (place && !goal?.places.some((q) => farFrom(place, q) < 2 * REACH_M))
+      goal = farFrom(place, p.at) < REACH_M ? null : this.goals.atThing(p, place, 'to');
+    if (goal && goal.places.length && Math.min(...goal.places.map((q) => flat(q, p.at))) > 0.6) {
       const stuck = this.walk(p, goal, this.forHands(t), 1.2 * Math.sqrt(p.b.height / 1.7), b.text, 'walk');
       if (stuck) return stuck;
     }

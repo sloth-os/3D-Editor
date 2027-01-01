@@ -11,6 +11,7 @@ import { picturesOf } from './pictures';
 import { previewOf } from './preview';
 import { NotesOverlay } from './review/NotesOverlay';
 import { showsFilm } from './shown';
+import { Viewfinder } from './Viewfinder';
 import './film.css';
 
 /*
@@ -183,7 +184,7 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
     pictures.exact.value = null;
   }, [revision, at, playing, pictures]);
 
-  if (!s.view.filmView.value) return null;
+  if (!s.view.filmView.value) return s.view.finder.value ? <Viewfinder s={s} engine={engine} /> : null;
   if (!picture) return <NoPicture s={s} />;
   const cut = t.cut.value;
   const empty = picture.view || picture.mix ? null : filmEmptyColor(s.doc, picture.frame);
@@ -193,7 +194,8 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       class="film-view"
       data-testid="film-view"
       onPointerDown={(e) => {
-        // the picture is a player: a press plays or stops, it does not turn the view
+        // the picture is a player: a press plays or stops; the middle button turns the view, out of the film
+        if (e.button === 1) return;
         e.stopPropagation();
         if (e.button === 0) t.toggle();
       }}
@@ -218,14 +220,26 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
           <span>{shot ? shot.shot.name : 'Gap'}</span>
         </span>
         {!playing && (
-          <button
-            class={`btn ${exact ? 'active' : ''}`}
-            data-testid="film-exact"
-            title="Draw this frame as the finished film will show it"
-            onClick={() => (exact ? (pictures.exact.value = null) : showExact(s, picture.frame))}
-          >
-            {exact?.state === 'DRAWING' ? 'Drawing…' : exact?.state === 'FAILED' ? 'Failed' : 'Exact frame'}
-          </button>
+          <div>
+            {shot?.shot.camera && (
+              <button
+                class="btn"
+                data-testid="film-look-round"
+                title="Turn the view from here, to find another picture for this moment (the middle mouse button does it too)"
+                onClick={() => engine.lookRound()}
+              >
+                Look round
+              </button>
+            )}
+            <button
+              class={`btn ${exact ? 'active' : ''}`}
+              data-testid="film-exact"
+              title="Draw this frame as the finished film will show it"
+              onClick={() => (exact ? (pictures.exact.value = null) : showExact(s, picture.frame))}
+            >
+              {exact?.state === 'DRAWING' ? 'Drawing…' : exact?.state === 'FAILED' ? 'Failed' : 'Exact frame'}
+            </button>
+          </div>
         )}
       </div>
       {t.player.blocked.value && playing && (

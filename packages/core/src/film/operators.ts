@@ -12,6 +12,7 @@ import { registerMovieOperators } from './movie-operators';
 import { registerScreenOperator } from './screen-operator';
 import { registerSplitScreen } from './split-screen';
 import { registerPaceOperators } from './pace-operators';
+import { registerDirectionOperators } from './direction-operators';
 import { registerPerformOperators } from './perform-operators';
 import { registerBoardOperators } from './board-operators';
 import { registerInterchange } from './interchange/operators';
@@ -28,6 +29,7 @@ export function registerFilmOperators(reg: OperatorRegistry): void {
   registerStageOperators(reg);
   registerCameraOperators(reg);
   registerPerformOperators(reg);
+  registerDirectionOperators(reg);
   registerSwingOperators(reg);
   registerEditOperators(reg);
   registerCutOperators(reg);

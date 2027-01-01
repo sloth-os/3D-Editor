@@ -46,14 +46,14 @@ export function showSet(s: Pick<ProjectSession, 'doc' | 'state' | 'view'>, set: 
 /** How far before the camera the view turns round when nothing says it better (m). */
 const TURNS_AT = 8;
 
-/** The view from where a camera stands, to look round from there. */
-export function poseFromCamera(matrix: readonly number[], fovY: number): ViewPose {
+/** The view from where a camera stands, to look round from there; `about`: how far before it what it turns round is. */
+export function poseFromCamera(matrix: readonly number[], fovY: number, about?: number): ViewPose {
   const m = new THREE.Matrix4().fromArray(matrix as number[]);
   const at = new THREE.Vector3().setFromMatrixPosition(m);
   const back = new THREE.Vector3().setFromMatrixColumn(m, 2).normalize();
   // where it looks at the ground, when that is near
   const ground = back.z > 0.01 ? at.z / back.z : 0;
-  const distance = ground > 1 && ground < 40 ? ground : TURNS_AT;
+  const distance = about ?? (ground > 1 && ground < 40 ? ground : TURNS_AT);
   return {
     target: at.clone().addScaledVector(back, -distance),
     distance,

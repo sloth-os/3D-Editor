@@ -8,7 +8,7 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { markAccepted } from './accepted';
 import { sinceApproval } from './approve';
-import { filmBreakdown, type ScriptBreakdown } from './breakdown';
+import { filmBreakdown, tellsLine, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { leftBehind } from './aboard';
@@ -662,7 +662,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
       );
     for (const l of plan?.lines ?? []) {
       const over = (l.frame + l.length) / f.speed - f.length;
-      if (over > fps * 0.12)
+      if (over > fps * 0.12 && !isHeardOn(f, l.text, over))
         add(
           'line_cut_off',
           `Shot ${s.name} ends ${secondsOf(over, fps)} before ${l.speaker} has said ${quoted(l.text)}`,
@@ -671,6 +671,17 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           longer(f, Math.ceil(over + fps * 0.2)),
         );
     }
+  }
+
+  /** Whether the rest of a line is heard over the cut, under the next picture: so many film frames of it. */
+  function isHeardOn(f: FilmShot, line: string, rest: number): boolean {
+    const cut = f.start + f.length;
+    if (cut + rest > film.length + 1) return false;
+    return filmStrips(doc, film).some((x) => {
+      const said = x.strip.type === 'SOUND' && x.strip.sound && doc.getSound(x.strip.sound)?.speech?.text;
+      // (a line ends with a little silence)
+      return !!said && x.start < cut && x.start + x.length > cut + rest - fps * 0.2 && tellsLine(said, line);
+    });
   }
 
   /** Makes a shot longer by film frames: with what the scene goes on with, else with its last frame. */

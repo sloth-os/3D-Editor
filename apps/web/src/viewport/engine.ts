@@ -6,7 +6,7 @@ import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { effect, untracked } from '@preact/signals';
+import { batch, effect, untracked } from '@preact/signals';
 import { hasSets, poseFromCamera, stageShot } from './stage-shot';
 import {
   cameraFovY,
@@ -480,6 +480,10 @@ function cursorTexture(): THREE.Texture {
 
 /** The camera's frame while the viewport shows the film: nearly all of it. */
 const FILM_FRAME_SHARE = 0.985;
+/** The same of the scene, where what is beside the frame is seen too. */
+const SCENE_FRAME_SHARE = 0.88;
+/** Somebody so far beside the middle of a picture (tangent) is not who the view turns about. */
+const TURNS_ROUND = 0.4;
 
 /** WebGL viewport: owns the three.js renderer and mirrors the evaluated scene. */
 export class ViewportEngine {
@@ -502,6 +506,8 @@ export class ViewportEngine {
   pose: ViewPose = DEFAULT_POSE();
   /** Whether {@link pose} is still the one every project begins with. */
   private unplaced = true;
+  /** The view of the scene while one looks for another picture of the film (lookRound). */
+  private aside: ViewPose | null = null;
   width = 1;
   height = 1;
   ev: EvaluatedScene | null = null;
@@ -717,6 +723,18 @@ export class ViewportEngine {
       }),
       effect(() => {
         if (!v.behind.value) this.requestRender();
+      }),
+      // looking for a picture ends with the film, or a camera, seen again
+      effect(() => {
+        if ((v.filmView.value || v.cameraView.value) && v.finder.peek()) v.finder.value = false;
+      }),
+      effect(() => {
+        const on = v.finder.value;
+        untracked(() => {
+          // the scene is seen again as before
+          if (!on && this.aside) [this.pose, this.aside] = [this.aside, null];
+          this.invalidate();
+        });
       }),
       effect(() => {
         void triedLook(v).value;
@@ -1062,7 +1080,7 @@ export class ViewportEngine {
       meshOverrides: this.meshOverrides,
       ...(this.preview ? { preview: this.preview } : {}),
     });
-    if (this.unplaced) this.standAtFilm();
+    if (this.unplaced && !this.aside) this.standAtFilm();
     for (const [id, m] of this.matrixOverrides) {
       const o = this.ev.byId.get(id);
       if (o) o.worldMatrix = m;
@@ -1075,7 +1093,7 @@ export class ViewportEngine {
     // statistics and camera frame). Wireframe shading itself stays.
     const overlays = v.overlays.value && !film;
     // through a shot's camera, in the look of the film: nothing lies over the picture but what is chosen
-    const looking = !!this.lookShot && v.cameraView.value;
+    const looking = !!this.lookShot && (v.cameraView.value || v.finder.value);
     const opts: SyncOptions = {
       shading,
       showWireOverlay: v.showWireframe.value,
@@ -1364,8 +1382,9 @@ export class ViewportEngine {
     const v = this.session.view;
     if (!finishModule.load || this.shading !== 'RENDERED') return null;
     if (film) return film.shot.shot.id;
-    if (!v.filmLook.value) return null;
     const pin = shotPin(v).value;
+    if (v.finder.value) return followedShot(this.session.doc, this.session.state.frame, pin)?.id ?? '';
+    if (!v.filmLook.value) return null;
     const shot = v.cameraView.value ? followedShot(this.session.doc, this.session.state.frame, pin) : null;
     return shot && this.followsCamera(shot) ? shot.id : '';
   }
@@ -1424,15 +1443,15 @@ export class ViewportEngine {
     );
   }
 
-  /** The film is seen in Rendered shading unless the person chose another one for it. */
+  /** The film is seen in Rendered shading unless the person chose another one for it; so is what one looks for it at. */
   private get shading(): ShadingMode {
     const v = this.session.view;
-    return this.drawnFilm ? v.filmShading.value : v.shading.value;
+    return this.drawnFilm || v.finder.value ? v.filmShading.value : v.shading.value;
   }
 
   /** How much of the viewport's height or width the camera's frame takes. */
   private frameShare(): number {
-    return this.drawnFilm ? FILM_FRAME_SHARE : 0.88;
+    return this.drawnFilm && !this.session.view.finder.value ? FILM_FRAME_SHARE : SCENE_FRAME_SHARE;
   }
 
   /**
@@ -1504,16 +1523,73 @@ export class ViewportEngine {
     return c;
   }
 
-  /** Rectangle of the camera frame in CSS pixels (for the passepartout overlay). */
+  /** Rectangle of the camera frame in CSS pixels (for the passepartout overlay), also while one looks for a picture. */
   cameraFrameRect(): { x: number; y: number; w: number; h: number } | null {
-    if (!this.session.view.cameraView.value || !this.ev?.render) return null;
+    const v = this.session.view;
+    return v.cameraView.value || v.finder.value ? this.frameRect(this.frameShare()) : null;
+  }
+
+  /** The height of the frame while one looks for a picture, as a part of the viewport's. */
+  private frameHeight(): number {
+    return (this.frameRect(SCENE_FRAME_SHARE)?.h ?? 0) / Math.max(1, this.height);
+  }
+
+  private frameRect(share: number): { x: number; y: number; w: number; h: number } | null {
+    if (!this.ev?.render) return null;
     const render = this.ev.render;
     const renderAspect = render.resolution_x / Math.max(1, render.resolution_y);
     const viewAspect = this.width / Math.max(1, this.height);
-    const fitScale = Math.max(1, renderAspect / viewAspect) / this.frameShare();
+    const fitScale = Math.max(1, renderAspect / viewAspect) / share;
     const h = this.height / fitScale;
     const w = h * renderAspect;
     return { x: (this.width - w) / 2, y: (this.height - h) / 2, w, h };
+  }
+
+  /**
+   * Leaves the picture of the film to look round for another one: the view goes on from where its camera stands,
+   * turns about whom it shows, and keeps the frame of the film over it (ViewState.finder).
+   */
+  lookRound(): void {
+    const v = this.session.view;
+    const from = this.viewCamera();
+    const r = this.frameRect(SCENE_FRAME_SHARE);
+    this.aside ??= clonePose(this.pose);
+    this.animating = null;
+    this.pose = { ...clonePose(this.pose), ortho: false };
+    if (from?.camera && from.camera.type !== 'ORTHO' && r) {
+      const half = Math.tan(cameraFovY(from.camera, r.w / r.h) / 2);
+      const fovY = 2 * Math.atan((half * this.height) / r.h);
+      this.pose = poseFromCamera(from.worldMatrix, fovY, this.subjectAhead(from) ?? undefined);
+    }
+    batch(() => {
+      v.cameraView.value = false;
+      v.filmView.value = false;
+      v.finder.value = true;
+    });
+  }
+
+  /** How far before a camera whom its shot is of is, as far as they are in the middle of what it sees (m). */
+  private subjectAhead(from: EvaluatedObject): number | null {
+    const { doc, state, view } = this.session;
+    const shot = this.drawnFilm?.shot.shot ?? followedShot(doc, state.frame, shotPin(view).value);
+    if (!shot) return null;
+    const m = new THREE.Matrix4().fromArray(from.worldMatrix);
+    const at = new THREE.Vector3().setFromMatrixPosition(m);
+    const ahead = new THREE.Vector3().setFromMatrixColumn(m, 2).normalize().negate();
+    const names = doc.getShotFilm(shot.id).plan?.who ?? [];
+    const cast = doc.getFilm().cast.filter((r) => r.actor && names.includes(r.name));
+    const who = new Set([...shot.subjects, ...cast.map((r) => r.actor!)]);
+    let best: number | null = null;
+    let least = TURNS_ROUND;
+    for (const id of who) {
+      const to = this.boundsOf([id], true)?.center.sub(at);
+      const depth = to?.dot(ahead) ?? 0;
+      if (!to || depth < 0.2) continue;
+      // (people are seen by their heads: only how far beside the middle they are counts)
+      const beside = Math.hypot(to.x - ahead.x * depth, to.y - ahead.y * depth) / depth;
+      if (beside < least) [least, best] = [beside, depth];
+    }
+    return best;
   }
 
   private render(now = performance.now()): void {
@@ -1558,8 +1634,13 @@ export class ViewportEngine {
     const el = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
+    const seen = this.frameHeight();
     this.width = w;
     this.height = h;
+    const shown = this.frameHeight();
+    // the picture one looks for keeps what lies in its frame
+    if (this.aside && seen && shown)
+      this.pose.fovY = 2 * Math.atan((Math.tan(this.pose.fovY / 2) * seen) / shown);
     this.renderer.setSize(w, h, false);
     const pr = this.renderer.getPixelRatio();
     this.composer.setPixelRatio(pr);
@@ -1595,8 +1676,10 @@ export class ViewportEngine {
 
   /** Called after interactive navigation; publishes the view for "follow" and saves it locally. */
   persistPose(): void {
-    this.unplaced = false;
     this.session.schedulePresence(poseToPresence(this.pose));
+    // (looking for a picture does not change how the scene is seen)
+    if (this.aside) return;
+    this.unplaced = false;
     try {
       localStorage.setItem(
         `3d-editor:view:${this.session.id}`,

@@ -110,7 +110,7 @@ export class PerformGaze {
   }
 
   /** How far a target is beside the way somebody faces (radians), null where it is not known. */
-  private beside(p: Player, t: ActTarget, yaw = p.yaw, from: Readonly<Vec3> = p.at): number | null {
+  beside(p: Player, t: ActTarget, yaw = p.yaw, from: Readonly<Vec3> = p.at): number | null {
     const at = this.s.pointOf(t);
     return !at || flat(at, from) < 0.3 ? null : wrap(yawTo(from, at) - yaw);
   }
@@ -290,6 +290,19 @@ export class PerformGaze {
     if (d.partner) return { type: 'WHO', who: d.partner };
     const what = d.object || (/\bit\b/i.test(d.rest) ? b.about : '');
     return what ? this.thingTarget(p, what, 'to') : null;
+  }
+
+  /** Where somebody was told to look: at somebody, 'away' from whom they are with, 'down', 'up', or at a thing. */
+  toldTarget(p: Player, what: string): ActTarget | null {
+    if (what === 'down') return { type: 'POINT', at: this.s.ahead(p, 0.9, -1), what };
+    if (what === 'up') return { type: 'POINT', at: this.s.ahead(p, 2, 0.9), what };
+    if (what !== 'away') return this.thingTarget(p, what, 'to');
+    const other = this.s.partnerOf(p);
+    const toThem = other ? wrap(yawTo(p.at, other.at) - p.yaw) : 0;
+    // to the side where the other is not, as far as a head goes without the body
+    const yaw = p.yaw + (toThem > 0 ? -0.75 : 0.75);
+    const eyes = (p.floor ?? p.at[2]) + this.s.eyes(p) - 0.25;
+    return { type: 'POINT', at: [p.at[0] + 2 * Math.sin(yaw), p.at[1] - 2 * Math.cos(yaw), eyes], what };
   }
 
   thingTarget(p: Player, what: string, how: string): ActTarget | null {

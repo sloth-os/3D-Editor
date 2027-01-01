@@ -66,7 +66,8 @@ export interface ShoulderKey extends PartKey {
 
 /**
  * Places on the body a hand can go to, on its own side unless the name says otherwise. 'hang' is the arm
- * as the pose under a gesture has it (hanging, in the lap, folded), 'free' always hangs.
+ * as the pose under a gesture has it (hanging, in the lap, folded), 'free' always hangs. 'table' is the top of
+ * what is before the figure (PerformOptions.table), the lap where there is none.
  */
 export const HAND_PLACES = [
   'hang',
@@ -93,6 +94,7 @@ export const HAND_PLACES = [
   'elbow',
   'thigh',
   'knee',
+  'table',
 ] as const;
 export type HandPlace = (typeof HAND_PLACES)[number];
 

@@ -149,7 +149,7 @@ function FilmViewButton({ s }: { s: ProjectSession }) {
 /** The viewport's header: mode, select mode, menus, pivot, snapping, overlays, X-ray, shading. */
 export function ViewportHeader({ s }: { s: ProjectSession }) {
   const mode = s.state.$mode.value;
-  const filming = s.view.filmPicture.value !== null;
+  const filming = s.view.filmPicture.value !== null || s.view.finder.value;
   const shading = filming ? s.view.filmShading.value : s.view.shading.value;
   const selectMode = s.state.$selectMode.value;
   const xrayInactive = xrayInactiveReason(shading, mode);
@@ -544,7 +544,8 @@ export function CameraGuides() {
 
 /**
  * The camera frame and passepartout of the camera view (an overlay, hidden with the overlays), with
- * the composition guides when they are on and, with Follow Shots, the name of the shot shown.
+ * the composition guides when they are on and, with Follow Shots, the name of the shot shown. While one
+ * looks for a picture of the film it is always there.
  */
 export function CameraFrame({ engine }: { engine: ViewportEngine }) {
   const [, setTick] = useState(0);
@@ -554,9 +555,10 @@ export function CameraFrame({ engine }: { engine: ViewportEngine }) {
     return () => engine.onAfterRender.delete(cb);
   }, [engine]);
   const v = engine.session.view;
-  if (!v.overlays.value) return null;
+  const finder = v.finder.value;
+  if (!v.overlays.value && !finder) return null;
   const guides = v.cameraGuides.value;
-  const follow = v.followShots.value;
+  const follow = v.followShots.value && !finder;
   const pin = shotPin(v).value;
   const r = engine.cameraFrameRect();
   if (!r) return null;
@@ -707,7 +709,8 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
   const box = interaction?.boxRect.value;
   const guided = interaction?.guided.value ?? null;
   const hud = s.view.hud.value;
-  const filming = s.view.filmPicture.value !== null;
+  const finder = s.view.finder.value;
+  const filming = s.view.filmPicture.value !== null || finder;
   return (
     <div class="area" style={{ flex: 1 }}>
       <ViewportHeader s={s} />
@@ -779,7 +782,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
           </div>
         )}
         {engine && !filming && <InfoOverlay s={s} />}
-        {engine && !filming && <CameraFrame engine={engine} />}
+        {engine && (!filming || finder) && <CameraFrame engine={engine} />}
         {engine && !filming && <PeerCursors s={s} engine={engine} />}
         {engine && !filming && <NavGizmo engine={engine} />}
         {engine && film && <film.FilmView s={s} engine={engine} />}

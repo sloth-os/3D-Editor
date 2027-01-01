@@ -71,6 +71,19 @@ describe('aimAside', () => {
   });
 });
 
+describe('a camera that goes right through what it looks at', () => {
+  it('still has a direction', () => {
+    for (const from of [
+      [0, -0.037, 1.6],
+      [0, -0.001, 1.6],
+      [0.01, 0.02, 1.58],
+    ] as const) {
+      const aim = aimAside([...from], [0, 0, 1.6], 35, 16 / 9, [-0.77, 0.34]);
+      expect(aim.every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+
 describe('near pictures', () => {
   it('have room for the head of a creature, which is half of it, and leave people as they are', () => {
     const y = yard();

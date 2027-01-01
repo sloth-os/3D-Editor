@@ -42,7 +42,7 @@ const inFilm = (doc: SceneDoc, id: string): FilmShot =>
 const quote = (s: string): string => `'${s.length > 40 ? `${s.slice(0, 38)}…` : s}'`;
 
 /** Makes a shot `by` film frames longer; `at`: scene frame the time goes in after or is taken out from. */
-function changeShot(doc: SceneDoc, id: string, by: number, at: number | null): TimeChange {
+export function changeShot(doc: SceneDoc, id: string, by: number, at: number | null): TimeChange {
   const f = inFilm(doc, id);
   const frames = Math.round(Math.abs(by) * f.speed) || 1;
   const still = shotStillness(doc, f.shot);

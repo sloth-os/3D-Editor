@@ -286,13 +286,15 @@ default):
 | `steadicam_walk`, `tracking_follow` | follows the subjects, a key on every frame (steadicam with a 1.2 cm bob at 1.8 Hz) |
 | `dolly_zoom`                        | the lens against the distance, keeping the subject's size                          |
 | `drone_flyover`                     | a high arc that rises at least 4 m                                                 |
-| `rack_focus`                        | depth of field on, focus near → far over the middle third                          |
+| `rack_focus`                        | depth of field on, focus from the nearest subject to the farthest, middle third    |
 
 A camera keeps its roll (a dutch angle) through its moves, and a move on a camera that another
 shot also uses keeps that shot's first and last view. In a [film](film-editing.md) a move is slower
 and the camera rests before and after it
 ([shots from the script](film-editing.md#shots-from-the-script)); `frame_start` and `frame_end` of
-`desk.camera_move` say when it moves in any project, and the camera holds outside of them.
+`desk.camera_move` say when it moves in any project, and the camera holds outside of them. Several
+moves one after the other, and a focus that goes to anybody at any moment or word, are
+[marks of the camera](film-editing.md#several-pictures-in-one-shot) in a film.
 
 ### Continuity checks
 

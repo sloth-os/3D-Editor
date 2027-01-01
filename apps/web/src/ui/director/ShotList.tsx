@@ -10,7 +10,15 @@ import type { ProjectSession } from '../../project/session';
 import { run, runResult, viewport } from '../../editor/editor';
 import { Panel } from '../fields/fields';
 import { lastCheck, panelSelection, selectedShot } from './state';
-import { duplicateParams, shotAspect, subjectOf, viewFromCamera, viewFromPose, type ShotView } from './shots';
+import {
+  duplicateParams,
+  shotAspect,
+  subjectOf,
+  viewFromCamera,
+  viewFromPose,
+  viewInFrame,
+  type ShotView,
+} from './shots';
 import { seconds } from './sequence';
 import { showShot } from './playback';
 import { IconButton, humanize } from './widgets';
@@ -22,12 +30,14 @@ import { IconButton, humanize } from './widgets';
  */
 
 /**
- * The view a shot added now starts from: the camera the viewport looks through in the camera view,
- * else the viewport's own view; null without a viewport.
+ * The view a shot added now starts from: the camera the viewport looks through in the camera view, what lies in
+ * the frame while one looks for a picture, else the viewport's own view; null without a viewport.
  */
 export function currentShotView(s: ProjectSession): ShotView | null {
   const e = viewport.engine;
   if (!e) return null;
+  const frame = s.view.finder.peek() ? e.cameraFrameRect() : null;
+  if (frame) return viewInFrame(e.pose, frame.w / Math.max(1, e.height));
   const shown = s.view.cameraView.peek() ? e.viewCamera() : null;
   const fromCamera = shown ? viewFromCamera(s.doc, shown.id, s.state.frame) : null;
   return fromCamera ?? viewFromPose(e.pose, e.width / Math.max(1, e.height), shotAspect(s.doc));
