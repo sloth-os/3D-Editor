@@ -147,7 +147,7 @@ export class MovieStore {
       return true;
     }
     const part = `${file}.${randomBytes(4).toString('hex')}`;
-    await writeFile(part, JSON.stringify({ ...note, projects: [...note.projects, project].slice(-1000) }));
+    await writeFile(part, JSON.stringify({ ...note, projects: [...note.projects, project] }));
     await rename(part, file);
     return true;
   }

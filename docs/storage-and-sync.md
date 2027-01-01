@@ -375,6 +375,30 @@ with it (`GET /api/projects/<id>`), or from WebDAV (they read `project.json` onc
 that can write it, or after a sync that leaves the document without a name); until then they show
 `Untitled`.
 
+## Moving pictures
+
+The pictures of a [moving picture](film-editing.md#moving-pictures) are not in the project document,
+which names only their folder. The server keeps them in `<DATA_DIR>/movies`, apart from the
+projects: one JPEG or PNG file per picture, a smaller copy for playing where it is wider than 640
+pixels, and the OpenEXR file of its light where it came with one. A folder is never changed after it
+is written, so projects share it: a copy of a project, and every version of it, shows the same
+pictures.
+
+| What             | How                                                                              |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Room for all     | `MOVIES_MB`, 20,480 by default; 0 takes none in. Beyond it: code `MOVIES_FULL`   |
+| One file         | At most 8 GB, 14,400 pictures, and 30 minutes of work                            |
+| Disk             | 2 GB stay free                                                                   |
+| Taken out        | Once a day: folders nobody has used for 30 days and no stored project names      |
+| Deleted projects | Theirs go the same way, 30 days after they were used last                        |
+| Backups          | `movies` belongs to them: a project document alone shows grey cards in its place |
+
+The server writes beside each folder which projects it has opened that name it. A project that no
+server with this folder ever opened, such as one copied by hand on WebDAV, is not counted: open it
+once within the 30 days. Files are read over `GET /api/projects/:id/movies/:files/:name`, and sent
+with `POST /api/projects/:id/movies?as&name&fps&look&sound`, which answers with the operator calls
+that bring the result into the project.
+
 ## Versions
 
 Undo belongs to the tab or the agent that made the changes, and ends with it. What a project was an

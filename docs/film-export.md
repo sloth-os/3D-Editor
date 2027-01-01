@@ -175,6 +175,9 @@ and aperture where it blurs (`focus_m`, `f_stop`), and which part of a frame the
 same for programs that read it: `pinholeFocalLength`, `focus`, `aperture`, `shutterAngle`,
 `framesPerSecond`, `chromaticities`, and the camera's matrices `worldToCamera` and `worldToNDC`.
 
+The way back is [a shot finished elsewhere](film-editing.md#a-shot-finished-elsewhere): the files go
+into a ZIP under the names they have and stand in for the drawn shot.
+
 ## Pictures that are kept
 
 A film is exported many times. The picture of a shot at a scene frame is kept on the server's disk
