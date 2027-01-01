@@ -8,7 +8,9 @@ import { postureNumbers, type PostureNumbers, type StyleMix } from '../../desk/c
 import { habitOf } from '../../desk/characters/habit';
 import { isHumanoidKind } from '../../desk/characters/kinds';
 import { requireActor, SIDES, sideSign } from '../../desk/characters/rig';
-import { legsMove, MAX_CLIP_FRAMES, type PoseUnder } from './apply';
+import { FrameState } from '../../eval/frame-state';
+import type { ObjectData } from '../../doc/types';
+import { MAX_CLIP_FRAMES } from './apply';
 import { DEG, headOf, placeBone, smooth, type ActBody } from './body';
 import { posedBody, type BodyPose } from './perform';
 import { setStanceEvents, STANCE_LIMIT, stanceAt, stanceEvents, type StanceEvent } from './posture';
@@ -111,14 +113,24 @@ function carried(b: ActBody, p: BodyPose, d: Change, low: number, k: number): Bo
   return { rot, hips };
 }
 
-/** How much somebody's legs are free of walking at each frame of a range: 0 while they take steps. */
-function onTheSpot(under: PoseUnder, from: number, to: number, fps: number): Float32Array {
+/** Slower than this somebody does not go anywhere (m/s, for a grown-up). */
+const GOES_MPS = 0.25;
+
+/** How much somebody is where they are at each frame of a range: 0 while they go somewhere. */
+function onTheSpot(doc: SceneDoc, figure: Figure, from: number, to: number, fps: number): Float32Array {
   const n = to - from + 1;
-  const near = Math.max(2, Math.round(fps / 4));
+  const near = Math.max(2, Math.round(fps / 6));
   const walks = new Uint8Array(n);
-  if (under.moves)
-    for (let i = 0; i < n; i += 4)
-      if (legsMove(under, from + i - near, from + i + near)) walks.fill(1, i, Math.min(n, i + 4));
+  const travels = doc
+    .listFCurves(figure.meta.id)
+    .some((c) => c.target_type === 'object' && c.path === 'location' && c.keyframes.length > 1);
+  const at = (f: number) => new FrameState(doc, f).get<ObjectData>('object', figure.meta.id)!.location;
+  if (travels)
+    for (let i = 0; i < n; i += 4) {
+      const [a, b] = [at(from + i - near), at(from + i + near)];
+      const speed = (Math.hypot(b[0] - a[0], b[1] - a[1]) * fps) / (2 * near);
+      if (speed > GOES_MPS * Math.sqrt(figure.body.height / 1.7)) walks.fill(1, i, Math.min(n, i + 4));
+    }
   // it goes and comes back over a third of a second beside the steps
   const wide = Math.max(1, Math.round(fps / 3));
   const out = new Float32Array(n).fill(1);
@@ -203,7 +215,7 @@ export function setStance(doc: SceneDoc, actor: string, o: StanceOptions): Stanc
   const held = Math.max(ends + o.blend, lastKey(doc, meta.id));
   const to = Math.round(Math.min(next - 1, held, o.frame + MAX_CLIP_FRAMES));
   const from = Math.round(o.frame);
-  const free = onTheSpot(under, from, to, doc.getScene().fps);
+  const free = onTheSpot(doc, figure, from, to, doc.getScene().fps);
   const poses: BodyPose[] = [];
   let changed = false;
   let [sinks, chin] = [0, 0];

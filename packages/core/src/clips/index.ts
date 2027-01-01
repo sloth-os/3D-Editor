@@ -21,6 +21,10 @@ export {
   type AppliedClip,
   type ApplyClipOptions,
 } from './act/apply';
+export { moodMix, MOOD_STYLES } from './act/moods';
+export { FILM_STANCE_PROP, stanceAt, stanceEvents, stancesOf, type StanceEvent } from './act/posture';
+export { setStance, type StanceOptions, type StanceSet } from './act/stance';
+export type { Manner } from './act/walks';
 export { flightSeconds, jumpClip } from './act/jump';
 export type { ClipGroup, HandPlace, HumanClip, Stance } from './act/types';
 export { applyAnimalClip, type AnimalClip, type AnimalClipOptions } from './act/animals';

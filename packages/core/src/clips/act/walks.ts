@@ -1,8 +1,8 @@
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { PoseBone } from '../../doc/types';
 import { OperatorError } from '../../operators/context';
-import { joinMixes, type StyleMix, type WalkStyle } from '../../desk/characters/gait-styles';
-import { mixOf, walkMix } from '../../desk/characters/habit';
+import { joinMixes, type StyleMix } from '../../desk/characters/gait-styles';
+import { mixOf, walkMix, type Styles } from '../../desk/characters/habit';
 import { isHumanoidKind } from '../../desk/characters/kinds';
 import type { ActorMeta } from '../../desk/characters/rig';
 import { actBody } from './body';
@@ -11,7 +11,7 @@ import { stancesOf, standingBones } from './posture';
 /** What a movement says of the manner it is made in. */
 export interface Manner {
   /** Over the habit of who moves (people only). */
-  style?: WalkStyle | readonly WalkStyle[];
+  style?: Styles;
   /** 0: without any, also without the habit. */
   style_amount?: number;
 }
@@ -34,7 +34,7 @@ export function mannered(
   frame: number,
 ): Mannered {
   if (!isHumanoidKind(meta.kind)) {
-    if (m.style?.length)
+    if (Object.keys(mixOf(m.style)).length)
       throw new OperatorError(
         `Styles of walking are for people: '${meta.name}' is a ${meta.kind} (its gait and speed say how it goes)`,
         'INVALID_PARAMS',

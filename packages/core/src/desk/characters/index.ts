@@ -34,6 +34,17 @@ export { BUILT_KINDS, defaultHeight as defaultActorHeight } from './kinds';
 export { actorPosition } from './locomotion';
 export { OPENPOSE18_KEYPOINTS, QUADRUPED_KEYPOINTS } from './keypoints';
 export type { ActorCut } from './cut';
+export {
+  joinMixes,
+  postureNumbers,
+  styledGait,
+  WALK_STYLE_DEFS,
+  WALK_STYLES,
+  type StyleMix,
+  type WalkStyle,
+  type WalkStyleDef,
+} from './gait-styles';
+export { habitOf, mixOf, walkMix, type Habit, type Styles } from './habit';
 export { isGesture } from './layers';
 export { MAX_ACTOR_HEIGHT, MIN_ACTOR_HEIGHT } from './actor';
 

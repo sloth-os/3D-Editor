@@ -1,3 +1,4 @@
+import { FILM_STANCE_PROP } from '../clips/act/posture';
 import { CHARACTER_PART_PROP } from '../character/parts';
 import { dressActor } from '../character/character';
 import { filmShape } from '../character/blueprint';
@@ -66,6 +67,7 @@ const KEPT_OF_ROOT: readonly (keyof ObjectData)[] = [
 /** Custom properties that say what it does in this film. */
 const KEPT_PROPS = [
   FILM_FACE_PROP,
+  FILM_STANCE_PROP,
   SCENES_PROP,
   DESK_PROPS.inWater,
   DESK_PROPS.actor,

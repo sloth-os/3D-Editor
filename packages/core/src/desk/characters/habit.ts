@@ -34,9 +34,18 @@ export const styleAmountParam = z
   .max(MOST_STYLE)
   .describe('How much of the style: 0.5 a hint, 1 plain to see, 1.5 overdone; 0 none, also of their habit');
 
-/** A mix of one amount of each named style. */
-export const mixOf = (styles: WalkStyle | readonly WalkStyle[] | undefined, amount = 1): StyleMix =>
-  cleanMix(Object.fromEntries([styles ?? []].flat().map((s) => [s, amount])));
+/** What one can say of a manner: a style, several, or how much of each. */
+export type Styles = WalkStyle | readonly WalkStyle[] | StyleMix;
+
+/** A mix of one amount of each named style, or of a mix by the amount. */
+export function mixOf(styles: Styles | undefined, amount = 1): StyleMix {
+  if (!styles) return {};
+  const mix: StyleMix =
+    typeof styles === 'string' || Array.isArray(styles)
+      ? Object.fromEntries([styles as WalkStyle | WalkStyle[]].flat().map((s) => [s, 1]))
+      : (styles as StyleMix);
+  return cleanMix(Object.fromEntries(Object.entries(mix).map(([s, a]) => [s, a * amount])));
+}
 
 export interface Habit {
   walk: StyleMix;
@@ -74,10 +83,6 @@ export function habitOf(meta: Pick<ActorMeta, 'film'>): Habit {
 }
 
 /** The manner of a walk: what it asks for over the habit of who walks; an amount of 0 is the plain walk. */
-export function walkMix(
-  meta: Pick<ActorMeta, 'film'>,
-  style?: WalkStyle | readonly WalkStyle[],
-  amount?: number,
-): StyleMix {
+export function walkMix(meta: Pick<ActorMeta, 'film'>, style?: Styles, amount?: number): StyleMix {
   return amount === 0 ? {} : joinMixes(habitOf(meta).walk, mixOf(style, amount ?? 1));
 }
