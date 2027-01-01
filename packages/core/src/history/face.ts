@@ -40,9 +40,17 @@ function idleWithin(e: IdleEvent, from: number, to: number): IdleEvent[] {
   return cut[0] === e.frame && cut[1] === e.end ? [whole] : [{ ...whole, cut }];
 }
 
-/** Whether an event is one of the frames between two: a line that leads into them is, when most of it is in them. */
+/**
+ * Whether an event is one of the frames between two: a line that leads into them is, when most of it is in them, and
+ * an expression that is there at once is one of the frame after its own.
+ */
 const isIn = (e: FaceEvent, from: number, to: number): boolean => {
-  const at = e.type === 'speech' ? (e.frame + e.end) / 2 : e.frame;
+  const at =
+    e.type === 'speech'
+      ? (e.frame + e.end) / 2
+      : e.type === 'expression' && e.in <= 1
+        ? e.frame + e.in
+        : e.frame;
   return at >= from && at <= to;
 };
 
@@ -75,9 +83,12 @@ export function spliceFaceEvents(
   const was = then.map((e) => laterEvent(e, s.by));
   const parts = (list: readonly FaceEvent[]): FaceEvent[] =>
     list.flatMap((e): FaceEvent[] => (isIdle(e) ? idleWithin(e, from, to) : isIn(e, from, to) ? [e] : []));
-  const [now, back] = [parts(have), parts(was)];
+  // (what is there from the first frame on is compared below)
+  const later = (list: readonly FaceEvent[]) =>
+    parts(list).filter((e) => e.type !== 'expression' || e.frame >= from);
+  const [now, back] = [later(have), later(was)];
   const before = [expressionAt(have, from), expressionAt(was, from)] as const;
-  const same = sameFields(before[0], before[1]);
+  const same = sameFields(takenUp(before[0], from), takenUp(before[1], from));
   if (same && sameFields(now, back)) return null;
   const rest = have.flatMap((e): FaceEvent[] =>
     isIdle(e)
@@ -89,7 +100,8 @@ export function spliceFaceEvents(
   const middle = [...(same ? [] : [takenUp(before[1], from)]), ...back];
   const next = [...rest, ...middle];
   const after = [expressionAt(have, to + 1), expressionAt(next, to + 1)] as const;
-  if (!sameFields(after[0], after[1])) next.push(takenUp(after[0], to + 1));
+  const last = takenUp(after[0], to + 1);
+  if (!sameFields(last, takenUp(after[1], to + 1))) next.push(last);
   return next
     .map((e, i) => [e, i] as const)
     .sort((a, b) => a[0].frame - b[0].frame || a[1] - b[1])

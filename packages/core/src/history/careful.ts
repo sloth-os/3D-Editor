@@ -27,7 +27,6 @@ const MUCH: Readonly<Record<string, (p: Params, doc: SceneDoc, selected: readonl
   'film.import_text': (_p, doc) => film(doc) || doc.getScript() !== '',
   'film.stage': (_p, doc) => film(doc),
   'film.reorder': () => true,
-  'film.cut_use': () => true,
   'sound.design': (_p, doc) => film(doc),
   'sound.score': (_p, doc) => film(doc),
   'sound.speak_script': (_p, doc) => film(doc),

@@ -56,7 +56,8 @@ export interface Told {
 
 const told = (): Told => ({ taken: [], removed: [], left: [], approved: [] });
 
-const copyOf = (doc: SceneDoc, make: (update: Uint8Array) => SceneDoc): SceneDoc => make(doc.encodeState());
+/** Makes a document of its stored state (SceneDoc.fromUpdate). */
+type Open = (update: Uint8Array) => SceneDoc;
 
 /** More names than this are counted. */
 const NAMES = 8;
@@ -132,6 +133,7 @@ class Bringing {
   constructor(
     readonly doc: SceneDoc,
     readonly old: SceneDoc,
+    readonly open: Open,
   ) {
     for (const k of BLOCK_KINDS) for (const id of old.map(k).keys()) this.kinds.set(id, k);
     this.then = new Holdings(old);
@@ -442,6 +444,35 @@ function findShot(old: SceneDoc, ref: string): ShotData {
   );
 }
 
+/**
+ * Puts time into the scene, or takes it out, and everything beside it moves as it did: a curve whose keys are pulled
+ * apart would lean otherwise on both sides.
+ */
+function giveTime(doc: SceneDoc, open: Open, after: number, delta: number): void {
+  const before = open(doc.encodeState());
+  try {
+    rippleFilm(doc, { after, delta });
+    const shots = getShots(before);
+    const ends = shots.flatMap((s) => [Math.round(s.frame_start), Math.round(s.frame_end)]);
+    const scene = before.getScene();
+    const [first, last] = [Math.min(scene.frame_start, ...ends), Math.max(scene.frame_end, ...ends)];
+    const film = { from: first, to: last + delta };
+    const faces = new Set(
+      doc
+        .objectIds()
+        .flatMap((id) => (doc.getObject(id)?.type === 'ARMATURE' ? madeFaceCurves(doc, id) : [])),
+    );
+    for (const c of before.listFCurves()) {
+      if (faces.has(fcurveKey(c)) || !targetOfCurve(doc, c)) continue;
+      const was = targetOfCurve(before, c);
+      if (after > first) spliceCurve(doc, c, c, was, { from: first, to: after, by: 0 }, film);
+      if (last > after) spliceCurve(doc, c, c, was, { from: after + 1, to: last, by: delta }, film);
+    }
+  } finally {
+    before.destroy();
+  }
+}
+
 const frames = (s: ShotData): number => Math.round(s.frame_end) - Math.round(s.frame_start);
 
 /** Whether no other shot shows frames of a stretch, or lies on the wrong side of it. */
@@ -453,7 +484,7 @@ function isFree(shots: readonly ShotData[], index: number, from: number, to: num
  * Where in the scene's time a shot goes that stands there already: where it was, when nobody else is there, else where
  * it is. Time is put in only when it was longer than there is room for; frames that are left over are shown by no shot.
  */
-function placeIn(doc: SceneDoc, was: ShotData, now: ShotData): number {
+function placeIn(open: Open, doc: SceneDoc, was: ShotData, now: ShotData): number {
   const shots = getShots(doc);
   const index = shots.findIndex((s) => s.id === now.id);
   const [from, to] = [Math.round(was.frame_start), Math.round(was.frame_end)];
@@ -462,13 +493,13 @@ function placeIn(doc: SceneDoc, was: ShotData, now: ShotData): number {
   const start = Math.round(now.frame_start);
   const more = frames(was) - frames(now);
   if (more > 0 && !isFree(shots, index, start, start + frames(was))) {
-    rippleFilm(doc, { after: Math.round(now.frame_end), delta: more });
+    giveTime(doc, open, Math.round(now.frame_end), more);
   }
   return start;
 }
 
 /** Makes room in the scene's time for a shot that is gone, after the shot it came after; where it begins. */
-function makeRoom(doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number; index: number } {
+function makeRoom(open: Open, doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number; index: number } {
   const order = getShots(old);
   const here = getShots(doc);
   const own = Math.round(was.frame_start);
@@ -495,7 +526,7 @@ function makeRoom(doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number;
         moved = true;
       }
   }
-  if (here.some((s) => s.frame_end > frame)) rippleFilm(doc, { after: frame, delta: frames(was) + 1 });
+  if (here.some((s) => s.frame_end > frame)) giveTime(doc, open, frame, frames(was) + 1);
   return { frame: frame + 1, index };
 }
 
@@ -776,9 +807,9 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
   let index: number;
   if (now) {
     index = shots.findIndex((s) => s.id === now.id);
-    frame = placeIn(doc, was, now);
+    frame = placeIn(b.open, doc, was, now);
     if (now.id !== was.id) out.removed.push(`shot ${now.name} as it is now`);
-  } else ({ frame, index } = makeRoom(doc, old, was));
+  } else ({ frame, index } = makeRoom(b.open, doc, old, was));
 
   const by = frame - Math.round(was.frame_start);
   takeCamera(b, was);
@@ -850,7 +881,7 @@ export function takeBack(
   now: SceneDoc,
   old: SceneDoc,
   what: TakeBack,
-  open: (update: Uint8Array) => SceneDoc,
+  open: Open,
 ): { patch: DocPatch; told: Told } {
   const [things, shots] = [what.things ?? [], what.shots ?? []];
   if (!things.length && !shots.length)
@@ -859,10 +890,10 @@ export function takeBack(
       'INVALID_PARAMS',
     );
   const out = told();
-  const doc = copyOf(now, open);
+  const doc = open(now.encodeState());
   try {
     doc.transact(() => {
-      const b = new Bringing(doc, old);
+      const b = new Bringing(doc, old, open);
       const found = things.map((r) => findThing(old, r, b.then, b.things));
       const wanted = [...new Map(shots.map((r) => findShot(old, r)).map((s) => [s.id, s])).values()];
       const order = new Map(getShots(old).map((s, i) => [s.id, i]));
