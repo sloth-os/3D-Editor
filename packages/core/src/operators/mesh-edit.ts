@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import type { Vec3 } from '../math/types';
-import type { MeshData } from '../mesh/types';
-import { emptySelection } from '../mesh/selection';
+import { parseEdgeKey, type MeshData } from '../mesh/types';
+import { emptySelection, type MeshSelection, type SelectMode } from '../mesh/selection';
 import { buildTopology } from '../mesh/topology';
 import {
   bevel,
   bridgeEdgeLoops,
   changeSelectMode,
+  combineSelection,
   cubeProject,
   cylinderProject,
   deleteGeometry,
@@ -55,6 +56,7 @@ import {
 } from '../mesh/ops';
 import { copyNlaTracks } from '../anim/nla';
 import { newId } from '../util/id';
+import { OperatorError } from './context';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   addPartMesh,
@@ -64,6 +66,7 @@ import {
   pollEditMesh,
   vec3,
   worldToLocal,
+  type EditTarget,
 } from './helpers';
 import { dirToLocal, edgePair, meshEditSummary, meshToolRegistrar, WORLD } from './mesh-edit-base';
 
@@ -168,26 +171,39 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
   });
 
   const loopSchema = z.object({
-    edge: edgePair.describe('Vertex index pair [a, b] of an existing edge the loop runs through'),
+    edge: edgePair
+      .optional()
+      .describe(
+        'Vertex index pair [a, b] of an existing edge the loop runs through (default: every chosen edge)',
+      ),
     extend: z.boolean().default(false),
     deselect: z.boolean().default(false),
     toggle: z.boolean().default(false),
     ring: z.boolean().default(false),
   });
+  const loops = (
+    t: EditTarget,
+    p: Omit<z.infer<typeof loopSchema>, 'ring'>,
+    ring: boolean,
+    mode: SelectMode,
+  ): MeshSelection => {
+    const { edge, ...how } = p;
+    if (edge) return loopSelect(t.mesh, t.selection, edge, { ...how, ring, mode });
+    if (mode === 'FACE' || !t.selection.edges.size)
+      throw new OperatorError('Choose an edge first, or give edge', 'POLL_FAILED');
+    let found = emptySelection();
+    for (const k of t.selection.edges)
+      if (!found.edges.has(k))
+        found = loopSelect(t.mesh, found, parseEdgeKey(k), { ring, mode, extend: true });
+    return combineSelection(t.mesh, t.selection, found, how.deselect ? 'SUB' : 'ADD', mode);
+  };
   select({
     id: 'mesh.loop_select',
     label: 'Loop Select',
     description:
       'Select the edge loop through `edge` (Alt+click): continues straight through 4-valent vertices of quad topology, follows the mesh border for boundary edges. ring=true selects the edge ring (parallel edges across quads) instead. In face select mode the face loop crossed by the ring is selected.',
     schema: loopSchema,
-    run: (ctx, t, p) =>
-      loopSelect(t.mesh, t.selection, p.edge, {
-        ring: p.ring,
-        extend: p.extend,
-        deselect: p.deselect,
-        toggle: p.toggle,
-        mode: ctx.state.selectMode,
-      }),
+    run: (ctx, t, p) => loops(t, p, p.ring, ctx.state.selectMode),
   });
 
   select({
@@ -196,14 +212,7 @@ export function registerMeshEditOperators(reg: OperatorRegistry): void {
     description:
       'Select the edge ring through `edge`: the parallel edges reached by crossing quads to their opposite edge (Ctrl+Alt+click).',
     schema: loopSchema.omit({ ring: true }),
-    run: (ctx, t, p) =>
-      loopSelect(t.mesh, t.selection, p.edge, {
-        ring: true,
-        extend: p.extend,
-        deselect: p.deselect,
-        toggle: p.toggle,
-        mode: ctx.state.selectMode,
-      }),
+    run: (ctx, t, p) => loops(t, p, true, ctx.state.selectMode),
   });
 
   select({

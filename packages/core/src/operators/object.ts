@@ -690,7 +690,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       label: 'Delete',
       description:
         'Delete the selected objects (or the given objects by id/name), and with them what is ' +
-        'a part of them: the body and the clothes of a character or an actor, the lamp of a prop of set.prop.',
+        'a part of them: the body and the clothes of a film character, the lamp of a prop of set.prop.',
       category: 'Object',
       schema: z.object({ objects: z.array(z.string()).optional() }),
       poll: pollObjectMode,
@@ -719,7 +719,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
       label: 'Duplicate Objects',
       description:
         'Duplicate selected objects (linked=true shares the object data, a mesh, curve, text, armature, light or ' +
-        'camera, like Alt+D). A character or an actor is copied with its body and its ' +
+        'camera, like Alt+D). A film character is copied with its body and its ' +
         'clothes, a prop of set.prop with its lamp. The copies become the selection. ' +
         'References between duplicated objects (parents, modifier objects such as the Armature modifier, ' +
         'constraint and bone constraint targets, driver variables) point at the copies. As Blender does by ' +
@@ -1532,6 +1532,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         const moved = withParts(
           ctx.doc,
           selectedObjects(ctx).map((o) => o.id),
+          true,
         );
         for (const id of moved) ctx.doc.updateObject(id, { collection: cid });
         return { collection: cid, moved: moved.length };

@@ -467,7 +467,14 @@ select.select {
   width: 10px;
   color: var(--text-dim);
 }
+.panel-header .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .panel-header .actions {
+  flex: none;
   margin-left: auto;
   display: flex;
   gap: 2px;

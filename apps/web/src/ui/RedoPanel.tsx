@@ -43,6 +43,9 @@ const HIDDEN_BY_OPERATOR: Record<string, readonly string[]> = {
   'object.modifier_set': ['modifier', 'show_expanded'],
   'object.particle_system_update': ['particle_system'],
   'pose.constraint_set': ['constraint'],
+  // (drawn by hand: the line and where it was seen from)
+  'mesh.knife_cut': ['points', 'eye', 'eyes', 'direction'],
+  'mesh.loopcut': ['edge'],
 };
 
 /** Operators whose `target` (and IK `pole_target`) are bone constraint targets. */

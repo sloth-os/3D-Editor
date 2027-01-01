@@ -322,6 +322,22 @@ const BROWSER_OPERATOR_ADVICE: Record<string, BrowserOperatorAdvice> = {
       "in Edit Mode it cuts the edge ring of the editor's active mesh under the person's mouse pointer, and " +
       'fails when the pointer is over no edge',
   },
+  'view3d.edit_modal': {
+    instead:
+      'To change a mesh use edit_mesh with the operator the tool stores (mesh.inset, mesh.bevel, mesh.loopcut, mesh.bisect, mesh.rip_move, transform.edge_slide, transform.vert_slide, transform.shrink_fatten, transform.tosphere).',
+    use: 'the operator it stores, through edit_mesh',
+    editor:
+      "in Edit Mode it starts a tool that follows the person's hand in the viewport until they keep it or give " +
+      'it up ({tool: KNIFE, BISECT, LOOP_CUT, EDGE_SLIDE, VERT_SLIDE, OFFSET_LOOPS, EXTRUDE, INSET, BEVEL, RIP, ' +
+      'SHRINK_FATTEN, PUSH_PULL, TO_SPHERE or CREASE}), and fails outside Edit Mode',
+  },
+  'mesh.knife_tool': {
+    instead: 'To cut along a line use mesh.knife_cut {points, direction, through} through edit_mesh.',
+    use: 'mesh.knife_cut through edit_mesh',
+    editor:
+      'in Edit Mode it starts the knife: the person clicks points on the surface and cuts with Enter; with ' +
+      '`only_selected` it cuts the chosen faces only',
+  },
   'sculpt.commit_stroke': {
     instead:
       'To sculpt or paint use sculpt.brush_stroke or paint.vertex_color_stroke with the points of the stroke.',
@@ -509,7 +525,7 @@ const BROWSER_OPERATOR_ADVICE: Record<string, BrowserOperatorAdvice> = {
   },
   'wm.call_menu': {
     editor:
-      'it opens a popup menu ({name: add, snap, delete, merge, separate, uv, shading, view, context, apply, ' +
+      'it opens a popup menu ({name: add, snap, delete, merge, extrude, vertex, edge, face, select_similar, separate, uv, shading, view, context, apply, ' +
       'parent, parent_clear, constraint_add_targets, track or generators}; another name opens nothing) on ' +
       "the person's screen, at their mouse pointer unless x and y are given",
   },

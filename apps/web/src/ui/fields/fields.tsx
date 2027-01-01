@@ -565,7 +565,9 @@ export function Panel(p: {
         }}
       >
         <span class="chev">{open ? '▾' : '▸'}</span>
-        <span>{p.title}</span>
+        <span class="title" title={p.title}>
+          {p.title}
+        </span>
         {p.actions && (
           <span class="actions" onClick={(e) => e.stopPropagation()}>
             {p.actions}
