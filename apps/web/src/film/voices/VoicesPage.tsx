@@ -74,8 +74,8 @@ export function VoicesPage({ s }: PanelProps) {
         else if (key === ' ' || key === 'Enter' || key.toLowerCase() === 'r') void studio.stop();
         return;
       }
-      if (el?.closest('input, select, textarea, button, [role=slider], [contenteditable]') && key !== 'r')
-        return;
+      if (el?.closest('input, select, textarea, [contenteditable]')) return;
+      if (el?.closest('button, [role=slider]') && key !== 'r') return;
       const review = studio.review.peek();
       const does: Record<string, () => void> = {
         r: () => void studio.record(),

@@ -7,6 +7,7 @@ import {
   NoTakeError,
   readyTake,
   SPOKEN_LEVEL,
+  spokenKey,
   takeNotes,
   voiceLines,
   writeWav,
@@ -566,14 +567,34 @@ export class Studio {
     );
   }
 
+  /**
+   * Where a line is now: the script may have been written on since it was recorded. The same words of the same
+   * speaker, the nearest ones first; else the line in its place, when that speaker still says it.
+   */
+  private whereNow(line: VoiceLine): VoiceLine | null {
+    const { lines } = this.told.peek();
+    const was = lines.findIndex((l) => lineKey(l) === lineKey(line));
+    const spoken = spokenKey(line.speaker, line.text);
+    const far = (l: VoiceLine) => (l.scene === line.scene ? Math.abs(l.line - line.line) : 1e6);
+    const [same] = lines
+      .filter((l) => spokenKey(l.speaker, l.text) === spoken)
+      .sort((a, b) => far(a) - far(b));
+    return same ?? (lines[was]?.speaker === line.speaker ? lines[was] : null);
+  }
+
   /** Lays the recording onto its line: one step to undo. */
   keep(): boolean {
     const r = this.review.peek();
     if (!r) return false;
+    const line = this.whereNow(r.line);
+    if (!line) {
+      this.trouble.value = `${r.line.speaker} does not say “${r.line.text}” in the script any more.`;
+      return false;
+    }
     const { timing } = this.settings.peek();
     const ok = run('sound.take', {
-      scene: r.line.scene,
-      line: r.line.line,
+      scene: line.scene,
+      line: line.line,
       data_base64: base64Encode(writeWav(r.recording, 'S24')),
       ...(r.from === null ? {} : { from: r.from }),
       ...(r.to === null ? {} : { to: r.to }),
@@ -582,6 +603,7 @@ export class Studio {
     if (ok) {
       this.discard();
       this.dropped.value = null;
+      this.at.value = lineKey(line);
     }
     return ok;
   }
