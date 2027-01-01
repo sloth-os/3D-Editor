@@ -4,11 +4,12 @@ import { getShots, setShots } from '../desk/shots';
 import { FRAMING_TABLE } from '../desk/solver';
 import { tieTo } from '../desk/aboard';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { CameraMarkData, CameraMarks, DeskFraming, MarkPath, ShotData } from '../doc/types';
+import type { CameraMarkData, CameraMarks, DeskFraming, MarkPath, MarkStays, ShotData } from '../doc/types';
 import { whileStill } from '../eval/still';
+import { invert4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
-import { cameraRide, Carriers, rideOn } from './aboard';
+import { cameraRide, Carriers, rideOn, type CameraRide } from './aboard';
 import { cameraMark, marksStand } from './camera-mark';
 import {
   aimAside,
@@ -174,8 +175,8 @@ interface Station {
   /** Whom it is put round, and whom or what it looks at, by object. */
   about: string | null;
   looks: string | null;
-  /** What is sharp: a point that goes along with somebody's eyes, or metres. */
-  focus: { at: Vec3; along: Followed | null; frame: number } | number;
+  /** What is sharp: a point that goes along with somebody's eyes, or metres; `of`: by object, or the point. */
+  focus: { at: Vec3; along: Followed | null; frame: number; of: string } | number;
   /** The frame it was measured at. */
   frame: number;
 }
@@ -211,6 +212,60 @@ interface MarksWish {
 }
 
 const PLACE_WORDS = ['framing', 'distance', 'side_deg', 'height'] as const;
+/** Whether a mark says how the camera is put round somebody. */
+export const saysRound = (m: CameraMarkData): boolean => PLACE_WORDS.some((k) => m[k] !== undefined);
+/** Whether it says where the camera is. */
+export const saysPlace = (m: CameraMarkData): boolean =>
+  m.who !== undefined || m.spot !== undefined || m.at !== undefined;
+
+/**
+ * What a mark says, with what it has from those before it: the words of Layer.station. Whom a camera is put before it
+ * looks at without being told.
+ */
+export function wholeMark(marks: readonly CameraMarkData[], i: number): CameraMarkData {
+  let out: Omit<CameraMarkData, 'from' | 'to'> = {};
+  for (const words of marks.slice(0, i + 1)) {
+    const { from: _from, to: _to, on: _on, lands: _lands, path: _path, ...m } = defined(words);
+    const { framing, distance, look, x, y, then, lens_mm, focus: _focus, ...place } = out;
+    if (saysPlace(words) && (m.who === undefined || m.who !== out.who)) {
+      // from a point it still looks at what it looked at; a camera place has a look of its own
+      const turned = m.at && m.look === undefined ? { look: look ?? out.who, x, y } : {};
+      out = defined({ lens_mm, ...turned, ...m });
+      continue;
+    }
+    const stays = !saysPlace(words) && !saysRound(words) && m.look === undefined;
+    out = defined({
+      ...place,
+      lens_mm,
+      // another size takes the place of the one before, however that was said
+      ...((m.framing ?? m.distance) === undefined ? { framing, distance } : {}),
+      // where something lies in the picture goes with what it looks at
+      ...(m.look === undefined || m.look === look ? { look, x, y } : {}),
+      ...(stays ? { then } : {}),
+      ...m,
+    });
+  }
+  return { from: 0, to: 0, ...out };
+}
+
+/**
+ * The frames of a way to a mark that is called at one: the camera is there then (`lands`), having shared the time
+ * there is with the way before unless that lands at a moment of its own, or it sets off then and is there before the
+ * next one calls (`until`).
+ */
+export function wayAt(
+  cue: number,
+  lands: boolean,
+  travel: number,
+  before: Pick<CameraMarkData, 'from' | 'to' | 'lands'>,
+  until: number,
+): { from: number; to: number } {
+  if (!lands) return { from: cue, to: Math.min(Math.max(until, cue + 2), cue + Math.max(2, travel)) };
+  const own = before.to - before.from;
+  const least =
+    own > 0 && !before.lands ? before.from + ((cue - before.from) * own) / (own + travel) : before.to;
+  return { from: Math.min(cue - 2, Math.max(least, cue - travel)), to: cue };
+}
 
 /** Lays marks that were asked for, instead of what the camera of the shot did. */
 export function layMarks(doc: SceneDoc, s: ShotData, o: MarksWish): LaidMarks {
@@ -267,16 +322,63 @@ export function layMarksAgain(
   if (!film) return refuse(`Shot ${s.name} is switched off: it has no time in the film`, 'FAILED');
   const strips = filmStrips(doc);
   let before = -Infinity;
-  const wishes = has.marks.map((m): Wish => {
+  const wishes = has.marks.map((m): CameraMarkData => {
     const now = m.on === undefined || !words ? null : cueInShot(doc, film, m.on, strips);
     const by = now === null ? 0 : now - (m.lands ? m.to : m.from);
     const from = Math.max(before, m.from + by);
-    const to = Math.max(from + (m.to > m.from ? 2 : 0), m.to + by);
+    // (as short as it was, at the shortest)
+    const to = Math.max(from + Math.min(2, m.to - m.from), m.to + by);
     before = to;
     const { saw: _, ...said } = m;
-    return { words: { ...said, from, to }, cue: null, travel: null, fixed: true };
+    return { ...said, from, to };
   });
-  return lay(doc, s, film, wishes, { handheld: has.handheld ?? null, aboard: has.aboard, f_stop });
+  return layMarksAt(doc, film, wishes, { handheld: has.handheld ?? null, aboard: has.aboard, f_stop });
+}
+
+/** What a mark turns out to be where the camera is there. */
+export interface MarkMeasured {
+  /** Where the camera is then, what it is turned to, and where that lies in the picture. */
+  position: Vec3;
+  aim: Vec3;
+  off: readonly [number, number];
+  lens: number;
+  /** Whom or what it looks at, by object, and what it does then. */
+  looks: string | null;
+  then: MarkStays;
+  /** What is sharp, by object, as a point or in metres, where a mark of the shot has a focus. */
+  focus: string | null;
+  /** Frames an operator takes for the way to it. */
+  needs: number;
+}
+
+/** Measures lists of marks at the frames they have, without laying them. */
+export function markMeter(
+  doc: SceneDoc,
+  scene: DeskScene,
+  film: FilmShot,
+  boat: string | null,
+): (marks: readonly CameraMarkData[]) => MarkMeasured[] {
+  const layer = new Layer(doc, scene, film.shot, film, new ShotWords(doc, film.shot), boat);
+  return (marks) => {
+    layer.time(marks.map((words) => ({ words, cue: null, travel: null, fixed: true })));
+    return layer.measured();
+  };
+}
+
+/** Lays marks at the frames they have. */
+export function layMarksAt(
+  doc: SceneDoc,
+  film: FilmShot,
+  marks: readonly CameraMarkData[],
+  o: Omit<MarksWish, 'marks'>,
+): LaidMarks {
+  return lay(
+    doc,
+    film.shot,
+    film,
+    marks.map((words) => ({ words, cue: null, travel: null, fixed: true })),
+    o,
+  );
 }
 
 /**
@@ -336,46 +438,84 @@ function bodyAt(scene: DeskScene, s: ShotData, id: string): (f: number) => Vec3 
 
 // ------------------------------------------------------------------------ laying
 
+/** What a camera goes along with that takes its first picture from a place: a boat it is on, or who it is of is. */
+export const rideFrom = (
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  position: Readonly<Vec3>,
+  of: string | null,
+  framing: string | null,
+): CameraRide | null =>
+  cameraRide(
+    scene,
+    { subjects: of ? [of] : [], framing },
+    position,
+    s.frame_start,
+    new Carriers(doc, new ShotWords(doc, s).said.set).marked,
+  );
+
+/** Runs something where what the camera of a shot goes along with stays as it is at the shot's first frame. */
+export function besideIt<T>(
+  doc: SceneDoc,
+  scene: DeskScene,
+  s: ShotData,
+  on: string | null,
+  run: (scene: DeskScene) => T,
+): T {
+  if (!on) return run(scene);
+  const at = scene.world(on, s.frame_start);
+  return whileStill(doc, new Map([[on, [{ at }]]]), () => run(new DeskScene(doc)));
+}
+
+/** A point beside something that moves, as it was before that did. */
+export const asBuilt = (doc: SceneDoc, scene: DeskScene, on: string, f: number, p: Readonly<Vec3>): Vec3 =>
+  rounded(transformPoint3(invert4(movedTo(doc, on, scene.world(on, f))), [...p]), 3);
+
+const POINTS = ['at', 'look', 'focus'] as const;
+/** Whether a mark has a point of its own. */
+export const hasPoint = (m: CameraMarkData): boolean => POINTS.some((k) => Array.isArray(m[k]));
+
 function lay(
   doc: SceneDoc,
   s: ShotData,
   film: FilmShot,
-  wishes: readonly Wish[],
+  asked: readonly Wish[],
   o: Omit<MarksWish, 'marks'>,
 ): LaidMarks {
   const words = new ShotWords(doc, s);
   const scene = new DeskScene(doc);
   // what it goes along with: by where its first picture is taken from
-  const probe = new Layer(doc, scene, s, film, words, null);
-  const first = probe.station(wishes[0].words, null, s.frame_start);
+  const probe = new Layer(doc, scene, s, film, words, o.aboard ?? null);
+  const first = probe.station(asked[0].words, null, s.frame_start);
   const ride =
     o.aboard === null
       ? null
       : o.aboard
         ? rideOn(scene, o.aboard, first.position, s.frame_start)
-        : cameraRide(
-            scene,
-            {
-              subjects: first.about ? [first.about] : first.looks ? [first.looks] : [],
-              framing: first.framing,
-            },
-            first.position,
-            s.frame_start,
-            new Carriers(doc, words.said.set).marked,
-          );
-  const write = (still: DeskScene): { shown: () => LaidMarks } => {
+        : rideFrom(doc, scene, s, first.position, first.about ?? first.looks, first.framing);
+  // points given without a word of it are where they are as the shot begins, and go along from there
+  const found = ride && !o.aboard && asked.some((w) => hasPoint(w.words)) ? ride.on : null;
+  const wishes = !found
+    ? asked
+    : asked.map((w): Wish => {
+        const own = { ...w.words };
+        for (const k of POINTS) {
+          const p = own[k];
+          if (Array.isArray(p)) Object.assign(own, { [k]: asBuilt(doc, scene, found, s.frame_start, p) });
+        }
+        return { ...w, words: own };
+      });
+  return besideIt(doc, scene, s, ride?.on ?? null, (still) => {
     const layer = new Layer(doc, still, s, film, words, ride?.on ?? null);
     layer.time(wishes);
     layer.choosePaths();
     return layer.write(
-      o,
+      found ? { ...o, aboard: found } : o,
       ride ? tieTo(doc, ride.on, scene.world(ride.on, s.frame_start), ride.level) : null,
       ride?.on,
     );
-  };
-  if (!ride) return write(scene).shown();
-  const at = scene.world(ride.on, s.frame_start);
-  return whileStill(doc, new Map([[ride.on, [{ at }]]]), () => write(new DeskScene(doc))).shown();
+  }).shown();
 }
 
 /** One camera's marks over the frames of its shot. */
@@ -467,7 +607,7 @@ class Layer {
       this.boat
         ? transformPoint3(movedTo(this.doc, this.boat, scene.world(this.boat, frame)), [...v])
         : [...v];
-    const round = PLACE_WORDS.some((k) => m[k] !== undefined);
+    const round = saysRound(m);
     const who = m.who ?? (round && m.spot === undefined && m.at === undefined ? was?.who : undefined);
     if (round && who === undefined)
       refuse(`${PLACE_WORDS.find((k) => m[k] !== undefined)} is measured from somebody: give who with it`);
@@ -515,8 +655,10 @@ class Layer {
             ? this.placeOf(before, frame)
             : [...now!.position];
 
-    // what it looks at: what it is told, whom it is put before, or what it looked at before
-    const look = m.look ?? (same ? was?.look : undefined);
+    // what it looks at: what it is told, whom it is put before (also when it is told so), or what it looked at before
+    const elsewhere = (v: CameraMarkData['look']): CameraMarkData['look'] =>
+      about && typeof v === 'string' && words.object(v) === about.id ? undefined : v;
+    const look = elsewhere(m.look ?? (same ? was?.look : undefined));
     const keeps = look === undefined && !about && !spot;
     let looks: string | null = null;
     let aim: Vec3;
@@ -537,7 +679,7 @@ class Layer {
       looks = before.looks;
     } else aim = add(now!.position, now!.forward.map((v) => 5 * v) as Vec3);
     if (far(aim, position) < 0.01) refuse('The camera stands where it is to look: give look another place');
-    const onSame = keeps || (same && look === was?.look);
+    const onSame = keeps || (same && look === elsewhere(was?.look));
     const off = [
       m.x ?? (onSame ? before?.off[0] : undefined) ?? 0,
       m.y ?? (onSame ? before?.off[1] : undefined) ?? 0,
@@ -584,20 +726,21 @@ class Layer {
           : [...focus],
         along: null,
         frame: o.frame,
+        of: focus.join(' '),
       };
     const id = typeof focus === 'string' ? this.words.object(focus) : o.looks;
     const anew = focus !== undefined || !before || m.look !== undefined || o.looks !== before.looks;
     if (!anew) return before.focus;
     if (id) {
       const along = this.eyesOf(id);
-      if (along) return { at: along.at(o.frame), along, frame: o.frame };
+      if (along) return { at: along.at(o.frame), along, frame: o.frame, of: id };
     }
     if (typeof focus === 'string') {
       const at = this.words.place(focus)(o.frame, this.scene);
       if (!at) refuse(`'${focus}' is not there at frame ${o.frame} of the scene`, 'FAILED');
-      return { at: at!, along: null, frame: o.frame };
+      return { at: at!, along: null, frame: o.frame, of: focus };
     }
-    return { at: o.aim, along: null, frame: o.frame };
+    return { at: o.aim, along: null, frame: o.frame, of: rounded(o.aim, 2).join(' ') };
   }
 
   /** Where the camera of a mark is at a frame: it may go along with somebody. */
@@ -635,11 +778,11 @@ class Layer {
       for (let i = 1; i < n; i++) {
         const w = wishes[i];
         const next = wishes.findIndex((x, k) => k > i && x.cue !== null);
-        /** When the camera is wanted elsewhere. */
+        /** When the camera is wanted elsewhere; one that lands right after this one shares the time with it. */
         const until =
           next < 0
             ? length
-            : wishes[next].words.lands
+            : wishes[next].words.lands && (w.cue === null || next > i + 1)
               ? wishes[next].cue! - (wishes[next].travel ?? guess)
               : wishes[next].cue!;
         const here = (f: number): Station =>
@@ -651,19 +794,13 @@ class Layer {
           const last = next < 0 ? length - rest : until;
           to[i] = first + Math.max(2, (last - first) / (next < 0 ? many : many + 1 / 3));
           from[i] = w.travel === null ? first : Math.max(first, to[i] - w.travel);
-        } else if (w.words.lands) {
-          to[i] = w.cue;
-          const travel = w.travel ?? this.needs(at[i - 1], here(w.cue), w.words);
-          const own = Math.max(1, to[i - 1] - from[i - 1]);
-          // two ways that share what time there is, by how long each takes
-          const least = i === 1 ? 0 : from[i - 1] + ((w.cue - from[i - 1]) * own) / (own + travel);
-          from[i] = Math.min(w.cue - 2, Math.max(least, w.cue - travel));
-          to[i - 1] = Math.min(to[i - 1], from[i]);
         } else {
-          from[i] = w.cue;
+          const lands = !!w.words.lands;
+          const travel = w.travel ?? this.needs(at[i - 1], here(lands ? w.cue : w.cue + guess), w.words);
+          const before = { from: from[i - 1], to: to[i - 1], lands: wishes[i - 1].words.lands };
+          const way = wayAt(w.cue, lands, travel, before, until);
+          [from[i], to[i]] = [way.from, way.to];
           to[i - 1] = Math.min(to[i - 1], from[i]);
-          const travel = w.travel ?? this.needs(at[i - 1], here(w.cue + guess), w.words);
-          to[i] = Math.min(Math.max(until, w.cue + 2), w.cue + Math.max(2, travel));
         }
         at.push(here(to[i]));
       }
@@ -684,23 +821,29 @@ class Layer {
     this.measure();
   }
 
-  /** What a mark says with what it has from those before it. */
   private whole(wishes: readonly Wish[], i: number): CameraMarkData {
-    let out: Omit<CameraMarkData, 'from' | 'to'> = {};
-    for (const { words } of wishes.slice(0, i + 1)) {
-      const { from: _from, to: _to, ...m } = defined(words);
-      const round = PLACE_WORDS.some((k) => m[k] !== undefined);
-      const place = m.who !== undefined || m.spot !== undefined || m.at !== undefined;
-      if (!place && !round) {
-        out = { ...out, ...defined({ look: m.look, x: m.x, y: m.y }) };
-        continue;
-      }
-      if (place && m.who !== out.who) out = {};
-      const { framing: _f, distance: _d, ...rest } = out;
-      // another size takes the place of the one before, however that was said
-      out = { ...(m.framing !== undefined || m.distance !== undefined ? rest : out), ...m };
-    }
-    return { from: 0, to: 0, ...out };
+    return wholeMark(
+      wishes.map((w) => w.words),
+      i,
+    );
+  }
+
+  /** What the marks turned out to be. */
+  measured(): MarkMeasured[] {
+    return this.marks.map(({ at, to }, i) => {
+      const f = this.inShot(to);
+      const { focus } = at;
+      return {
+        position: this.placeOf(at, f),
+        aim: this.aimOf(at, f),
+        off: at.off,
+        lens: at.lens,
+        looks: at.looks,
+        then: at.along ? 'FOLLOW' : at.aimAlong ? 'TURN' : 'STAY',
+        focus: !this.focused ? null : typeof focus === 'number' ? `${focus} m` : focus.of,
+        needs: i ? this.needs(this.marks[i - 1].at, at, this.marks[i].words) : 0,
+      };
+    });
   }
 
   /** Frames an operator takes from one mark to the next. */

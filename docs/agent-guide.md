@@ -857,6 +857,8 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
   falls, and `{on: "goes to the door", look: "Karl"}` turns with Karl. Use it where a cut would
   break something: a confession, somebody who gets up and goes, a discovery. A camera that waits and
   then moves for a reason looks like a person held it; one that drifts from cut to cut does not.
+  When one of the pictures is weak, `film.camera_mark {shot, mark: 2, framing: "medium_close"}`
+  changes that one and leaves the others.
 - **Believe `film_check` less than your eye.** It finds what can be measured. Whether a pause is too
   long or a gesture says the wrong thing it does not know.
 - What the director wants as it is, such as a line crossed on purpose, accept:

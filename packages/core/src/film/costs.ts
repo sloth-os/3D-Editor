@@ -188,6 +188,9 @@ const cameraCost: Estimator = (ctx, p) => {
   };
 };
 
+/** One mark changed: the camera goes its whole way anew. */
+const cameraMarkCost: Estimator = (ctx, p) => cameraCost(ctx, { ...p, marks: [], move: undefined });
+
 /** Pixels of the widest panel, as a picture there is; stored it is a PNG of a few flat tones. */
 const PANEL = { width: 1300, height: 540, engine: 'RASTER', samples: 1 } as const;
 const PANEL_STORED_BYTES = 0.6 * PANEL.width * PANEL.height;
@@ -228,6 +231,7 @@ export const FILM_COSTS: OperatorCosts = {
     'film.conform': conformCost,
     'film.stage': stageCost,
     'film.camera': cameraCost,
+    'film.camera_mark': cameraMarkCost,
     'film.perform': performCost,
     'film.board': boardCost,
     'film.check': checkCost,

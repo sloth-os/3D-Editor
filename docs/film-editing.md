@@ -669,7 +669,9 @@ What a mark does not say stays as it was at the mark before.
 `{"on": "You knew", "framing": "close_up"}` goes closer to the same person from the same side;
 `{"time": 4, "look": "Otto"}` turns where the camera stands; `{"time": 4, "focus": "Otto"}` only
 pulls the focus; `{"time": 4, "lens_mm": 85}` zooms. Once a mark has a focus, the focus goes to whom
-a later mark looks at.
+a later mark looks at. Whom the camera is put before (`who`) it frames as `framing` asks, also when
+`look` names them: so a mark says that the camera looks at them again after one that looked
+elsewhere.
 
 - The camera sets off gently and comes to rest gently, and it waits at a mark until the next one
   calls. Where the next one calls before it is there, it goes through the mark without stopping.
@@ -691,6 +693,53 @@ time, `film.check` says `marks_outdated`, and `{shot, marks: "AGAIN"}` lays them
 now. A camera that somebody has changed by hand is left alone by all of them, until it is asked to
 go through its marks `AGAIN`. One call with a new place, `{shot, who: "Otto"}`, replaces them by a
 camera with one picture.
+
+### One mark at a time
+
+`film.camera_mark` changes one of the marks of a shot, puts another in, or takes one out. The others
+stay where they are in time:
+
+```json
+[
+  { "op": "film.camera_mark", "params": { "shot": "4-030", "mark": 2, "framing": "medium_close" } },
+  { "op": "film.camera_mark", "params": { "shot": "4-030", "mark": 4, "time": 9.5, "travel": 1.5 } },
+  { "op": "film.camera_mark", "params": { "shot": "4-030", "on": "You knew", "look": "Otto" } },
+  { "op": "film.camera_mark", "params": { "shot": "4-030", "mark": 3, "remove": true } }
+]
+```
+
+| Field            | What it does                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `mark`           | Which one: 1 is the picture the shot begins with. Without it the moment says it, `time` or `on`                    |
+| fields of a mark | What is new of it, from the table above; what the call does not say stays                                          |
+| `clear`          | Words it no longer says, `["framing"]`: there it is again as the mark before it                                    |
+| `from_view`      | The picture as a view shows it, `{position, target, lens_mm}`, instead of `who`, `spot`, `at`, `look`, `x` and `y` |
+| `remove`         | `true`: takes that mark out                                                                                        |
+
+- A moment at which the camera already comes to a mark, or sets off for one, means that mark. At any
+  other a new one is put in, and the way to the next begins after it.
+- **What is put in or taken out changes only itself.** The marks after it show what they showed:
+  what one of them had from a mark that is no longer before it, it says itself from then on. What is
+  said anew in a mark goes on to those after it that do not say otherwise, as in a list of `marks`.
+- With `from_view` the camera stands where the view was. Whom the view shows, the largest and the
+  nearest to its middle, the camera looks at, and they keep that place in the picture when they
+  move. With nobody in it, it looks at the point.
+- A size or a side without `who` (`framing`, `distance`, `side_deg`, `height`) is round whom the
+  camera looks at there, from where it stands: `{mark: 2, framing: "close_up"}` goes closer from the
+  same side.
+- A mark stays between its neighbours. Where there is less time than half of what an operator takes,
+  the way takes what it needs, and a camera that has no time to be at the mark before goes on
+  through it.
+- A camera without marks gets its first one from what it shows as the shot begins. One that moves
+  gets two, the pictures it begins and ends with; one that goes along with somebody goes on doing
+  so.
+- The last mark cannot be taken out: `{shot, who: "Otto"}` in `film.camera` gives the shot a camera
+  with one picture.
+
+The answer is that of `film.camera` with `marks`: every mark of the shot, when the camera sets off
+for it, when it is there, and what it shows. In the browser the same is done with the diamonds of
+the edit timeline and the list in the Clip panel
+([The edit timeline](film-interface.md#the-edit-timeline)).
 
 ### Plants before the lens
 

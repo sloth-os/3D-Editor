@@ -17,6 +17,7 @@ export * from './going';
 export * from './scene-times';
 export * from './camera-mark';
 export * from './camera-place';
+export { cameraMarkRows, MARK_CLEAR, type MarkRow } from './mark-change';
 export * from './scene-keys';
 export type {
   Act,
