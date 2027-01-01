@@ -65,6 +65,8 @@ describe('film.quickstart', () => {
     const { doc } = e;
     expect(r.title).toBe('The Last Bun');
     expect(r.made_by.filter((c: { failed?: string }) => c.failed)).toEqual([]);
+    // everybody was watched as they move, and nobody does anything nobody can
+    expect(r.movement).toEqual([]);
     const film = filmTimeline(doc);
     expect(film.shots.every((s) => s.shot.camera)).toBe(true);
     expect(roleActor(doc, 'ROSA')).toBeTruthy();

@@ -298,16 +298,17 @@ async function look(s: PanelProps['s']): Promise<void> {
     const revision = revisionOfPictures(s);
     // (the open notes are on the other page of this panel)
     const findings = (await picturesOf(s).pool.checks()).filter((f) => f.code !== 'notes_open');
-    review.checked.value = { revision, findings, heard: !t.cut.peek().sounds };
+    const tell = (more: readonly FilmFinding[], heard: boolean): void => {
+      findings.push(...more.filter((h) => !findings.some((f) => f.message === h.message)));
+      review.checked.value = { revision, heard, findings: [...findings] };
+    };
+    tell([], !t.cut.peek().sounds);
+    review.checking.value = 'Watching everybody move…';
+    tell(await picturesOf(s).pool.motion(), !t.cut.peek().sounds);
     if (!t.cut.peek().sounds) return;
     review.checking.value = 'Listening to it…';
     const heard = await t.listenThrough();
-    if (heard)
-      review.checked.value = {
-        revision,
-        heard: true,
-        findings: [...findings, ...heard.filter((h) => !findings.some((f) => f.message === h.message))],
-      };
+    if (heard) tell(heard, true);
   } catch (e) {
     if (!(e instanceof Dropped)) throw e;
   } finally {
@@ -343,7 +344,7 @@ function Checks({ s }: PanelProps) {
         </button>
         <p class="hint">
           {!checked
-            ? 'Looks through every shot for people out of the picture, jumps over the line, black frames, titles too short to read and missing lines, then listens to the mix.'
+            ? 'Looks through every shot for people out of the picture, jumps over the line, black frames, titles too short to read and missing lines, watches everybody move, then listens to the mix.'
             : old
               ? 'The film was changed since.'
               : checked.findings.length || checking

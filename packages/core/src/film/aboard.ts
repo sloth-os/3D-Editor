@@ -337,8 +337,15 @@ export function aboardOf(desk: DeskScene, id: string, frame: number): string | n
   const { doc } = desk;
   const o = desk.objects.get(id);
   if (!o) return null;
-  for (const c of o.constraints)
-    if (isTie(c) && (desk.channel(id, influencePath(c.name), 0, frame) ?? 1) >= 0.5) return c.target;
+  for (const c of o.constraints) {
+    if (!isTie(c)) continue;
+    let held = desk.channel(id, influencePath(c.name), 0, frame);
+    if (held === null) {
+      const now = desk.frameState(frame).get<ObjectData>('object', id);
+      held = now?.constraints.find((x) => x.id === c.id)?.influence;
+    }
+    if ((held ?? c.influence) >= 0.5) return c.target;
+  }
   if (isActor(doc, id)) return null;
   const up: string[] = [];
   for (let x = o; x.parent && desk.objects.has(x.parent) && up.length < 64; x = desk.objects.get(x.parent)!)

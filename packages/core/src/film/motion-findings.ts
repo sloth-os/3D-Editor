@@ -35,6 +35,8 @@ const LIMITS = {
   /** Farther than this nobody's weight may slide (m): a stand under all of it, and a single foot beside another. */
   slide: 0.02,
   drag: 0.04,
+  /** Shorter than this (s) no foot is seen to slide. */
+  moment: 0.12,
   /** A sole that lies on the ground turns no farther than this in one go (degrees). */
   swivel: 40,
   /** Slower than this (m/s) a foot that is down stands; faster it is on its way. */
@@ -123,6 +125,13 @@ function swivel(a: FootAt, b: FootAt, size: number): number {
   return ((((v - u) * 180) / Math.PI + 540) % 360) - 180;
 }
 
+/** Whether a foot stays where it is at a frame, rather than being on its way. */
+function rests(spell: readonly SeenAt[], i: number, k: number, fps: number, size: number): boolean {
+  const at = (j: number): Vec3 => middle(spell[j].feet[k]);
+  const [a, b] = [Math.max(0, i - 1), Math.min(spell.length - 1, i + 1)];
+  return b > a && (length3(minus(at(b), at(a))) * fps) / (b - a) < 0.25 * size;
+}
+
 /** The feet of somebody in one spell of being seen. */
 function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
   const out: Fault[] = [];
@@ -134,7 +143,8 @@ function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
   // all the weight of somebody slides: no foot that is down stands still
   let run: { a: number; way: number; foot: number } | null = null;
   const end = (b: number): void => {
-    if (run && run.way > LIMITS.slide * size)
+    // (for a moment, as it touches down or leaves, a foot is on its way)
+    if (run && run.way > LIMITS.slide * size && (b - run.a + 1) / fps > LIMITS.moment)
       slides.push({ a: run.a, b, way: run.way, foot: run.foot, all: true });
     run = null;
   };
@@ -153,20 +163,23 @@ function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
     else run = { a: i, way: least, foot };
   }
   end(spell.length - 1);
-  // one foot is dragged while another stands
+  // one foot is dragged while another stands (how it touches down and leaves belongs to the step)
+  const edge = Math.max(1, Math.round((LIMITS.moment * fps) / 1.5));
   for (let k = 0; k < count; k++) {
     let a = -1;
-    let way = 0;
     for (let i = 1; i <= spell.length; i++) {
       const q = spell[i];
       const d = q && q.upright ? slip(spell[i - 1].feet[k], q.feet[k], size) : null;
       if (d !== null && d * fps < LIMITS.stands * size) {
-        if (a < 0) [a, way] = [i - 1, 0];
-        // (a slide of a moment at the ends belongs to the step)
-        else way += d;
+        if (a < 0) a = i - 1;
         continue;
       }
-      if (a >= 0 && way > LIMITS.drag * size && i - a > 4)
+      // (from where it came down, not the sum of its trembling)
+      let way = 0;
+      if (a >= 0)
+        for (let j = a + edge + 1; j < i - edge; j++)
+          way = Math.max(way, slip(spell[a + edge].feet[k], spell[j].feet[k], size) ?? 0);
+      if (way > LIMITS.drag * size)
         slides.push({ a, b: i - 1, way, foot: k, all: false });
       a = -1;
     }
@@ -214,15 +227,19 @@ function feetFaults(f: SeenFigure, spell: SeenAt[], fps: number): Fault[] {
       turn = 0;
     }
   }
+  // (a foot on its way brushes what lies there, and nobody stands on the feet of who sits)
+  const sinks = (s: SeenAt, i: number, k: number): boolean =>
+    s.upright && -s.feet[k].over > LIMITS.sink * size && rests(spell, i, k, fps, size);
   let sunk: { s: SeenAt; k: number } | null = null;
-  for (const s of spell)
+  spell.forEach((s, i) =>
     s.feet.forEach((x, k) => {
-      if (!sunk || x.over < sunk.s.feet[sunk.k].over) sunk = { s, k };
-    });
+      if (sinks(s, i, k) && (!sunk || x.over < sunk.s.feet[sunk.k].over)) sunk = { s, k };
+    }),
+  );
   const deep = sunk as { s: SeenAt; k: number } | null;
-  if (deep && -deep.s.feet[deep.k].over > LIMITS.sink * size) {
+  if (deep) {
     const { s, k } = deep;
-    const list = spell.filter((x) => -x.feet[k].over > LIMITS.sink * size);
+    const list = spell.filter((x, i) => sinks(x, i, k));
     out.push({
       code: 'foot_sinks',
       by: -s.feet[k].over,

@@ -930,8 +930,10 @@ on the project sees them, on a phone too.
 
 **Checks** looks through the film for what is missing or wrong (`film.check`): shots without a
 camera, words that stand too short, lines nobody speaks, people out of place. The worst come first.
-The time goes there; **Do it** opens the operator that helps, filled in. Then its sound is listened
-through as well: silence, clipping, voices the music covers.
+The time goes there; **Do it** does what helps. Then everybody is watched as they move, frame by
+frame: feet that slide, joints that snap, an arm in a body, people like statues. Last its sound is
+listened through: silence, clipping, voices the music covers. What is found so far stands there
+meanwhile.
 
 ### The overview
 

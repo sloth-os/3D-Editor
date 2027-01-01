@@ -254,7 +254,7 @@ export const FEELING_CLIPS: HumanClip[] = [
     ],
     footL: [
       { t: 0.46, z: 0, y: 0, heel: 0 },
-      { t: 0.63, z: 0, heel: 42 },
+      { t: 0.63, z: 0, y: 0, heel: 42 },
       { t: 0.84, z: 0.2, y: -0.05, heel: 48 },
       { t: 1.05, z: 0, y: 0.02, x: 0.05, heel: 22 },
       { t: 1.16, heel: 0 },
@@ -264,7 +264,7 @@ export const FEELING_CLIPS: HumanClip[] = [
     ],
     footR: [
       { t: 0.46, z: 0, y: 0, heel: 0 },
-      { t: 0.65, z: 0, heel: 42 },
+      { t: 0.65, z: 0, y: 0, heel: 42 },
       { t: 0.84, z: 0.23, y: -0.16, heel: 66 },
       { t: 1.07, z: 0, y: -0.02, x: 0.04, heel: 22 },
       { t: 1.18, heel: 0 },

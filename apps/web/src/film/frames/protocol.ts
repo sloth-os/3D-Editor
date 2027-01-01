@@ -27,6 +27,7 @@ export type FrameRequest = { id: number } & (
   | { type: 'picture'; wish: PictureWish }
   /** Looks through the film for what is missing or wrong: FilmFinding[]. */
   | { type: 'checks' }
+  | { type: 'motion' }
 );
 
 export type Picture =

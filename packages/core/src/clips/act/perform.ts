@@ -98,6 +98,37 @@ interface FootTracks {
   knee: Num;
 }
 
+/** A foot set down somewhere else between two seconds of a clip whose keys do not say that it is lifted. */
+interface Step {
+  a: number;
+  b: number;
+  /** How high it goes (leg lengths). */
+  up: number;
+}
+
+/** A step of less than this is none (leg lengths); the longest half of one (s). */
+const LEAST_STEP = 0.022;
+const HALF_STEP_S = 0.26;
+
+/** Where a foot goes flat over the ground from one key to the next: nobody drags it there, it steps. */
+function stepsOf(k: FootTracks, loop: number | null): Step[] {
+  const times = [...new Set([k.x, k.y, k.turn].flatMap((n) => n.map((x) => x.t)))].sort((a, b) => a - b);
+  if (loop !== null && times.length > 1) times.push(times[0] + loop);
+  const at = (n: Num, t: number): number => valueAt(n, t, loop, 0);
+  return times.slice(1).flatMap((b, i): Step[] => {
+    const a = times[i];
+    const way = Math.hypot(at(k.x, b) - at(k.x, a), at(k.y, b) - at(k.y, a));
+    const far = Math.max(way, 0.1 * Math.abs(rad(at(k.turn, b) - at(k.turn, a))));
+    if (far < LEAST_STEP || b - a < 0.05) return [];
+    for (let j = 0; j <= 4; j++) {
+      const t = a + ((b - a) * j) / 4;
+      const heel = at(k.heel, t);
+      if (Math.abs(at(k.z, t)) > 0.004 || heel > 40 || heel < -20) return [];
+    }
+    return [{ a, b, up: Math.min(0.07, 0.025 + 0.35 * far) }];
+  });
+}
+
 interface ArmTracks {
   at: Knot<ArmKey>[];
   bend: Num;
@@ -139,6 +170,7 @@ export class Performance {
   private readonly head: Record<'nod' | 'turn' | 'tilt' | 'poke', Num>;
   private readonly shoulders: Record<Side, Num>;
   private readonly feet: Record<Side, FootTracks>;
+  private readonly steps: Record<Side, Step[]> = { L: [], R: [] };
   private readonly arms: Record<Side, ArmTracks>;
   private readonly fingers: Record<Side, Knot<{ shape: HandShape; amount: number }>[]>;
   private readonly fingerCache = new Map<string, Record<string, Vec3>>();
@@ -198,6 +230,7 @@ export class Performance {
       knee: numbers(keys, 'knee'),
     });
     this.feet = { L: foot(clip.footL), R: foot(clip.footR) };
+    for (const S of SIDES) this.steps[S] = stepsOf(this.feet[S], this.loop);
     const arm = (keys: ArmKey[] | undefined): ArmTracks => ({
       // a hand that goes too far is worked out from the two places (armAim)
       at: (keys ?? [])
@@ -381,6 +414,19 @@ export class Performance {
     return at;
   }
 
+  /** A foot that steps at a second: the second its keys are read at, so that it steps briskly, and how high it is. */
+  private stepAt(S: Side, second: number): { t: number; up: number } | null {
+    const t = this.loop === null ? second : second - Math.floor(second / this.loop) * this.loop;
+    for (const { a, b, up } of this.steps[S])
+      for (const at of this.loop === null ? [t] : [t, t + this.loop]) {
+        if (at < a || at > b) continue;
+        const half = Math.min((b - a) / 2, HALF_STEP_S);
+        const u = clamp((at - (a + b) / 2 + half) / (2 * half), 0, 1);
+        return { t: a + (b - a) * u, up: up * Math.sin(Math.PI * u) };
+      }
+    return null;
+  }
+
   /** Where a foot is at a second: its ankle and the directions of foot and toes. */
   private footAt(S: Side, t: number) {
     const b = this.body;
@@ -388,10 +434,12 @@ export class Performance {
     const L = b.legLen;
     const s = sideSign(S);
     const hangs = this.hang ? clamp(this.num(this.sat, t), 0, 1) : 0;
-    const [x, y] = [this.num(k.x, t) * L, this.num(k.y, t) * L];
-    const z = this.num(k.z, t) * L + hangs * this.hang;
+    const step = hangs ? null : this.stepAt(S, t);
+    const on = step?.t ?? t;
+    const [x, y] = [this.num(k.x, on) * L, this.num(k.y, on) * L];
+    const z = (this.num(k.z, t) + (step?.up ?? 0)) * L + hangs * this.hang;
     const heel = this.num(k.heel, t) + 16 * hangs * Math.min(1, this.hang / (0.12 * L));
-    const yaw = rad(s * this.num(k.turn, t));
+    const yaw = rad(s * this.num(k.turn, on));
     const Rz = rotZ(yaw);
     const R = multiply4(Rz, rotEuler([rad(heel), 0, 0]));
     // the toes stay flat under a heel that lifts, and stretch once the back of the foot lies down

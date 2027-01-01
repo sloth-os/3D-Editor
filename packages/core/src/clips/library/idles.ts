@@ -78,8 +78,9 @@ export const IDLE_CLIPS: HumanClip[] = [
     footL: [{ t: 0, turn: 6 }],
     footR: [
       { t: 0.3, x: 0, y: 0, heel: 0, turn: 6, knee: 0, z: 0 },
-      { t: 0.8, x: 0.06, y: 0.07, turn: 24, knee: 6 },
-      { t: 3.9, x: 0.06, y: 0.07, turn: 24, knee: 6 },
+      { t: 0.55, z: 0.03 },
+      { t: 0.8, x: 0.06, y: 0.07, turn: 24, knee: 6, z: 0 },
+      { t: 3.9, x: 0.06, y: 0.07, turn: 24, knee: 6, z: 0 },
       { t: 4.15, z: 0.03 },
       { t: 4.4, x: 0, y: 0, turn: 6, knee: 0, z: 0 },
     ],

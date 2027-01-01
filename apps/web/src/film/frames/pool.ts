@@ -20,7 +20,7 @@ export interface FramePoolOptions {
 }
 
 interface Job {
-  work: { type: 'picture'; wish: PictureWish } | { type: 'checks' };
+  work: { type: 'picture'; wish: PictureWish } | { type: 'checks' } | { type: 'motion' };
   urgency: number;
   order: number;
   signal?: AbortSignal;
@@ -59,6 +59,11 @@ export class FramePool {
   /** What is missing or wrong in the film as it is (core `filmChecks`), found without holding up the page. */
   checks(signal?: AbortSignal): Promise<FilmFinding[]> {
     return this.ask({ type: 'checks' }, URGENCY.AHEAD, signal);
+  }
+
+  /** How the people of the film move (core `motionSteps`): all that only watching it would show. */
+  motion(signal?: AbortSignal): Promise<FilmFinding[]> {
+    return this.ask({ type: 'motion' }, URGENCY.AHEAD, signal);
   }
 
   private ask<T>(work: Job['work'], urgency: number, signal?: AbortSignal): Promise<T> {

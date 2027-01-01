@@ -132,10 +132,10 @@ export function moveAlongPath(
     face_path?: boolean;
     end_pose?: string;
   },
-): { frame_end: number; length_m: number } {
+): { frame_end: number; length_m: number; frame_settled: number } {
   const r = moveActor(doc, actorId, points, o);
   refreshAttached(doc, actorId);
-  return { frame_end: r.frame_end, length_m: r.length_m };
+  return { frame_end: r.frame_end, length_m: r.length_m, frame_settled: r.frame_settled };
 }
 
 /** Keys the actor turning on the spot to facing_deg, or towards `target`, ending at `frame` after turn_frames (default 8). */

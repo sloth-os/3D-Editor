@@ -26,7 +26,7 @@ import {
   type SolidCaster,
 } from '../sets/space';
 import { HUMANOID_KINDS, actorInfo, isActor, type ActorKind } from './characters';
-import { influencePath, isTie } from './aboard';
+import { clipsMove, influencePath, isTie } from './aboard';
 import { RIDE_PREFIX } from './characters/rig';
 import { collapsedBox, hiddenByScale, maybeCollapsed } from './hide';
 import { DESK_PROPS } from './props';
@@ -574,9 +574,10 @@ export class DeskScene {
           .filter((d) => !d.mute)
           .map((d) => `${d.target_type}:${d.target_id}`),
       );
-      // clips move what they play on as a driver does, and an object on twos holds its poses
+      // clips move what they play on as a driver does, and an object on twos holds its poses (hair and clothes that
+      // swing are read from a frame state, as all bones are)
       for (const o of this.objects.values()) {
-        const clips = Array.isArray(o.nla_tracks) && o.nla_tracks.length > 0;
+        const clips = clipsMove(this.doc, o);
         if (clips || (o.anim_step ?? 1) > 1) this.driven.add(`object:${o.id}`);
         const data = clips && o.data ? dataAnimType(o.type) : null;
         if (data) this.driven.add(`${data}:${o.data}`);

@@ -547,6 +547,11 @@ after a change to what comes before it. `film.perform` does all of it in this or
 | 4. Feet               | `anim.ground`                                                         | Any change to hips, legs or timing                              | `foot_slides`, `foot_sinks`, `foot_floats`                                |
 | 5. What swings        | `anim.follow_through`                                                 | Any change to what the body does, to timing, to the wind        | `swing_outdated`; mended by itself in the browser and in an exported film |
 
+`film.check {motion: true}` watches the result frame by frame and finds what the last column names
+for steps 3 to 5, and joints that snap, arms in bodies and people like statues besides
+([Checks](film-editing.md#checks)). Ask for it once the step before is done: each finding holds the
+call that mends it.
+
 ### Motion for props
 
 | Preset     | Movement                                                    | `amount` (default)        | `times` |

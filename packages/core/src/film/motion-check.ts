@@ -240,13 +240,15 @@ export class MotionReader {
           }),
       );
       if (here.length && space === undefined) space = desk.setSpace(frame);
-      here.forEach(({ f, world, large, size }, k) => {
-        if (!carriers.has(f.id)) {
-          const on = aboardOf(desk, f.id, frame);
+      here.forEach(({ f, world, large, size }) => {
+        const on = aboardOf(desk, f.id, frame);
+        let carrier = carriers.get(f.id) ?? null;
+        if ((carrier?.id ?? null) !== on) {
+          // who goes ashore stands on something else: nothing before that compares
+          before.delete(f.id);
           const start = on ? worlds.world(on) : null;
-          carriers.set(f.id, on && start ? { id: on, start } : null);
+          carriers.set(f.id, (carrier = on && start ? { id: on, start } : null));
         }
-        const carrier = carriers.get(f.id)!;
         const back = carrier
           ? multiply4(carrier.start, invert4(worlds.world(carrier.id) ?? carrier.start))
           : null;
@@ -295,7 +297,6 @@ export class MotionReader {
               });
             }
           }
-        void k;
         let seen = out.get(f.id);
         if (!seen)
           out.set(

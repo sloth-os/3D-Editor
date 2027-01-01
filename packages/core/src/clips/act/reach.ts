@@ -51,6 +51,7 @@ import {
   type ActBody,
   type ArmAim,
 } from './body';
+import { easeSnaps } from './ease';
 import { posedBody, type BodyPose } from './perform';
 
 /*
@@ -529,7 +530,7 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
     const most = Math.max(...goals.map((g) => g.w));
     for (const g of goals) strength.set(g.S, [...(strength.get(g.S) ?? []), g.w]);
     if (most <= 0) {
-      poses.push(pose);
+      poses.push({ rot: { ...pose.rot }, hips: pose.hips });
       continue;
     }
     // where to turn to: from where the hand would be to where it has to be, seen from the neck
@@ -650,6 +651,7 @@ export function reachContacts(doc: SceneDoc, f: Figure, o: ReachOptions): ReachR
     bones.push(...Object.keys(fingers.get(S) ?? {}));
   }
   const have = bones.filter((x) => b.parent.has(x));
+  easeSnaps(poses, 1 / doc.getScene().fps);
   const written = writePoses(doc, f, have, from, poses, {
     name: o.label ?? 'reach',
     strip: f.under.strips,
