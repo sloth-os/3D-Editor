@@ -6,9 +6,17 @@ import { moveActor } from '../desk/characters/locomotion';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
+import { readBy } from '../eval/reads';
 import { insertKeyframe } from '../anim/fcurve';
 import { curveValue, cutCurve, withKeysAt } from '../anim/keys';
-import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
+import {
+  bearingOf,
+  expressFace,
+  idleFace,
+  lipsyncStrip,
+  lipsyncText,
+  lookFace,
+} from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
 import { setStanceEvents, STANCE_LIMIT, stanceEvents, type StanceEvent } from '../clips/act/posture';
@@ -43,6 +51,9 @@ const SWAY = 0.3;
 const AT_ONCE_S = 0.6;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
+/** So far round (degrees from straight ahead) a head follows what goes behind somebody, and so long it takes to look away (frames at 24 fps). */
+const FOLLOWS_DEG = 125;
+const TURNS_BACK = 11;
 /** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
 const REACHES_S = 0.5;
 const COMES_UP_S = 0.55;
@@ -692,7 +703,13 @@ export class PerformWriter {
       const lets = a.to < times.end && (!next || next.from - a.to > 14 * k);
       const first = a.from <= begins + 1;
       const from = first ? Math.min(a.from, p.frame ?? span.from) - Math.round(LOOKED * k) : a.from;
-      this.tried(p, a, () => this.look(p, a, from, lets ? Math.max(a.to, a.from + 4) : null, first));
+      const to = lets ? Math.max(a.to, a.from + 4) : null;
+      const until = to ?? Math.min(next?.from ?? times.end, times.end);
+      this.tried(p, a, () => {
+        this.glances(p, a, from, until).forEach(([f, t], n) =>
+          this.look(p, a, f, t < until ? t : to, first && !n),
+        );
+      });
     });
     if (!p.face) return;
     steadyHead(doc, p.actor, held);
@@ -721,6 +738,42 @@ export class PerformWriter {
           else lipsyncText(doc, p.actor, a.text, a.from, { seconds: (a.to - a.from) / times.fps });
         });
     idleFace(doc, p.actor, { from: p.frame ?? span.from, to: span.to, sway: SWAY });
+  }
+
+  /**
+   * The times of a look at which a head can follow it. What passes behind somebody's back they lose on one side and
+   * find again on the other: a head that stayed on it would be round the other way from one frame to the next.
+   */
+  private glances(p: Performer, a: ActOfType<'LOOK'>, from: number, until: number): [number, number][] {
+    const { doc, k } = this;
+    const to = a.target;
+    const id = to.type === 'WHO' ? roleActor(doc, to.who) : to.type === 'OBJECT' ? to.id : null;
+    // (a place on something that goes along is before them as they sit there)
+    if (to.type === 'POINT' ? p.aboard : !id) return [[from, until]];
+    const bones = id ? doc.getArmature(doc.getObject(id)?.data ?? '')?.bones : undefined;
+    const head = bones?.some((b) => b.name === 'head') ? { bone: 'head' } : {};
+    const target = to.type === 'POINT' ? { at: to.at } : { id: id!, ...head };
+    const within = readBy(doc, id ? [p.actor, id] : [p.actor]);
+    const step = Math.max(1, Math.round(3 * k));
+    const ways: { f: number; way: number }[] = [];
+    for (let f = Math.max(from, this.span.from); f <= until; f += step) {
+      const way = bearingOf(new FrameState(doc, f, null, { within }), p.actor, target);
+      if (way !== null) ways.push({ f, way });
+    }
+    const out: [number, number][] = [];
+    let begin = from;
+    for (let i = 1; i < ways.length; i++) {
+      if (Math.abs(ways[i].way - ways[i - 1].way) < 180) continue;
+      let [lost, found] = [i - 1, i];
+      while (lost > 0 && Math.abs(ways[lost].way) > FOLLOWS_DEG) lost--;
+      while (found < ways.length && Math.abs(ways[found].way) > FOLLOWS_DEG) found++;
+      const ends = Math.min(ways[lost].f, ways[i].f - Math.round(TURNS_BACK * k));
+      if (ends - begin >= TURNS_BACK * k) out.push([begin, ends]);
+      begin = ways[found]?.f ?? Infinity;
+      i = Math.max(i, found);
+    }
+    if (until - begin >= TURNS_BACK * k || !ways.length) out.push([begin, until]);
+    return out;
   }
 
   private look(p: Performer, a: ActOfType<'LOOK'>, from: number, to: number | null, already: boolean): void {

@@ -12,7 +12,7 @@ import { FrameState } from '../eval/frame-state';
 import { swarmLamp, swarmOf } from '../fx/swarm';
 import { filmPictureAt, filmTimeline, stripLength, stripStart } from '../film/timeline';
 import { invert4 } from '../math/mat4';
-import type { Vec3 } from '../math/types';
+import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import { OperatorError } from '../operators/context';
 import { shakeModifiers } from '../clips/shake';
@@ -462,22 +462,27 @@ function turnEyes(
   w.commit(doc);
 }
 
-/** How far round from straight ahead of the chest a place lies (degrees), seen from the head at a frame. */
-function wayRound(
-  doc: SceneDoc,
+/**
+ * How far round from straight ahead of the chest something lies (degrees, one side positive), seen from the head;
+ * null where a body has no such bones.
+ */
+export function bearingOf(
+  fs: FrameState,
   actor: string,
-  target: { id: string; bone?: string },
-  frame: number,
-): number {
-  const fs = new FrameState(doc, frame);
+  target: { id: string; bone?: string } | { at: Readonly<Vec3> },
+): number | null {
+  const place = (m: Readonly<Mat4> | null | undefined): Vec3 | null => (m ? [m[12], m[13], m[14]] : null);
   const [chest, head] = ['chest', 'head'].map((b) => fs.boneMatrix(actor, b)?.matrix);
-  const at = (target.bone && fs.boneMatrix(target.id, target.bone)?.matrix) || fs.world(target.id);
-  if (!chest || !head || !at) return 0;
+  const at =
+    'at' in target
+      ? target.at
+      : place((target.bone && fs.boneMatrix(target.id, target.bone)?.matrix) || fs.world(target.id));
+  if (!chest || !head || !at) return null;
   const inv = invert4(chest);
-  const [h, p] = [head, at].map((m) => transformPoint3(inv, [m[12], m[13], m[14]]));
+  const [h, p] = [place(head)!, at].map((x) => transformPoint3(inv, x));
   // (a chest bone looks along its Z)
   const [x, z] = [p[0] - h[0], p[2] - h[2]];
-  return Math.hypot(x, z) < 1e-3 ? 0 : Math.abs(Math.atan2(x, z)) / DEG;
+  return Math.hypot(x, z) < 1e-3 ? 0 : Math.atan2(x, z) / DEG;
 }
 
 /** Has a character look at something: the eyes jump there, the head follows, the lids go with the eyes. */
@@ -535,7 +540,7 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
           `'${whole.name}' has no lamp for the eyes to follow: they rest where it was made (fx.swarm {lamps: 1})`,
         );
     }
-    const round = target && head ? wayRound(doc, meta.id, target, o.from) : 0;
+    const round = target && head ? Math.abs(bearingOf(new FrameState(doc, o.from), meta.id, target) ?? 0) : 0;
     if (round > FACE_TURNS + EYE_TURNS)
       warnings.push(
         `That is ${Math.round(round)}° round from where ${meta.name}'s chest points at frame ${o.from}: the face ` +
