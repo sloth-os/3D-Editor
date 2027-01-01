@@ -144,7 +144,7 @@ function turnOnto(a: Readonly<Vec3>, b: Readonly<Vec3>, x: Readonly<Vec3>): Vec3
 
 // ------------------------------------------------------------------ bodies
 
-interface Capsule {
+export interface BodyCapsule {
   bone: string;
   a: Vec3;
   b: Vec3;
@@ -154,9 +154,9 @@ interface Capsule {
 }
 
 /** What of a figure's body chains bump into, in the frames of its bones. */
-interface Body {
+export interface FigureBody {
   /** A capsule for each thick bone. */
-  caps: Capsule[];
+  caps: BodyCapsule[];
   /** By the bones of feet and hips: the outermost points of what is on them, which tell where the ground is. */
   low: Map<string, Vec3[]>;
   /** How tall it is as built (m). */
@@ -165,12 +165,12 @@ interface Body {
   thighs: string[];
 }
 
-const NO_BODY: Body = { caps: [], low: new Map(), height: 1, thighs: [] };
-const TRUNK = /^(?:hips|spine|chest|upper_chest)/;
+const NO_BODY: FigureBody = { caps: [], low: new Map(), height: 1, thighs: [] };
+export const TRUNK_BONES = /^(?:hips|spine|chest|upper_chest)/;
 const FINE = /^(?:hand|thumb|index|middle|ring|pinky|finger|toe|foot)/;
 
 /** So much thicker than the body are the clothes on a trunk. */
-const CLOTHES = 1.3;
+export const CLOTHES_OVER = 1.3;
 
 /** The middle of some values and how far they go to both sides of it, but for the outermost few. */
 function spread(values: number[]): { middle: number; r: number } {
@@ -180,14 +180,14 @@ function spread(values: number[]): { middle: number; r: number } {
   return { middle: (a + b) / 2, r: (b - a) / 2 };
 }
 
-function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlySet<string>): Body {
+export function figureBody(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlySet<string>): FigureBody {
   if (o.custom_props?.[DESK_PROPS.role] !== 'actor') return NO_BODY;
   const rest = restMatrices(arm.bones);
   const meta = requireActor(doc, o.id);
   const points = new Map<string, number[]>();
   for (const s of partSurfaces(blueprintOf(meta)))
     points.set(s.bone, [...(points.get(s.bone) ?? []), ...s.pos]);
-  const caps: Capsule[] = [];
+  const caps: BodyCapsule[] = [];
   const low = new Map<string, Vec3[]>();
   let [bottom, top] = [Infinity, -Infinity];
   for (const p of points.values())
@@ -216,11 +216,11 @@ function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlyS
     if (FINE.test(bone)) continue;
     const lo = Math.min(...q.map((v) => v[1]));
     const hi = Math.max(...q.map((v) => v[1]));
-    if (TRUNK.test(bone)) {
+    if (TRUNK_BONES.test(bone)) {
       // a trunk is wider than deep, and what hangs beside it lies on the clothes: they never come closer than drawn
       const x = spread(q.map((v) => v[0]));
       const z = spread(q.map((v) => v[2]));
-      const r = z.r * CLOTHES;
+      const r = z.r * CLOTHES_OVER;
       // (the pieces of a trunk reach into each other: between two round ends there would be a gap)
       const end = Math.min(0.3 * r, (hi - lo) / 2);
       const at = (y: number): Vec3 => [x.middle, y, z.middle];
@@ -238,12 +238,37 @@ function bodyOf(doc: SceneDoc, o: ObjectData, arm: ArmatureData, skip: ReadonlyS
     });
   }
   // what both an arm and the trunk push against stays out of the trunk
-  caps.sort((x, y) => Number(TRUNK.test(x.bone)) - Number(TRUNK.test(y.bone)));
+  caps.sort((x, y) => Number(TRUNK_BONES.test(x.bone)) - Number(TRUNK_BONES.test(y.bone)));
   const thighs = isHumanoidKind(meta.kind) ? ['thigh.L', 'thigh.R'].filter((b) => rest.has(b)) : [];
   return { caps, low, height, thighs };
 }
 
 // ------------------------------------------------------------------ the movement, read beforehand
+
+const DOWN: Vec3 = [0, 0, -1];
+
+/** A capsule where a pose has it, in the world. */
+export interface PlacedCapsule {
+  bone: string;
+  a: Vec3;
+  b: Vec3;
+  r: number;
+  k: number;
+  /** The X axis of its bone. */
+  side: Vec3;
+}
+
+export function placeCapsule(c: BodyCapsule, m: Readonly<Mat4>, size: number): PlacedCapsule {
+  const side = c.k < 1 ? normalize3([m[0], m[1], m[2]]) : DOWN;
+  return {
+    bone: c.bone,
+    a: transformPoint3(m, c.a),
+    b: transformPoint3(m, c.b),
+    r: c.r * size,
+    k: c.k,
+    side,
+  };
+}
 
 /** One figure at one frame. */
 interface Posed {
@@ -252,7 +277,7 @@ interface Posed {
   /** The world matrices of what the chains hang on. */
   over: Mat4[];
   /** The capsules of its body: both ends and the radius, in the world. */
-  caps: { bone: string; a: Vec3; b: Vec3; r: number; k: number; side: Vec3 }[];
+  caps: PlacedCapsule[];
   /** How high the ground is under it, and the seat it sits on with the middle of it and how far it reaches. */
   floor: number;
   seat: { z: number; x: number; y: number; r: number } | null;
@@ -266,7 +291,7 @@ interface Posed {
 
 interface Solver {
   figure: FollowFigure;
-  body: Body;
+  body: FigureBody;
   /** The chains' bones, each after what it hangs on. */
   bones: { name: string; chain: number; i: number; length: number; down: Vec3; set: Mat4; parent: string }[];
   /** Places among `bones` by name. */
@@ -294,18 +319,7 @@ function read(fs: FrameState, s: Solver, wind: (p: Readonly<Vec3>) => Vec3): Pos
   };
   const over = s.bones.map((b) => of(b.parent));
   const link = s.bones.map((b, k) => (b.i ? multiply4(invert4(over[k]), of(b.name)) : of(b.name)));
-  const caps = s.body.caps.map((c) => {
-    const m = of(c.bone);
-    const side = c.k < 1 ? normalize3([m[0], m[1], m[2]]) : DOWN;
-    return {
-      bone: c.bone,
-      a: transformPoint3(m, c.a),
-      b: transformPoint3(m, c.b),
-      r: c.r * size,
-      k: c.k,
-      side,
-    };
-  });
+  const caps = s.body.caps.map((c) => placeCapsule(c, of(c.bone), size));
   let floor = -Infinity;
   for (const [bone, points] of s.body.low)
     for (const p of points) {
@@ -339,7 +353,7 @@ const mixMat = (a: Readonly<Mat4>, b: Readonly<Mat4>, u: number): Mat4 => {
   return out;
 };
 /** Where on a capsule's axis a place is closest to, as a share of it. */
-const closest = (c: Posed['caps'][number], x: number, y: number, z: number): number => {
+const closest = (c: PlacedCapsule, x: number, y: number, z: number): number => {
   const [ax, ay, az] = c.a;
   const dx = c.b[0] - ax;
   const dy = c.b[1] - ay;
@@ -348,7 +362,7 @@ const closest = (c: Posed['caps'][number], x: number, y: number, z: number): num
   return t < 0 ? 0 : t > 1 ? 1 : t;
 };
 /** How far a place is from a capsule's axis; towards its wide sides less by as much as it is wider than deep. */
-const farFrom = (c: Posed['caps'][number], x: number, y: number, z: number): number => {
+export const farFromCapsule = (c: PlacedCapsule, x: number, y: number, z: number): number => {
   const t = closest(c, x, y, z);
   const dx = x - mix(c.a[0], c.b[0], t);
   const dy = y - mix(c.a[1], c.b[1], t);
@@ -359,7 +373,7 @@ const farFrom = (c: Posed['caps'][number], x: number, y: number, z: number): num
   return Math.sqrt(Math.max(0, far - w * w * (1 - c.k * c.k)));
 };
 /** How far a place at `off` from a capsule's axis has to go along `n` to come as far out as `r`. */
-function outOf(c: Posed['caps'][number], off: Readonly<Vec3>, n: Readonly<Vec3>, r: number): number {
+function outOf(c: PlacedCapsule, off: Readonly<Vec3>, n: Readonly<Vec3>, r: number): number {
   const q = 1 - c.k * c.k;
   const [ow, nw] = [dot3(off, c.side), dot3(n, c.side)];
   const a = 1 - nw * nw * q;
@@ -373,7 +387,6 @@ const mixVec = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   mix(a[1], b[1], u),
   mix(a[2], b[2], u),
 ];
-const DOWN: Vec3 = [0, 0, -1];
 /** What is pressed against a body keeps so much of its speed at every step. */
 const GRIP = 0.9;
 /** Bones longer than this share of the body are kept out of it in their middle too. */
@@ -423,14 +436,7 @@ class Springs {
   }
 
   /** One step on, to a share `u` of the way from pose `a` to pose `b`; `shift` moves both. */
-  step(
-    a: Posed,
-    b: Posed,
-    u: number,
-    time: number,
-    near: readonly Posed['caps'][number][],
-    shift: Readonly<Vec3>,
-  ) {
+  step(a: Posed, b: Posed, u: number, time: number, near: readonly PlacedCapsule[], shift: Readonly<Vec3>) {
     const { bones, place, body } = this.s;
     const dt = this.dt;
     const caps = a.caps.map((c, i) => ({
@@ -510,18 +516,18 @@ class Springs {
         if (away > 0) v = vsub(v, vscale(way, away));
       };
       bend(spring.limit);
-      const bump = (c: Posed['caps'][number], part: number): void => {
+      const bump = (c: PlacedCapsule, part: number): void => {
         const qx = head[0] + dir[0] * L * part;
         const qy = head[1] + dir[1] * L * part;
         const qz = head[2] + dir[2] * L * part;
-        const far = farFrom(c, qx, qy, qz);
+        const far = farFromCapsule(c, qx, qy, qz);
         if (far >= c.r || far <= 1e-9) return;
         const t = closest(c, qx, qy, qz);
         const c0 = mixVec(c.a, c.b, t);
         const off: Vec3 = [qx - c0[0], qy - c0[1], qz - c0[2]];
         // a chain that the pose has lying in the body stays as deep as it is
         const plain = transformPoint3(posed[n], [0, bone.length * part, 0]);
-        const r = Math.min(c.r, 0.98 * farFrom(c, plain[0], plain[1], plain[2]));
+        const r = Math.min(c.r, 0.98 * farFromCapsule(c, plain[0], plain[1], plain[2]));
         if (far >= r) return;
         // out on the side it is drawn on: what is pressed against a chest does not slip round it
         const tp = closest(c, plain[0], plain[1], plain[2]);
@@ -706,7 +712,7 @@ function solverOf(doc: SceneDoc, figure: FollowFigure, collide: boolean): Solver
   );
   return {
     figure,
-    body: collide ? bodyOf(doc, object, arm, names) : NO_BODY,
+    body: collide ? figureBody(doc, object, arm, names) : NO_BODY,
     bones,
     place: new Map(bones.map((b, i) => [b.name, i])),
     anchor: rest.has('chest') ? 'chest' : (bones[0]?.parent ?? ''),

@@ -14,6 +14,7 @@ import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import type { FilmHeardCode } from './listen';
+import { motionSteps, type FilmMotionCode } from './motion-findings';
 import type { FilmSeenCode } from './seen';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
 import { outdatedActing, scenesWithoutActing } from './perform';
@@ -98,7 +99,7 @@ const SHORT_FILM_S = 6;
 
 export interface FilmFinding {
   /** Those of listening to the film and of looking at its pictures come from listen.ts and seen.ts. */
-  code: FilmIssueCode | DeskIssueCode | FilmHeardCode | FilmSeenCode;
+  code: FilmIssueCode | DeskIssueCode | FilmHeardCode | FilmSeenCode | FilmMotionCode;
   severity: FilmSeverity;
   /** Ids; null when it is about something else. */
   shot: string | null;
@@ -176,6 +177,8 @@ export interface FilmCheckOptions {
   scenes?: readonly string[];
   /** Whether the desk looks through the cameras too (it reads the scene at every shot). */
   desk?: boolean;
+  /** Whether everybody is watched frame by frame too: feet, joints, arms, stillness (motion-findings.ts). */
+  motion?: boolean;
   breakdown?: ScriptBreakdown;
 }
 
@@ -213,6 +216,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     checkDesk();
     checkSwings();
   }
+  if (o.motion) out.push(...runThrough(motionSteps(doc, { scenes: o.scenes, shots: o.shots })));
   checkStrips();
   checkWhole();
 
