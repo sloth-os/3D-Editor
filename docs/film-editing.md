@@ -817,10 +817,34 @@ it is not seen there.
 
 ### Trimming and splitting shots
 
-| Operator          | Parameters                                         | What it does                                                                  |
-| ----------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `film.trim`       | `shot`, `start_by`, `end_by` (film frames), `mode` | Moves the ends of a shot; the action and the camera moves stay where they are |
-| `film.shot_split` | `frame` (film frame), `name`                       | Cuts the shot there in two, which play on as if there were no cut             |
+| Operator          | Parameters                                                                       | What it does                                                                  |
+| ----------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `film.trim`       | `shot`, `start_by`, `end_by` (film frames), `mode`                               | Moves the ends of a shot; the action and the camera moves stay where they are |
+| `film.shot_split` | `frame` (film frame), or `on` (words), or `shot` with `time` (s into it); `name` | Cuts the shot there in two, which play on as if there were no cut             |
+
+**Cutting to the listener.** The line goes on, and the picture shows whom it is said to. Cut the
+shot at the word where the other face is to be seen, and again at the word where one goes back; then
+put the camera of the middle part before the one who listens:
+
+```json
+[
+  { "op": "film.shot_split", "params": { "on": "And every summer", "name": "1-030 listens" } },
+  { "op": "film.shot_split", "params": { "on": "with my own hand", "name": "1-030 goes on" } },
+  {
+    "op": "film.camera",
+    "params": { "shot": "1-030 listens", "who": "Mila", "framing": "close_up", "side_deg": 20 }
+  }
+]
+```
+
+The middle part gets a camera of its own; the parts beside it keep theirs. The sound lies over the
+cuts and stays as it is, and each part knows the words that are heard in it, so subtitles and acting
+stay right. `on` finds words that are heard, or a sentence of the action (`"lays the key"`); when
+several shots have them, `shot` says which.
+
+**Hearing somebody before one sees them, or after.** `film.trim {shot, end_by: -14, mode: "ROLL"}`
+cuts to the next shot 14 frames earlier, and the line goes on under it. With `start_by: 14` on the
+shot of the answer one hears her say it first and sees her then.
 
 A trim is one of three kinds. `RIPPLE`: the shot gets longer or shorter, and what follows moves
 along. `ROLL`: only the cut moves, and the neighbour gives or takes the frames. `SLIP`: the shot
@@ -1170,6 +1194,9 @@ that is gone too fast. `continuity: false` leaves out the desk's checks, which r
 every shot. `checkReport(doc, findings)` counts findings and gives each the name of its shot, its
 timecode and a line of text, as the operator answers them.
 
+No finding holds anything up: a film is exported and published as it is, errors and all. What is
+meant to be as it is can be [accepted](#findings-that-are-meant-so); then no check tells it again.
+
 | Code                     | Severity | Found when                                                                       |
 | ------------------------ | -------- | -------------------------------------------------------------------------------- |
 | `no_script`              | info     | The film has shots but no script                                                 |
@@ -1200,7 +1227,7 @@ timecode and a line of text, as the operator answers them.
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |
 | `shot_too_short`         | warning  | A shot is over before an eye has read it (by its size and what is in it)         |
 | `shot_too_long`          | warning  | A shot is much longer than what happens in it                                    |
-| `line_cut_off`           | warning  | A shot ends before the line in it is said                                        |
+| `line_cut_off`           | warning  | A line is not said when its shot ends, and does not go on under the next one     |
 | `same_framing`           | warning  | Two planned shots after another show the same people from the same side and size |
 | `transition_too_long`    | warning  | A transition does not fit its shots and is shortened, or does not show           |
 | `transition_no_handles`  | info     | A transition holds a frame, because no free frames lie beside the shot           |

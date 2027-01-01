@@ -181,6 +181,7 @@ const BY_OPERATOR: Readonly<Record<string, RefKind | null>> = {
   'armature.chain_add.parent': 'bone',
   'collection.create.parent': 'collection',
   'film.camera_mark.on': null,
+  'film.shot_split.on': null,
   'film.scene.number': 'scene',
   'film.stage.who': 'role',
   'film.role.name': 'role',

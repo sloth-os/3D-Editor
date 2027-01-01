@@ -70,8 +70,9 @@ film has the rate of its scene, on which every key and every sound lies.
 | `reuse`           | on                          | Take [kept pictures](#pictures-that-are-kept); off: draw all of them again                                                |
 | `label`           |                             | A name for the export                                                                                                     |
 
-In a size of another shape than the film's, the picture is drawn for that size: the cameras see more
-or less at the sides, nothing is squeezed. What `film.aspect` covers is covered there too.
+In a size of another shape than the film's, the picture is drawn for that size, and nothing is
+squeezed: a flatter picture shows less above and below, a square one more, an upright one more above
+and below and less at the sides. What `film.aspect` covers is covered there too.
 
 `quality` decides how finely edges are drawn (rails, hair, rain: the samples every pixel is made of)
 and how fine the shadows are; a draft has no motion blur either. A picture is made of 33 million
@@ -174,6 +175,26 @@ and aperture where it blurs (`focus_m`, `f_stop`), and which part of a frame the
 (`shutter`, 0 without motion blur; `motion_shutter` for `MOTION`). The header of every file has the
 same for programs that read it: `pinholeFocalLength`, `focus`, `aperture`, `shutterAngle`,
 `framesPerSecond`, `chromaticities`, and the camera's matrices `worldToCamera` and `worldToNDC`.
+
+### For a festival or a cinema
+
+Every festival has a sheet that says what it takes. Read it before the film is made: an export
+cannot change the picture rate, and a picture of another shape wants cameras that were placed for
+it. What is chosen from is mostly a file like the MP4; what is shown is mostly a package for the
+projector (DCP), which a laboratory, or the festival, makes from a master.
+
+| What they ask for           | What to do                                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24 pictures a second        | New projects have it. Another rate is set before the first key is                                                                                                                                                               |
+| Flat (1.85) or Scope (2.39) | Set the size at the beginning, and cameras are placed for it: `set_scene_settings` with `resolution_x` 1998 and `resolution_y` 1080, or 2048 and 858. Later the export takes them as `width` and `height`                       |
+| A master                    | `codec: "prores"`: 422 HQ, with the mix as 24-bit PCM at 48 kHz                                                                                                                                                                 |
+| A sound for a large room    | `sound.mix_settings {"loudness": -27, "peak": -3}`, or what their sheet says. The -16 LUFS a film begins with are for the web, and too loud there                                                                               |
+| Sound in 5.1                | A studio mixes it: give them `files: ["stems"]`, a file each for voices, music, effects and rooms                                                                                                                               |
+| Subtitles of their own      | `subtitles: "FILES"` leaves the picture free of them                                                                                                                                                                            |
+| Another language            | Keep it as another cut (`film.cut_save {"name": "Français"}`, `film.cut_use`). `film.export_text {"what": "SRT"}` gives the text to be translated, and `film.import_text {"what": "SUBTITLES", "text": …}` lays the translation |
+
+What the editor does not make: the DCP itself, a mix for more than two loudspeakers, and subtitles
+as a file for projectors.
 
 ## Pictures that are kept
 

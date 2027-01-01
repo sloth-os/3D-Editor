@@ -140,7 +140,7 @@ export function cueInShot(
 }
 
 /** What is said and done in a shot, for somebody who asked for words that are not. */
-function wordsOfShot(s: FilmShot): string {
+export function wordsOfShot(s: FilmShot): string {
   const { plan } = s.film;
   const list = [...(plan?.lines ?? []), ...(plan?.beats ?? [])].map((x) => `“${x.text}”`);
   return list.length

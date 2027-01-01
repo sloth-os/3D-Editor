@@ -108,6 +108,7 @@ describe('the form of an operator', () => {
     expect(kind('film.camera_mark', 'mark')).toBeNull();
     // and the words of a line are none
     expect(kind('film.camera_mark', 'on')).toBeNull();
+    expect(kind('film.shot_split', 'on')).toBeNull();
     const of = (op: string, key: string, values = {}) =>
       refChoices(kind(op, key, values)!, key, { doc: s.doc, op, values });
     expect(of('film.trim', 'shot').map((c) => c.label)).toEqual(['1 · She waits']);

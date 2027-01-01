@@ -150,6 +150,65 @@ describe('film.shot_split', () => {
     expect(filmTimeline(doc).length).toBe(length);
   });
 
+  it('cuts so many seconds into a shot, as the film counts them', () => {
+    const { doc, ok, no } = cut();
+    ok('film.shot', { shot: 'A', speed: 0.5 });
+    // (A lasts four seconds now, B begins at frame 96)
+    ok('film.shot_split', { shot: 'A', time: 1.5 });
+    ok('film.shot_split', { shot: 'B', time: 0.5, name: 'B on' });
+    expect(filmOf(doc).slice(0, 4)).toEqual([
+      [0, 36],
+      [36, 60],
+      [96, 12],
+      [108, 36],
+    ]);
+    expect(sceneOf(doc)[1]).toEqual([19, 48]);
+    expect(no('film.shot_split', { shot: 'C', time: 2 })).toBe('Shot C lasts 2.00 s: cut it before that');
+    expect(no('film.shot_split', { time: 1 })).toMatch(/say which one with shot/);
+    expect(no('film.shot_split', { shot: 'C', frame: 20 })).toBe(
+      'Film frame 20 is not in shot C, which has 144 to 191',
+    );
+    expect(no('film.shot_split', {})).toMatch(/^Say in one way where the shot is cut/);
+    expect(no('film.shot_split', { frame: 20, on: 'rain' })).toMatch(/^Say in one way/);
+    ok('desk.shot_update', { shot: 'C', enabled: false });
+    expect(no('film.shot_split', { shot: 'C', time: 1 })).toMatch(/switched off/);
+  });
+
+  it('cuts at words: where they are heard, or where something is done', () => {
+    const { doc, ok, no } = cut();
+    const [a, b, c] = getShots(doc).map((s) => s.id);
+    // the line begins a quarter of a second into B and is as long as it is spoken
+    const line = 'Here we are. And now it rains.';
+    const { strip, sound } = ok('sound.speak', { voice: 'GIRL', text: line, shot: 'B', frame: 6 });
+    const { speech, duration } = doc.getSound(sound)!;
+    const from = startOf(doc, strip) + speech!.words.find((w) => w.text === 'And')!.start * FPS;
+    const plan = (text: string, more: Partial<ShotPlan> = {}): ShotPlan => ({
+      ...{ purpose: 'SINGLE', who: ['ANNA'], what: '', text, lines: [] },
+      beats: [{ beat: 1, text, frame: 24, length: 20 }],
+      ...more,
+    });
+    const heard = { line: 1, speaker: 'ANNA', frame: 6, length: duration * FPS, skip: 0, text: line };
+    for (const id of [a, c]) doc.updateShotFilm(id, { plan: plan('Anna looks up.') });
+    doc.updateShotFilm(b, { plan: plan('She waits.', { lines: [heard] }) });
+
+    ok('film.shot_split', { on: 'and now', name: 'B rain' });
+    const film = filmTimeline(doc).shots;
+    expect(film.map((s) => s.shot.name)).toEqual(['A', 'B', 'B rain', 'C']);
+    expect(Math.abs(film[2].start - from)).toBeLessThanOrEqual(0.5);
+    // and each half knows its words, so the next cut finds them in one shot only
+    expect(no('film.shot_split', { shot: 'B', on: 'it rains' })).toMatch(
+      /^Nobody says or does “it rains” in shot B; there is /,
+    );
+
+    // something done: in two shots, so it wants the name of one
+    expect(no('film.shot_split', { on: 'looks up' })).toBe(
+      '“looks up” comes in shots A, C: say which one with shot',
+    );
+    ok('film.shot_split', { shot: 'C', on: 'looks up' });
+    expect(filmTimeline(doc).shots.map((s) => s.shot.name)).toEqual(['A', 'B', 'B rain', 'C', 'C (2)']);
+    expect(no('film.shot_split', { on: 'thunder' })).toMatch(/^Nobody says or does “thunder” in the film/);
+  });
+
   describe('of what the script has in it', () => {
     /** Shot B has the sentence and the line of its plan; `at`: the scene frames after which it is parted. */
     function halves(at: number, line: { frame: number; length: number; text: string }, skip = 0) {
