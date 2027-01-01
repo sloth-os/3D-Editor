@@ -112,7 +112,13 @@ for (const [title, viewport] of [
       const errors: string[] = [];
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
       await start(page);
-      // (from near by: the middle of the viewport, which Adjust Last Operation leaves free, is all cube)
+      // snow on the dark top of a cube; an operator without choices, after which no panel lies over the picture
+      const dark = async () => {
+        const base_color = [0.05, 0.12, 0.08, 1];
+        expect((await run(page, 'material.update', { material: 'Material', base_color })).ok).toBe(true);
+        await expect(page.getByTestId('redo-panel')).toHaveCount(0);
+      };
+      await dark();
       await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
       if (narrow(page)) await page.getByTestId('bottom-tab-properties').click();
       await page.getByTestId('prop-tab-world').click();
@@ -120,6 +126,7 @@ for (const [title, viewport] of [
       await expect(snow).toHaveText('0');
       const bare = await viewportCentre(page);
       await run(page, 'world.ground_set', { snow: 1 });
+      await dark();
       await expect(snow).toHaveText('1');
       await expect
         .poll(async () => changedFraction(bare, await viewportCentre(page), undefined, 20), {
@@ -128,6 +135,7 @@ for (const [title, viewport] of [
         .toBeGreaterThan(0.01);
       await fits(page, 'prop-content-world');
       await run(page, 'world.ground_set', { remove: true });
+      await dark();
       await expect
         .poll(async () => changedFraction(bare, await viewportCentre(page), undefined, 20), {
           timeout: 60_000,
