@@ -5,10 +5,12 @@ import {
   FMODIFIER_TYPE_INFO,
   ParticleSettingsSchema,
   ROOT_COLLECTION_ID,
+  broughtRoot,
   driverProblems,
   fcurveKey,
   getModifierDef,
   getPathValue,
+  originOf,
   parseDataPath,
   readChannel,
   safeJsonSchema,
@@ -20,7 +22,9 @@ import {
   type FCurve,
   type FModifierData,
   type ObjectData,
+  type ThingOrigin,
 } from '@3d-editor/core';
+import { libraryModule, useLibrary } from '../../library/hook';
 import { shownFrame } from '../../editor/shown-frame';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
@@ -247,6 +251,18 @@ function customPropsNow(s: ProjectSession, id: string, key: string): ObjectData[
   return now && Object.hasOwn(now, key) ? now : null;
 }
 
+/** Where what the object belongs to was brought in from (library/LibraryRow.tsx); nothing for what was made here. */
+function LibraryOrigin({ s, id }: { s: ProjectSession; id: string }) {
+  const root = broughtRoot(s.doc, id);
+  const origin = originOf(s.doc.getObject(root));
+  return origin && <LibraryOriginRow key={root} s={s} root={root} origin={origin} />;
+}
+
+function LibraryOriginRow(p: { s: ProjectSession; root: string; origin: ThingOrigin }) {
+  const library = useLibrary();
+  return library && <library.LibraryRow {...p} />;
+}
+
 export function ObjectTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
   const objects = s.doc.listObjects().filter((x) => x.id !== o.id && !s.doc.isAncestor(o.id, x.id));
   const collections = s.doc.listCollections();
@@ -271,6 +287,7 @@ export function ObjectTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
             }
           />
         </Row>
+        {libraryModule.load && <LibraryOrigin s={s} id={o.id} />}
       </Panel>
       <Panel title="Transform">
         <TransformFields s={s} o={o} />

@@ -5,8 +5,8 @@ into another project: people and creatures, whole places, props, effects, lamps,
 movements, sounds and the look of the picture. What is worth keeping goes into a library, which
 every project can take from; a whole project is saved as one file and opened again from it.
 
-Code: `packages/core/src/library`; operators: `library.*`; tools for agents: `library_*`
-([mcp.md](mcp.md)). Models from outside, free ones among them, come from the
+Code: `packages/core/src/library`, `apps/server/src/library` and `apps/web/src/library`; operators:
+`library.*`; tools for agents: `library_*` ([mcp.md](mcp.md)). Models from outside, free ones among them, come from the
 [model store](model-store.md).
 
 ## What a project offers
@@ -56,7 +56,8 @@ fonts that the project has already, byte for byte, are not stored again.
 `at` says where it comes to stand: a character with its feet, an object with its lowest point, a
 lamp or an effect with its origin. Without it that is the 3D cursor; several things keep their
 places among each other. A set stays where it stood, since sets lie on top of each other and each
-shot shows its own. `keep_place` leaves everything where it was in its project.
+shot shows its own. A lamp or an effect keeps the height it had when `at` is left out, or with
+`keep_height`. `keep_place` leaves everything where it was in its project.
 
 In a film, a thing belongs to the set it stands in, as effects do
 ([film-effects.md](film-effects.md)): `set` names another one, `scene` has it seen in some script
@@ -66,7 +67,7 @@ cast in it, so that a script can come first and its people afterwards; `role` na
 role the film does not know yet is added with its voice.
 
 What was brought in remembers where it is from: `library` in the custom properties of the object, or
-of the set's root.
+of the set's root, with the project, the item and which saving of the item it was.
 
 ## Bringing it up to date
 
@@ -75,6 +76,10 @@ it plays with `library.update`: its shape, rig, clothes, hair and surfaces becom
 version, while its place, its acting, its looks and what it holds stay as they are in this film. The
 same goes for props and other objects. What somebody changed here on the thing itself is replaced:
 the answer lists the parts. Sets are not updated, since every film dresses them for itself.
+
+Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
+a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than the
+one that was brought in. Any part of a figure may be selected for it.
 
 ## Project files
 
@@ -86,8 +91,11 @@ A project file (`.3dproject`) is a ZIP archive with the whole project, or with s
 | `document.ybin` | The document as it is stored ([storage-and-sync.md](storage-and-sync.md))                      |
 | `picture.png`   | A small picture (optional)                                                                     |
 
-**File → Save a Copy…** in the browser downloads it, **Open File…** makes a new project of one; the
-server gives and takes it at `GET /api/projects/:id/file` and `POST /api/projects/file`. A file is
+**File → Save a Copy…** in the browser downloads it, as the project is in that browser at the
+moment. **File → Open File…**, a file dropped on the list of projects or on the viewport, and a file
+opened with the installed app all ask the same: open it as a project of its own, or take things from
+it into the project that is open. The server gives and takes files at `GET /api/projects/:id/file`
+and `POST /api/projects/file`, up to 256 MB; a whole project it gives has no picture in it. A file is
 read with care: no entry but these is looked at, sizes are checked before anything is unpacked, and
 a file of a later version is refused with a word on why.
 
@@ -104,24 +112,64 @@ library lies beside the projects, in the same storage:
 
 So it is on the server's disk or on the WebDAV server where the projects are, one library for
 everybody who works there, agents included. A browser without the editor server uses the WebDAV
-server it saves to, else its own storage.
+server it saves to, else its own storage (IndexedDB); it then draws the pictures itself, in a worker.
+The embedded desk ([embedding.md](embedding.md)) has nothing of this: its host keeps a library of its
+own.
+
+With an editor server that keeps the library, the server reads the project it takes a thing from:
+saving waits for the project to be synced with it, and is refused with a word on why where sync is
+off.
 
 | To do this          | In the browser                                           | An agent                                               |
 | ------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
 | Keep a thing        | Object menu → **Save to Library…**, for what is selected | `library_save`                                         |
+| Keep another thing  | The same window, **Something else of this project…**     | `library_save {thing}`                                 |
 | Look through it     | Assets tab, **My library**                               | `library_list`                                         |
 | Take from it        | Its card's **Add**, or drag it into the viewport         | `library_add {item}`                                   |
 | Take from a project | File → **Append…**: another project, or a project file   | `library_list {project}`, `library_add {from, things}` |
 | Update              | The Object tab's **Library** row                         | `library_add {update}`                                 |
-| Change an item      | Save the thing again under the same name                 | `library_save {replace: true}`                         |
+| Change an item      | Save the thing again under the same name, **Replace it** | `library_save {replace: true}`                         |
+| Rename it, its tags | The card's menu                                          | `PATCH /api/library/:item`                             |
+| As a file           | The card's menu, **Save as File**                        | `GET /api/library/:item/file`                          |
 | Throw one away      | The card's menu                                          | `library_remove`                                       |
+
+**Save to Library…** keeps the whole figure when a part of it is selected and the set when one of its
+pieces is; the window offers what else the selection may mean. An item is kept with its acting, so a
+card's menu has **Add with Its Acting** too. **Add** brings a thing to the 3D cursor, a card dragged
+into the viewport lands where it is dropped. **Append…** lists the things of the other project by
+kind, several are brought in together, and it can say with their acting or without, which set they
+belong to and in which script scene they are seen. Each is one step of the undo.
 
 The picture on a card is drawn by the film's renderer: people as one meets them, a place as its
 first camera sees it, a surface on a ball, a fire when it has burned for a while. Clips, sounds and
 looks have none.
 
-Items take part in the search of the model store as well (provider `library`), beside the built-in
-models and those of the net.
+Items take part in the search of the model store as well ([provider `library`](model-store.md)),
+beside the built-in models and those of the net.
+
+## For programs
+
+The server has one service for all of it (`LibraryService`), which the REST routes, the agents' tools
+and the model store share. It reads a project where its room holds it, lists, takes, packs and opens
+in a render process, and writes items one after the other, the card last: two who save the same name
+at once get one item, and what has no card yet is none.
+
+| Route                                                           | What it does                                                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects/:id/things?kinds=&query=&limit=`             | What a project offers: `{counts, things, more}`                                                                      |
+| `GET /api/projects/:id/file`                                    | The project as a file                                                                                                |
+| `GET /api/projects/:id/file?things=&motion=1`                   | Some of its things as a file, with a picture of the first; `x-warnings` (URL-encoded JSON) says what was left behind |
+| `POST /api/projects/file?name=`                                 | A new project from the file in the body: 201 `{id, name}`                                                            |
+| `GET /api/library?query=&kind=&limit=`                          | `{items, total, more}`                                                                                               |
+| `POST /api/library {project, thing, name?, tags?, replace?}`    | Keeps a thing: 201 `{item, warnings}`, 200 when it replaced one; 400 when the name is taken                          |
+| `GET /api/library/:item`, `PATCH {name?, tags?}`, `DELETE`      | One item, by id, name or `KIND:name`                                                                                 |
+| `GET /api/library/:item/file`, `GET /api/library/:item/picture` | Its project file; its picture, with an ETag                                                                          |
+
+They take the same token as the project routes. The operators that bring things in, `library.append`
+and `library.update`, read a project file from `data` (base64), or the program that runs them hands
+them the file as it is beside the parameters (`OperatorContext.attached`): a large project never
+becomes text. In the browser they run on the open project itself, on a file fetched from these
+routes, so Ctrl+Z takes back what they did and only that.
 
 ## What is left out
 

@@ -13,7 +13,15 @@ export type { Workspace };
 export const workspace = signal<Workspace>('Layout');
 
 export type DialogKind =
-  'projects' | 'preferences' | 'export' | 'about' | 'shortcuts' | 'render' | 'export-video' | null;
+  | 'projects'
+  | 'preferences'
+  | 'export'
+  | 'about'
+  | 'shortcuts'
+  | 'render'
+  | 'export-video'
+  | 'library'
+  | null;
 export const dialog = signal<DialogKind>(null);
 export const dialogProps = signal<Record<string, unknown>>({});
 

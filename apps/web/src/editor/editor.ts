@@ -26,13 +26,19 @@ export function run(id: string, params?: unknown, source: OperatorSource = 'ui')
   return runResult(id, params, source)?.ok ?? false;
 }
 
-export function runResult(id: string, params?: unknown, source: OperatorSource = 'ui'): RunResult | null {
+/** Runs an operator; `attached`: a file it reads, handed over beside its parameters. */
+export function runResult(
+  id: string,
+  params?: unknown,
+  source: OperatorSource = 'ui',
+  attached?: Uint8Array,
+): RunResult | null {
   const s = session.value;
   if (!s) {
     toast('Open a project first', 'warning');
     return null;
   }
-  return runOperator(s, registry, id, params, source);
+  return runOperator(s, registry, id, params, source, attached);
 }
 
 /** Whether an operator could run now (for greying out menu items). */

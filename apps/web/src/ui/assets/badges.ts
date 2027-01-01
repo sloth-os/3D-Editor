@@ -6,12 +6,16 @@ import type { StoreProviderStatus } from '../../io/store-client';
  * it asks for) and how each store provider answered (ok / needs key / offline).
  */
 
+/** What the library's items say: somebody here made them. */
+const OWN_WORK = 'LicenseRef-own';
+
 /** How much a licence asks: none (public domain), a credit, a share-alike/no-derivatives term, or unknown. */
 export type LicenceTone = 'free' | 'credit' | 'restricted' | 'unknown';
 
 /** A short name of an SPDX licence id: 'CC0', 'CC BY 4.0', 'CC BY-NC 4.0', 'MIT'… */
 export function licenceLabel(spdx: string | null | undefined): string {
   const id = (spdx ?? '').trim();
+  if (id === OWN_WORK) return 'Own';
   if (!id || /^(NOASSERTION|NONE|UNKNOWN)$/i.test(id)) return 'Licence?';
   if (/^CC0/i.test(id)) return 'CC0';
   if (/^(PDDL|Unlicense)/i.test(id) || /public.?domain/i.test(id)) return 'Public domain';
@@ -24,7 +28,7 @@ export function licenceLabel(spdx: string | null | undefined): string {
 export function licenceTone(spdx: string | null | undefined): LicenceTone {
   const id = (spdx ?? '').trim();
   if (!id || /^(NOASSERTION|NONE|UNKNOWN)$/i.test(id)) return 'unknown';
-  if (/^(CC0|PDDL|Unlicense)/i.test(id) || /public.?domain/i.test(id)) return 'free';
+  if (id === OWN_WORK || /^(CC0|PDDL|Unlicense)/i.test(id) || /public.?domain/i.test(id)) return 'free';
   if (/^CC-BY(-SA)?-\d/i.test(id) && !/-(NC|ND)\b/i.test(id))
     return /-SA\b/i.test(id) ? 'restricted' : 'credit';
   if (/-(NC|ND)\b/i.test(id) || /^LicenseRef/i.test(id)) return 'restricted';

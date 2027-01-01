@@ -111,6 +111,10 @@ editor can be improved from real usage.
   Poly Haven, Sketchfab, Poly Pizza and your own JSON catalogs: searched lazily, downloaded and
   cached on insert, scaled to real size on the ground, with their licence recorded; an Asset
   Browser with drag and drop. See [docs/model-store.md](docs/model-store.md).
+- **Library** – characters, whole sets, props, effects, light and looks kept for every project, with
+  pictures and tags; things brought in from another project or a project file, and brought up to date
+  later without losing their acting; a whole project as one file. See
+  [docs/library.md](docs/library.md).
 - **Staging from a brief** – a host's scene told in words (the cast, the props and the shots of the
   desk embed protocol's `SceneBrief`) staged as a project with its set, actors, props and solved
   cameras, brought up to later briefs while keeping hand edits, with per-shot results (frames, lens,
@@ -129,14 +133,15 @@ editor can be improved from real usage.
 - **Real-time collaboration** – every change syncs to all devices with the project open (Yjs
   CRDT over WebSockets, plus BroadcastChannel between tabs); presence avatars, remote selections,
   "follow" another user's view; per-user undo.
-- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 54 tools to manage projects, inspect
+- **AI agents (MCP)** – a `/mcp` Streamable HTTP endpoint with 58 tools to manage projects, inspect
   scenes (`get_scene`, `get_object` and `get_mesh_data` report evaluated values and evaluation
   problems, `get_instances` where scattered instances are), run any operator (`run_operator`, or
   `batch` for many in one undo step), edit meshes, set materials, modifiers, keyframes and scene
   settings, import and export files, render images or animations (`render_image`, `render_animation`
   with contact sheets, GIF and APNG), export videos (`export_video`), make films (`film_overview`,
   `film_frames`, `film_listen`, `film_check`, `film_export`), insert store models
-  (`store_search`, `store_add`), stage a host's scene brief (`desk_stage_brief`,
+  (`store_search`, `store_add`), reuse what was made before (`library_list`, `library_add`,
+  `library_save`, `library_remove`), stage a host's scene brief (`desk_stage_brief`,
   `desk_shot_results`) and hand the embedded desk its state (`desk_state_export`,
   `desk_state_import`), and drive the live editor UI. [`scripts/mcp.mjs`](scripts/mcp.mjs) is a small
   CLI and module client. See [docs/mcp.md](docs/mcp.md) and the
@@ -283,6 +288,7 @@ images to GHCR on `main` and version tags.
 - [Modelling by hand](docs/modelling.md): the tools of Edit Mode and their parameters, with an example
 - [Architecture](docs/architecture.md)
 - [Storage, offline and sync](docs/storage-and-sync.md)
+- [Things from other projects, and a library of your own](docs/library.md)
 - [MCP / AI agents](docs/mcp.md)
 - [Building projects through MCP: a guide for AI agents](docs/agent-guide.md)
 - [The director's desk](docs/director-desk.md), [video export](docs/video-export.md),

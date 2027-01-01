@@ -25,6 +25,7 @@ import { TransformFields } from './properties/ObjectTab';
 import { useShownObject } from './properties/shown-object';
 import { NavGizmo } from './NavGizmo';
 import { importFiles } from '../io/import-export';
+import { libraryModule } from '../library/hook';
 import { assetDragOver, dropAsset } from './assets/drop';
 import { fps, slowFrameCompiled, slowFrameMs } from '../telemetry/perf';
 import type { ToolId } from '../editor/state';
@@ -687,7 +688,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
         onDrop={(e) => {
           e.preventDefault();
           // a model dragged from the Asset Browser lands where it was dropped; files are imported
-          if (dropAsset(e) || stageModule.drop?.(e)) return;
+          if (dropAsset(e) || stageModule.drop?.(e) || libraryModule.drop?.(e)) return;
           const files = [...(e.dataTransfer?.files ?? [])];
           if (files.length) void importFiles(files);
         }}

@@ -112,6 +112,13 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             'Where it comes to stand: the feet of a character, the lowest point of an object, the origin of a lamp or an ' +
               'effect. Default: the 3D cursor (lamps and effects keep their height); sets stay where they stood',
           ),
+        keep_height: z
+          .boolean()
+          .optional()
+          .describe(
+            'With `at`: only its place on the ground, the height stays as it was there. Default: with `at` left out, ' +
+              'lamps and effects do so',
+          ),
         rotation_deg: z
           .number()
           .min(-3600)
@@ -186,7 +193,9 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             const scenes = scenesNamed(ctx.doc, p.scene);
             const stays =
               p.keep_place || (p.motion && !p.at) || (!p.at && taken.things.every((t) => t.kind === 'SET'));
-            const hangs = !p.at && taken.things.every((t) => t.kind === 'LIGHT' || t.kind === 'EFFECT');
+            const hangs =
+              p.keep_height ??
+              (!p.at && taken.things.every((t) => t.kind === 'LIGHT' || t.kind === 'EFFECT'));
             const put = putThings(ctx.doc, taken.doc, taken.things, {
               at: stays ? null : ((p.at ?? [...ctx.state.cursorLocation]) as Vec3),
               keepHeight: hangs,

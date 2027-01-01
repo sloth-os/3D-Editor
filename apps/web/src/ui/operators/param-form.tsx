@@ -168,7 +168,8 @@ function drawField(p: ParamFormProps, c: FieldContext): ComponentChildren | unde
     );
 
   // a file
-  if (key === 'data_base64') return row(<BytesField c={c} />);
+  if (key === 'data_base64' || (key === 'data' && p.op.startsWith('library.')))
+    return row(<BytesField c={c} />);
 
   // something of the project
   const kind = refKind(p.op, key, raw, p.values);

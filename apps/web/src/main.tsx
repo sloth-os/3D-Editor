@@ -14,9 +14,11 @@ import { registerPWA } from './pwa/register';
 import { telemetry } from './telemetry/telemetry';
 import { importFiles } from './io/import-export';
 import { exportDebugHook } from './export/debug';
+import { registerLibraryUi } from './library/ui-operators';
 import './ui/film-panels';
 
 registerUiOperators(registry);
+registerLibraryUi(registry);
 installKeymap();
 installRpcHandler();
 

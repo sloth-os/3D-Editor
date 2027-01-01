@@ -1,3 +1,5 @@
+import { libraryModule, pickProjectFile, useLibrary } from '../../library/hook';
+import type { LibraryDialogProps } from '../../library';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { WebDAVClient, type ExportFormat } from '@3d-editor/core';
@@ -202,6 +204,11 @@ function ProjectsDialog() {
       testId="projects-dialog"
       footer={
         <>
+          {libraryModule.load && (
+            <button class="btn" data-testid="projects-open-file" onClick={pickProjectFile}>
+              Open File…
+            </button>
+          )}
           <TextField value={name} onChange={setName} placeholder="Project name" />
           <button
             class="btn primary"
@@ -1109,6 +1116,12 @@ function ShortcutsDialog() {
   );
 }
 
+/** The windows of the library (library/LibraryDialogs.tsx), whose code comes with the first of them. */
+function LibraryWindow() {
+  const library = useLibrary();
+  return library && <library.LibraryDialog {...(dialogProps.value as unknown as LibraryDialogProps)} />;
+}
+
 export function DialogHost() {
   switch (dialog.value) {
     case 'projects':
@@ -1123,6 +1136,8 @@ export function DialogHost() {
       return <AboutDialog />;
     case 'shortcuts':
       return <ShortcutsDialog />;
+    case 'library':
+      return <LibraryWindow />;
     case 'export-video':
       return <ExportVideoDialog />;
     default:

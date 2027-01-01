@@ -14,6 +14,7 @@
  */
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
+import { libraryModule } from '../library/hook';
 import { filmModule } from '../playback/hooks';
 import { flyModule, modeModules, stageModule, uvModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
@@ -43,6 +44,12 @@ flyModule.load = () => import('../stage/fly/fly');
 finishModule.load = () => import('../viewport/film-finish');
 mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
 mediaImport.load = () => import('../io/media');
+libraryModule.load = () =>
+  import('../library').then((m) => {
+    // (an item can be dragged only once its card shows, so the drop is there in time)
+    libraryModule.drop = m.dropItem;
+    return m;
+  });
 // a file dropped beside the areas that take files themselves comes in too, instead of the browser
 // leaving the editor to show it
 window.addEventListener('dragover', (e) => {

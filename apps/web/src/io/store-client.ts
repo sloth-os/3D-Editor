@@ -41,7 +41,7 @@ export function isAbort(err: unknown): boolean {
 }
 
 /** The error of a non-2xx response: its `{error, code}` body when it has one. */
-async function responseError(res: Response, what: string): Promise<ApiError> {
+export async function responseError(res: Response, what: string): Promise<ApiError> {
   let message = `${what} failed (HTTP ${res.status})`;
   let code: string | null = null;
   try {
@@ -55,13 +55,13 @@ async function responseError(res: Response, what: string): Promise<ApiError> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
 }
 
 /** A JSON request to the editor server (aborts rethrown as they are). */
-async function requestJson<T>(path: string, what: string, opts: RequestOptions = {}): Promise<T> {
+export async function requestJson<T>(path: string, what: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { ...authHeaders() };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
@@ -78,7 +78,7 @@ async function requestJson<T>(path: string, what: string, opts: RequestOptions =
     throw new ApiError(`${what} failed: the editor server did not answer`, 0, null);
   }
   if (!res.ok) throw await responseError(res, what);
-  return (await res.json()) as T;
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 // ------------------------------------------------------------------ model store
@@ -215,14 +215,27 @@ export async function downloadStoreFile(
   path: string,
   opts: { signal?: AbortSignal; onBytes?: (received: number) => void } = {},
 ): Promise<Uint8Array> {
+  return (await requestBytes(storeFilePath(model, path), `Downloading ${path || model}`, opts)).data;
+}
+
+/** The bytes a route of the editor server answers with, and its headers; `onBytes` gets the running total. */
+export async function requestBytes(
+  path: string,
+  what: string,
+  opts: { signal?: AbortSignal; onBytes?: (received: number) => void } = {},
+): Promise<{ data: Uint8Array; headers: Headers }> {
   let res: Response;
   try {
-    res = await fetch(apiUrl(storeFilePath(model, path)), { headers: authHeaders(), signal: opts.signal });
+    res = await fetch(apiUrl(path), { headers: authHeaders(), signal: opts.signal });
   } catch (err) {
     if (isAbort(err)) throw err;
-    throw new ApiError(`Downloading ${path || model} failed: the editor server did not answer`, 0, null);
+    throw new ApiError(`${what} failed: the editor server did not answer`, 0, null);
   }
-  if (!res.ok) throw await responseError(res, `Downloading ${path || model}`);
+  if (!res.ok) throw await responseError(res, what);
+  return { data: await bytesOf(res, opts), headers: res.headers };
+}
+
+async function bytesOf(res: Response, opts: { onBytes?: (received: number) => void }): Promise<Uint8Array> {
   const body = res.body;
   if (!body || !opts.onBytes) {
     const data = new Uint8Array(await res.arrayBuffer());
