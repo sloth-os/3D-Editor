@@ -407,7 +407,8 @@ and writes ordinary strips. What it makes, by `parts`:
 - **What the script names** is heard at its sentence: some seventy phrases, from "the kettle
   whistles" to "waves crash". "Far off" makes it quiet and dull, "outside" has it come through the
   window of a room, and "no dog barks" or "the phone stops ringing" make no sound. Birds, a fire, a
-  clock go on for some seconds. A telephone stops when somebody picks it up.
+  clock go on for some seconds. A telephone stops when somebody picks it up. Whoever whistles stops
+  before the next line.
 - **Cuts.** The beds of two scenes overlap by a quarter of a second on either side of the cut and
   cross over; a transition gets its whole length. Steps belong to their shot and move with it.
 - **Rooms.** Every scene gets the room its place has (`room` of the scene), in which its voices and
