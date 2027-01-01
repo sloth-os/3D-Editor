@@ -10,11 +10,15 @@ import { toast } from '../../app/store';
 import { run, runResult } from '../../editor/editor';
 import type { MenuItem } from '../../editor/menus';
 import { foldStep } from '../../editor/runner';
+import { importFiles } from '../../io/import-export';
 import { importMedia } from '../../io/media';
+import { MOVIE_EXTENSIONS } from '../../io/media-hook';
+import { pickSeveral } from '../../io/movies';
 import { cutOf } from '../../playback/film';
 import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { markHere, takeMarkOut } from './camera-marks';
+import { openOperator } from '../../ui/operators/state';
 import { stripsOfShot } from './model';
 import { chooseShots, chooseStrips, editStateOf, known, NOTHING } from './state';
 
@@ -261,6 +265,43 @@ export function addItems(s: ProjectSession, openSounds: () => void): MenuItem[] 
         ...(images.length ? [] : [{ label: 'The project has no images', enabled: () => false }]),
       ],
     },
+    {
+      label: 'Moving picture',
+      submenu: () => [
+        ...s.doc
+          .listMovies()
+          .slice(0, 30)
+          .map((m) => ({
+            label: m.name,
+            action: () =>
+              void make(s, 'film.strip_add', {
+                type: 'CLIP',
+                movie: m.id,
+                frame_start: frame(),
+                with_sound: !!m.sound,
+              }),
+          })),
+        ...(s.doc.hasMovies() ? [{ sep: true as const }] : []),
+        {
+          label: 'From a file…',
+          action: () =>
+            pickSeveral(
+              ['.gif', '.png', '.jpg', '.exr', ...MOVIE_EXTENSIONS.map((e) => `.${e}`)].join(),
+              (f) => void importFiles(f, { frame: frame() }),
+            ),
+        },
+        {
+          label: 'Another shot, inside of this one',
+          submenu: () =>
+            (s.doc.getScene().shots ?? []).slice(0, 60).map((k) => ({
+              label: k.name,
+              action: () =>
+                void make(s, 'film.strip_add', { type: 'CLIP', source_shot: k.id, frame_start: frame() }),
+            })),
+        },
+      ],
+    },
+    { label: 'Split screen…', action: () => openOperator('film.split_screen') },
     {
       label: 'Colour',
       action: () =>

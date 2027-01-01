@@ -1,4 +1,5 @@
 import { RADIANCE_MIME } from '@3d-editor/core';
+import type { ComponentType } from 'preact';
 
 /*
  * The way in for files that are no models (pictures, sounds, fonts, scripts …). The editor's entry sets
@@ -22,6 +23,12 @@ export const MEDIA_EXTENSIONS = {
   motion: ['bvh'],
   lut: ['cube'],
 } as const;
+
+/** The window that takes numbered pictures and archives in (film/movies/ImportWindow.tsx). */
+export const moviesModule: { load: (() => Promise<ComponentType>) | null } = { load: null };
+
+/** Films, and archives of numbered pictures: io/movies.ts. An animated GIF is one of them by what is in it. */
+export const MOVIE_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'zip'] as const;
 
 /** Whether a picture looks like that of a whole place: with the full range of light, or twice as wide as high. */
 export const isPanorama = (i: { mime?: string; width?: number; height?: number }): boolean =>

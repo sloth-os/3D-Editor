@@ -1594,6 +1594,10 @@ export class SceneDoc {
     return out as MovieData;
   }
 
+  hasMovies(): boolean {
+    return this.map('movies').size > 0;
+  }
+
   listMovies(): MovieData[] {
     return [...this.map('movies').keys()]
       .map((id) => this.getMovie(id)!)

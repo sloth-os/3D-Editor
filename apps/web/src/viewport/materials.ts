@@ -82,6 +82,14 @@ const DEFAULT_GREY = new THREE.Color(0.8, 0.8, 0.8);
 
 export type ShadingKind = 'SOLID' | 'PBR';
 
+/** Pictures of a movie that stay on the GPU: as many as screens that show it may be apart. */
+const MOVING_KEPT = 16;
+const movieRow = (imageId: string, srgb: boolean): string =>
+  `${imageId.slice(0, imageId.lastIndexOf(':'))}:${srgb ? 's' : 'l'}`;
+/** Whether a material shows a moving picture. */
+export const showsMovie = (m: MaterialData | null): boolean =>
+  !!m && Object.values(m.textures ?? {}).some((t) => t?.moving);
+
 /** Image datablock → GPU texture cache (decoded asynchronously). */
 export class TextureCache {
   private cache = new Map<
@@ -89,6 +97,10 @@ export class TextureCache {
     { texture: THREE.Texture; bytes: Uint8Array; laid: Map<string, THREE.Texture>; loaded: boolean }
   >();
   private pending = new Set<Promise<void>>();
+  /** The pictures of each movie that are ready, the last one at the end. */
+  private moving = new Map<string, string[]>();
+  /** Goes up when a picture of a movie is ready: what shows one is built anew. */
+  movingRevision = 0;
   constructor(private readonly onLoaded: () => void) {}
 
   /**
@@ -102,10 +114,13 @@ export class TextureCache {
     lay?: { scale: readonly number[]; offset: readonly number[] },
   ): THREE.Texture | null {
     const bytes = doc.getImageBytes(imageId);
-    if (!bytes) return null;
+    // until a picture of a movie is ready, the one before stands
+    const row = imageId.startsWith('movie:') ? movieRow(imageId, srgb) : null;
+    const before = row ? this.cache.get(this.moving.get(row)?.at(-1) ?? '') : undefined;
+    if (!bytes) return before ? this.laid(before, lay) : null;
     const key = `${imageId}:${srgb ? 's' : 'l'}`;
     const hit = this.cache.get(key);
-    if (hit && hit.bytes === bytes) return this.laid(hit, lay);
+    if (hit && hit.bytes === bytes) return this.laid(hit.loaded || !before ? hit : before, lay);
     if (hit) for (const t of [hit.texture, ...hit.laid.values()]) t.dispose();
     const tex = new THREE.Texture();
     tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -121,12 +136,26 @@ export class TextureCache {
         tex.image = bmp;
         entry.loaded = true;
         for (const t of [tex, ...entry.laid.values()]) t.needsUpdate = true;
+        if (row) this.came(row, key);
         this.onLoaded();
       })
       .catch(() => undefined)
       .finally(() => this.pending.delete(loading));
     this.pending.add(loading);
-    return this.laid(entry, lay);
+    return this.laid(before ?? entry, lay);
+  }
+
+  /** A picture of a movie is ready; the ones longest past make room. */
+  private came(row: string, key: string): void {
+    const keys = this.moving.get(row) ?? [];
+    keys.push(key);
+    this.moving.set(row, keys);
+    for (const old of keys.splice(0, Math.max(0, keys.length - MOVING_KEPT))) {
+      const e = this.cache.get(old);
+      this.cache.delete(old);
+      if (e) for (const t of [e.texture, ...e.laid.values()]) t.dispose();
+    }
+    this.movingRevision++;
   }
 
   /**
@@ -164,6 +193,7 @@ export class TextureCache {
     for (const { texture, laid } of this.cache.values())
       for (const t of [texture, ...laid.values()]) t.dispose();
     this.cache.clear();
+    this.moving.clear();
   }
 }
 

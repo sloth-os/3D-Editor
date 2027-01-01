@@ -14,7 +14,7 @@ import {
 } from '@3d-editor/core';
 import { lightLinks, linkedDecay, listRectLinks, setLinking } from './light-links';
 import { disposePatterns, listRectPatterns, syncPatterns, thrownPicture } from './light-patterns';
-import { buildMaterial, materialKey, TextureCache, type ShadingKind } from './materials';
+import { buildMaterial, materialKey, showsMovie, TextureCache, type ShadingKind } from './materials';
 import { installPaint } from './mesh-paint';
 import {
   boneLines,
@@ -599,6 +599,7 @@ export class SceneObjects {
       const m = slots[i] ?? null;
       const key =
         slotMaterialKey(m, kind, hasColors, opts.imagesRevision, o.data.color) +
+        (showsMovie(m) ? `|moving ${this.textures.movingRevision}` : '') +
         (painted ? '|paint' : '') +
         (ownNormals ? '|own' : '');
       if (built[i]?.key === key) continue;

@@ -27,7 +27,8 @@ export type MovieFile = 'FULL' | 'SMALL' | 'LIGHT';
 
 /**
  * The bytes of a picture of a movie. null: there is no such file. undefined: it is not here yet; the host sees to
- * it that the picture is drawn again when it has come. A host that cannot wait throws {@link PictureAway}.
+ * it that the picture is drawn again when it has come. A host that cannot wait throws, fetches it, and has the whole
+ * picture drawn again.
  */
 export type MovieFiles = (
   movie: Pick<MovieData, 'files' | 'type' | 'width'>,
@@ -43,19 +44,6 @@ export interface DrawnShot {
   height: number;
   /** Its mean colour, linear. */
   mean: [number, number, number];
-}
-
-/** A picture is asked for that the host has to fetch first: fetch it and do the work again. */
-export class PictureAway extends Error {
-  constructor(
-    readonly files: string,
-    readonly picture: number,
-    readonly file: MovieFile,
-    readonly type: MovieData['type'],
-  ) {
-    super(`Picture ${picture} of a movie is not here yet`);
-    this.name = 'PictureAway';
-  }
 }
 
 /** Widest small copy of a picture. */

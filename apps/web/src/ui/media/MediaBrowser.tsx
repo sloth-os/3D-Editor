@@ -1,3 +1,5 @@
+import { moviePictureUrl } from '../../film/movies/page-files';
+import '../../film/movies/movies.css';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   RADIANCE_MIME,
@@ -33,6 +35,7 @@ import './media.css';
 const KINDS: readonly { id: MediaKind | null; label: string }[] = [
   { id: null, label: 'All' },
   { id: 'IMAGE', label: 'Pictures' },
+  { id: 'MOVIE', label: 'Moving' },
   { id: 'SOUND', label: 'Sounds' },
   { id: 'FONT', label: 'Fonts' },
 ];
@@ -159,7 +162,7 @@ export function MediaBrowser({ s }: PanelProps) {
           <div class="media-empty">
             {items.length
               ? 'Nothing here fits. Change the word or the kind above.'
-              : 'Pictures, sounds and fonts of the project stand here. Drop files on the page, or press Import….'}
+              : 'Pictures, films, sounds and fonts of the project stand here. Drop files on the page, or press Import….'}
           </div>
         )}
         {shown.length > most && (
@@ -212,6 +215,25 @@ function useListening(s: ProjectSession): [string | null, (x: MediaItem) => void
   return [heard, (x) => void listen(x)];
 }
 
+/** A moving picture in small; the pointer over it goes through it. */
+function Moving({ s, x }: { s: ProjectSession; x: MediaItem }) {
+  const m = s.doc.getMovie(x.id);
+  const [at, setAt] = useState(0.5);
+  if (!m) return null;
+  // (a few places are enough to know it by, and each is a file)
+  const n = Math.min(m.frames - 1, Math.floor((Math.round(at * 12) / 12) * m.frames));
+  return (
+    <img
+      class="media-movie"
+      src={moviePictureUrl(s.id, m, n)}
+      alt=""
+      loading="lazy"
+      onPointerMove={(e) => setAt(e.offsetX / Math.max(1, e.currentTarget.clientWidth))}
+      onPointerLeave={() => setAt(0.5)}
+    />
+  );
+}
+
 function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListen: () => void }) {
   const { s, x } = p;
   const [naming, setNaming] = useState(false);
@@ -223,7 +245,15 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
   };
   const toFilm = () => {
     const frame = transportOf(s).frame.peek();
-    if (lay(x.kind === 'SOUND' ? 'sound' : 'image', x.id, frame))
+    if (
+      x.kind === 'MOVIE'
+        ? runResult(
+            'film.strip_add',
+            { type: 'CLIP', movie: x.id, frame_start: frame, with_sound: !!s.doc.getMovie(x.id)?.sound },
+            'ui',
+          )?.ok
+        : lay(x.kind === 'SOUND' ? 'sound' : 'image', x.id, frame)
+    )
       toast(`${x.name} is in the film at frame ${frame}`);
   };
   return (
@@ -245,6 +275,7 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
             </span>
           </button>
         )}
+        {x.kind === 'MOVIE' && <Moving s={s} x={x} />}
         {x.kind === 'FONT' && <Letters s={s} x={x} />}
       </div>
       <div class="media-about">
@@ -324,6 +355,18 @@ function MediaCard(p: { s: ProjectSession; x: MediaItem; heard: boolean; onListe
               }}
             >
               <Icon name="material" size={11} /> On surface
+            </button>
+          )}
+          {x.kind === 'MOVIE' && (
+            <button
+              title="Shows it on a thing that stands in the scene: a television, a telephone, a wall"
+              data-testid="media-to-screen"
+              onClick={() => {
+                const active = s.doc.getObject(s.state.activeId ?? '');
+                openOperator('film.screen', { movie: x.id, ...(active ? { object: active.id } : {}) });
+              }}
+            >
+              <Icon name="render" size={11} /> On a screen
             </button>
           )}
           {x.kind === 'FONT' && (

@@ -6,6 +6,7 @@ import {
   encodePNG,
   filmExportSize,
   filmFramePlan,
+  shotsDrawn,
   filmLooks,
   filmScenes,
   filmTimeline,
@@ -449,9 +450,7 @@ export class FilmService {
     if (!simulatesRigidBodies(doc)) return null;
     const plans = looks.map((l) => ({
       frame: l.frame,
-      at: filmFramePlan(doc, l.frame, options).shots.flatMap((s) =>
-        s.source === 'SHOT' ? [s.scene_frame] : [],
-      ),
+      at: shotsDrawn(filmFramePlan(doc, l.frame, options)).map((s) => s.scene_frame),
     }));
     const frames = plans.flatMap((p) => p.at);
     const got = frames.length ? await this.renderer.physics(doc, ref, frames, thread, signal) : null;

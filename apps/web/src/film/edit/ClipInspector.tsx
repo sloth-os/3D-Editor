@@ -23,6 +23,8 @@ import {
 } from '../../ui/fields/fields';
 import type { PanelProps } from '../../ui/panels';
 import { FilmSettingsPanel } from '../FilmSettings';
+import { ClipPanel } from '../movies/ClipPanel';
+import { PlatePanel } from '../movies/PlatePanel';
 import { ApprovalRow } from '../review/approval';
 import { openVoices } from '../voices/studio';
 import { copyLook, ENDINGS, remove, removeShots, split, TRANSITION_NAMES } from './actions';
@@ -194,6 +196,7 @@ const NAMES: Record<StripData['type'], string> = {
   IMAGE: 'Image',
   COLOR: 'Colour',
   ADJUSTMENT: 'Look',
+  CLIP: 'Moving picture',
 };
 
 function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }) {
@@ -409,6 +412,7 @@ function StripSettings({ s, strips }: { s: ProjectSession; strips: FilmStrip[] }
           )}
         </Panel>
       )}
+      {kind === 'CLIP' && <ClipPanel s={s} strip={x} at={t.frame.value - start} set={set} />}
       {kind === 'IMAGE' && (
         <Panel title="Image" id="clip-image">
           <Row label="Image">
@@ -656,6 +660,7 @@ function ShotSettings({ s, shot, shots }: { s: ProjectSession; shot: FilmShot; s
         </Panel>
       )}
       {!many && <CameraMarks s={s} shot={shot} />}
+      {!many && <PlatePanel s={s} shot={shot} />}
       <Panel title="Timing" id="shot-timing">
         <Num
           label="Speed"

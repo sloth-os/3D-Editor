@@ -1,0 +1,38 @@
+.movies-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.movies-window p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.movies-window label {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 2fr;
+  gap: 8px;
+  align-items: center;
+}
+.movies-step {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.movies-step progress {
+  flex: 1;
+}
+.movies-error {
+  color: var(--red, #e06c6c);
+}
+.plate-note {
+  margin: 4px 8px;
+  padding: 6px 8px;
+  border-left: 3px solid #e0a34a;
+  background: rgba(224, 163, 74, 0.1);
+  overflow-wrap: anywhere;
+}
+.media-movie {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

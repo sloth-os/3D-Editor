@@ -1,3 +1,4 @@
+import type { ComponentType } from 'preact';
 /*
  * The panels of the film's steps (docs/film-interface.md, "A workspace or a panel"): one registerPanel
  * line for each, its code loaded with import() when it is first opened. Imported by the editor's entry
@@ -15,7 +16,7 @@
 import { newFilmModule } from '../film/story/new-film';
 import { versionsModule } from '../history/hook';
 import { importFiles } from '../io/import-export';
-import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
+import { MEDIA_EXTENSIONS, mediaImport, MOVIE_EXTENSIONS, moviesModule } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
 import { filmModule } from '../playback/hooks';
 import { flyModule, modelModule, modeModules, stageModule, uvModule } from '../stage/hooks';
@@ -45,7 +46,7 @@ modeModules.EDIT_ARMATURE = {
 modelModule.load = () => import('../stage/model/tools');
 flyModule.load = () => import('../stage/fly/fly');
 finishModule.load = () => import('../viewport/film-finish');
-mediaImport.accept = Object.values(MEDIA_EXTENSIONS).flat();
+mediaImport.accept = [...Object.values(MEDIA_EXTENSIONS).flat(), ...MOVIE_EXTENSIONS];
 mediaImport.load = () => import('../io/media');
 libraryModule.load = () =>
   import('../library').then((m) => {
@@ -317,4 +318,5 @@ registerPanel({
   load: () => import('../stage/paint/PaintPanel').then((m) => m.PaintPanel),
 });
 
+moviesModule.load = () => import('../film/movies/ImportWindow').then((m) => m.ImportWindow as ComponentType);
 newFilmModule.load = () => import('../film/story/NewFilm').then((m) => m.NewFilm);
