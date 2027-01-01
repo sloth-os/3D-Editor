@@ -63,6 +63,24 @@ const AIMS: Record<SetLight | 'ROOM' | 'EVENING', FaceAim> = {
   EVENING: { face: 0.41, ratio: 5.2, rim: 1 },
 };
 
+/** How light the skin is the hours are meant for (luminance of its surface). */
+const USUAL_SKIN = 0.45;
+/**
+ * The share of the difference between skins that is left in the picture. Dark skin gets more light than light
+ * skin, as somebody who lights films would give it, so that a face can be read; but it stays dark.
+ */
+const SKIN_SHOWS = 0.6;
+/** No skin makes a face darker than this (brightness in the picture), nor lighter than the second. */
+const READABLE = [0.2, 0.8] as const;
+
+/** How bright a face with such a skin is meant to stand in the picture where a usual one stands at `face`. */
+export function faceAim(face: number, skin: number): number {
+  const light = Math.pow(Math.max(0.02, skin) / USUAL_SKIN, SKIN_SHOWS);
+  // brightness of the picture goes with about the 2.2nd root of light
+  const shown = face * Math.pow(light, 1 / 2.2);
+  return Math.min(Math.max(face, READABLE[1]), Math.max(Math.min(face, READABLE[0]), shown));
+}
+
 const TENSE =
   /\b(?:fear|afraid|tense|tension|dark|danger|threat|sad|grief|lonely|eerie|mystery|suspense|angst|spannung|traurig|dunkel)/i;
 const LIGHT =
@@ -417,16 +435,16 @@ function needOf(
   face: MeasuredFace | undefined,
   dirs: { key: Vec3; fill: Vec3 },
   colours: { key: Vec3; fill: Vec3 },
-  aim: FaceAim,
+  usual: FaceAim,
   sky: boolean,
 ): Need {
   if (!probe || !face) {
     // turned away: what the camera sees of it is measured by nothing, it gets the light its face would
-    const key = KEY_IRRADIANCE * aim.face * 0.9;
+    const key = KEY_IRRADIANCE * usual.face * 0.9;
     return {
       key: key * 0.5,
-      fill: (key * 0.5) / aim.ratio,
-      rim: key * aim.rim,
+      fill: (key * 0.5) / usual.ratio,
+      rim: key * usual.rim,
       eye: 0,
       says: 'seen from behind',
       after: null,
@@ -437,8 +455,10 @@ function needOf(
     { towards: dirs.fill, color: scaled(colours.fill, f) },
   ];
   const most = 60;
-  /** What the face would need with no other light: the measure of rim and eyes. */
+  const aim = { ...usual, face: faceAim(usual.face, face.skin) };
+  /** What the face would need with no other light; and a usual one, the measure of rim and eyes. */
   const whole = bisect(0, most, (k) => probe.face(face, trial(k, k / aim.ratio), true).brightness > aim.face);
+  const even = whole * Math.pow(Math.min(1, face.skin / USUAL_SKIN), 1 - SKIN_SHOWS);
   const now = probe.face(face);
   let [key, fill] = [0, 0];
   const keyFor = (f: number): number =>
@@ -479,7 +499,7 @@ function needOf(
         : fill > 0
           ? 'fill for the dark side'
           : 'lit well by the set';
-  return { key, fill, rim: whole * aim.rim, eye: whole * 0.09, says, after };
+  return { key, fill, rim: even * aim.rim, eye: even * 0.09, says, after };
 }
 
 /** Lamps weaker than this give nothing one could see (W/m²). */

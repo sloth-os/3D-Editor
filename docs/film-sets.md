@@ -346,6 +346,10 @@ people blue or green, each face gets a warm key besides, so that skin looks like
 A face in good light gets nothing, and one seen from behind only its edge. The lamps light their
 figure alone, go along with it and burn in the shots they are made for.
 
+Skin keeps its own tone. Dark skin gets up to a good stop more light than light skin, so that the
+face can be read, and still stands darker in the picture: lifted to the brightness of light skin it
+would lose its colour, and hair and clothes with it. Edge and eye light are the same for everybody.
+
 | Parameter    | Values      | Default | Meaning                                                                                                                                                          |
 | ------------ | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scene`      | text        |         | Scenes by number; default: every scene of the film                                                                                                               |
