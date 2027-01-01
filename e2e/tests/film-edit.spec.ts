@@ -109,6 +109,46 @@ test.describe('on a wide screen', () => {
     expect(await overflow(page)).toBe(0);
   });
 
+  test('a shot that is approved stays, and what changes it from outside is told', async ({ page }) => {
+    await newProject(page);
+    expect(await run(page, 'desk.actor_add', { kind: 'adult', name: 'Pim' })).toBe(true);
+    const from_view = { position: [1, -4, 1.5], target: [0, 0, 1], lens_mm: 35 };
+    for (const [name, frame_start, frame_end] of [
+      ['A', 1, 48],
+      ['B', 49, 96],
+    ] as const)
+      expect(await run(page, 'desk.shot_add', { name, frame_start, frame_end, from_view })).toBe(true);
+    await page.getByTestId('workspace-edit').click();
+    const { b, x } = await placeOf(page);
+    const y = b.y + 29 + 30;
+    await page.mouse.click(x(20), y);
+    await page.getByTestId('shot-approved-ALL').click();
+    await expect(page.getByTestId('shot-approval')).toHaveText(/^Approved by .+\.$/);
+
+    // its end does not go along with the mouse for good, and a message says why
+    await page.mouse.move(x(48) - 2, y);
+    await page.mouse.down();
+    await page.mouse.move(x(30), y, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.getByTestId('toast').filter({ hasText: 'Shot A is approved by' })).toContainText(
+      '“Approve Shots”',
+    );
+    expect(await length(page)).toBe(96);
+
+    // a lamp that is put up for something else shows in it too
+    expect(await run(page, 'object.light_add', { location: [1, -1, 2], name: 'Night lamp' })).toBe(true);
+    await page.getByTestId('main-tab-overview').click();
+    await expect(page.getByTestId('overview-approved')).toHaveCount(1);
+    await page.getByTestId('right-tab-review').click();
+    await page.getByTestId('review-tab-CHECKS').click();
+    await page.getByTestId('film-check').click();
+    const changed = page.locator('[data-code=approved_changed]');
+    await expect(changed).toContainText('new: Night lamp', { timeout: 60_000 });
+    await changed.getByTestId('approve-again').click();
+    await expect(changed).toHaveCount(0);
+    await expect(page.getByText('The film was changed since.')).toHaveCount(0);
+  });
+
   test('pictures drawn ahead are played, and the exact frame is shown', async ({ page }) => {
     await newProject(page);
     expect(await run(page, 'desk.shot_add', { name: 'A', frame_start: 1, frame_end: 24 })).toBe(true);
@@ -196,6 +236,11 @@ test.describe('on a phone', () => {
     await expect(words).toHaveValue('The Kite');
     await words.fill('The Boat');
     await words.blur();
+    // the shot under it is settled
+    await page.touchscreen.tap(x(70), b.y + 29 + 28 + 30);
+    await page.getByTestId('shot-approved-TIMING').tap();
+    await expect(page.getByTestId('shot-approval')).toHaveText(/^Its cut is approved by .+\.$/);
+    expect(await overflow(page)).toBe(0);
     await page.getByTestId('workspace-select').selectOption('Deliver');
     await page.getByTestId('bottom-tab-filmexport').click();
     await expect(page.getByTestId('film-export-start')).toBeVisible();
