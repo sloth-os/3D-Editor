@@ -166,6 +166,21 @@ describe('what was written since the shots were made', () => {
     expect(lackingScenes(doc, filmBreakdown(doc).scenes)).toEqual([]);
   });
 
+  it('lets the sentence stand that is the same when another one is put before it in other words', () => {
+    const { doc, ok } = covered(LAMP);
+    ok('film.script_set', {
+      text: edited(LAMP, [
+        ['BEN (40) sits by the stove.', '@'],
+        ['ANNA (30) opens a box of letters.', 'BEN (40) sits by the stove.'],
+        ['@', 'ANNA (30) opens the box of letters.'],
+      ]),
+    });
+    expect(told(doc)).toEqual([
+      'GONE BEAT ANNA (30) opens a box of letters.',
+      'NEW BEAT ANNA (30) opens the box of letters.',
+    ]);
+  });
+
   it('counts the texts on the picture too', () => {
     const { doc, ok } = covered(LAMP);
     ok('film.script_set', {
