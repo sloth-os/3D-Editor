@@ -98,6 +98,30 @@ describe('a project file', () => {
     expect(() => openDocument(Uint8Array.of(0, 0))).toThrow(/neither a project file/);
   });
 
+  it('unpacks nothing of an archive that says an entry twice, or packs much into what it calls little', () => {
+    const entry = (b: Uint8Array): { at: number; length: number } => {
+      const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const at = v.getUint32(b.length - 6, true);
+      return { at, length: 46 + v.getUint16(at + 28, true) };
+    };
+    // the directory names its first entry a hundred times
+    const { at, length } = entry(bytes);
+    const again = new Uint8Array(bytes.length + 99 * length);
+    again.set(bytes.subarray(0, at + length));
+    for (let i = 1; i < 100; i++) again.set(bytes.subarray(at, at + length), at + i * length);
+    again.set(bytes.subarray(at + length), at + 100 * length);
+    const count = new DataView(again.buffer).getUint16(again.length - 12, true) + 99;
+    new DataView(again.buffer).setUint16(again.length - 14, count, true);
+    new DataView(again.buffer).setUint16(again.length - 12, count, true);
+    expect(() => readProjectFile(again)).toThrow(/directory is wrong/);
+    // a card that is said to have one byte
+    const small = zipSync({
+      'project.json': [new Uint8Array(5000).map((_, i) => (i * 7919) % 251), { level: 0 }],
+    });
+    new DataView(small.buffer).setUint32(entry(small).at + 24, 1, true);
+    expect(() => readProjectFile(small)).toThrow(/directory is wrong/);
+  });
+
   it('reads nothing of an archive but its own entries', () => {
     const files = unzipSync(bytes);
     files['../evil.txt'] = Uint8Array.of(1);
