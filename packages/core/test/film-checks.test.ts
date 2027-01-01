@@ -130,6 +130,15 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     });
     e.doc.updateObject(e.doc.listObjects().find((o) => o.name === 'Pip')!.id, { location: [2, 1, 0] });
   },
+  head_cut: (e) => {
+    e.ok('film.script_set', { text: SCRIPT });
+    for (const [name, x] of [
+      ['Pip', 0],
+      ['Nan', 0.75],
+    ] as const)
+      e.ok('desk.actor_add', { kind: 'adult', name, location: [x, 0, 0] });
+    e.ok('film.camera', { shot: 'A', at: [0.1, -1.8, 1.55], look: [0.1, 0, 1.55], lens_mm: 50 });
+  },
   acting_outdated: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
     e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
@@ -305,6 +314,7 @@ describe('film.check', () => {
       'swing_outdated',
       'swing_missing',
       'not_final',
+      'head_cut',
       'acting_fault',
       'not_acted',
       'shot_too_long',
