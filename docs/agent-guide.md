@@ -364,6 +364,10 @@ Each agent has its own selection, active object and mode, separate from every hu
   (sun softness) and `keyframe`. It changes several lights at once, warns about fields that do not
   apply to the light type, and keys the values with `keyframe: true`. `get_object` shows the
   values (and the datablock `id`).
+- **Shadows of what is not in the picture**: `light.pattern_set {object, kind}` lets a light shine
+  through leaves, branches, blinds, bars, a window, a church window, moving water, clouds or a
+  picture of the project, and `{sky_sun: true, kind}` the sun of the sky. Nothing has to be built
+  for it ([light through a pattern](film-sets.md#light-through-a-pattern)).
 - **Lamps are invisible to the camera in the path tracer**; they only appear in reflections. For a
   visible lamp, add an emissive mesh (the lighthouse lamp is a sphere with `emission_strength: 45`
   next to a point light). The path tracer has no volumes either: the lighthouse beams are glowing

@@ -1,5 +1,5 @@
 import type { Vec2 } from '../../math/types';
-import { clampNum, smoothstep } from '../../generate/builder';
+import { smoothstep } from '../../generate/builder';
 import { choice, count, flag, metres, share } from '../props/define';
 import { linearHex, makePalette, mixHex, type Palette } from '../palette';
 import { Planner, daylight } from '../planner';
@@ -545,6 +545,18 @@ function plan(b: SetBasics, p: Params): SetPlan {
     ambient: 1.75 - 0.25 * d,
     mist: ((0.01 + 0.028 * b.mist) * (1 + 0.5 * d)) / Math.sqrt(k),
   });
+  // the net of light that the waves above throw on all there is, paler the deeper
+  const net = Math.min(1, r2(1.25 * p.rays * (1 - d)));
+  if (net > 0.04)
+    world.sun_pattern = {
+      kind: 'WATER',
+      size: r2(1 + d),
+      softness: r2(0.05 + 0.2 * d),
+      strength: net,
+      speed: 1,
+      turn: 0,
+      seed: b.seed,
+    };
   if (d > 0.6)
     pl.lamp({
       key: 'fill_light',
@@ -557,18 +569,11 @@ function plan(b: SetBasics, p: Params): SetPlan {
       size: 6,
       fill: true,
     });
-  const caustic = (x: number, y: number): number => {
-    const n = site.noise;
-    const v = Math.abs(n.noise3(x / 1.5 + 0.7 * n.noise3(x / 2.1, y / 2.1, 8), y / 1.5, 12));
-    return smoothstep(0.13, 0.02, v);
-  };
   const paints: GroundPaint[] = [
     { token: 'ground', mask: () => 1 },
     { token: 'ground_b', mask: (x, y) => 0.85 * smoothstep(0.42, 0.75, site.patch(x, y, 6 * k, 2)) },
     { token: 'path', mask: (x, y) => 0.6 * (1 - smoothstep(-0.6, 0.6, site.toWay(x, y, ['path']))) },
     { token: 'rock', mask: (x, y) => 0.7 * smoothstep(0.35, 0.7, site.slope(x, y, 1)) },
-    // the net of light that small waves throw on the sand
-    { token: 'path', mask: (x, y) => clampNum(0.75 * p.rays * (1 - d) * caustic(x, y), 0, 1) },
   ];
   palette.ground = linearHex(pl.addGround(palette, paints, footShade(site)));
   return finish(pl, b, { ...p }, palette, [2 * hx, 2 * hy], world);

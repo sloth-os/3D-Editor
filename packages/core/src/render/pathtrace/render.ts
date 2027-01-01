@@ -4,6 +4,7 @@ import type { CameraData, ViewTransform } from '../../doc/types';
 import type { EvaluatedScene } from '../../eval/evaluate';
 import type { RenderItem } from '../../eval/renderables';
 import type { SampledTexture } from '../raster';
+import type { MipTexture } from '../textures';
 import type { RenderView } from '../view';
 import { compileScene, type CompiledScene, type SceneLight } from './compile';
 import { denoiseFilm } from './denoise';
@@ -59,7 +60,11 @@ export interface PathTraceRenderInput {
   width: number;
   height: number;
   /** Image decoder (the renderer's texture cache); `panorama`: that of the world's picture. */
-  images: { get(id: string): SampledTexture | null; panorama?(id: string): SampledTexture | null };
+  images: {
+    get(id: string): SampledTexture | null;
+    panorama?(id: string): SampledTexture | null;
+    thrown?(id: string): MipTexture | null;
+  };
   /**
    * Undeformed positions of an item's mesh for GENERATED texture coordinates (see
    * `CompileInput.orco`; e.g. `evaluatedOrco(doc, scene, item.object, true)`).
@@ -138,6 +143,7 @@ export function preparePathTrace(input: PathTraceRenderInput): PreparedPathTrace
     height: input.height,
     image: (id) => input.images.get(id),
     panorama: (id) => (input.images.panorama ? input.images.panorama(id) : input.images.get(id)),
+    thrown: (id) => input.images.thrown?.(id) ?? null,
     orco: input.orco,
     boxScale: input.boxScale,
   });

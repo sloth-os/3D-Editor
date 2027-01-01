@@ -3,7 +3,7 @@ import type { SceneDoc } from '../../doc/scene-doc';
 import type { AnimTargetType, DatablockKind, FCurve, ObjectData } from '../../doc/types';
 import { identity4, invert4, multiply4, translation4 } from '../../math/mat4';
 import type { Mat4 } from '../../math/types';
-import { worldPictures } from '../../render/textures';
+import { sunPictures, worldPictures } from '../../render/textures';
 import { STORE_PART_PROP } from '../layout';
 import { DESK_PROPS } from '../props';
 import { readInstance, splitPartKey } from './list';
@@ -65,9 +65,9 @@ export interface DataUses {
 /**
  * Of `candidates` ('<kind>:<id>' of datablocks that are not objects), those nothing else in the
  * document uses: no object refers to them (its data, materials, collection, instanced collections),
- * no material (an image) or collection (a parent) that is not itself unused does, no driver reads
+ * no material or light (an image) or collection (a parent) that is not itself unused does, no driver reads
  * them (one whose target is a candidate goes with its target), and the world does not light with
- * them (its environment image). `o` leaves out the uses of objects about to go or be replaced.
+ * them (its environment image, what its sun shines through). `o` leaves out the uses of objects about to go or be replaced.
  * Candidates the document does not hold are left out.
  */
 export function unusedData(doc: SceneDoc, candidates: Iterable<string>, o: DataUses = {}): Set<string> {
@@ -89,7 +89,7 @@ export function unusedData(doc: SceneDoc, candidates: Iterable<string>, o: DataU
   }
   // what each candidate refers to counts only once something used refers to the candidate
   const edges = new Map<string, string[]>();
-  for (const kind of ['materials', 'collections'] as const)
+  for (const kind of ['materials', 'lights', 'collections'] as const)
     for (const id of doc.map(kind).keys()) {
       const rec = doc.readRecord(kind, id);
       if (!rec) continue;
@@ -106,7 +106,7 @@ export function unusedData(doc: SceneDoc, candidates: Iterable<string>, o: DataU
     if (kind && (cand.has(dataKey(kind, target)) || (kind === 'objects' && going.has(target)))) continue;
     for (const r of collectDriverRefs(d)) if (r.kind !== 'objects') used.add(dataKey(r.kind, r.id));
   }
-  for (const image of [doc.getWorld().environment_image, ...worldPictures(doc)])
+  for (const image of [doc.getWorld().environment_image, ...worldPictures(doc), ...sunPictures(doc)])
     if (image) used.add(dataKey('images', image));
   const queue = [...cand].filter((c) => used.has(c));
   while (queue.length)

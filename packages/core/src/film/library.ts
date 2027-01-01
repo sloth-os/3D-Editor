@@ -1117,6 +1117,13 @@ const SETTINGS: readonly (readonly [
     { kind: 'TOWERS', amount: 0.6 },
   ],
   [
+    'light_pattern',
+    'Light that falls in spots, stripes or as a picture: through leaves, branches, blinds, bars, a window, a church window, water, clouds, as stars, as the spots of a mirror ball',
+    'gobo cookie dappled shadow venetian blinds stained glass caustics projector disco slats',
+    'light.pattern_set',
+    { object: 'Lamp', kind: 'LEAVES' },
+  ],
+  [
     'widescreen',
     'Black bars above and below: the shape of cinema pictures',
     'aspect ratio format shape letterbox bars cinemascope',

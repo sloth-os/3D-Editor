@@ -837,6 +837,7 @@ function changeSky(plan: SetPlan, o: SkyChange): void {
     mist: o.mist,
   });
   plan.world.clouds = cloudsIn(o.light, o.clouds, plan.seed, o.cloud_kind);
+  plan.world.sun_pattern = null;
   const dark = isDark(o.light);
   const used = new Set(plan.surfaces.flatMap((s) => s.slots));
   for (const t of ['snow', 'foam', 'white'] as const)

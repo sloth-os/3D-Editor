@@ -30,6 +30,7 @@ import {
   type FilmSurface,
 } from './film-shade';
 import { sampleMirror, type MirrorField } from './film-mirror';
+import { patternAt, type LampPattern } from './light-pattern';
 import { shadowVisibility, type ShadowMap } from './shadows';
 import {
   MapSampler,
@@ -242,6 +243,8 @@ export class Rasterizer {
   lightCount = 0;
   /** Per light, how strongly it shows in highlights (null: all as they are). */
   glints: Float64Array | null = null;
+  /** Per light, what it shines through (light-pattern.ts); null: nothing stands in any light. */
+  patterns: readonly (LampPattern | null)[] | null = null;
   /** Per light, whether the object being drawn is not among those it lights (null: every light lights it). */
   unlit: Uint8Array | null = null;
   mode = SHADE_MATERIAL;
@@ -334,6 +337,7 @@ export class Rasterizer {
   /** Light that comes back from lit surfaces (film-bounce.ts), part of the ambient light. */
   bounce: BounceField | null = null;
   private readonly bounceTmp = new Float64Array(3);
+  private readonly patternTmp = new Float64Array(3);
   /** The film camera's shading of skin, hair, cloth and the like, and steps of light (film-shade.ts). */
   film: FilmShader | null = null;
   /** What the material of the triangle being drawn asks of it. */
@@ -2053,7 +2057,9 @@ export class Rasterizer {
       const square = this.faceNx * vx + this.faceNy * vy + this.faceNz * vz;
       gloss *= film.at.rim = m.water ? 1 : rimShare(ndv, square);
     }
-    const { unlit, glints } = this;
+    const { unlit, glints, patterns } = this;
+    /** Metres a pixel covers of the surface, for the patterns of lamps (0: not asked yet). */
+    let grain = 0;
     for (let i = 0; i < this.lightCount; i++) {
       if (unlit !== null && unlit[i] === 1) continue;
       const o = i * LIGHT_STRIDE;
@@ -2124,6 +2130,18 @@ export class Rasterizer {
         }
       }
       const ndl = nx * lx + ny * ly + nz * lz;
+      let lr = L[o + 7];
+      let lg = L[o + 8];
+      let lb = L[o + 9];
+      const pattern = patterns === null ? null : patterns[i];
+      if (pattern !== null && (ndl > 0 || lit !== null)) {
+        if (!grain) grain = this.grainAt(px, py, pz, ndv);
+        const t = this.patternTmp;
+        patternAt(pattern, px, py, pz, grain, t);
+        lr *= t[0];
+        lg *= t[1];
+        lb *= t[2];
+      }
       if (lit !== null) {
         const q = i * LIT_STRIDE;
         lit[q] = lx;
@@ -2131,6 +2149,9 @@ export class Rasterizer {
         lit[q + 2] = lz;
         lit[q + 3] = e;
         lit[q + 4] = UNKNOWN;
+        lit[q + 5] = lr;
+        lit[q + 6] = lg;
+        lit[q + 7] = lb;
       }
       if (ndl <= 0) continue;
       // the light's shadow map: how much of it reaches this point
@@ -2220,9 +2241,9 @@ export class Rasterizer {
       }
       // (× 1 when unshadowed: the same value as without shadows)
       const k = e * ndl * vis;
-      r += L[o + 7] * k * (dr * direct + sr);
-      g += L[o + 8] * k * (dg * direct + sg);
-      b += L[o + 9] * k * (db * direct + sb);
+      r += lr * k * (dr * direct + sr);
+      g += lg * k * (dg * direct + sg);
+      b += lb * k * (db * direct + sb);
     }
     if (lit !== null) {
       const at = film!.at;
@@ -2251,6 +2272,20 @@ export class Rasterizer {
     this.outR = r;
     this.outG = g;
     this.outB = b;
+  }
+
+  /** Metres a pixel of the picture covers at a place. */
+  private pixelAt(px: number, py: number, pz: number): number {
+    const v = this.view;
+    const w = v.ortho
+      ? 1
+      : (px - v.eye[0]) * v.forward[0] + (py - v.eye[1]) * v.forward[1] + (pz - v.eye[2]) * v.forward[2];
+    return (2 * w * this.shadingBlock) / (v.proj[5] * this.height);
+  }
+
+  /** The same on a surface seen under the cosine `ndv`: between its width and its length there. */
+  private grainAt(px: number, py: number, pz: number, ndv: number): number {
+    return Math.max(1e-9, this.pixelAt(px, py, pz)) / Math.sqrt(Math.max(0.04, ndv));
   }
 
   /**
@@ -2302,13 +2337,7 @@ export class Rasterizer {
         at.ty = ty / l;
         at.tz = tz / l;
       }
-      const v = this.view;
-      const w = v.ortho
-        ? 1
-        : (at.px - v.eye[0]) * v.forward[0] +
-          (at.py - v.eye[1]) * v.forward[1] +
-          (at.pz - v.eye[2]) * v.forward[2];
-      at.pixel = (2 * w * this.shadingBlock) / (v.proj[5] * this.height);
+      at.pixel = this.pixelAt(at.px, at.py, at.pz);
     }
     film.shade(s, this.lights, LIGHT_STRIDE, this.lightCount, this.shadowMaps, this.glints);
     const add = film.out;

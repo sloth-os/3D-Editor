@@ -346,7 +346,7 @@ interface DataTarget {
  * names), or the default targets: the selected light/camera objects, for cameras else the scene
  * camera.
  */
-function dataTargets(
+export function dataTargets(
   ctx: OperatorContext,
   kind: 'lights' | 'cameras',
   p: { object?: string; objects?: string[] },
@@ -402,7 +402,7 @@ function keyFields(
   return n;
 }
 
-const targetParams = {
+export const targetParams = {
   object: z
     .string()
     .optional()

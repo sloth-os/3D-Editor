@@ -6,7 +6,7 @@ import { RADIANCE_MIME, decodeRadiance, encodeRadiance, type RadianceImage } fro
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { PNGImage } from '../render/png';
-import { worldPictures } from '../render/textures';
+import { sunPictures, worldPictures } from '../render/textures';
 import { base64Decode } from '../util/json';
 import {
   MAP_CHANNEL_READS,
@@ -442,6 +442,9 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
             use(image, image === own ? 'world: environment' : 'world of a film scene or shot');
           // (a picture the world would show again)
           if (own && !usedBy.has(own)) use(own, 'world: environment');
+          for (const l of ctx.doc.listLights())
+            if (l.pattern?.kind === 'IMAGE') use(l.pattern.image, `${l.name}: thrown by the light`);
+          for (const image of sunPictures(ctx.doc)) use(image, 'world: what its sun shines through');
         }
         const images = ctx.doc
           .listImages()

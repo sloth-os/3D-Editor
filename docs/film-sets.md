@@ -398,6 +398,11 @@ the figure is a child or a giant, the lamp near or far.
 | `CAR_INTERIOR`  | The glow of the instruments from below, street light sweeping over                                     |
 | `STAGE_SPOT`    | A hard follow spot from the front and above, coloured edges from behind                                |
 | `UNDERWATER`    | Light from the surface that moves like water, blue-green from everywhere                               |
+| `BLINDS`        | Hard light between the slats of a blind, stripes over face and wall: a detective, a secret, film noir  |
+| `DAPPLED`       | Sun that falls through leaves in round spots and moves with the wind: a summer day, a first meeting    |
+| `NIGHT_WINDOW`  | Moonlight through a window throws its panes over figure and wall: a child awake, a house asleep        |
+| `STAINED_GLASS` | The colours of a church window over figure and floor: awe, a wedding, a last farewell                  |
+| `DANCE_FLOOR`   | The wandering spots of a mirror ball between pink and blue light: a party, a school dance              |
 
 | Parameter     | Values                  | Default  | Meaning                                                                                               |
 | ------------- | ----------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
@@ -421,7 +426,8 @@ rigs away: by `name`, all of a `scene`, all of a `shot`, or `all`. `light_rig.de
 rigs and times there are, and those of the project with their lamps.
 
 A rig is an empty that follows its figure, with its lamps as children: they can be moved, coloured
-and keyed like any lamp.
+and keyed like any lamp. The last six shine through a pattern (below), which falls on the place
+behind the figure as well: give them a wall or a floor to fall on.
 
 ### A lamp in one shot
 
@@ -436,6 +442,57 @@ and leaves it as it is in the others.
 | `mute`    | true, false   |          | Off (true) or on (false)                                                                  |
 | `gain`    | 0 … 100       |          | Factor of its strength; 1 leaves it as it is                                              |
 | `color`   | one or a list |          | Its colour here: '#rrggbb' or [red, green, blue] in 0…1                                   |
+
+### Light through a pattern
+
+`light.pattern_set {object: "Lamp", kind: "BLINDS"}` lets a light shine through something nobody has
+to build. It falls in stripes, spots or as a picture on people, on things and on the air between
+them, and tells what is outside the frame: a tree, a cell, a street with a window.
+
+| Kind       | What it throws                                                                   | One piece                 | Usual size (m) | Moves |
+| ---------- | -------------------------------------------------------------------------------- | ------------------------- | -------------- | ----- |
+| `LEAVES`   | Round spots of sun between the leaves of a tree                                  | a spot of light           | 0.35           | yes   |
+| `BRANCHES` | The shadow of bare branches: moonlight on a bedroom wall                         | the reach of a branch     | 1.2            | yes   |
+| `BLINDS`   | Stripes of light between slats: an office at night                               | a slat with its gap       | 0.14           |       |
+| `BARS`     | Upright bars: a cell, a fence, a stair rail                                      | a bar with its gap        | 0.35           |       |
+| `GRID`     | Bars both ways: a lattice, a wire fence, a factory window                        | a mesh                    | 0.3            |       |
+| `WINDOW`   | One window of two by three panes                                                 | the height of the window  | 2              |       |
+| `GLASS`    | A church window: coloured glass in lead, with a rose above                       | the height of the window  | 3              |       |
+| `WATER`    | The net of light that waves throw on the ground under them, or on a ceiling      | a mesh of the net         | 0.6            | yes   |
+| `CLOUDS`   | Shadows of clouds that pass over the land (for a sun)                            | a cloud                   | 60             | yes   |
+| `STARS`    | Small stars: the night light of a nursery                                        | the way from star to star | 0.5            |       |
+| `SPOTS`    | Rows of spots that wander: a mirror ball                                         | the way from spot to spot | 0.5            | yes   |
+| `IMAGE`    | A picture of the project, as a projector throws it; dark where it is see-through | the height of the picture | 2              |       |
+
+| Parameter  | Values         | Default  | Meaning                                                                                    |
+| ---------- | -------------- | -------- | ------------------------------------------------------------------------------------------ |
+| `object`   | text           |          | The light, by name or id; default: the selected lights                                     |
+| `objects`  | a list         |          | Several lights                                                                             |
+| `sky_sun`  | true, false    | false    | The sun of the procedural sky instead of a light                                           |
+| `scene`    | text           |          | With `sky_sun`: number of a scene, the sun of its own sky; default: the sky of the project |
+| `kind`     | see above      | (needed) | What stands in the light; a light that has a pattern keeps its kind                        |
+| `image`    | text           |          | Name or id of the picture that `IMAGE` throws (PNG or JPEG)                                |
+| `size`     | 0.01 … 2000    | by kind  | How large one piece falls (m)                                                              |
+| `softness` | 0 … 1          | by kind  | 0 sharp edges … 1 hardly more than a change of light and shade                             |
+| `strength` | 0 … 1          | 1        | Share of the light it shapes; 0.6 leaves some light in its dark parts                      |
+| `speed`    | 0 … 20         | by kind  | 0 stands still, 1 as in life, 3 in a storm                                                 |
+| `turn`     | radians        | 0        | Turned about the way of the light: `BLINDS` with 1.57 stand upright                        |
+| `seed`     | a whole number | 1        | Another number, other leaves                                                               |
+| `remove`   | true, false    | false    | Take it away: the light shines freely again                                                |
+
+- For a sun, a piece is as large as `size` wherever it falls. For every other light this holds 3 m
+  away from it, and it grows with the way as a shadow does: twice as large at 6 m.
+- A window or a picture stands once, around the middle of the light. Turn the light to move it. All
+  other kinds go on for ever, around a point light to all sides.
+- It takes light away. The answer says how much arrives in the mean (`lets_through`): raise `energy`
+  to have as much light as before.
+- A beam (`beam`, `shafts`) is cut into sheets and shafts by it, and coloured by a church window.
+- Keys go to `pattern.strength`, `pattern.size` and `pattern.turn` of the light.
+- A set brings its own where it has one: `UNDERWATER` lies under the moving net of its waves. What
+  somebody puts before the sun of a scene stays when its set or its hour changes.
+
+`light.pattern_set {sky_sun: true, scene: "3", kind: "LEAVES"}` puts a wood above a whole scene;
+`{sky_sun: true, kind: "CLOUDS"}` lets cloud shadows pass over the hills.
 
 ### Is the light good?
 
@@ -814,7 +871,7 @@ the sand, or the dark deep with jellyfish that glow. 16 to 100 m wide, 36 m unle
 | `fish`        | 0 … 9                                  | 4       | Schools of fish                                                  |
 | `jellyfish`   | 0 … 24                                 | 0       | Jellyfish that glow                                              |
 | `shells`      | 0 … 1                                  | 0.5     | Shells and starfish on the sand                                  |
-| `rays`        | 0 … 1                                  | 0.7     | Shafts of light from the surface                                 |
+| `rays`        | 0 … 1                                  | 0.7     | Shafts of light from the surface, and its moving net on the sand |
 | `bubbles`     | true, false                            | true    | Strings of bubbles                                               |
 
 ### Space (`SPACE`)

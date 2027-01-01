@@ -1,6 +1,7 @@
 import { mistShare } from './film-air';
 import { evalSkyIrradiance } from './sky';
 import { environmentIrradiance } from './env-light';
+import { patternAt } from './light-pattern';
 import { shadowVisibility } from './shadows';
 import { pooledFloat32 } from './buffers';
 import {
@@ -151,6 +152,7 @@ export class SpritePainter implements SeeThroughLayer {
   private readonly ambient = new Float64Array(12);
   /** Light at a sprite: a constant and its change along the picture's right, up and towards the eye. */
   private readonly light = new Float64Array(12);
+  private readonly through = new Float64Array(3);
 
   constructor(
     private readonly r: Rasterizer,
@@ -546,9 +548,17 @@ export class SpritePainter implements SeeThroughLayer {
       const map = r.shadowMaps?.[i];
       if (map) e *= shadowVisibility(map, x, y, z, lx, ly, lz, lx, ly, lz, 0, 0);
       e *= 0.5 * INV_PI;
-      const er = L[o + 7] * e;
-      const eg = L[o + 8] * e;
-      const eb = L[o + 9] * e;
+      let er = L[o + 7] * e;
+      let eg = L[o + 8] * e;
+      let eb = L[o + 9] * e;
+      const pattern = r.patterns?.[i];
+      if (pattern) {
+        // (a puff as large as the pattern's pieces shows none of them)
+        patternAt(pattern, x, y, z, size, this.through);
+        er *= this.through[0];
+        eg *= this.through[1];
+        eb *= this.through[2];
+      }
       ar += er;
       ag += eg;
       ab += eb;

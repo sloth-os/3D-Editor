@@ -1005,8 +1005,9 @@ Of water, cloth and swarms:
 - Waves do not feel what floats on them but for its wake. The wakes of several boats add up where
   they cross, and in a stream they drift with the water. Rain rings lie on the level of the water,
   so in high waves many are hidden by the crests.
-- The bright patterns that waves throw on the ground under water are not drawn: the renderer has no
-  light that a pattern shapes.
+- The net of light on the ground under water is a pattern before the sun or a lamp
+  ([light through a pattern](film-sets.md#light-through-a-pattern)). It moves like waves, but does
+  not follow those of `fx.ocean_add` one by one.
 - Cloth touches the floor, the things in `touches` and, with `self`, itself. Another cloth or a soft
   body can be one of these things: the upper lies on the lower, which does not feel it.
 - What moves very fast leaves cloth behind. A post 12 cm thick took a curtain along at 0.5 m a frame
