@@ -629,6 +629,8 @@ describe('things and effects in the picture', () => {
     y.ok('film.camera', { shot: shot.shot.name, at: [0, -8, 1.6], look: [0, 0, 1.5] });
     y.ok('fx.bolt', { name: 'Near', from: [4, 6, 40], to: [3, 5, 0], frame });
     y.ok('fx.bolt', { name: 'Far', from: [0, 1100, 300], to: [0, 1000, 0], frame });
+    // a second arm of the near strike does not make a second clap
+    y.ok('fx.bolt', { name: 'Near Arm', from: [-9, 6, 40], to: [3, 5, 0], frame });
     const { r, cues } = heard(y);
     const thunder = cues.filter((c) => c.source.generator === 'sfx.thunder');
     // the word in the script is not heard a third time
@@ -639,9 +641,12 @@ describe('things and effects in the picture', () => {
     expect(far.at / r.fps - 10 / r.fps).toBeLessThan(3.3);
     expect(near.source.params.distance).toBeLessThan(0.1);
     expect(far.source.params.distance).toBeGreaterThan(0.6);
+    // what strikes right here is turned down, or the limiter presses the whole film down with it
+    expect(near.gain).toBeLessThan(-4);
+    expect(far.gain).toBeGreaterThan(-2.5);
     expect(cues.filter((c) => c.accent)).toHaveLength(2);
     // without a bolt the word is what is heard
-    y.ok('fx.remove', { effects: ['Near', 'Far'] });
+    y.ok('fx.remove', { effects: ['Near', 'Near Arm', 'Far'] });
     expect(heard(y).cues.map((c) => [c.part, c.source.generator])).toEqual([['SCRIPT', 'sfx.thunder']]);
   });
 

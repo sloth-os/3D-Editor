@@ -96,7 +96,7 @@ export function insertFilesParams(
     StoreModelDetails,
     'id' | 'name' | 'provider' | 'license' | 'author' | 'source_url' | 'dimensions_m' | 'category'
   >,
-  format: 'glb' | 'gltf' | 'obj',
+  format: 'glb' | 'gltf' | 'fbx' | 'obj',
   files: Record<string, string>,
   main: string,
   location?: Vec3,

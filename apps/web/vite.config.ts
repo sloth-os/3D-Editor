@@ -256,6 +256,7 @@ export default defineConfig({
             accept: {
               'model/gltf-binary': ['.glb'],
               'model/gltf+json': ['.gltf'],
+              'application/x-fbx': ['.fbx'],
               'model/obj': ['.obj'],
               'model/stl': ['.stl'],
               'application/ply': ['.ply'],

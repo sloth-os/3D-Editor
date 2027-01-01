@@ -11,6 +11,7 @@ import {
   registerBuiltinModifiers,
   renderSceneSoftware,
 } from '@3d-editor/core';
+import { PLAIN_NAMES, fbxCrate, fbxFigure } from '../../../../packages/core/test/fbx-fixture';
 import { api, eventually, startServer, type TestServer } from '../helpers/app';
 import { SyncTestClient } from '../helpers/sync-client';
 
@@ -591,6 +592,44 @@ describe('MCP endpoint', () => {
     });
     expect(res.objects.length).toBeGreaterThan(0);
     expect((await ok('get_scene', { project: id })).counts.objects).toBeGreaterThan(0);
+  });
+
+  it('imports FBX files with what lies beside them, their figures with bones and clips', async () => {
+    const { id } = await ok('create_project', { name: 'FBX', empty: true });
+    const base64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
+    const png = encodePNG({ width: 1, height: 1, data: new Uint8ClampedArray([200, 100, 50, 255]) });
+    const bare = await ok('import_model', {
+      project: id,
+      format: 'fbx',
+      data_base64: base64(fbxCrate('wood.png')),
+    });
+    expect(bare.warnings.join()).toMatch(/Picture 'wood\.png' was not provided/);
+    const crate = await ok('import_model', {
+      project: id,
+      name: 'crate.fbx',
+      data_base64: base64(fbxCrate('maps\\wood.png')),
+      files: { 'wood.png': base64(png) },
+    });
+    expect(crate.format).toBe('fbx');
+    expect(crate.warnings).toEqual([]);
+    const figure = await ok('import_model', {
+      project: id,
+      format: 'fbx',
+      data_base64: base64(fbxFigure(PLAIN_NAMES, ['Left', 'Right'], { mesh: true }).binary()),
+    });
+    expect(figure.armatures).toHaveLength(1);
+    expect(figure.clips).toEqual(['Walk']);
+    expect(
+      await fails('import_model', { project: id, format: 'fbx', data_base64: base64(new Uint8Array(50)) }),
+    ).toMatch(/Import failed: This is no FBX file/);
+    expect(
+      await fails('import_model', {
+        project: id,
+        format: 'fbx',
+        data_base64: base64(fbxCrate('wood.png')),
+        files: { 'wood.png': 'http://127.0.0.1:1/wood.png' },
+      }),
+    ).toMatch(/could not download 'wood\.png'/);
   });
 
   it('reports unavailable import/export/render features as tool errors', async () => {

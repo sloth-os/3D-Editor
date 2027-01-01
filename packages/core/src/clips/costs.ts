@@ -9,6 +9,10 @@ import {
   type OperatorCosts,
   type OperatorEstimate,
 } from '../operators/memory-base';
+import { bytesReader } from '../io/import-size';
+import { fbxImportSize } from '../io/fbx/size';
+import { looksLikeBvh } from './mocap/bvh';
+import { fbxBytes } from './mocap/fbx-take';
 import { frameSamplingBytes, newKeyframesWrites } from '../operators/memory-keyframes';
 
 /*
@@ -294,6 +298,16 @@ const hands =
 /** A motion capture file: its text, the numbers in it, and a clip of a value a frame on each channel. */
 const capture: Estimator = (ctx, p) => {
   const text = typeof p.data === 'string' ? p.data : '';
+  const fbx = looksLikeBvh(text) ? null : fbxBytes(text);
+  if (fbx) {
+    const size = fbxImportSize(bytesReader(fbx));
+    // each of its joints with all its turns, whether they are keyed or not
+    const samples = Math.min(3 * (size?.keyframes ?? fbx.length / 16), 2_000_000);
+    return writes(1200, 1200, 'the size of the file (its motion alone, without the meshes)', {
+      samples,
+      bytes: 2 * fbx.length + (size?.readBytes ?? 26 * fbx.length) + samples * 48,
+    });
+  }
   const joints = Math.min(400, (text.slice(0, 200_000).match(/\b(?:JOINT|ROOT)\b/gi) ?? []).length);
   if (!joints) return writes(0, 0, 'the file');
   const numbers = text.length / 5;

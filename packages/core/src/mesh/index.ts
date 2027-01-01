@@ -14,3 +14,4 @@ export * from './uv-pack';
 export * from './uv-islands';
 export * from './uv-unwrap';
 export * from './shape-keys';
+export * from './trace';

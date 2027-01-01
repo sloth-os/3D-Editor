@@ -40,6 +40,11 @@ export interface ModifierContext {
   getObjectType?(id: string): string | null;
   /** Vertex groups of the owner's mesh; only meaningful while the vertex count is unchanged. */
   vertexGroups?: readonly VertexGroupData[];
+  /**
+   * The mesh of the stack before anything posed it (Smooth Corrective); null when the vertices are no longer
+   * the same. `evaluateModifierStack` sets it.
+   */
+  restMesh?: MeshData | null;
   /** Optional: frames per second of the scene (24 when it is not known). */
   fps?: number;
   /** Optional: what a modifier that depends on earlier frames reads (ModifierDef.history). */
@@ -300,6 +305,9 @@ export function isModifierEnabled(
   return true;
 }
 
+/** Modifiers that pose a mesh rather than give it its shape: what comes before them is the rest shape. */
+const POSING = new Set(['ARMATURE', 'HOOK', 'CURVE', 'CLOTH', 'WAVE']);
+
 /**
  * Applies the enabled modifiers in order, as Blender's modifier stack does: those disabled in the
  * mode evaluated and those Blender's is_disabled of their type disables (ModifierDef.disabled) are
@@ -313,6 +321,8 @@ export function evaluateModifierStack(
   historyOf?: (index: number) => ModifierHistory | undefined,
 ): ModifierStackResult {
   let cur = mesh;
+  let rest: MeshData | null = mesh;
+  let posed = false;
   const errors: ModifierStackResult['errors'] = [];
   const disabledCtx: ModifierDisabledContext = {
     forRender: ctx.forRender,
@@ -335,7 +345,15 @@ export function evaluateModifierStack(
     }
     if (def.disabled?.(parsed.data, disabledCtx)) continue;
     try {
-      cur = def.apply(cur, parsed.data, def.history ? { ...ctx, history: historyOf?.(index) } : ctx);
+      const next = def.apply(cur, parsed.data, {
+        ...ctx,
+        restMesh: rest,
+        ...(def.history ? { history: historyOf?.(index) } : {}),
+      });
+      if (POSING.has(mod.type)) posed = true;
+      if (!posed) rest = next;
+      else if (next.positions.length !== cur.positions.length) rest = null;
+      cur = next;
     } catch (err) {
       errors.push({ modifierId: mod.id, message: err instanceof Error ? err.message : String(err) });
     }

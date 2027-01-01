@@ -375,6 +375,35 @@ function objectNames(p: AgentProject, max = 40): string {
 }
 
 /** The object an agent refers to by id or exact name; a {@link NotFoundError} when there is none. */
+/** The files beside an imported one: decoded, or fetched, together with it no more than one import may have. */
+async function filesBeside(
+  files: Record<string, string>,
+  already: number,
+): Promise<Record<string, Uint8Array>> {
+  const names = Object.keys(files);
+  if (names.length > 200) throw new ToolError('files: at most 200 lie beside a model', 'INVALID_PARAMS');
+  const out: Record<string, Uint8Array> = {};
+  let left = MAX_IMPORT_BYTES - already;
+  for (const name of names) {
+    const given = files[name].trim();
+    if (/^https?:\/\//i.test(given)) {
+      const r = await fetchLimited(given, { maxBytes: Math.max(1, left) }).catch((err: unknown) => {
+        throw new ToolError(`files: could not download '${name}': ${errorMessage(err)}`);
+      });
+      out[name] = r.data;
+    } else
+      try {
+        out[name] = base64Decode(given);
+      } catch {
+        throw new ToolError(`files: '${name}' is neither base64 nor an http(s) URL`, 'INVALID_PARAMS');
+      }
+    left -= out[name].byteLength;
+    if (left < 0)
+      throw new ToolError(`the file and those beside it have more than ${MAX_IMPORT_BYTES / 1048576} MB`);
+  }
+  return out;
+}
+
 function requireObject(p: AgentProject, ref: string): ObjectData {
   const o = p.scene.resolveObject(ref);
   if (!o) {
@@ -2529,20 +2558,26 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     'import_model',
     {
       title: 'Import model',
-      description: `Import a 3D file (gltf, glb, obj, stl, ply) into a project from base64 data or an http(s) URL (max ${MAX_IMPORT_BYTES / 1024 / 1024} MB). Y-up formats are converted to the editor's Z-up space. Imported objects become selected. One undo step. The import runs in the server's own process, which checks first that it has the memory for it, counted from the file: a binary STL by its triangles and distinct vertices, an ASCII STL by its size, faces and vertices, an OBJ file by its size, objects, vertices and faces, a glTF file by the meshes, nodes and keyframes its JSON makes the importer decode and by the images embedded in it, a PLY file by the elements its body holds. One it does not have the memory for fails before it starts with 'Import failed: not run on the server: …', what to lower and code OUT_OF_MEMORY (as JSON after the message). When the server's free heap is too small, the message also says how a browser editor that has the project open runs the import in its own memory (editor_command run_operator with the file in base64); when the project, or all the projects the server has open, would then need more than the server keeps for them ('the project's … would then take about …', or '… already take about …' for a project already past it, or 'the open projects' …'), it does not, as the server refuses that editor's changes for the same reason.`,
+      description: `Import a 3D file (gltf, glb, fbx, obj, stl, ply) into a project from base64 data or an http(s) URL (max ${MAX_IMPORT_BYTES / 1024 / 1024} MB). Y-up formats are converted to the editor's Z-up space. Imported objects become selected. One undo step. The import runs in the server's own process, which checks first that it has the memory for it, counted from the file: a binary STL by its triangles and distinct vertices, an ASCII STL by its size, faces and vertices, an OBJ file by its size, objects, vertices and faces, a glTF file by the meshes, nodes and keyframes its JSON makes the importer decode and by the images embedded in it, a PLY file by the elements its body holds. An FBX file is counted by the lengths of its lists and the pictures in it. One it does not have the memory for fails before it starts with 'Import failed: not run on the server: …', what to lower and code OUT_OF_MEMORY (as JSON after the message). When the server's free heap is too small, the message also says how a browser editor that has the project open runs the import in its own memory (editor_command run_operator with the file in base64); when the project, or all the projects the server has open, would then need more than the server keeps for them ('the project's … would then take about …', or '… already take about …' for a project already past it, or 'the open projects' …'), it does not, as the server refuses that editor's changes for the same reason.`,
       annotations: { ...EDIT, openWorldHint: true },
     },
     {
       project: projectArg,
       format: z
-        .enum(['gltf', 'glb', 'obj', 'stl', 'ply'])
+        .enum(['gltf', 'glb', 'fbx', 'obj', 'stl', 'ply'])
         .optional()
         .describe('Detected from the URL/name when omitted'),
       data_base64: z.string().optional(),
       url: z.string().optional(),
+      files: z
+        .record(z.string().min(1).max(1000), z.string().min(1))
+        .optional()
+        .describe(
+          'What lies beside the file, by its path from it or its name: pictures of an FBX, buffers and images of a .gltf, .mtl and textures of an OBJ. Each as base64 or an http(s) URL',
+        ),
       name: z.string().optional().describe('Base name for created objects'),
       location: vec3.optional(),
-      rigs: z.boolean().optional().describe(`glTF: ${RIGS_PARAMETER}`),
+      rigs: z.boolean().optional().describe(`glTF: ${RIGS_PARAMETER}. FBX files always bring theirs`),
     },
     async (a) => {
       if (!!a.data_base64 === !!a.url) throw new ToolError('Pass exactly one of data_base64 or url.');
@@ -2562,8 +2597,9 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
       format ??= a.name ? detectFormat(a.name) : null;
       if (!format) throw new ToolError('Could not detect the file format; pass format.');
       const fmt = format;
+      const files = a.files ? await filesBeside(a.files, bytes.byteLength) : undefined;
       // the server's memory check, as for the import_* operators of run_operator (core operators/memory.ts)
-      const refused = importMemoryRefusal(p.scene, fmt, bytes, a.rigs);
+      const refused = importMemoryRefusal(p.scene, fmt, bytes, a.rigs, files);
       if (refused) throw new ToolError(`Import failed: ${refused}`, 'OUT_OF_MEMORY');
       let result;
       try {
@@ -2573,6 +2609,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
               name: a.name,
               location: a.location as Vec3 | undefined,
               ...(a.rigs ? { rigs: true } : {}),
+              ...(files ? { files } : {}),
             }),
           ),
         );

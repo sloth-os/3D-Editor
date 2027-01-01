@@ -242,11 +242,19 @@ Each agent has its own selection, active object and mode, separate from every hu
 - **Edit-mode operations** with `edit_mesh`: `mesh.extrude_region_move {value}`, `mesh.inset`,
   `mesh.bevel`, `mesh.subdivide`, `mesh.loopcut` (needs an `edge`), `mesh.delete {type}`,
   `mesh.merge`, `mesh.bridge_edge_loops`, `mesh.spin`, `mesh.solidify`, `transform.*` on elements.
-  The lighthouse script makes a rowing boat by deleting the upper half of a UV sphere this way.
+  To cut: `mesh.bisect {plane_co, plane_no, use_fill, clear_inner}`,
+  `mesh.knife_cut {points, cyclic, direction, through}`, then `mesh.loop_to_region` for the faces
+  inside. Name parts by their place with `mesh.select_box {min, max, by_center}` instead of looking
+  up numbers. To shape: `transform.shrink_fatten`, `transform.bend`, `mesh.looptools_circle`, and
+  any transform with `use_proportional_edit` and `proportional_size`. All tools, and a worked
+  example that cuts a window into a wall: [modelling.md](modelling.md). The lighthouse script makes
+  a rowing boat by deleting the upper half of a UV sphere this way.
 - **Modifiers** stay editable: `BEVEL`, `ARRAY`, `MIRROR`, `SOLIDIFY`, `BOOLEAN`, `SCREW`,
-  `SUBSURF`, `WIREFRAME`, `SMOOTH_BY_ANGLE`, `DISPLACE`, `CURVE`, `SIMPLE_DEFORM` and others (22
-  types; `list_modifier_types`). `apply_modifier` bakes one into the mesh (a boolean with a
-  temporary cutter: add, apply, delete the cutter, as the orrery's gear windows do).
+  `SUBSURF`, `WIREFRAME`, `SMOOTH_BY_ANGLE`, `DISPLACE`, `CURVE`, `SIMPLE_DEFORM`, `REMESH` (one
+  skin out of parts that overlap), `SKIN` (branches from edges), `HOOK` (`object.hook_add`),
+  `SMOOTH_CORRECTIVE` (round joints after an armature) and others (34 types; `list_modifier_types`).
+  `apply_modifier` bakes one into the mesh (a boolean with a temporary cutter: add, apply, delete
+  the cutter, as the orrery's gear windows do).
 - **Joining and shading**: `object.join` merges the selected meshes into the active one;
   `object.shade_smooth` / `object.shade_auto_smooth {angle}` or a `SMOOTH_BY_ANGLE` modifier.
 - **Sculpting numerically**: `sculpt.brush_stroke {object, brush, points, radius, strength}`
@@ -1194,16 +1202,16 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No metaballs
   (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices, grease pencil,
   volumes, light probes or speakers (sounds are strips of the film: `sound.*`).
-- **Modifiers**: the 30 types above; no Remesh, Multiresolution, Skin, Lattice, Hook or
-  geometry-nodes modifiers.
+- **Modifiers**: the 34 types above; no Multiresolution, Lattice or geometry-nodes
+  modifiers.
 - **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies, moving
   water, crowds and things that break are set up by `fx.*` ([film-effects.md](film-effects.md));
   fire, smoke and clouds are sprites that the engine `PATHTRACER` does not draw. No volumes of fluid
   or smoke, dynamic paint or hair.
 - **Animation and rigging**: Euler XYZ rotations only, no B-bones; bone constraints are limited to
   IK, Copy Rotation, Copy Location, Damped Track, Track To and Limit Rotation; object constraints to
-  the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; of motion capture
-  files BVH is read (`media_import`, `mocap.retarget`), FBX is not
+  the 16 types listed above. Clips and tracks are there: `action.*`, `nla.*`; motion capture comes
+  from BVH and FBX files (`media_import`, `mocap.retarget`)
   ([film-animation.md](film-animation.md)).
 - **Rendering**: a CPU path tracer and rasterizers; no GPU path tracing, volumes, glass (refractive)
   caustics or render passes. Motion blur, depth of field, light in skin, beams of light, light

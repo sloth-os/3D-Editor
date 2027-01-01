@@ -94,17 +94,19 @@ function boltCues(r: PictureReader, run: SceneRun, o: ObjectData): SoundCue[] {
       const at = eye ? nearest(a, b, eye) : b;
       const far = eye ? Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]) : NO_CAMERA_M;
       const { pan } = r.heardAt(shown.shot, frame, [{ frame, at }]);
+      const distance = thunderDistance(far);
       return [
         {
           ...base(run, 'Thunder'),
           key: `effect:${run.scene}:${o.id}:${n}`,
           source: {
             generator: 'sfx.thunder',
-            params: { distance: thunderDistance(far) },
+            params: { distance },
             seed: seedOf(`${o.id} ${n}`),
           },
-          // (the sound itself is quieter and duller the farther away it is)
-          gain: 0,
+          // the sound itself is quieter and duller the farther away it is; what strikes right here is so loud
+          // that the limiter would press the whole film down with it
+          gain: round(-5 * (1 - distance)),
           shot: shown.shot.shot.id,
           at: shown.at + (far / SOUND_MPS) * r.fps,
           accent: true,
@@ -449,6 +451,21 @@ export function happeningCues(r: PictureReader, runs: readonly SceneRun[]): Soun
       out.push(...boltCues(r, run, o), ...breakCues(r, run, o), ...dissolveCues(r, run, done, o));
     }
   }
-  return out;
+  return oneClap(out);
 }
+
+/** Frames between two strikes that are heard as one. */
+const ONE_STRIKE = 3;
+
+/** Several bolts of one moment (the arms of a strike) are one clap of thunder: that of the nearest. */
+function oneClap(cues: readonly SoundCue[]): SoundCue[] {
+  const thunder = cues
+    .filter((c) => c.source.generator === 'sfx.thunder')
+    .sort((a, b) => Number(a.source.params.distance) - Number(b.source.params.distance));
+  const heard: SoundCue[] = [];
+  for (const c of thunder)
+    if (!heard.some((h) => h.shot === c.shot && Math.abs(h.at - c.at) < ONE_STRIKE)) heard.push(c);
+  return cues.filter((c) => c.source.generator !== 'sfx.thunder' || heard.includes(c));
+}
+
 const SOUNDS: ReadonlySet<string> = new Set(['BOLT', 'SHATTER', 'DISSOLVE']);

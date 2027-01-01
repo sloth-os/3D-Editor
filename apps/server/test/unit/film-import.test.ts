@@ -18,6 +18,7 @@ import {
   wavSamples,
 } from '@3d-editor/core';
 import { mediaCall, mediaKindOf, parseSoundFacts, type MediaRequest } from '../../src/film/import';
+import { PLAIN_NAMES, fbxFigure } from '../../../../packages/core/test/fbx-fixture';
 import { clearFfmpegChecks, defaultFfmpegPath, hasFfmpeg, runFfmpeg } from '../../src/video/ffmpeg';
 
 /*
@@ -151,6 +152,27 @@ describe('text files', () => {
     expect(made.ok && made.result?.clip).toBe('Walk 3');
     await expect(call({ text: TAKE.slice(0, 90), kind: 'motion' })).rejects.toThrow(/MOTION/);
     await expect(call({ text: 'Not a take', kind: 'motion' })).rejects.toThrow(/HIERARCHY/);
+  });
+
+  it('is taken from an FBX file as well, without the figure that is in it', async () => {
+    const dance = fbxFigure(PLAIN_NAMES, ['Left', 'Right'], { mesh: true });
+    for (const file of [dance.binary({ packed: true }), dance.text()]) {
+      expect(mediaKindOf(file)).toBe('motion');
+      const r = await call({ ...data(file), name: 'Dance' });
+      expect(r).toMatchObject({ kind: 'motion', operator: 'mocap.import', params: { name: 'Dance' } });
+      expect(r.notes.join()).toMatch(/only the motion was taken: import_model brings in the figure/);
+      const doc = SceneDoc.create({ empty: true });
+      const ctx = {
+        doc,
+        state: createEditorState(),
+        origin: doc.origin,
+        source: 'mcp' as const,
+        report: () => {},
+      };
+      const made = createOperatorRegistry().run<{ clip: string }>(ctx, r.operator, r.params);
+      expect(made.ok && made.result?.clip).toBe('Dance');
+      expect(doc.listObjects()).toEqual([]);
+    }
   });
 
   it('that hold something else are refused', async () => {

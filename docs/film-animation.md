@@ -269,24 +269,29 @@ says so.
 
 ### Reading a file
 
-`mocap.import {data, name}` takes the text of a BVH file. Over MCP, `media_import` brings a file in
-by its address or as text (kind `motion`); in the browser it is dropped on the window.
+`mocap.import {data, name}` takes a BVH file as text or an FBX file in base64, of which it takes the
+motion alone, whatever else is in it. Over MCP, `media_import` brings a file in by its address, in
+base64 or as text (kind `motion`); in the browser it is dropped on the window (an FBX file that
+holds a figure too comes in whole, see [Rigs from elsewhere](#rigs-from-elsewhere)).
 
-| Parameter      | Default        | Meaning                                                                        |
-| -------------- | -------------- | ------------------------------------------------------------------------------ |
-| `data`         |                | The text of the file, at most 64 MB                                            |
-| `name`         | `Take`         | Name of the clip                                                               |
-| `start`, `end` | the whole      | Seconds of the take that are wanted                                            |
-| `person`       | 1              | Which one, in a file with several                                              |
-| `height_m`     | the file's     | Height of the person. Where the file's own can be none in any usual unit, 1.75 |
-| `up`           | seen from it   | `Y` or `Z`                                                                     |
-| `rest`         | what stands up | The pose turns are measured from: the `SKELETON`'s, or the `FIRST_FRAME`       |
-| `armature`     | false          | Also add the skeleton as an armature that plays the take                       |
+| Parameter      | Default              | Meaning                                                                           |
+| -------------- | -------------------- | --------------------------------------------------------------------------------- |
+| `data`         |                      | The text of a BVH file, or an FBX file in base64, at most 64 MB                   |
+| `take`         | the first that moves | FBX files with several takes: a name, or a number from 1. `file.takes` lists them |
+| `name`         | `Take`               | Name of the clip                                                                  |
+| `start`, `end` | the whole            | Seconds of the take that are wanted                                               |
+| `person`       | 1                    | Which one, in a file with several                                                 |
+| `height_m`     | the file's           | Height of the person. Where the file's own can be none in any usual unit, 1.75    |
+| `up`           | seen from it         | `Y` or `Z` (FBX files say it themselves)                                          |
+| `rest`         | what stands up       | The pose turns are measured from: the `SKELETON`'s, or the `FIRST_FRAME`          |
+| `armature`     | false                | Also add the skeleton as an armature that plays the take                          |
 
 The take stands upright, faces −Y, is in metres and has the frame rate of the project. A first frame
 that only shows the skeleton with its arms out is left out. The answer lists which bone was
-recognised as what; names of the usual exporters are known (`LeftUpLeg`, `mixamorig:LeftUpLeg`,
-`Bip01 L Thigh`, `LeftHip`, `J_Bip_L_UpperLeg`, `lThigh`, `thigh.L`).
+recognised as what, fingers too; names of the usual programs are known: Mixamo and MotionBuilder
+(`mixamorig:LeftUpLeg`, `LeftUpLeg`), 3ds Max Biped (`Bip01 L Thigh`, `Bip01 L Finger0`), Character
+Creator (`CC_Base_L_Thigh`), Unreal (`thigh_l`), and `LeftHip`, `J_Bip_L_UpperLeg`, `lThigh`,
+`thigh.L`.
 
 ### Putting it on a figure
 
@@ -344,9 +349,49 @@ recognised as what; names of the usual exporters are known (`LeftUpLeg`, `mixamo
   apart turns get keys in between. Curved keys (`CUBICSPLINE`) are joined by straight lines.
 - It is no actor of the desk: `action.apply`, `anim.reach` and the face operators do not know it.
 
+FBX files (`import_scene.fbx`, `import_model`, a drop on the window) always bring their skeletons,
+without being asked: Mixamo, MotionBuilder, Maya, 3ds Max, Blender and game engines write them.
+
+- Read are versions 6.1 to 7.7, binary and text. Everything comes in metres and Z up, whatever unit
+  and axes the file has; no object keeps a turn or a scale of its own for it.
+- Bones keep their names and rest as the mesh was bound to them; the pose the file stands in is
+  their pose. Blend shapes become shape keys, a shape in between one of its own (`Smile 50%`,
+  `Smile`).
+- Every take is a clip, its layers put together: bones, blend shapes, objects, focal lengths, and
+  what is seen. The first take plays; objects without a skeleton get it as keyframes. It is sampled
+  at the frame rate of the project and thinned to keys between straight lines, within a fifth of a
+  millimetre and a twentieth of a degree or so.
+- Materials come with colours, roughness, metal, glow, transparency, normal maps and their pictures,
+  from inside the file or beside it: `import_model {url, files: {"skin.png": "https://…"}}`, or
+  dropped together with the file. PNG, JPEG, WebP and TGA pictures are shown.
+- A file with a skeleton and no mesh, as animation libraries give them, becomes a clip when it is
+  dropped on the window. `mocap.import` takes the motion of any other.
+
+### Example: a dancer from a library
+
+| Step                    | Call                                                        |
+| ----------------------- | ----------------------------------------------------------- |
+| The dancer herself      | `import_model {url: "https://…/samba.fbx"}`                 |
+| Only her dance          | `media_import {url: "https://…/samba.fbx", name: "Samba"}`  |
+| Mara dances it          | `mocap.retarget {source: "Samba", actor: "Mara", frame: 1}` |
+| A second take of a file | `mocap.import {data, take: "Turn", name: "Turn"}`           |
+
+### Limits of FBX files
+
+- Writing FBX, NURBS surfaces and patches, constraints of other programs and point caches in files
+  of their own are not there; the import says what it left out. Such curved surfaces come as
+  empties.
+- A bone holds no shear: where a stretched bone has turned children and does not hand its stretch on
+  (segment scale compensation), the children are near, not exact.
+- Skins that mix linear and dual quaternion weights bend as linear ones. Only the first UV map
+  comes; colours of corners are averaged at the vertex; bump height maps and glossiness pictures are
+  left out, with a warning; keys on materials too.
+- PSD, TIFF and DDS pictures are not shown: give the PNG made of one under the name the file has for
+  it (`files: {"skin.psd": …}`).
+
 ### Limits of motion capture
 
-- Of files, BVH is read; FBX is not.
+- Of files, BVH and FBX are read; C3D, TRC and AMC are not.
 - The ground is taken as flat, at the height the figure stands on. Feet on stairs or a box are left
   as they were recorded, not held.
 - What the recorded person touched is not known. Bring the hand to the thing with `anim.reach`, or
@@ -597,5 +642,7 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `bonesOfPart(armature, part)`                       | The bones of a hand, an arm, the upper body …                                                    |
 | `slotsOf(bones, map)`                               | Which bone of a skeleton is which part of a body                                                 |
 | `importFile(doc, 'glb', data, {rigs: true})`        | A glTF file with its skeletons and their clips                                                   |
+| `importFile(doc, 'fbx', data, {files})`             | An FBX file with its skeletons, shapes and takes                                                 |
+| `fbxPictures(data)`, `fbxIsMotion(data)`            | The pictures an FBX file names but does not hold; whether it is a motion without a figure        |
 | `parseBvh`, `takeOfBvh`, `retargetMotion`           | The steps of `mocap.import` and `mocap.retarget`                                                 |
 | `hiddenChannels(doc, object)`                       | The keys that hide strips                                                                        |

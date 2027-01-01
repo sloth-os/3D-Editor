@@ -19,6 +19,7 @@ import { MediaBrowser } from '../src/ui/media/MediaBrowser';
 import { closeOperator, operatorWindow } from '../src/ui/operators/state';
 import { encodePNG } from '../../../packages/core/src/render/png';
 import { tinyFont } from '../../../packages/core/test/font-helpers';
+import { PLAIN_NAMES, fbxCrate, fbxFigure } from '../../../packages/core/test/fbx-fixture';
 import { filmSession } from './film-session';
 
 /* Files brought in by hand (io/media.ts) and the panel that shows what a project carries. */
@@ -212,6 +213,26 @@ Frame Time: 0.05
     ].entries())
       expect(all[i]).toContain(part);
     expect(s.undo.undoStack).toHaveLength(0);
+  });
+
+  it('brings an FBX file in with the pictures dropped beside it, and one that is a motion as a clip', async () => {
+    mediaImport.load = () => import('../src/io/media');
+    // (the picture first: it goes with the model that names it all the same)
+    await importFiles([file('Wood.png', png()), file('crate.fbx', fbxCrate('maps\\wood.png'))]);
+    expect(said()).toEqual(['info: Imported crate.fbx']);
+    expect(s.doc.listObjects().some((o) => o.name === 'Crate')).toBe(true);
+    expect(s.doc.listImages()).toHaveLength(1);
+    expect(s.undo.undoStack).toHaveLength(1);
+    const objects = s.doc.listObjects().length;
+    const walk = fbxFigure(PLAIN_NAMES, ['Left', 'Right']).binary({ packed: true });
+    await importFiles([file('Walk Forward.fbx', walk)]);
+    expect(s.doc.listObjects()).toHaveLength(objects);
+    expect(s.doc.listActions().map((a) => a.name)).toEqual(['Walk Forward']);
+    expect(said().at(-1)).toContain('Walk Forward.fbx is a clip of the project');
+    // with a figure in it, it comes whole
+    const figure = fbxFigure(PLAIN_NAMES, ['Left', 'Right'], { mesh: true }).binary();
+    await importFiles([file('dancer.fbx', figure)]);
+    expect(s.doc.listObjects()).toHaveLength(objects + 2);
   });
 
   it('goes the way of models where the page has it, and is refused where it has not (the desk)', async () => {

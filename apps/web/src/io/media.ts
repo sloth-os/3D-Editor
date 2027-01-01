@@ -6,6 +6,7 @@ import {
   cuesInSeconds,
   isOpenEXR,
   isRadiance,
+  looksLikeFbx,
   parseFountain,
   readSubtitles,
 } from '@3d-editor/core';
@@ -173,7 +174,9 @@ export const MEDIA: readonly MediaRow[] = [
     operator: 'mocap.import',
     most: 64 * MB,
     tooLarge: 'cut the take',
-    prepare: (file, bytes) => ({ params: { data: readText(bytes), name: baseName(file) } }),
+    prepare: (file, bytes) => ({
+      params: { data: looksLikeFbx(bytes) ? base64Encode(bytes) : readText(bytes), name: baseName(file) },
+    }),
     done: (file) =>
       `${file.name} is a clip of the project: “Put Motion on a Figure” in the operator search has somebody do it`,
   },
@@ -286,7 +289,7 @@ async function asPng(file: File): Promise<Uint8Array> {
 /** Where a file lands: at a film frame it goes into the cut as well as into the project. */
 export interface MediaTarget {
   frame?: number;
-  /** What the file is taken for, whatever it looks like: a PNG as the picture of a place. */
+  /** What the file is taken for, whatever it looks like: a PNG as the picture of a place, an FBX as a motion. */
   as?: MediaFileKind;
 }
 

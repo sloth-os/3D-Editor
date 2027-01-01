@@ -44,13 +44,15 @@ import {
  *         "downloadable": true,                    optional (false: listed, never downloaded)
  *         "files": { "glb": "models/red-chair.glb" }
  *              or { "gltf": "models/lamp/lamp.gltf", "parts": ["lamp.bin", "textures/lamp.png"] }
+ *              or { "fbx": "models/dancer.fbx", "parts": ["dancer.png"] }
  *              or { "obj": "models/box/box.obj", "parts": ["box.mtl", "box.png"] }
  *       }
  *     ]
  *   }
  *
  * `parts` may also map paths to URLs ({"lamp.bin": "https://…"}); without `parts` the .gltf/.obj
- * is read after downloading and the files it names (next to it, on its server) are fetched. Store
+ * is read after downloading and the files it names (next to it, on its server) are fetched; the
+ * pictures of an .fbx come from inside it or from `parts`. Store
  * ids are 'catalog:<catalog>.<id>' (the catalog's name as lowercase words joined by '-'). A catalog
  * that fails to load does not stop the others; invalid models are skipped and reported in the
  * provider's status. Without an "attribution" one is written from the name, author, source and
@@ -77,8 +79,20 @@ const partsSchema = z.union([
 const filesSchema = z.union([
   z.object({ glb: z.string().min(1).max(2000) }),
   z.object({ gltf: z.string().min(1).max(2000), parts: partsSchema.optional() }),
+  z.object({ fbx: z.string().min(1).max(2000), parts: partsSchema.optional() }),
   z.object({ obj: z.string().min(1).max(2000), parts: partsSchema.optional() }),
 ]);
+/** The model itself among the files of an entry. */
+function mainFile(files: z.infer<typeof filesSchema>): {
+  format: 'glb' | 'gltf' | 'fbx' | 'obj';
+  ref: string;
+} {
+  if ('glb' in files) return { format: 'glb', ref: files.glb };
+  if ('gltf' in files) return { format: 'gltf', ref: files.gltf };
+  if ('fbx' in files) return { format: 'fbx', ref: files.fbx };
+  return { format: 'obj', ref: files.obj };
+}
+
 const modelSchema = z.object({
   id: z.string().regex(MODEL_ID, 'letters, digits, _ and - (at most 100)'),
   name: z.string().min(1).max(200),
@@ -261,7 +275,7 @@ export class CatalogProvider implements ModelProvider {
   private result(m: CatalogModel): StoreResult {
     const x = m.model;
     const spdx = x.license ? normalizeLicense(x.license.spdx) : UNKNOWN_LICENSE;
-    const format = 'glb' in x.files ? 'glb' : 'gltf' in x.files ? 'gltf' : 'obj';
+    const { format } = mainFile(x.files);
     let thumbnail: string | null;
     try {
       thumbnail = x.thumbnail ? resolve(x.thumbnail, m.base) : null;
@@ -349,8 +363,7 @@ export class CatalogProvider implements ModelProvider {
         'NOT_DOWNLOADABLE',
       );
     const files = x.files;
-    const mainRef = 'glb' in files ? files.glb : 'gltf' in files ? files.gltf : files.obj;
-    const format = 'glb' in files ? 'glb' : 'gltf' in files ? 'gltf' : 'obj';
+    const { format, ref: mainRef } = mainFile(files);
     let mainUrl: string;
     try {
       mainUrl = resolve(mainRef, m.base);
@@ -378,7 +391,7 @@ export class CatalogProvider implements ModelProvider {
       format,
       main,
       files: planned,
-      discover: format !== 'glb' && !parts,
+      discover: (format === 'gltf' || format === 'obj') && !parts,
       trustedOrigin: originOf(m.base),
     };
   }

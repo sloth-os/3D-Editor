@@ -3,6 +3,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
 import { importFile, type ImportFormat } from '../io';
 import { baseName, latin1 } from '../io/bytes';
+import { looksLikeFbx } from '../io/fbx/container';
 import { isGLB } from '../io/glb';
 import { OperatorError } from '../operators/context';
 import { base64Decode } from '../util/json';
@@ -37,7 +38,7 @@ export interface StoreFileEntry {
 
 export interface InsertStoreFilesOptions {
   entry: StoreFileEntry;
-  format: 'glb' | 'gltf' | 'obj';
+  format: 'glb' | 'gltf' | 'fbx' | 'obj';
   /** File contents by path (base64), the main file and the buffers, textures and materials it names. */
   files: Record<string, string>;
   /** Path of the main file in `files`. */
@@ -196,6 +197,10 @@ function importFormat(
   path: string,
 ): ImportFormat {
   if (format === 'obj') return 'obj';
+  if (format === 'fbx') {
+    if (looksLikeFbx(main)) return 'fbx';
+    throw new OperatorError(`'${path}' is no FBX file`, 'INVALID_PARAMS');
+  }
   if (isGLB(main)) return 'glb';
   const head = latin1(main, 0, Math.min(main.length, 64)).replace(/^ï»¿/, '').trimStart();
   if (head.startsWith('{')) return 'gltf';

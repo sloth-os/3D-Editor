@@ -231,8 +231,8 @@ export function registerStoreOperators(reg: OperatorRegistry): void {
       id: 'store.insert_files',
       label: 'Insert Model Files',
       description:
-        "Import a downloaded store model's files (glb, gltf with its buffers and textures, or obj with its mtl and " +
-        'textures) as one undo step: wrapped in an EMPTY root, scaled to the size given, else to the dimensions_m ' +
+        "Import a downloaded store model's files (glb, gltf with its buffers and textures, fbx with its textures, or obj with its mtl " +
+        'and textures) as one undo step: wrapped in an EMPTY root, scaled to the size given, else to the dimensions_m ' +
         'of its entry, else kept at the size of its file when that is believable for its category (ten times ' +
         'off or more: read as centimetres, inches or millimetres, or scaled to the usual size of its category, ' +
         'with a warning), origin at the base centre, put on the ground, with its licence and attribution ' +
@@ -266,7 +266,7 @@ export function registerStoreOperators(reg: OperatorRegistry): void {
             category: categoryEnum.optional(),
           })
           .describe('The store search result the files are of'),
-        format: z.enum(['glb', 'gltf', 'obj']).describe('Format of the main file'),
+        format: z.enum(['glb', 'gltf', 'fbx', 'obj']).describe('Format of the main file'),
         // paths are normalized here (normalizeFilePath: './', '\\', a leading '/'), so the memory
         // estimate finds the main file the way the insert does
         files: z
