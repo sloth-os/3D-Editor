@@ -261,6 +261,8 @@ around a lamp in the fog, cut off by whatever stands in them.
   added, so an open view keeps its colours.
 - The air is brighter towards the light. For strong beams put the sun in front of the camera or
   beside it, behind trees or a window, and let the background be dark.
+- What a light shines through ([light through a pattern](film-sets.md#light-through-a-pattern)) cuts
+  its beam into shafts: leaves, blinds, the coloured glass of a church.
 - 0.3 is a touch of dust in a room, 0.6 a forest in the morning, 1 a church window.
 
 `beam` of a single light (`light.properties_set`, 0 to 1) does it for this lamp alone, whatever the
