@@ -43,6 +43,7 @@ import {
   paste,
   remove,
   split,
+  endingItems,
   transitionItems,
 } from './actions';
 import {
@@ -784,6 +785,7 @@ export function EditTimeline({ s }: PanelProps) {
           ? [
               { label: 'Split here', shortcut: 'S', action: () => (t.seek(at), split(s)) },
               { label: 'Transition in', submenu: () => transitionItems(s, id) },
+              { label: 'Ends', submenu: () => endingItems(s, id) },
               {
                 label: 'Speed',
                 submenu: [0.25, 0.5, 1, 2, 4].map((v) => ({

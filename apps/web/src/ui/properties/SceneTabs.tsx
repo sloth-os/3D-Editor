@@ -19,6 +19,7 @@ import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Checkbox, ColorField, NumberField, Panel, Row, SelectField, RAD, TextField } from '../fields/fields';
 import { SchemaForm } from '../SchemaForm';
+import { PatternPanel } from './PatternPanel';
 import { animState, setProp } from './prop-edit';
 import { animatedBlock } from './animated';
 import { registry, run } from '../../editor/editor';
@@ -788,6 +789,16 @@ export function WorldTab({ s }: { s: ProjectSession }) {
       </Panel>
       {sky && <SkyPanel s={s} w={a} set={set} st={st} />}
       {sky && <CloudsPanel w={w} set={set} />}
+      {sky && (
+        <PatternPanel
+          s={s}
+          read={() => s.doc.getWorld().sun_pattern}
+          write={(sun_pattern) => s.doc.updateWorld({ sun_pattern })}
+          now={a.sun_pattern}
+          light={{ sky_sun: true }}
+          sun
+        />
+      )}
       <Panel title="Mist" id="world-mist" defaultOpen={a.mist_density > 0 || !!st('mist_density')}>
         <Row label="Density" title="Distance fog density in 1/m (0 = off)">
           <NumberField

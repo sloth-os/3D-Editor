@@ -363,4 +363,21 @@ describe('the films of the server', () => {
     expect(ui.getByTestId('film-export-here').className).toContain('primary');
     expect(ui.queryByTestId('film-export-start')).toBeNull();
   });
+
+  it('saves the cut for other programs', async () => {
+    const s = filmSession(SceneDoc.create());
+    sessionSignal.value = s;
+    act(() => void run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 24 }, 'ui'));
+    const saved: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => (saved.push(b as Blob), 'blob:film'));
+    const ui = render(<ExportPanel s={s} />);
+    act(() => ui.getByText('For other programs').click());
+    act(() => ui.getByTestId('film-text-save').click());
+    expect(await saved[0].text()).toMatch(/^TITLE: .*\nFCM: NON-DROP FRAME/);
+    act(
+      () => void fireEvent.change(ui.getByTestId('film-text-kind'), { target: { value: 'SHOT_LIST_CSV' } }),
+    );
+    act(() => ui.getByTestId('film-text-save').click());
+    expect(await saved[1].text()).toContain(',');
+  });
 });

@@ -1,0 +1,25 @@
+.surface-style {
+  padding: 8px 10px 4px;
+}
+.look-tiles.surface-kinds {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  max-height: 320px;
+  margin-bottom: 6px;
+}
+.surface-kinds b {
+  grid-column: 1 / -1;
+  padding-top: 4px;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.surface-swatch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--bg-field) center / cover;
+}
+.surface-placing,
+.surface-placing canvas {
+  cursor: crosshair !important;
+}

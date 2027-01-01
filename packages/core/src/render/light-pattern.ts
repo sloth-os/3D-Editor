@@ -485,8 +485,11 @@ function tileOf(key: string, make: () => PatternTile): PatternTile {
   return made;
 }
 
-/** The tiles of a pattern: the one that tells, and for some a second that hides that it repeats. */
-function tilesOf(p: LightPattern, seconds: number): PatternTile[] {
+/**
+ * The tiles of a pattern: the one that tells, and for some a second that hides that it repeats. `coarse`:
+ * water, which needs another one for every frame, in a quarter of the time.
+ */
+function tilesOf(p: LightPattern, seconds: number, coarse: boolean): PatternTile[] {
   const soft = Math.round(Math.min(1, Math.max(0, p.softness)) * 64) / 64;
   const seed = Math.trunc(p.seed) || 0;
   /** A tile of `pieces` by `pieces`, evened out over `blur` of a piece at a softness of 1. */
@@ -525,10 +528,10 @@ function tilesOf(p: LightPattern, seconds: number): PatternTile[] {
       ];
     }
     case 'WATER': {
-      const n = 256;
+      const n = coarse ? 128 : 256;
       const t = Math.round(seconds * 1000) / 1000;
       return [
-        tileOf(`water:${seed}:${soft}:${t}`, () =>
+        tileOf(`water:${seed}:${soft}:${t}:${n}`, () =>
           withLevels(
             softened(waterNet(new Rng(seed, 8), t, n), n, 1, (0.03 + soft * 0.34) * (n / 6)),
             n,
@@ -591,12 +594,13 @@ const unit = (M: ArrayLike<number>, k: number): [number, number, number] => {
 
 /**
  * The pattern of an evaluated lamp, or null when nothing stands in its light. `picture` gives an image of the
- * project with its reductions.
+ * project with its reductions; `coarse` is for a view that plays.
  */
 export function lampPattern(
   light: Pick<LightData, 'type' | 'pattern'>,
   worldMatrix: ArrayLike<number>,
   picture: (image: string) => MipTexture | null,
+  coarse = false,
 ): LampPattern | null {
   const p = light.pattern;
   if (!p || !(p.strength > 0) || !(p.size > 0) || !LIGHT_PATTERNS[p.kind]) return null;
@@ -605,7 +609,7 @@ export function lampPattern(
   const { single } = LIGHT_PATTERNS[p.kind];
   const way = light.type === 'SUN' ? 'SUN' : light.type === 'POINT' && !single ? 'AROUND' : 'AHEAD';
   const seconds = (Number.isFinite(p.time) ? p.time! : 0) * p.speed;
-  const tiles = tilesOf(p, seconds);
+  const tiles = tilesOf(p, seconds, coarse);
   let scale = way === 'SUN' ? 1 / p.size : PATTERN_AT / p.size;
   let second = SECOND[p.kind] ?? [0, 0];
   let crown = CROWN;
@@ -894,6 +898,7 @@ export function sunPattern(
   world: Pick<WorldSettings, 'sun_pattern'>,
   toSun: ArrayLike<number>,
   picture: (image: string) => MipTexture | null,
+  coarse = false,
 ): LampPattern | null {
   if (!world.sun_pattern) return null;
   const [x, y, z] = [toSun[0], toSun[1], toSun[2]];
@@ -905,6 +910,7 @@ export function sunPattern(
     { type: 'SUN', pattern: world.sun_pattern },
     [...r, 0, ...u, 0, x, y, z, 0, 0, 0, 0, 1],
     picture,
+    coarse,
   );
 }
 

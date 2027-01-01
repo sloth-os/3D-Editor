@@ -8,6 +8,7 @@ import { Checkbox } from '../../ui/fields/fields';
 import { chooseShots, editStateOf } from '../edit/state';
 import { thumbsOf } from '../thumbs';
 import { goTo } from './ReviewPanel';
+import { Rhythm } from './Rhythm';
 import './review.css';
 
 /*
@@ -16,6 +17,7 @@ import './review.css';
  */
 
 const KEY = '3d-editor:overview-size';
+const RHYTHM_KEY = '3d-editor:overview-rhythm';
 
 /** Shows a canvas another module keeps, as large as its place. */
 export function Thumb({ canvas }: { canvas: HTMLCanvasElement | null }) {
@@ -90,9 +92,11 @@ export function Overview({ s }: PanelProps) {
   void thumbs.revision.value;
   const [size, setSize] = useState(() => Number(readStorage(KEY)) || 210);
   const [grey, setGrey] = useState(false);
+  const [rhythm, setRhythm] = useState(() => readStorage(RHYTHM_KEY) === '1');
   const now = t.shotNow()?.shot.id;
   void t.frame.value;
   const scenes = useMemo(() => new Set(film.shots.map((x) => x.film.scene)).size, [film]);
+  const waiting = film.shots.filter((x) => x.shot.camera && !thumbs.get(x)).length;
   if (!film.shots.length)
     return (
       <div class="overview-none">
@@ -104,7 +108,17 @@ export function Overview({ s }: PanelProps) {
       <div class="overview-bar">
         <span>
           {film.shots.length} shots{scenes > 1 && `, ${scenes} scenes`}, {filmTimecode(film.length, film.fps)}
+          {waiting > 0 && <em data-testid="overview-waiting"> · {waiting} still being drawn</em>}
         </span>
+        <Checkbox
+          value={rhythm}
+          label="Rhythm"
+          testId="overview-rhythm"
+          onChange={(v) => {
+            setRhythm(v);
+            writeStorage(RHYTHM_KEY, v ? '1' : '');
+          }}
+        />
         <Checkbox value={grey} label="Grey" testId="overview-grey" onChange={setGrey} />
         <label>
           Size
@@ -121,6 +135,7 @@ export function Overview({ s }: PanelProps) {
         </label>
       </div>
       <ColorStrip s={s} onFrame={(f) => goTo(s, f)} />
+      {rhythm && <Rhythm s={s} />}
       <div
         class={`overview-grid ${grey ? 'grey' : ''}`}
         style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 100%), 1fr))` }}
@@ -153,7 +168,10 @@ function Shot({
         goTo(s, x.start);
       }}
     >
-      <span class="overview-picture" style={{ aspectRatio: `${r.resolution_x} / ${r.resolution_y}` }}>
+      <span
+        class={`overview-picture ${x.shot.camera && !canvas ? 'waiting' : ''}`}
+        style={{ aspectRatio: `${r.resolution_x} / ${r.resolution_y}` }}
+      >
         <Thumb canvas={canvas} />
       </span>
       <span class="overview-words">

@@ -4,6 +4,7 @@ import {
   DECAL_PROP,
   buildEdgeIndexList,
   buildRenderBuffers,
+  skySun,
   type EvaluatedObject,
   type EvaluatedScene,
   type LightData,
@@ -12,9 +13,18 @@ import {
   type SceneDoc,
 } from '@3d-editor/core';
 import { lightLinks, linkedDecay, listRectLinks, setLinking } from './light-links';
+import { disposePatterns, listRectPatterns, syncPatterns, thrownPicture } from './light-patterns';
 import { buildMaterial, materialKey, TextureCache, type ShadingKind } from './materials';
 import { installPaint } from './mesh-paint';
-import { boneLines, cameraLines, emptyLines, lightLines, linesObject } from './helpers';
+import {
+  boneLines,
+  cameraLines,
+  emptyLines,
+  lightLines,
+  lightLinesKey,
+  linesObject,
+  setLines,
+} from './helpers';
 import { fitSunShadow, SUN_SHADOW_MAP_SIZE } from './sun-shadow';
 import { HIDDEN_LAYER, transmissionOf, transmissionThickness } from './transmission';
 
@@ -246,6 +256,8 @@ export interface SyncOptions {
   overlays: boolean;
   /** Helpers of selected objects only: the picture of the film is not to be hidden behind them. */
   chosenOnly?: boolean;
+  /** For a picture that stays, not for a view that plays: water throws its light in full detail. */
+  final?: boolean;
 }
 
 /** Keeps three.js objects in sync with an evaluated scene (incremental, cached by keys). */
@@ -271,7 +283,10 @@ export class SceneObjects {
     private readonly overlay: THREE.Scene,
     onTextureLoaded: () => void,
   ) {
-    this.textures = new TextureCache(onTextureLoaded);
+    this.textures = new TextureCache(() => {
+      this.onTextures?.();
+      onTextureLoaded();
+    });
   }
 
   sync(doc: SceneDoc, ev: EvaluatedScene, opts: SyncOptions): void {
@@ -321,18 +336,35 @@ export class SceneObjects {
       this.views.delete(id);
     }
     this.syncInstances(ev, opts);
-    this.syncLinks(ev);
+    this.syncLinks(doc, ev, opts);
   }
 
-  /** Lamps kept to figures: their numbers, and those of the objects they light (light-links.ts). */
-  private syncLinks(ev: EvaluatedScene): void {
+  /**
+   * Lamps kept to figures: their numbers, and those of the objects they light (light-links.ts); and what
+   * lamps shine through (light-patterns.ts).
+   */
+  private syncLinks(doc: SceneDoc, ev: EvaluatedScene, opts: SyncOptions): void {
     const links = lightLinks(ev);
-    const rebuild = setLinking(links.any);
-    if (!links.any && !rebuild) return;
+    const sun = ev.world.environment === 'SKY' && ev.world.sun_pattern ? skySun(ev.world) : null;
+    let waiting = false;
+    const patterns = syncPatterns(ev, {
+      shown: opts.shading === 'RENDERED',
+      coarse: !opts.final,
+      sun: sun?.visible ? sun.direction : null,
+      picture: (image) => {
+        const bitmap = this.textures.get(doc, image, true)?.image as ImageBitmap | undefined;
+        waiting ||= !bitmap;
+        return bitmap ? thrownPicture(bitmap) : null;
+      },
+    });
+    // (a picture that is still decoded: again when it is there)
+    this.onTextures = waiting ? () => this.syncLinks(doc, ev, opts) : null;
+    const rebuild = [setLinking(links.any), patterns.rebuild].includes(true);
+    if (!links.any && !patterns.any && !rebuild) return;
     for (const [id, v] of this.views) {
       const l = v.light;
       if (l instanceof THREE.PointLight || l instanceof THREE.SpotLight)
-        l.decay = linkedDecay(2, links.lampSet(id));
+        l.decay = linkedDecay(2, links.lampSet(id), patterns.slot(id));
       if (!v.mesh) continue;
       for (const set of v.materialSets?.values() ?? [])
         for (const m of set.materials) {
@@ -342,7 +374,11 @@ export class SceneObjects {
         }
     }
     listRectLinks(this.scene, (l) => links.lampSet(String(l.userData.objectId ?? '')));
+    listRectPatterns(this.scene, (l) => patterns.slot(String(l.userData.objectId ?? '')));
   }
+
+  /** What waits for the next picture that is decoded. */
+  private onTextures: (() => void) | null = null;
 
   /** Materials no slot uses any more (objects, meshes or slots removed): disposed after the next render. */
   private orphans: THREE.Material[] = [];
@@ -643,7 +679,7 @@ export class SceneObjects {
       key = `E${o.data.empty_display_type}${o.data.empty_display_size}`;
       if (v.helperKey !== key) positions = emptyLines(o.data.empty_display_type, o.data.empty_display_size);
     } else if (o.type === 'LIGHT' && o.light) {
-      key = `L${JSON.stringify(o.light)}`;
+      key = `L${lightLinesKey(o.light)}`;
       if (v.helperKey !== key) positions = lightLines(o.light);
     } else if (o.type === 'CAMERA' && o.camera) {
       key = `C${JSON.stringify(o.camera)}${opts.renderAspect.toFixed(4)}`;
@@ -670,13 +706,12 @@ export class SceneObjects {
       v.helperKey = undefined;
     }
     if (positions) {
-      if (v.helper) {
-        v.overlayRoot.remove(v.helper);
-        disposeObject(v.helper);
+      if (v.helper) setLines(v.helper, positions);
+      else {
+        v.helper = linesObject(positions, COLORS.helper);
+        v.helper.userData.objectId = o.id;
+        v.overlayRoot.add(v.helper);
       }
-      v.helper = linesObject(positions, COLORS.helper);
-      v.helper.userData.objectId = o.id;
-      v.overlayRoot.add(v.helper);
       v.helperKey = key;
       // invisible pick proxy (raycasting lines is unreliable on touch devices)
       if (!v.pickProxy) {
@@ -925,5 +960,6 @@ export class SceneObjects {
     this.views.clear();
     this.disposeReplaced();
     this.textures.dispose();
+    disposePatterns();
   }
 }

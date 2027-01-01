@@ -12,6 +12,7 @@
  *     load: () => import('./story/ScriptPanel').then((m) => m.ScriptPanel),
  *   });
  */
+import { newFilmModule } from '../film/story/new-film';
 import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
@@ -113,6 +114,14 @@ registerPanel({
 });
 
 registerPanel({
+  id: 'surfaces',
+  label: 'Surfaces',
+  slot: 'right',
+  workspaces: ['Shading'],
+  load: () => import('../stage/surface/SurfacePanel').then((m) => m.SurfacePanel),
+});
+
+registerPanel({
   id: 'clip',
   label: 'Clip',
   slot: 'right',
@@ -167,6 +176,7 @@ registerPanel({
   slot: 'main',
   workspaces: ['Story'],
   before: 'viewport',
+  viewport: true,
   load: () => import('../film/voices/VoicesPage').then((m) => m.VoicesPage),
 });
 
@@ -203,6 +213,15 @@ registerPanel({
   workspaces: ['Edit', 'Deliver'],
   before: 'properties',
   load: () => import('../film/review/ReviewPanel').then((m) => m.ReviewPanel),
+});
+
+registerPanel({
+  id: 'steps',
+  label: 'Steps',
+  slot: 'right',
+  workspaces: ['Story', 'Edit', 'Deliver'],
+  before: 'director',
+  load: () => import('../film/story/StepsPanel').then((m) => m.StepsPanel),
 });
 
 registerPanel({
@@ -295,3 +314,5 @@ registerPanel({
   workspaces: ['Shading'],
   load: () => import('../stage/paint/PaintPanel').then((m) => m.PaintPanel),
 });
+
+newFilmModule.load = () => import('../film/story/NewFilm').then((m) => m.NewFilm);

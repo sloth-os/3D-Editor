@@ -82,6 +82,8 @@ export interface OperatorContext {
   origin: unknown;
   source: OperatorSource;
   report(level: ReportLevel, message: string): void;
+  /** Hears what a long operator is at ("Light: shot 1-020, 2 of 13"), where somebody waits for it. */
+  progress?(about: string): void;
   /** Optional UI services (only present in the browser). */
   ui?: unknown;
   /**

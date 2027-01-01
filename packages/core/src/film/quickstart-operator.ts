@@ -110,6 +110,9 @@ export function registerQuickstart(reg: OperatorRegistry): void {
           );
         const failed = run.log.filter((l) => l.failed);
         for (const l of failed) ctx.report('WARNING', `${l.operator}: ${l.failed}`);
+        // nobody has chosen the last thing that was put into a place: who opens the film finds nothing selected
+        ctx.state.selectedIds = [];
+        ctx.state.activeId = null;
         return {
           ...quickstartReport(doc),
           made_by: run.log.map((l) => ({

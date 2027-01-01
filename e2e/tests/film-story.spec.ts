@@ -87,7 +87,13 @@ test.describe('on a wide screen', () => {
     const cards = page.getByTestId('board');
     await expect.poll(() => cards.count()).toBeGreaterThan(1);
     const n = await cards.count();
-    await page.getByTestId('board-open').first().click();
+    // each comes with a sketch of who is in it
+    const first = page.getByTestId('board-open').first();
+    await expect(first.locator('canvas')).toBeVisible();
+    const seen = () =>
+      first.locator('canvas').evaluate((c) => (c as HTMLCanvasElement).toDataURL('image/png').length);
+    const sketch = await seen();
+    await first.click();
     const b = (await page.getByTestId('board-canvas').boundingBox())!;
     await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.7);
     await page.mouse.down();
@@ -96,10 +102,10 @@ test.describe('on a wide screen', () => {
     await page.mouse.up();
     await page.getByTestId('board-save').click();
     await expect(page.getByTestId('board-draw')).toHaveCount(0);
-    // the card shows the drawing in place of the invitation, and it is one step
-    await expect(page.getByTestId('board-open').first()).not.toContainText('Draw it');
+    // the card shows the drawing, and it is one step
+    await expect.poll(seen).not.toBe(sketch);
     await run(page, 'ed.undo', {});
-    await expect(page.getByTestId('board-open').first()).toContainText('Draw it');
+    await expect.poll(seen).toBe(sketch);
     await expect(cards).toHaveCount(n);
     expect(await overflow(page)).toBe(0);
   });

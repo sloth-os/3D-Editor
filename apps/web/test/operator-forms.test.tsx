@@ -184,6 +184,17 @@ describe('running from a form', () => {
     expect(s.doc.listObjects().some((o) => /campfire/i.test(o.name))).toBe(false);
   });
 
+  it('has a switch that can also say how much', async () => {
+    const s = filmSession();
+    render(<OperatorForm s={s} id="character.look_at" testId="t" />);
+    const head = screen.getByTestId('t-head') as HTMLInputElement;
+    expect(head.checked).toBe(true);
+    expect(screen.getByTestId('t-head-amount')).toBeTruthy();
+    fireEvent.click(head);
+    await waitFor(() => expect(screen.queryByTestId('t-head-amount')).toBeNull());
+    expect((screen.getByTestId('t-head') as HTMLInputElement).checked).toBe(false);
+  });
+
   it('shows why an operator cannot run, and what one that failed said', async () => {
     const s = filmSession();
     render(<OperatorForm s={s} id="film.trim" testId="t" />);

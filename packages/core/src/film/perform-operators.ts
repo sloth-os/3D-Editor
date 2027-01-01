@@ -185,6 +185,7 @@ const perform = defineOperator({
     let acts = 0;
     const missing = new Set<string>();
     const scenesDone = filmed.flatMap((s) => {
+      ctx.progress?.(`scene ${s.number}`);
       const r = performScene(doc, s, { replace: p.replace, who, apply: p.apply });
       if (!r) return [];
       acts += r.acts.length;

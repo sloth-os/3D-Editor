@@ -18,7 +18,7 @@ import { MenuButton } from '../../ui/Menu';
 import { useTabStrip } from '../../ui/tab-strip';
 import { paintListeners } from '../../viewport/mesh-paint';
 import { run } from '../act';
-import { paintStateOf } from '../paint/paint-state';
+import { activeMesh, paintStateOf } from '../paint/paint-state';
 import {
   STILL,
   faceAt,
@@ -695,9 +695,9 @@ export function UVEdit({ session: s }: { session: ProjectSession }) {
   void sceneRevisionOf(s).value;
   const sel = s.state.$meshSelection.value;
   const mode = s.state.$mode.value;
-  const id = s.state.$activeId.value;
+  void s.state.$activeId.value;
   void paintStateOf(s).size.value;
-  const o = id ? s.doc.getObject(id) : null;
+  const o = activeMesh(s);
   const layout = layoutOf(s, o);
   const mesh = o?.type === 'MESH' && o.data ? s.doc.getMesh(o.data) : null;
   const ref = useRef<HTMLCanvasElement>(null);

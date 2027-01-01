@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
-import { SceneDoc, filmTimeline, getShots } from '@3d-editor/core';
+import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
@@ -113,16 +113,38 @@ describe('the boards', () => {
   it('makes cards from the script, orders them and sets their length', () => {
     run('film.script_set', { text: SCRIPT }, 'ui');
     const ui = render(<BoardsPage s={s} />);
+    s.undo.clear();
     act(() => ui.getByTestId('boards-plan').click());
     const names = () => getShots(s.doc).map((x) => x.name);
     const before = names();
     expect(before.length).toBeGreaterThan(1);
     expect(getShots(s.doc).every((x) => !x.camera)).toBe(true);
     expect(ui.getAllByTestId('board')).toHaveLength(before.length);
+    // each has a sketch of what happens, in the same step of the undo
+    expect(filmTimeline(s.doc).shots.every((x) => s.doc.getImage(x.film.board ?? ''))).toBe(true);
+    expect(s.undo.undoStack).toHaveLength(1);
+    expect(ui.queryByTestId('boards-sketch')).toBeNull();
     act(() => ui.getAllByLabelText('Later')[0].click());
     expect(names().slice(0, 2)).toEqual([before[1], before[0]]);
     act(() => ui.getAllByLabelText('Earlier')[1].click());
     expect(names()).toEqual(before);
+  });
+
+  it('sketches the cards that are empty, and leaves the others', () => {
+    for (const name of ['A', 'B']) run('desk.shot_add', { name, frame_start: 1, frame_end: 24 }, 'ui');
+    setShots(
+      s.doc,
+      getShots(s.doc).map((x) => ({ ...x, camera: null })),
+    );
+    run('film.board', { shot: 'A' }, 'ui');
+    const board = (i: number) => filmTimeline(s.doc).shots[i].film.board;
+    const drawn = board(0);
+    expect(drawn).toBeTruthy();
+    const ui = render(<BoardsPage s={s} />);
+    act(() => ui.getByTestId('boards-sketch').click());
+    expect(board(1)).toBeTruthy();
+    expect(board(0)).toBe(drawn);
+    expect(ui.queryByTestId('boards-sketch')).toBeNull();
   });
 
   it('keeps a drawing with its image as one step of the undo', () => {
@@ -146,6 +168,24 @@ describe('the boards', () => {
 });
 
 describe('the mixer', () => {
+  it('finds sounds for a strip and lays one at the playhead', async () => {
+    run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 96 }, 'ui');
+    const ui = render(<Mixer s={s} />);
+    expect(ui.queryByTestId('mixer-music-sounds')).toBeNull();
+    act(() => ui.getByTestId('mixer-ambience-sounds').click());
+    const shown = () =>
+      [...ui.getByTestId('sound-picker').querySelectorAll('[data-testid^="sound-"]')].map((e) =>
+        e.getAttribute('data-testid')!,
+      );
+    expect(shown()).toContain('sound-ambience.rain');
+    expect(shown()).not.toContain('sound-sfx.bell');
+    await act(() => void fireEvent.input(ui.getByTestId('sound-search'), { target: { value: 'bell' } }));
+    expect(shown()).toContain('sound-sfx.bell');
+    act(() => ui.getByTestId('sound-sfx.bell').click());
+    expect(filmStrips(s.doc, filmTimeline(s.doc)).map((x) => x.strip.type)).toEqual(['SOUND']);
+    expect(ui.queryByTestId('sound-picker')).toBeNull();
+  });
+
   it('sets levels in the film, and keeps solo to the one who listens', () => {
     const ui = render(<Mixer s={s} />);
     const fader = ui.getByTestId('mixer-fader-music') as HTMLInputElement;

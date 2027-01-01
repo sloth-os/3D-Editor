@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render } from '@testing-library/preact';
 import { SceneDoc, filmStrips, filmTimeline, getShots } from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { ClipInspector } from '../src/film/edit/ClipInspector';
 import { EditTimeline } from '../src/film/edit/EditTimeline';
+import { Overview } from '../src/film/review/Overview';
+import { Rhythm } from '../src/film/review/Rhythm';
 import { editStateOf } from '../src/film/edit/state';
 import { transportOf } from '../src/playback/transport';
 import type { ProjectSession } from '../src/project/session';
@@ -269,5 +271,65 @@ describe('the clip inspector', () => {
       editStateOf(s).chosen.value = { strips: new Set(), shots: new Set([shot]), transition: null };
     });
     expect(r.container.textContent).toContain('Transition');
+  });
+
+  it('ends a shot in a circle on somebody, and gives a shot time', async () => {
+    run('desk.actor_add', { kind: 'adult', name: 'Pim' }, 'ui');
+    const shot = () => filmTimeline(s.doc).shots[1];
+    const pim = s.doc.listObjects().find((o) => o.name === 'Pim')!.id;
+    s.doc.updateFilm({
+      cast: [{ name: 'PIM', actor: null, voice: {} as never, color: '#ffffff', notes: '' }],
+    });
+    s.undo.clear();
+    const r = render(<ClipInspector s={s} />);
+    await act(() => {
+      editStateOf(s).chosen.value = { strips: new Set(), shots: new Set([shot().shot.id]), transition: null };
+    });
+    const choose = (id: string, value: string) =>
+      act(() => void fireEvent.change(r.getByTestId(id), { target: { value } }));
+    await act(() => r.getByText('How it ends').click());
+    await choose('shot-ending', 'IRIS');
+    expect(shot().ending).toMatchObject({ type: 'IRIS', length: 36 });
+    await choose('shot-ending-center', pim);
+    expect(shot().film.transition_out?.center).toBe(pim);
+    await choose('shot-ending-center', '');
+    expect(shot().film.transition_out).toMatchObject({ type: 'IRIS', center: null });
+    expect(shot().film.transition).toBeNull();
+    expect(steps()).toBe(3);
+    const { length } = shot();
+    await act(() => r.getByTestId('shot-time-0.5').click());
+    expect(shot().length).toBe(length + 12);
+    await choose('shot-ending', 'CUT');
+    expect(shot().ending ?? null).toBeNull();
+  });
+});
+
+describe('the rhythm of the cut', () => {
+  it('has a bar for each shot, goes to it, and does what a hint says', async () => {
+    // thirteen shots of one length: an even beat
+    for (let i = 3; i < 13; i++) run('desk.shot_add', { name: `S${i}`, frame_start: 1, frame_end: 48 }, 'ui');
+    const r = render(<Rhythm s={s} />);
+    const bars = r.container.querySelectorAll<HTMLButtonElement>('.rhythm-bars button');
+    expect(bars).toHaveLength(13);
+    expect(r.getAllByTestId('rhythm-hint').length).toBeGreaterThan(0);
+    expect(r.container.textContent).toContain('2.0 s a shot');
+    await act(() => bars[2].click());
+    expect(transportOf(s).frame.value).toBe(96);
+    const found = filmTimeline(s.doc).shots[2].shot.id;
+    expect([...editStateOf(s).chosen.value.shots]).toEqual([found]);
+  });
+});
+
+describe('the overview', () => {
+  it('says which pictures are still being drawn: those of shots with a camera', async () => {
+    run('object.camera_add', {}, 'ui');
+    const camera = s.doc.listObjects().find((o) => o.type === 'CAMERA')!.id;
+    run('desk.shot_update', { shot: 'B', camera }, 'ui');
+    const r = render(<Overview s={s} />);
+    expect(r.getAllByTestId('overview-shot')).toHaveLength(3);
+    expect(r.container.querySelectorAll('.overview-picture.waiting')).toHaveLength(
+      getShots(s.doc).filter((x) => x.camera).length,
+    );
+    expect(r.getByTestId('overview-waiting').textContent).toContain('still being drawn');
   });
 });

@@ -295,6 +295,24 @@
   width: 100%;
   height: 100%;
 }
+/* its picture is still being drawn */
+.overview-picture.waiting {
+  animation: overview-waiting 1.6s ease-in-out infinite alternate;
+}
+@keyframes overview-waiting {
+  to {
+    background: #2b2d31;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-picture.waiting {
+    animation: none;
+  }
+}
+.overview-bar em {
+  font-style: normal;
+  opacity: 0.8;
+}
 .overview-shot:hover .overview-picture {
   box-shadow: 0 0 0 1px var(--text-dim);
 }
@@ -331,4 +349,66 @@
 .overview-words span {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+/* the rhythm of the cut (Rhythm.tsx) */
+.rhythm {
+  flex: none;
+  margin: 10px 12px 2px;
+}
+.rhythm p {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+}
+.rhythm p b {
+  color: var(--text);
+}
+.rhythm-bars {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.rhythm-bars button {
+  position: absolute;
+  bottom: 0;
+  min-width: 2px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--bg-area);
+  border-radius: 2px 2px 0 0;
+  background: #47658a;
+  cursor: pointer;
+}
+.rhythm-bars button.hint {
+  background: #a9843a;
+}
+.rhythm-bars button:hover,
+.rhythm-bars button.now {
+  filter: brightness(1.35);
+}
+.rhythm-bars svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rhythm-bars polyline {
+  fill: none;
+  stroke: #f3f6fb;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.75;
+}
+.rhythm ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rhythm li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+.rhythm li span {
+  flex: 1;
 }

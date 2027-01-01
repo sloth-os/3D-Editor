@@ -207,7 +207,10 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         let added = 0;
         /** What each mesh object still has to be given: coordinates for its materials of boards. */
         const pieces = new Map<string, Map<string, { lay: PieceLay; repeat: number }>>();
-        const dressed = plans.map(({ material, token, dressing, objects }) => {
+        const dressed = plans.map(({ material, token, dressing, objects }, i) => {
+          ctx.progress?.(
+            `${ctx.doc.getMaterial(material)?.name ?? dressing.kind}, ${i + 1} of ${plans.length}`,
+          );
           const m = ctx.doc.getMaterial(material)!;
           const { kind } = dressing;
           const own = !!dressing.own;

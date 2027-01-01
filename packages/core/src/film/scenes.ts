@@ -230,6 +230,12 @@ export const TURN_SECONDS = 0.25;
 const rows = (text: string, width: number): number =>
   text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / width)), 0);
 
+/** Whether somebody is a voice alone: heard in every scene they are in, and seen in none. */
+export const isOnlyHeard = (scenes: readonly ScriptScene[], name: string): boolean => {
+  const own = scenes.filter((s) => s.characters.includes(name));
+  return own.length > 0 && own.every((s) => s.voices.includes(name));
+};
+
 /** The scenes of a script. What stands before the first heading is a scene of its own, number 0. */
 export function scriptScenes(script: FountainScript, timing: ScriptTiming = {}): ScriptScene[] {
   const book = nameBook(script.elements, timing.cast);

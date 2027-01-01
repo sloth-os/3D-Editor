@@ -102,6 +102,14 @@ describe('Enter', () => {
     expect(after('Wind.', 'ACTION', true)).toBe('Wind.\n');
     expect(after('', 'BLANK')).toBe('\n');
   });
+  it('before the bracket that closes how a line is said, goes on after it', () => {
+    const text = 'PIM\n(softly)';
+    const e = enter(text, text.length - 1, text.length - 1, 'PARENTHETICAL');
+    expect(applyEdit(text, e)).toBe('PIM\n(softly)\n');
+    expect(e.at).toBe(text.length + 1);
+    // in the midst of the words it still breaks them
+    expect(applyEdit(text, enter(text, 7, 7, 'PARENTHETICAL'))).toBe('PIM\n(so\nftly)');
+  });
 });
 
 describe('making another kind of a line', () => {

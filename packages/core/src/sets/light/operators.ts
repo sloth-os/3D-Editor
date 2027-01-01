@@ -446,7 +446,10 @@ const autoOp = defineOperator({
     const entry = createExportRenderDocument(doc);
     const scenes: ReturnType<typeof tell>[] = [];
     for (const n of numbers) {
-      const lit = lightScene(entry, new DeskScene(doc), n, p);
+      const lit = lightScene(entry, new DeskScene(doc), n, {
+        ...p,
+        onProgress: (done, of) => ctx.progress?.(`scene ${n}, shot ${done} of ${of}`),
+      });
       if (lit) scenes.push(tell(lit));
       else ctx.report('WARNING', `Scene ${n} has no shots with cameras: there is nothing to light it for`);
     }

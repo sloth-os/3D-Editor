@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parseFountain, type FountainScript, type ScriptBreakdown } from '@3d-editor/core';
+import { openDialog } from '../../app/store';
 import { run } from '../../editor/editor';
 import { filmRevisionOf } from '../../project/revisions';
 import { SelectField } from '../../ui/fields/fields';
@@ -349,6 +350,19 @@ export function ScriptPage({ s }: PanelProps) {
         <button
           type="button"
           class="btn primary"
+          disabled={!breakdown.scenes.some((x) => x.heading)}
+          title="People, places, shots, voices, acting, light and music, as far as they are missing"
+          data-testid="script-make"
+          onClick={() => {
+            draft.flush();
+            openDialog('new-film', { here: true });
+          }}
+        >
+          Make the film…
+        </button>
+        <button
+          type="button"
+          class="btn"
           disabled={!breakdown.scenes.length}
           data-testid="script-shots"
           onClick={() => {

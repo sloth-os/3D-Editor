@@ -162,6 +162,7 @@ export function paintShots(
     g.restore();
   }
   paintFilmFades(g, m, film, y + 2, h, o);
+  for (const s of film.shots) if (s.ending) paintEnding(g, m, s, y + 2, h);
   for (const s of film.shots)
     if (s.transition) paintTransition(g, m, s, y + height - TRANSITION_H - 3, o.transition === s.shot.id);
 }
@@ -210,6 +211,34 @@ function paintTransition(g: CanvasRenderingContext2D, m: TimeMap, s: FilmShot, y
     g.fillStyle = '#2a2000';
     g.fillText(name, x - tw / 2, y + TRANSITION_H / 2 + 0.5);
   }
+}
+
+/** The last frames of a shot that go into a colour by themselves. */
+function paintEnding(g: CanvasRenderingContext2D, m: TimeMap, s: FilmShot, y: number, h: number): void {
+  const { length, color, type } = s.ending!;
+  const end = s.start + s.length;
+  const at = span(m, end - length, length);
+  if (!at) return;
+  const [x0, x1] = [m.toX(end - length), m.toX(end)];
+  const top = y + SHOT_BAR;
+  const [r, green, b] = color.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255));
+  g.fillStyle = `rgba(${r},${green},${b},0.72)`;
+  triangle(g, x1, top, x0, top, x1, y + h);
+  g.strokeStyle = TRANSITION_COLOR;
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(x0, top);
+  g.lineTo(x1, y + h);
+  g.stroke();
+  g.font = SMALL;
+  const name = type === 'IRIS' ? 'Circle' : type === 'WIPE' ? 'Wipe' : 'Fade';
+  const w = g.measureText(name).width;
+  if (x1 - x0 < w + 12) return;
+  g.fillStyle = TRANSITION_COLOR;
+  box(g, x1 - w - 10, top + 3, x1 - 3, 14, 3);
+  g.fill();
+  g.fillStyle = '#2a2000';
+  g.fillText(name, x1 - w - 6, top + 10.5);
 }
 
 function paintFilmFades(

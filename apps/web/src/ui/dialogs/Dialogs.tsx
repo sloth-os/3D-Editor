@@ -1,7 +1,8 @@
 import { libraryModule, pickProjectFile, useLibrary } from '../../library/hook';
 import type { LibraryDialogProps } from '../../library';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
+import { newFilmModule, type NewFilmProps } from '../../film/story/new-film';
 import { WebDAVClient, type ExportFormat } from '@3d-editor/core';
 import {
   animationFrameCount,
@@ -1122,6 +1123,21 @@ function LibraryWindow() {
   return library && <library.LibraryDialog {...(dialogProps.value as unknown as LibraryDialogProps)} />;
 }
 
+/** The window of a new film: its code is loaded when it is opened first. */
+function NewFilmWindow() {
+  const [Loaded, setLoaded] = useState<ComponentType<NewFilmProps> | null>(null);
+  useEffect(() => {
+    void newFilmModule.load?.().then(
+      (m) => setLoaded(() => m),
+      () => {
+        closeDialog();
+        toast('The window could not be loaded. Try again', 'error');
+      },
+    );
+  }, []);
+  return Loaded && <Loaded {...(dialogProps.value as NewFilmProps)} />;
+}
+
 export function DialogHost() {
   switch (dialog.value) {
     case 'projects':
@@ -1138,6 +1154,8 @@ export function DialogHost() {
       return <ShortcutsDialog />;
     case 'library':
       return <LibraryWindow />;
+    case 'new-film':
+      return <NewFilmWindow />;
     case 'export-video':
       return <ExportVideoDialog />;
     default:
