@@ -1312,6 +1312,7 @@ select.select {
   }
 }
 /* ---------- toasts, presence, palette */
+/* A toast comes unasked and may lie over a button: a press goes through it. Info keeps its words. */
 .toasts {
   position: fixed;
   right: 12px;
@@ -1319,11 +1320,11 @@ select.select {
   z-index: 2000;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
   pointer-events: none;
 }
 .toast {
-  pointer-events: auto;
   background: #222;
   border: 1px solid #000;
   border-left: 3px solid var(--accent);
@@ -1337,6 +1338,15 @@ select.select {
 }
 .toast.warning {
   border-left-color: var(--warn);
+}
+@media (max-width: 760px) {
+  /* over the picture, not over the buttons of the panel below it */
+  .toasts {
+    top: 90px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+  }
 }
 .presence {
   display: flex;
