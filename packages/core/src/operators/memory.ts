@@ -2444,6 +2444,7 @@ export const BOUNDED_GROWTH_PARAMETERS: Readonly<Record<string, string>> = (() =
   for (const id of [
     'anim.extrapolation_set',
     'camera.properties_set',
+    'light.pattern_set',
     'light.properties_set',
     'material.preset_apply',
     'object.align',

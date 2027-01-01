@@ -370,6 +370,75 @@ describe('in time', () => {
     expect(at(6).kind).toBe('WATER');
     expect(at(6).time).toBeGreaterThan(0);
   });
+
+  it('takes its keys from the operators, for a lamp and for the sun of the sky', () => {
+    const t = floor('SUN');
+    t.run('light.pattern_set', { object: 'Lamp', kind: 'LEAVES' });
+    const keys = { frames: [1, 21], values: [0, 1], interpolation: 'LINEAR' };
+    t.run('anim.keyframes_insert_many', {
+      target_type: 'light',
+      target: 'Lamp',
+      path: 'pattern.strength',
+      ...keys,
+    });
+    t.run('world.sky_set', { preset: 'CLEAR_DAY' });
+    t.run('light.pattern_set', { sky_sun: true, kind: 'CLOUDS' });
+    t.run('anim.keyframes_insert_many', { target_type: 'world', path: 'sun_pattern.strength', ...keys });
+    const at = (frame: number) => {
+      const ev = new SceneEvaluator(t.doc).evaluate(frame, { forRender: true });
+      return [ev.byId.get(t.light)!.light!.pattern!.strength, ev.world.sun_pattern!.strength];
+    };
+    expect(at(1)).toEqual([0, 0]);
+    expect(at(11).map((v) => Math.round(v * 1e6) / 1e6)).toEqual([0.5, 0.5]);
+    // what is set at a frame is keyed there: it is what that frame shows, the other keys stay
+    t.ctx.state.frame = 11;
+    t.run('light.pattern_set', { object: 'Lamp', strength: 0.2, softness: 0.4 });
+    t.run('light.pattern_set', { sky_sun: true, strength: 0.3 });
+    expect(at(11).map((v) => Math.round(v * 1e6) / 1e6)).toEqual([0.2, 0.3]);
+    expect([at(1), at(21)]).toEqual([
+      [0, 0],
+      [1, 1],
+    ]);
+    // so does a pattern written whole, for what differs in it
+    const old = t.doc.getLight(t.doc.getObject(t.light)!.data!)!.pattern!;
+    t.run('data.set_property', {
+      kind: 'lights',
+      target: 'Lamp',
+      values: { pattern: { ...old, strength: 0.6 } },
+    });
+    expect(at(11)[0]).toBeCloseTo(0.6, 6);
+    // a speed that changes would make it jump
+    t.fail('anim.keyframes_insert_many', {
+      target_type: 'light',
+      target: 'Lamp',
+      path: 'pattern.speed',
+      ...keys,
+    });
+  });
+
+  it('is checked when it is written as a property', () => {
+    const t = floor('SUN');
+    const whole = pattern('BARS');
+    const set = (value: unknown, kind = 'lights', field = 'pattern') =>
+      [kind, kind === 'world' ? undefined : 'Lamp', { [field]: value }] as const;
+    const put = ([kind, target, values]: ReturnType<typeof set>) => ({ kind, target, values });
+    t.run('data.set_property', put(set(whole)));
+    expect(t.doc.getLight(t.doc.getObject(t.light)!.data!)!.pattern).toEqual(whole);
+    t.run('data.set_property', put(set(whole, 'world', 'sun_pattern')));
+    expect(t.doc.getWorld().sun_pattern).toEqual(whole);
+    for (const bad of [
+      { kind: 'BARS' },
+      { ...whole, size: -1 },
+      { ...whole, kind: 'SIEVE' },
+      'BARS',
+      { ...whole, time: 3 },
+    ]) {
+      t.fail('data.set_property', put(set(bad)));
+      t.fail('data.set_property', put(set(bad, 'world', 'sun_pattern')));
+    }
+    t.run('data.set_property', put(set(null)));
+    expect(t.doc.getLight(t.doc.getObject(t.light)!.data!)!.pattern).toBe(null);
+  });
 });
 
 describe('light.pattern_set', () => {

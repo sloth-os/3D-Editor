@@ -138,8 +138,8 @@ describe('the finish of the film in the viewport', () => {
 describe('lamps for some objects alone', () => {
   it('finds the lines of the lighting it changes', () => {
     const chunk = linkedLights(THREE.ShaderChunk.lights_fragment_begin);
-    expect(chunk).toContain('litBy( floor( pointLights[ i ].decay / 16.0 ) )');
-    expect(chunk).toContain('litBy( floor( spotLights[ i ].decay / 16.0 ) )');
+    expect(chunk).toContain('litBy( mod( floor( pointLights[ i ].decay / 16.0 ), 32.0 ) )');
+    expect(chunk).toContain('litBy( mod( floor( spotLights[ i ].decay / 16.0 ), 32.0 ) )');
     // another version of the lighting is left as it is
     expect(linkedLights('void main() {}')).toBeNull();
   });
