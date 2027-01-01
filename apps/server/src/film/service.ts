@@ -33,6 +33,7 @@ import { ToolError } from '../mcp/agent';
 import { errorMessage } from '../observability/tracing';
 import type { Renderer } from '../render';
 import type { FilmFrameResult, FilmPictures } from '../render/film';
+import type { MovieImported, MovieRequest } from './movies';
 import { freeDisk, rendererVersion } from '../render/picture-store';
 import { MAX_SHARED_RENDERS, type RenderLease, type RenderThread } from '../render/pool';
 import { abortable } from '../render/path-trace';
@@ -42,7 +43,7 @@ import { MAX_BYTES_AHEAD, MAX_PROCESS_DEATHS, notTheCause } from '../video/expor
 import { filmProcessNeeds } from '../video/film-exporter';
 import { FfmpegProcess, ffmpegEncoders, hasFfmpeg, posterArgs, runFfmpeg } from '../video/ffmpeg';
 import { exportMemory, readMachineMemory, serverBytes } from '../video/memory';
-import { mediaCall, type MediaCall, type MediaRequest } from './import';
+import { mediaCall, receive, type MediaCall, type MediaRequest, type Received } from './import';
 import type { FilmAnswers, FilmOverviewData, FilmQuestion, FilmQuestions, FilmTopic } from './ask';
 
 /*
@@ -594,9 +595,26 @@ export class FilmService {
 
   // ---------------------------------------------------------------- files from outside
 
+  /** Gets a file that is sent along or lies at an address. */
+  received(req: MediaRequest): Promise<Received> {
+    return receive(req, this.ctx.fetch);
+  }
+
   /** Makes a file into the operator call that brings it into a project. */
-  media(req: MediaRequest): Promise<MediaCall> {
-    return mediaCall(req, { ffmpegPath: this.ctx.config.ffmpegPath, fetch: this.ctx.fetch });
+  media(req: MediaRequest, received?: Received): Promise<MediaCall> {
+    return mediaCall(req, { ffmpegPath: this.ctx.config.ffmpegPath, fetch: this.ctx.fetch }, received);
+  }
+
+  /** Makes a moving picture, or the finished pictures of shots, into the calls that bring them into a project. */
+  async movie(
+    target: FilmTarget,
+    { bytes, file }: Received,
+    req: MovieRequest,
+    call: CallOptions = {},
+  ): Promise<MovieImported> {
+    const { movies } = this.ctx.services;
+    const name = req.name?.trim() || file.replace(/\.[a-z0-9]{2,8}$/i, '').trim();
+    return movies.import(target, await movies.receive(bytes), { ...req, name }, this.signalOf(call));
   }
 
   // ---------------------------------------------------------------- what is wrong with it

@@ -1,6 +1,7 @@
 import v8 from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { openProjectFile, releaseRenderBuffers, releaseTextures } from '@3d-editor/core';
+import { readMoviesFrom } from '../film/movie-store';
 import { MissingDocumentError, RenderEngine } from './engine';
 import { lowerProcessPriority, preferOomKill, renderThreadNice } from './priority';
 import type { ProcessMemory, WorkerErrorKind, WorkerRequest, WorkerResponse, WorkerResult } from './protocol';
@@ -43,6 +44,7 @@ if (priority.problem) console.warn(`render worker: ${priority.problem}`);
 lowerProcessPriority(priority.nice);
 preferOomKill();
 
+readMoviesFrom();
 const engine = new RenderEngine();
 
 // JIT warm-up before the process reports that it is ready (the pool waits for it, so the time it

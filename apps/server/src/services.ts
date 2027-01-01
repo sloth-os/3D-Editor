@@ -5,6 +5,7 @@ import type { ServerMetrics } from './observability/metrics';
 import type { RoomManager } from './sync/room-manager';
 import { sharedRenderer, type Renderer } from './render';
 import { sharedRenderStore, type RenderStore } from './render/store';
+import { MovieService } from './film/movies';
 import { FilmService } from './film/service';
 import { HistoryService } from './history/service';
 import { LibraryService } from './library/service';
@@ -29,6 +30,8 @@ export interface ServerServices {
   readonly store: ModelStore;
   /** Pictures, sound and findings of films for agents and hosts. */
   readonly film: FilmService;
+  /** Moving pictures and where their files lie. */
+  readonly movies: MovieService;
   /** Things kept for every project, and project files. */
   readonly library: LibraryService;
   /** Earlier states of projects. */
@@ -71,6 +74,7 @@ class Services implements ServerServices {
   readonly exports: VideoExports;
   readonly store: ModelStore;
   readonly film: FilmService;
+  readonly movies: MovieService;
   readonly library: LibraryService;
   readonly history: HistoryService;
   private registryInstance: OperatorRegistry | null;
@@ -86,6 +90,8 @@ class Services implements ServerServices {
       services: this,
       fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     };
+    // (first: render processes learn from it where the pictures lie)
+    this.movies = new MovieService(ctx);
     this.exports = new VideoExports(ctx);
     this.store = new ModelStore(ctx);
     this.film = new FilmService(ctx);
@@ -118,5 +124,10 @@ export function createServerServices(opts: ServerServicesOptions): ServerService
 export async function closeServerServices(services: ServerServices): Promise<void> {
   services.film.close();
   services.library.close();
-  await Promise.allSettled([services.exports.close(), services.store.close(), services.history.close()]);
+  await Promise.allSettled([
+    services.movies.close(),
+    services.exports.close(),
+    services.store.close(),
+    services.history.close(),
+  ]);
 }

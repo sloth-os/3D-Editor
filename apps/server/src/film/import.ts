@@ -45,6 +45,7 @@ export const MEDIA_KINDS = [
   'subtitles',
   'motion',
   'panorama',
+  'movie',
 ] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
@@ -58,6 +59,7 @@ export const MEDIA_OPERATORS: Readonly<Record<MediaKind, string>> = {
   script: 'film.script_set',
   subtitles: 'film.subtitles',
   motion: 'mocap.import',
+  movie: 'film.movie_add',
 };
 
 /** The operator a recorded voice for a line of the script ends in. */
@@ -160,14 +162,15 @@ export function mediaKindOf(b: Uint8Array, name = ''): MediaKind | null {
   return null;
 }
 
-interface Received {
+export interface Received {
   bytes: Uint8Array;
   /** The file's own name, as far as it is known. */
   file: string;
   from: string | null;
 }
 
-async function receive(req: MediaRequest, fetchImpl: typeof fetch): Promise<Received> {
+/** The bytes of a file that is sent along or lies at an address, its name and where it came from. */
+export async function receive(req: MediaRequest, fetchImpl: typeof fetch): Promise<Received> {
   const given = [req.url, req.data_base64, req.text].filter((v) => v !== undefined).length;
   if (given !== 1) throw new ToolError('Pass exactly one of url, data_base64 or text.', 'INVALID_PARAMS');
   if (req.url !== undefined) {
@@ -348,8 +351,9 @@ async function toVoice(ffmpegPath: string, bytes: Uint8Array, demuxer: string): 
 export async function mediaCall(
   req: MediaRequest,
   env: { ffmpegPath: string; fetch: typeof fetch },
+  received?: Received,
 ): Promise<MediaCall> {
-  const { bytes, file, from } = await receive(req, env.fetch);
+  const { bytes, file, from } = received ?? (await receive(req, env.fetch));
   if (!bytes.byteLength) throw new ToolError('The file is empty.', 'INVALID_PARAMS');
   if ((req.line === undefined) !== (req.scene === undefined))
     throw new ToolError(
@@ -365,6 +369,7 @@ export async function mediaCall(
       `What this file is for cannot be seen: pass kind (${MEDIA_KINDS.join(', ')}).`,
       'INVALID_PARAMS',
     );
+  if (kind === 'movie') throw new ToolError('This is no moving picture this server knows.', 'INVALID_PARAMS');
   const notes: string[] = [];
   const name = req.name?.trim() || file.replace(/\.[a-z0-9]{2,8}$/i, '').trim();
   const about: Record<string, unknown> = { bytes: bytes.byteLength, ...(from ? { from } : {}) };

@@ -22,7 +22,7 @@ import { slugify } from './plan';
 export const MAX_LAYER_FRAMES = 2400;
 
 /** The number of a shot's first frame. */
-const FIRST_NUMBER = 1001;
+export const FIRST_NUMBER = 1001;
 
 export interface FilmLayerFrame {
   number: number;
@@ -40,7 +40,7 @@ export interface FilmLayerShot {
 }
 
 /** The first film frame a shot is seen at: a transition from the shot before it begins half its length earlier. */
-const firstFrame = ({ index, gap, start, transition }: FilmShot): number =>
+export const firstFrame = ({ index, gap, start, transition }: FilmShot): number =>
   transition && index > 0 && gap === 0 ? Math.ceil(start - transition.length / 2) : start;
 
 /** The pictures with layers of an export whose frames show `frames`. Panels and slates have none. */

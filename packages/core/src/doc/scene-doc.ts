@@ -1568,8 +1568,17 @@ export class SceneDoc {
 
   // ---------------------------------------------------------------- moving pictures
 
-  /** Gives the pictures of `movies`, which lie outside of the document (doc/moving.ts). Set by the host. */
-  movieFiles: MovieFiles | null = null;
+  /** Gives the pictures of `movies`, which lie outside of the document (doc/moving.ts): a host sets it once for all. */
+  static movieFiles: MovieFiles | null = null;
+  private ownMovieFiles: MovieFiles | null = null;
+  /** The same of this document, where it has its own. */
+  get movieFiles(): MovieFiles | null {
+    return this.ownMovieFiles ?? SceneDoc.movieFiles;
+  }
+  set movieFiles(files: MovieFiles | null) {
+    this.ownMovieFiles = files;
+  }
+
   /** Pictures of shots that are shown inside of others (look/shown-shots.ts), by their id as an image. */
   readonly drawnShots = new Map<string, DrawnShot>();
 

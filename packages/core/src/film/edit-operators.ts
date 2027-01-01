@@ -343,10 +343,14 @@ const stripAdd = defineOperator({
     ).optional(),
     channel: channelParam,
     ...fields,
+    with_sound: z
+      .boolean()
+      .optional()
+      .describe('CLIP: the sound that came with the moving picture is laid at the same place'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
-    room(doc, 1);
+    room(doc, p.with_sound ? 2 : 1);
     const film = filmTimeline(doc);
     const shot = p.shot === undefined ? null : shotOf(doc, p.shot).id;
     const base = defaultStrip(p.type, '', '');
@@ -388,7 +392,21 @@ const stripAdd = defineOperator({
     if (shot && !film.shots.some((s) => s.shot.id === shot))
       ctx.report('WARNING', 'Its shot is not in the film (disabled): the strip shows once it is');
     warnPlace(ctx, film, id);
-    return report(doc, film, id);
+    if (!p.with_sound) return report(doc, film, id);
+    const came = patch.clip?.movie ? doc.getMovie(patch.clip.movie)?.sound : undefined;
+    if (!came || !doc.getSound(came)) return refuse(`${name} came without a sound: leave with_sound out`);
+    const start = { shot, frame_start: p.frame_start, frame_length: length };
+    const { id: _s, ...heard } = defaultStrip('SOUND', '', name);
+    const sounds = doc.addStrip({
+      ...heard,
+      ...start,
+      sound: came,
+      offset: init.offset,
+      speed: init.speed,
+      bus: 'EFFECTS',
+      channel: freeStripChannel(doc, 'SOUND', { start: from, length: lasts }, film),
+    });
+    return { ...report(doc, film, id), sound: report(doc, film, sounds) };
   },
 });
 

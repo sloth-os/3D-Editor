@@ -8,8 +8,11 @@ import {
   filmTimecode,
   filmTimeline,
   markAccepted,
+  runImportCalls,
 } from '@3d-editor/core';
 import { MEDIA_KINDS, MEDIA_OPERATORS, VOICE_OPERATOR, type MediaKind } from '../film/import';
+import { MOVIE_USES } from '../film/movies';
+import { isMovie } from '../film/movie-import';
 import {
   filmCheckShape,
   filmFramesShape,
@@ -103,6 +106,8 @@ const USES: Readonly<Record<MediaKind, string>> = {
   script: 'film_overview says what comes next (film.script_breakdown)',
   subtitles: 'They lie over the film now; film.settings {burn_subtitles: true} draws them into the picture',
   motion: 'mocap.retarget {source, actor, frame} has somebody do it',
+  movie:
+    'film.strip_add {type: "CLIP", movie, with_sound} lays it over the film, film.shot {"plate": {"movie": …}} makes it the finished picture of a shot, texture.assign {movie} puts it on a surface',
 };
 
 /** A finding as an agent needs it: where, what, how to mend it, and the call that does. */
@@ -282,7 +287,7 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
     'media_import',
     {
       title: 'Import media',
-      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a round picture of a place that lights the world (.hdr, .exr), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT), motion capture (BVH, FBX: its motion alone). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
+      description: `Brings a file into the film from an http(s) address, as base64 or as text (max ${MAX_IMPORT_BYTES / 1048576} MB): a picture (PNG, JPEG; WebP, GIF, TIFF, AVIF, BMP, PSD become PNG), a round picture of a place that lights the world (.hdr, .exr), a sound (WAV, MP3, Ogg, Opus, FLAC, M4A, AIFF; its length and loudness are measured), a font, a .cube look-up table, a script in Fountain, subtitles (SRT, VTT), motion capture (BVH, FBX: its motion alone), a moving picture (MP4, MOV, WebM, GIF, or a ZIP of numbered PNG, JPEG, EXR). Answers with what the file is and the id it has here; \`params\` are further parameters of the operator it ends in. Give \`credit\` with maker and licence: it goes into the credits. Use only files you may use.`,
       annotations: { ...EDIT, openWorldHint: true },
     },
     {
@@ -323,14 +328,55 @@ export function registerFilmTools(tool: ToolRegistrar, ctx: ToolContext): void {
         .describe(
           "The line of the scene the recording says, from 1 (sound.lines lists them): it becomes a take and is heard in place of the made voice; mouth, subtitles and the picture's sound follow (sound.take)",
         ),
+      as: z
+        .enum(MOVIE_USES)
+        .optional()
+        .describe(
+          'ZIP of numbered pictures. SHOTS: pictures of shots finished elsewhere, named as film_export writes its layers (`<shot>.<number>.exr`); each goes to its shot in place of the drawn one',
+        ),
+      fps: z
+        .number()
+        .min(0.1)
+        .max(240)
+        .optional()
+        .describe(
+          'Moving pictures: how many a second (default: what the file says; numbered ones: the film’s)',
+        ),
+      look: z
+        .enum(['DONE', 'APPLY'])
+        .optional()
+        .describe(
+          'With SHOTS. DONE: they are shown as they are. APPLY: their linear light goes through the look of the shot (default for OpenEXR)',
+        ),
+      sound: z.boolean().default(true).describe('Moving pictures: bring their sound too'),
       params: z
         .record(z.string(), z.unknown())
         .optional()
         .describe('Further parameters of the operator, e.g. {"target": "film"} for a look-up table'),
     },
-    async ({ project, params, ...file }) => {
+    async ({ project, params, as, fps, look, sound, ...file }) => {
       const p = await ctx.agent.project(project);
-      const media = await ctx.film.media(file);
+      const got = await ctx.film.received(file);
+      const unsaid = file.kind === undefined && file.line === undefined;
+      if (as || file.kind === 'movie' || (unsaid && isMovie(got.bytes, got.file || file.name))) {
+        const { calls, ...told } = await ctx.film.movie(p.room, got, {
+          ...{ as, fps, look, sound },
+          ...{ name: file.name, credit: file.credit },
+        });
+        p.step(() => runImportCalls(calls, (op, v) => p.runOrThrow(op, v).result));
+        const results = p.scene.listMovies().filter((m) => told.movies.some((x) => x.files === m.files));
+        ctx.log.info({ project: p.id, kind: 'movie', movies: told.movies.length }, 'media imported');
+        return {
+          kind: 'movie',
+          ...told,
+          movies: told.movies.map((m) => ({ ...m, id: results.find((x) => x.files === m.files)?.id })),
+          use:
+            as === 'SHOTS'
+              ? 'The shots show them now under titles, transitions and sound: film_frames looks, film_check tells of missing and outdated ones, film.shot {"plate": null} goes back to the drawn shot'
+              : USES.movie,
+        };
+      }
+      const media = await ctx.film.media(file, got);
       const done = p.runOrThrow(media.operator, { ...media.params, ...params });
       ctx.log.info({ project: p.id, kind: media.kind, bytes: media.file.bytes }, 'media imported');
       return {
