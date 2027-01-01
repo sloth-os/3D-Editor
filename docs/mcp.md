@@ -1879,7 +1879,7 @@ over. [Making an animated short](agent-guide.md#making-an-animated-short) shows 
 | `film_overview` | `project`, `scene`, `step`, `detail`                                                                                                                                                                                     | The film as a table of text, then JSON: `title`, `frames`, `timecode`, `steps[]`, `next` with `calls[]`                                                                       |
 | `film_frames`   | `project`, `scenes`, `shots`, `per_shot` (1), `frames`, `from`, `to`, `every`, `notes` (false), `skip`, `limit`, `contact_sheet`, `columns`, `width`, `quality`, `labels`, `grey`, `boards` (`MISSING`), `titles` (true) | Images (one sheet, or single ones), then text: a line for each picture                                                                                                        |
 | `film_listen`   | `project`, `from`, `to`, `scene`, `shots`, `strip`, `buses`, `picture` (true), `file` (`M4A`, `WAV`, `NONE`)                                                                                                             | An image, then JSON: `begins`, `ends`, `loudness {integrated, range, true_peak …}` (null: silent), `target`, `buses`, `lines[]`, `silences[]`, `loudest`, `findings[]`, `url` |
-| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                                                 | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
+| `film_check`    | `project`, `scenes`, `shots`, `continuity` (true), `pictures` (false), `motion` (false), `sound` (false), `min_severity`, `accepted` (false), `limit` (60)                                                               | `errors`, `warnings`, `infos`, `findings[]`: `severity`, `code`, `shot`, `frame`, `timecode`, `message`, `fix`, `call`                                                        |
 | `film_library`  | `search`, `kind`, `limit` (12)                                                                                                                                                                                           | `found`, `matches[]`: `kind`, `id`, `about`, `use {operator, params}`; `operators[]`; without arguments `kinds`                                                               |
 | `media_import`  | `project`, `kind`, one of `url`, `data_base64`, `text`, `name`, `credit`, `max_side`, `params`                                                                                                                           | `kind`, `file` (what it is), `operator`, `result`, `use` (what to do with it), `notes`                                                                                        |
 | `film_export`   | `project`, and the [parameters of a film export](film-export.md#parameters)                                                                                                                                              | `export`, `status`, `frames_total`, `duration_s`, `size`, `estimate_s`; then `export_status`                                                                                  |
@@ -1915,13 +1915,14 @@ or the timecode `"00:01:04:12"`.
   goes on from there. Later calls are quick while nothing changes.
 - **`film_check`** gives what `film.check` finds, the worst first, and for many findings the `call`
   that mends it. `continuity` looks through the cameras at every cut. `pictures` draws every shot
-  small and judges it: `picture_dark`, `picture_burnt`, `face_dark` and others; `sound` listens to
-  the mix: lines that are drowned, a limiter at work, silence. What is meant so is accepted with the
-  operator `film.finding_accept {code, shot | strip, why, says}` (`says`: its message) and told
-  again only when it changes; the answer counts such findings as `accepted_as_meant`, and
-  `accepted: true` lists them ([film-editing.md](film-editing.md#findings-that-are-meant-so)).
-  `approved_changed` names what has changed in a shot somebody has
-  [approved](film-editing.md#approved-shots).
+  small and judges it: `picture_dark`, `picture_burnt`, `face_dark` and others; `motion` watches
+  everybody move: feet that slide or sink, joints that snap, a thing that leaps to the hand, statues
+  ([film-editing.md](film-editing.md#checks)); `sound` listens to the mix: lines that are drowned, a
+  limiter at work, silence. What is meant so is accepted with the operator
+  `film.finding_accept {code, shot | strip, why, says}` (`says`: its message) and told again only
+  when it changes; the answer counts such findings as `accepted_as_meant`, and `accepted: true`
+  lists them ([film-editing.md](film-editing.md#findings-that-are-meant-so)). `approved_changed`
+  names what has changed in a shot somebody has [approved](film-editing.md#approved-shots).
 - **`film_library`** knows what is ready-made in every department and finds it by plain words: "she
   waves", "thunderstorm", "old man", "a hat", "candle light". `use` is the operator call that brings
   it in. `kind` alone lists a kind.
@@ -2114,7 +2115,7 @@ The same server offers plain HTTP endpoints under `/api` (protected by `AUTH_TOK
 | `GET …/video-exports/:export/files/<name>`                                                               | A file of the export, streamed with `ETag`, `Range` and `HEAD`                                                                              |
 | `POST …/video-exports/:export/publish`                                                                   | Keep a finished export for good, or take it back (body: the arguments of `film_publish` without `export`)                                   |
 | `GET /api/projects/:id/film`                                                                             | The film as a table and how far it is (`film_overview`: `scene`, `step`, `detail`)                                                          |
-| `GET /api/projects/:id/film/check`                                                                       | What is missing or wrong (`film_check`: `scenes`, `shots`, `continuity`, `pictures`, `sound`, `min_severity`, `accepted`)                   |
+| `GET /api/projects/:id/film/check`                                                                       | What is missing or wrong (`film_check`: `scenes`, `shots`, `continuity`, `pictures`, `motion`, `sound`, `min_severity`, `accepted`)         |
 | `GET /api/projects/:id/film/sheet`                                                                       | Pictures of the film on one sheet, a JPEG (the arguments of `film_frames`); `x-film-pictures: 1-24/30` says which of how many               |
 | `GET /api/store/providers`                                                                               | The model store providers and their state                                                                                                   |
 | `GET /api/store/search`                                                                                  | `query`, `category`, `providers` (comma-separated), `limit` (1–50), `cursor`                                                                |
