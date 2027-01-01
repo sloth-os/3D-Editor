@@ -73,6 +73,21 @@ film has the rate of its scene, on which every key and every sound lies.
 In a size of another shape than the film's, the picture is drawn for that size: the cameras see more
 or less at the sides, nothing is squeezed. What `film.aspect` covers is covered there too.
 
+`quality` decides how finely edges are drawn (rails, hair, rain: the samples every pixel is made of)
+and how fine the shadows are; a draft has no motion blur either. A picture is made of 33 million
+samples (7680 × 4320) at most, so `high` has fewer a pixel at the large sizes, where the pixels
+themselves are small:
+
+| Samples a pixel, memory | 720p       | 1080p      | 1440p     | 2160p     |
+| ----------------------- | ---------- | ---------- | --------- | --------- |
+| `draft`                 | 1, 0.1 GB  | 1, 0.2 GB  | 1, 0.4 GB | 1, 0.9 GB |
+| `standard`              | 4, 0.4 GB  | 4, 0.8 GB  | 4, 1.4 GB | 4, 3.0 GB |
+| `high`                  | 16, 0.6 GB | 16, 1.3 GB | 9, 1.8 GB | 4, 3.0 GB |
+
+The memory is what every render process needs for the picture, beside the scene and some 0.25 GB of
+its own: where there is less, fewer of them draw side by side, and an export for which not even one
+fits says so.
+
 ## Files
 
 `<title>` is the film's title in small letters and dashes, or `film`.

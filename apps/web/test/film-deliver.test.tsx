@@ -197,9 +197,12 @@ describe('the film made in the browser', () => {
   it('says so when nothing can be encoded, and draws with what the computer has', async () => {
     const none = { ...parts(encoder()), probe: async () => false };
     await expect(makeBrowserFilm(film(), {}, { parts: none })).rejects.toThrow(/cannot encode/);
-    expect(drawingThreads({ hardwareConcurrency: 1 })).toBe(1);
-    expect(drawingThreads({ hardwareConcurrency: 16 })).toBe(5);
-    expect(drawingThreads({ hardwareConcurrency: 8, deviceMemory: 2 })).toBe(1);
+    expect(drawingThreads(0, { hardwareConcurrency: 1 })).toBe(1);
+    expect(drawingThreads(0, { hardwareConcurrency: 16 })).toBe(5);
+    expect(drawingThreads(0, { hardwareConcurrency: 8, deviceMemory: 2 })).toBe(1);
+    // a large picture leaves room for fewer
+    expect(drawingThreads(1.5 * 2 ** 30, { hardwareConcurrency: 16 })).toBe(2);
+    expect(drawingThreads(9 * 2 ** 30, { hardwareConcurrency: 16 })).toBe(1);
   });
 });
 

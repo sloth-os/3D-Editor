@@ -1,4 +1,6 @@
 import {
+  estimateFilmFrameBytes,
+  estimateRenderMemory,
   filmCreditsText,
   filmCues,
   filmExportParamsSchema,
@@ -83,15 +85,22 @@ const BYTES_AHEAD = 160 * 2 ** 20;
 /** Files only the server makes. */
 const SERVER_FILES = { contact_sheet: 'the contact sheet', stems: 'the stems' } as const;
 
-/** Workers that draw: all processors but one, fewer where memory is short. */
+/** What a worker is counted with at least (GB): itself, its copy of a small film, a picture at 1080p. */
+const LEAST_GB = 0.75;
+
+/**
+ * Workers that draw: all processors but one, and no more than half of the device's memory holds. `need` is
+ * what one of them takes for this film at its size (bytes).
+ */
 export function drawingThreads(
+  need: number,
   nav: { hardwareConcurrency?: number; deviceMemory?: number } = typeof navigator === 'undefined'
     ? {}
     : navigator,
 ): number {
   const cores = nav.hardwareConcurrency ?? 4;
   const memory = nav.deviceMemory ?? 8;
-  return Math.max(1, Math.min(6, cores - 1, Math.floor(memory / 1.5)));
+  return Math.max(1, Math.min(6, cores - 1, Math.floor(memory / 2 / Math.max(LEAST_GB, need / 2 ** 30))));
 }
 
 export async function makeBrowserFilm(
@@ -131,7 +140,9 @@ export async function makeBrowserFilm(
   store ??= new MemoryStore();
   const kept = store;
   const sound = new SoundThread('film-export-sound', parts.decode ?? decodeSoundFile, parts.sound);
-  const pool = new FramePool({ doc, revision: () => 1 }, { threads: drawingThreads(), ...parts.frames });
+  const need =
+    estimateRenderMemory(doc).bytes + estimateFilmFrameBytes(doc, { width, height, quality: params.quality });
+  const pool = new FramePool({ doc, revision: () => 1 }, { threads: drawingThreads(need), ...parts.frames });
   const awake = keepAwake();
   let encoder: StreamEncoder | null = null;
   let muxer: FilmMuxer | null = null;
