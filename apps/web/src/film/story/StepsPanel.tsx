@@ -63,7 +63,10 @@ function goTo(id: FilmStepId): void {
 }
 
 /** Does a step for the whole film: its calls in their order, until one does not work. */
-async function make(s: ProjectSession, step: FilmStep): Promise<void> {
+async function make(s: ProjectSession, id: FilmStep['id']): Promise<void> {
+  // as the film is now: the list is a moment behind, and a second click must not do it all again
+  const step = filmSteps(s.doc).find((x) => x.id === id);
+  if (!step || step.state === 'done') return;
   const unknown = step.calls.find(asks);
   if (unknown) {
     const known = Object.entries(unknown.params).filter(([, v]) => !/"<[^"]*>"/.test(JSON.stringify(v)));
@@ -133,7 +136,7 @@ export function StepsPanel({ s }: PanelProps) {
                   title={
                     x.calls.some(asks) ? 'Opens the form' : 'The editor does this step for the whole film'
                   }
-                  onClick={() => void make(s, x)}
+                  onClick={() => void make(s, x.id)}
                 >
                   {x.calls.some(asks) ? 'Set…' : 'Make it'}
                 </button>

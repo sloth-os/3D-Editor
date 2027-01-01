@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { FILM_STEPS, filmSteps, SceneDoc } from '@3d-editor/core';
 import { session as sessionSignal, workspace } from '../src/app/store';
+import { backgroundRun } from '../src/editor/background/run';
 import { registry, run } from '../src/editor/editor';
 import { registerUiOperators } from '../src/editor/ui-operators';
 import { plainWords, StepsPanel } from '../src/film/story/StepsPanel';
@@ -51,6 +52,13 @@ describe('the steps of a film', () => {
       timeout: 20_000,
     });
     expect(screen.getByTestId('step-cast').className).toContain('next');
+    // a click on a list that is a moment behind does nothing twice
+    s.undo.undo();
+    await waitFor(() => expect(screen.getByTestId('step-breakdown').className).toContain('next'));
+    run('film.script_breakdown', { apply: true });
+    fireEvent.click(screen.getByTestId('step-make-breakdown'));
+    expect(backgroundRun.value).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('step-breakdown').dataset.state).toBe('done'));
     s.undo.undo();
     await waitFor(() => expect(screen.getByTestId('step-breakdown').className).toContain('next'), {
       timeout: 5_000,
