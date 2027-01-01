@@ -228,7 +228,7 @@ describe('hands on the own face', () => {
 
   it('leave a face that goes back to what it was when a clip that goes round is over', () => {
     const s = scene();
-    const { character } = made(s, { name: 'A', preset: 'mira' });
+    made(s, { name: 'A', preset: 'mira' });
     const r = s.run('action.apply', { actor: 'A', clip: 'dance', frame: 1, until: 60 });
     const head = s.doc.listObjects().find((o) => o.type === 'MESH' && s.doc.getShapeKeys(o.data!).length)!;
     const acts = (f: number): number => {
