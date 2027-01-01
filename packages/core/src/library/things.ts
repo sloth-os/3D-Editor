@@ -5,8 +5,10 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { ROOT_COLLECTION_ID, type ObjectData } from '../doc/types';
 import { LOOK_POINT_PROP } from '../character/face-actions';
 import { effectPreset } from '../fx/effects';
+import { CLOTH_PART_PROP } from '../fx/cloth/operators';
 import { crowdBodyOf, crowdOf } from '../fx/crowd/data';
 import { hasEmitters } from '../fx/evaluate';
+import { DUST_PROP } from '../fx/shatter/operators';
 import { LOOK_PRESETS } from '../look/presets';
 import { OperatorError } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
@@ -34,6 +36,8 @@ export class Holdings {
   private readonly under = new Map<string, ObjectData[]>();
   private readonly inside = new Map<string, ObjectData[]>();
   private readonly below = new Map<string, string[]>();
+  /** The pieces of what breaks by the dust they throw up, which lies beside them. */
+  private readonly dustOf: ReadonlyMap<string, string>;
   /** Collections of the film's sets, and those below them. */
   readonly ofSets = new Set<string>();
   readonly sets: ReadonlySet<string>;
@@ -41,13 +45,20 @@ export class Holdings {
   constructor(readonly doc: SceneDoc) {
     this.objects = doc.listObjects();
     this.byId = new Map(this.objects.map((o) => [o.id, o]));
+    this.dustOf = new Map(
+      this.objects.flatMap((o) => {
+        const dust = o.custom_props[DUST_PROP];
+        return typeof dust === 'string' ? [[dust, o.id] as const] : [];
+      }),
+    );
     const add = <T>(m: Map<string, T[]>, k: string, v: T) => {
       const l = m.get(k);
       if (l) l.push(v);
       else m.set(k, [v]);
     };
     for (const o of this.objects) {
-      if (o.parent) add(this.under, o.parent, o);
+      const holder = this.holder(o);
+      if (holder) add(this.under, holder, o);
       add(this.inside, o.collection, o);
     }
     for (const c of doc.listCollections()) if (c.parent) add(this.below, c.parent, c.id);
@@ -58,6 +69,13 @@ export class Holdings {
     this.sets.forEach((id) => {
       if (id !== ROOT_COLLECTION_ID) for (const c of this.collections(id)) this.ofSets.add(c);
     });
+  }
+
+  /** What an object hangs from, or is a part of without hanging from it: the pole of a flag. */
+  holder(o: ObjectData): string | null {
+    if (o.parent && this.byId.has(o.parent)) return o.parent;
+    const whole = o.custom_props[CLOTH_PART_PROP] ?? this.dustOf.get(o.id);
+    return typeof whole === 'string' && whole !== o.id && this.byId.has(whole) ? whole : null;
   }
 
   children(id: string): readonly ObjectData[] {
@@ -80,13 +98,14 @@ export class Holdings {
     return out;
   }
 
-  /** What an object hangs from at last. */
+  /** The whole an object is a part of. */
   top(id: string): string {
     const seen = new Set<string>();
-    for (let o = this.byId.get(id); o?.parent && this.byId.has(o.parent) && !seen.has(o.id);) {
+    for (let o = this.byId.get(id); o && !seen.has(o.id);) {
       seen.add(o.id);
-      id = o.parent;
-      o = this.byId.get(id);
+      const up = this.holder(o);
+      if (!up) break;
+      o = this.byId.get((id = up));
     }
     return id;
   }
@@ -197,7 +216,7 @@ export function listThings(doc: SceneDoc, h = new Holdings(doc)): Thing[] {
   for (const o of h.objects) {
     const kind = kindOfObject(doc, o);
     if (kind === 'SET' || rigged.has(o.id) || effects.has(o.id) || isHelper(o)) continue;
-    const up = o.parent && h.byId.has(o.parent);
+    const up = h.holder(o);
     // people are found wherever they stand; the rest where nothing holds it
     if (kind !== 'CHARACTER' && (up || h.ofSets.has(o.collection))) continue;
     out.push(objectThing(doc, o, h));
@@ -281,7 +300,8 @@ export function thingsAround(doc: SceneDoc, id: string, h = new Holdings(doc)): 
   let person = typeof actor === 'string' && isActor(doc, actor) ? (h.byId.get(actor) ?? null) : null;
   for (const seen = new Set([o.id]); ;) {
     if (!person && isActor(doc, top.id)) person = top;
-    const up = top.parent ? h.byId.get(top.parent) : undefined;
+    const holder = h.holder(top);
+    const up = holder ? h.byId.get(holder) : undefined;
     if (!up || seen.has(up.id) || kindOfObject(doc, up) === 'SET') break;
     seen.add(up.id);
     top = up;
@@ -326,6 +346,8 @@ export function findThing(
     const t = o && objectThing(doc, o, h);
     if (t && (!kind || t.kind === kind)) return t;
   }
+  // a thing and its surface, or the clip and the sound made for it, go by one name: the thing is meant
+  if (found.length > 1 && !kind && found.some((t) => t.objects)) found = found.filter((t) => t.objects);
   // a place and its collection, a person and their material may share a name: the first kind of the list is meant
   if (found.length > 1 && !kind) {
     const first = found[0].kind;

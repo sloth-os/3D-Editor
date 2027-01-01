@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ObjectData } from '../src/doc/types';
+import { hiddenAt } from '../src/fx/hiding';
 import { originOf } from '../src/library';
 import { apart, box, drawn, filmEditor, idOf, key, lent, type FilmEditor } from './library-fixture';
 
@@ -247,4 +248,69 @@ describe('what is asked for and cannot be', () => {
     expect(said({ things: ['Ann', 'Bob'], motion: true })).toEqual([]);
     expect(said({ things: ['Ann'] })).toEqual([]);
   });
+});
+
+describe('effects that are more than one object', () => {
+  const block = (ok: (e: FilmEditor) => void) => {
+    const a = filmEditor();
+    box(a, 'X', [0, 0, 1], [1, 1, 1]);
+    ok(a);
+    return a;
+  };
+
+  it('a flag comes with its pole, which lies beside it, and is brought up to date with it', () => {
+    const a = filmEditor();
+    a.ok('fx.cloth_add', { preset: 'FLAG', name: 'Flag' });
+    const pole = a.doc.listObjects().find((o) => o.name !== 'Flag')!;
+    expect(pole.parent).toBeNull();
+    const b = filmEditor();
+    // the cloth shares its name with its surface: the flag is meant
+    const r = b.ok('library.append', { data: lent(a.doc), things: ['Flag'], at: [5, 2, 0] });
+    expect(r.things).toMatchObject([{ kind: 'OBJECT', name: 'Flag', objects: 2 }]);
+    const gap = (e: FilmEditor) => {
+      const [x, y] = ['Flag', pole.name].map((n) => e.doc.worldMatrix(idOf(e.doc, n)));
+      return [12, 13, 14].map((k) => x[k] - y[k]);
+    };
+    gap(b).forEach((v, k) => expect(v).toBeCloseTo(gap(a)[k], 6));
+    const data = lent(a.doc);
+    b.ok('library.update', { object: 'Flag', data });
+    gap(b).forEach((v, k) => expect(v).toBeCloseTo(gap(a)[k], 6));
+    expect(b.doc.listObjects()).toHaveLength(2);
+  }, 60_000);
+
+  it('what breaks is whole until then and gone afterwards, and has its dust', () => {
+    const a = block((e) => e.ok('fx.shatter', { object: 'X', frame: 10 }));
+    for (const motion of [false, true]) {
+      const b = filmEditor();
+      const data = lent(a.doc);
+      b.ok('library.append', { data, things: ['OBJECT:X'], motion, keep_place: true });
+      expect(tree(b)).toEqual(tree(a));
+      expect([1, 9, 10, 30].map((f) => hiddenAt(b.doc, idOf(b.doc, 'X'), f))).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
+    }
+  }, 60_000);
+
+  it('a rope keeps hold of what comes with it, and says what it was tied to otherwise', () => {
+    const a = filmEditor();
+    box(a, 'P', [0, 0, 1], [0.1, 0.1, 2]);
+    box(a, 'Q', [2, 0, 1], [0.1, 0.1, 2]);
+    const end = (object: string) => ({ object, at: [0, 0, 1] });
+    a.ok('fx.rope_add', { name: 'Rope', from: end('P'), to: end('Q') });
+    const tied = (things: string[]) => {
+      const b = filmEditor();
+      const r = b.ok('library.append', { data: lent(a.doc), things, at: [5, 2, 0] });
+      const rope = b.doc.getObject(idOf(b.doc, 'Rope'))!;
+      const ends = rope.modifiers[0].params.follow as { object: string }[];
+      return { ends: ends.map((f) => b.doc.getObject(f.object)?.name), said: r.warnings.join() };
+    };
+    expect(tied(['OBJECT:Rope', 'P', 'Q'])).toEqual({ ends: ['P', 'Q'], said: '' });
+    const one = tied(['OBJECT:Rope', 'P']);
+    expect(one.ends).toEqual(['P']);
+    expect(one.said).toContain("'Rope' was tied to 'Q'");
+    expect(tied(['Rope']).ends).toEqual([]);
+  }, 60_000);
 });

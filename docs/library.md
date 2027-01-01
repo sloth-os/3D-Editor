@@ -29,7 +29,9 @@ them, come from the [model store](model-store.md).
 A thing is named by its name, by `KIND:name` where two kinds share a name (`SET:Lamp Room`), or by
 its id. An object that lies in a set or hangs from another one is no entry of the list, nor is a
 collection with nothing but light rigs or the makings of crowds and effects in it, but each can be
-taken by its name all the same.
+taken by its name all the same. Where an object shares its name with its surface or its sound, the
+name means the object. What an effect is made of is one thing: a flag and its pole, something that
+breaks with its pieces and their dust.
 
 ## How it comes
 
@@ -39,13 +41,15 @@ What belongs to a thing comes along; the thing itself does not drag the rest of 
   modifiers, emitters and instances use, and the empties its constraints aim at.
 - **What it only had to do with there stays behind:** the parent it hung from (it keeps the size and
   the turn it had), who held it and whom it looked at, the water it floated on, the people a lamp
-  was made for. `warnings` names what was left behind when it changes what is seen.
+  was made for, the posts a rope is tied to (its ends are held where they hang). `warnings` names
+  what was left behind when it changes what is seen.
 - **It comes without its acting.** A character stands at rest, upright and with its arms down,
   without the walks, looks, words and gestures of its old film. A prop comes without the ways it
   went, the path it followed among them, but its own parts go on moving: the wheel of a mill turns,
-  a flame flickers. A set keeps all of its movement. With `motion: true` everything comes with the
-  keys it had, at the frames they were at; who looks at somebody, or is carried by somebody, needs
-  them to come too, in the same call, and `warnings` says so when they do not.
+  a flame flickers, and what breaks is whole until then. A set keeps all of its movement. With
+  `motion: true` everything comes with the keys it had, at the frames they were at; who looks at
+  somebody, or is carried by somebody, needs them to come too, in the same call, and `warnings` says
+  so when they do not.
 - **Its names stay** unless they are taken: `Mira` becomes `Mira.001`, a second set `Lamp Room`
   becomes `Lamp Room 2`, with its parts.
 
@@ -80,8 +84,9 @@ A character that was changed in the library, or in the film it is from, is broug
 it plays with `library.update`: its shape, rig, clothes, hair and surfaces become those of the new
 version, while its place, its acting, its looks and what it holds stay as they are in this film. The
 same goes for props and other objects. What somebody changed here on the thing itself is replaced:
-the answer lists the parts. A duplicate made here is brought up to date by itself, without touching
-the first one. Sets are not updated, since every film dresses them for itself.
+the answer lists the parts, those of a figure included: `changed`, `added`, `removed`. A duplicate
+made here is brought up to date by itself, without touching the first one. Sets are not updated,
+since every film dresses them for itself.
 
 Every saving of an item counts one up (`revision`). The **Library** row of the Object tab says where
 a thing came from, and offers **Bring Up to Date** when the library has a later saving of it than

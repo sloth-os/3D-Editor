@@ -14,7 +14,7 @@ import { idFor, withIds } from './ids';
 import type { Thing } from './kinds';
 import { LIBRARY_PROP, originOf, originProp, type ThingOrigin } from './origin';
 import { idsOfThing } from './put';
-import { addBlock, replaceBlock, Same, SHARED_KINDS } from './records';
+import { addBlock, replaceBlock, Same, sameFields, SHARED_KINDS } from './records';
 import { Holdings, kindOfObject } from './things';
 
 /*
@@ -162,6 +162,7 @@ export function updateThing(
   const warnings: string[] = [];
 
   return doc.transact(() => {
+    const before = isActor(doc, root) ? partsOf(doc, root) : null;
     // a film character with other bones: its poses and holds are measured again
     if (isActor(doc, root)) {
       const next = asset.getObject(thing.id)!.custom_props;
@@ -217,8 +218,8 @@ export function updateThing(
       if (shared.has(id) || k === 'collections') continue;
       const here = to.get(id)!;
       const fields = withIds(asset.readRecord(k, id)!, to);
-      // what it is made with and hangs from nothing (the cutter of a hole) goes where the thing stands here
-      if (k === 'objects' && beside && !objects.has(id) && !fields.parent) {
+      // what belongs to it and hangs from nothing (the cutter of a hole) goes where the thing stands here
+      if (k === 'objects' && beside && id !== thing.id && !fields.parent) {
         const at = decompose4(multiply4(beside, asset.worldMatrix(id)));
         fields.location = at.location;
         fields.rotation_euler = at.rotation;
@@ -263,6 +264,15 @@ export function updateThing(
     const removed = [...gone].map((id) => doc.getObject(id)!.name);
     doc.removeObjects(gone);
 
+    // (a figure has its new parts from its spec: what became of them is seen by comparing)
+    if (before) {
+      const now = partsOf(doc, root);
+      for (const [id, x] of now)
+        if (!before.has(id)) added.push(x.name);
+        else if (!sameFields(before.get(id)!.data, x.data)) changed.push(x.name);
+      for (const [id, x] of before) if (!now.has(id)) removed.push(x.name);
+    }
+
     const after = doc.getObject(root)!;
     doc.updateObject(root, {
       custom_props: {
@@ -279,9 +289,26 @@ export function updateThing(
         }),
       },
     });
-    return { id: root, name: after.name, changed: [...new Set(changed)], added, removed, warnings };
+    const once = (names: string[]) => [...new Set(names)];
+    return {
+      ...{ id: root, name: after.name, changed: once(changed), added: once(added), removed: once(removed) },
+      warnings,
+    };
   });
 }
+
+/** The objects of a figure with the data and the surfaces they are made of. */
+const partsOf = (doc: SceneDoc, root: string): Map<string, { name: string; data: unknown }> =>
+  new Map(
+    new Holdings(doc).family(root).map((o) => {
+      const kind = o.type === 'MESH' ? 'meshes' : o.type === 'CURVE' ? 'curves' : null;
+      const data = [
+        kind && o.data ? doc.readRecord(kind, o.data) : null,
+        ...o.material_slots.map((m) => m && doc.readRecord('materials', m)),
+      ];
+      return [o.id, { name: o.name, data }];
+    }),
+  );
 
 /** Gives the fields of a new version what the object it replaces keeps. */
 function merge(

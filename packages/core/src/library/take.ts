@@ -17,6 +17,7 @@ import { ownScenes, SCENES_PROP } from '../eval/shot-scene';
 import { crowdOf } from '../fx/crowd/data';
 import type { Mat4 } from '../math/types';
 import { decompose4 } from '../math/mat4';
+import { HIDDEN_PROP } from '../fx/hiding';
 import { filmSetIds } from '../sets/space';
 import { RIG_PROP } from '../sets/light/rig-write';
 import { SET_PROPS_KEYS } from '../sets/write';
@@ -63,6 +64,8 @@ const TARGET_OF: Readonly<Partial<Record<DatablockKind, AnimTargetType>>> = {
 
 /** Curves of the place a thing has, and of when it is seen. */
 const OWN_PLACE = /^(?:location|rotation_euler|scale|hide_render|hide_viewport|constraints\[)/;
+
+const SEEN = /^hide_(?:render|viewport)$/;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -434,7 +437,7 @@ function objectOf(
   // lists of objects in modifiers (the hulls in a water, the ground under it), and what floats
   if (Array.isArray(out.modifiers))
     out.modifiers = out.modifiers.map((m) =>
-      isRecord(m) && isRecord(m.params) ? { ...m, params: onlyTaken(t, m.params) } : m,
+      isRecord(m) && isRecord(m.params) ? { ...m, params: onlyTaken(t, id, m.params) } : m,
     );
   if (isRecord(out.float) && !t.has(String(out.float.water))) {
     out.float = null;
@@ -488,12 +491,25 @@ function ownConstraints(t: Taking, list: unknown, id: string, acts: boolean): un
   });
 }
 
-/** Lists of ids without those that stay behind. */
-function onlyTaken(t: Taking, params: Record<string, unknown>): Record<string, unknown> {
+/** Lists of ids, and of records with one (what the ends of a rope are tied to), without those that stay behind. */
+function onlyTaken(t: Taking, id: string, params: Record<string, unknown>): Record<string, unknown> {
+  const behind = (x: unknown): x is string => typeof x === 'string' && t.kinds.has(x) && !t.has(x);
+  const tied = new Set<string>();
   let out = params;
   for (const [k, v] of Object.entries(params)) {
-    if (!Array.isArray(v) || !v.some((x) => typeof x === 'string' && t.kinds.has(x) && !t.has(x))) continue;
-    out = { ...out, [k]: v.filter((x) => typeof x !== 'string' || !t.kinds.has(x) || t.has(x)) };
+    if (!Array.isArray(v)) continue;
+    const kept = v.filter((x) => {
+      const lost = isRecord(x) ? Object.values(x).find(behind) : undefined;
+      if (lost) tied.add(lost);
+      return !lost && !behind(x);
+    });
+    if (kept.length < v.length) out = { ...out, [k]: kept };
+  }
+  if (tied.size) {
+    const names = [...tied].map((x) => `'${t.name(x)}'`).join(', ');
+    t.warnings.add(
+      `'${t.name(id)}' was tied to ${names}: it is held where it hangs now (take both to keep it tied)`,
+    );
   }
   return out;
 }
@@ -529,8 +545,11 @@ function curvesOf(
     drivers(t, out, type, id, back);
     return;
   }
+  // what breaks or burns away is seen until then: that belongs to the effect it has
+  const replaced = owner && t.h.byId.get(id)?.custom_props[HIDDEN_PROP] !== undefined;
   for (const c of t.doc.listFCurves(id)) {
-    if (c.target_type !== type || (owner && fresh.has(id) && OWN_PLACE.test(c.path))) continue;
+    if (c.target_type !== type) continue;
+    if (owner && fresh.has(id) && OWN_PLACE.test(c.path) && !(replaced && SEEN.test(c.path))) continue;
     out.setFCurve(withIds(c, back) as FCurve);
   }
   drivers(t, out, type, id, back);

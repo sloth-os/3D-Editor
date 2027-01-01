@@ -116,12 +116,15 @@ function movedRoots(asset: SceneDoc, h: Holdings, things: readonly Thing[], stay
   const out = new Set(things.flatMap((t) => rootsOf(h, t)).map((o) => o.id));
   // grows while it is walked
   for (const id of out)
-    for (const o of h.family(id))
+    for (const o of h.family(id)) {
+      // (a part that hangs from nothing: the pole of a flag)
+      if (!o.parent || !h.byId.has(o.parent)) out.add(o.id);
       for (const r of collectRecordRefs('objects', asset.readRecord('objects', o.id)!)) {
         if (!BESIDE.has(r.site) || !h.byId.has(r.id)) continue;
         const root = h.top(r.id);
         if (!staying.has(root)) out.add(root);
       }
+    }
   return out;
 }
 
