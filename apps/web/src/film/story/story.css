@@ -16,6 +16,44 @@
 .script-bar select {
   width: 150px;
 }
+.script-direct {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-header);
+}
+.script-direct p {
+  flex: 1 1 190px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.script-direct b {
+  color: var(--text);
+}
+.script-direct label,
+.script-take {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.script-direct label > span,
+.script-take > span {
+  color: var(--text-dim);
+}
+.script-direct .numfield {
+  width: 92px;
+}
+.script-direct .select {
+  width: 128px;
+}
 .script-length {
   padding-left: 6px;
   color: var(--text-dim);
@@ -192,6 +230,13 @@
 .sl .note {
   color: #8a8478;
   font-style: italic;
+}
+/* how a line is to be played, over its words */
+.sl[data-told]::before {
+  display: block;
+  color: #2f5fb0;
+  font: italic 12px/1.5 var(--font);
+  content: attr(data-told);
 }
 /* what the shots do not have yet, as on a revised page */
 .sl[data-change] {

@@ -32,6 +32,16 @@ export type {
 } from './perform-stage';
 export * from './perform-plan';
 export * from './perform';
+export {
+  addDirections,
+  directionInWords,
+  placedDirections,
+  placeNow,
+  postureInWords,
+  toldInWords,
+  type DirectionWords,
+  type PlacedDirection,
+} from './directions';
 export * from './title-layout';
 export * from './titles';
 export * from './script-lines';

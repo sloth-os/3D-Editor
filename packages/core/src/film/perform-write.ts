@@ -29,8 +29,23 @@ import type { ReachFor } from '../clips/act/goals';
 import { applyClipAt, reachWithHand } from '../clips/act/hands';
 import type { HumanClip } from '../clips/act/types';
 import { animalClip, libraryClip } from '../clips/library';
+import { actBody, type ActBody } from '../clips/act/body';
+import { speechClip, strokeOf, tableClip } from '../clips/speech';
+import { invert4 } from '../math/mat4';
+import { transformPoint3 } from '../math/vec3';
+import type { SolidCaster } from '../sets/space';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
-import { flat, wrap, yawTo, type Act, type ActType, type BodyStance, type Performer } from './perform-stage';
+import { tableBefore, tableHeights } from './perform-table';
+import {
+  flat,
+  wrap,
+  yawTo,
+  type Act,
+  type ActType,
+  type BodyStance,
+  type Performer,
+  type StrokeBeat,
+} from './perform-stage';
 import { writeThings, type ThingAct } from './perform-things';
 import type { SceneSpan } from './scene-keys';
 import type { SceneTimes } from './scene-times';
@@ -69,6 +84,10 @@ const MOVES = /^(?:location|rotation_euler|pose\.bones\[.+\]\.(?:location|rotati
 type ActOfType<T extends ActType> = Extract<Act, { type: T }>;
 /** What takes the whole body, one after the other. */
 const WHOLE: ReadonlySet<ActType> = new Set(['WALK', 'CUT', 'TURN', 'STANCE', 'CLIP', 'DOOR', 'TOGETHER']);
+
+/** Strokes of two lines nearer than this are one movement (s). */
+const RUNS_ON_S = 0.8;
+const NOTHING: Act = { type: 'TURN', who: '', from: 0, to: 0, text: '', yaw: 0 };
 
 const degrees = (yaw: number): number => (yaw * 180) / Math.PI;
 
@@ -139,6 +158,8 @@ export class PerformWriter {
     /** The scene, and what its mood gives every body. */
     private readonly number: string,
     private readonly mood: StyleMix = {},
+    /** The solid things round them at a frame. */
+    private readonly room: ((frame: number) => Pick<SolidCaster, 'cast'>) | null = null,
   ) {
     this.k = times.fps / 24;
   }
@@ -187,10 +208,201 @@ export class PerformWriter {
     for (const run of runs.values()) {
       if (!run.waits) this.idle(run, this.span.to);
       const own = acts.filter((a) => a.who === run.p.who);
+      if (run.person) this.atTable(run, own);
       for (const a of own)
         if (a.type === 'CLIP' && a.upper)
           this.tried(run.p, a, () => this.clip(run.meta, a, run.person, this.stanceAt(run.p, own, a)));
+      if (run.person) this.speech(run, own);
     }
+  }
+
+  // ---------------------------------------------------------------------------------- hands that speak
+
+  /** What is before somebody at a frame that hands lie on, in their own space. */
+  private tableOf(meta: ActorMeta, frame: number, sits: boolean): ReturnType<typeof tableBefore> {
+    const { doc, room } = this;
+    if (!room) return null;
+    const state = new FrameState(doc, frame);
+    const [m, hips, arm] = [
+      state.world(meta.id),
+      state.boneMatrix(meta.id, 'hips')?.matrix,
+      doc.getArmature(meta.armature),
+    ];
+    if (!m || !hips || !arm) return null;
+    const body = actBody(meta, arm);
+    const low = tableHeights([0, 0, sits ? hips[14] - 0.05 * body.height : m[14]], body.height, sits);
+    // (who sat down has the hips behind the place they stood at)
+    const own = transformPoint3(invert4(m), [hips[12], hips[13], hips[14]]);
+    const t = tableBefore(room(frame), {
+      at: [hips[12], hips[13], m[14]],
+      yaw: Math.atan2(m[1], m[0]),
+      ...low,
+      height: body.height,
+      shoulder: body.joint('upper_arm.L')[0],
+      arm: body.armLen,
+    });
+    if (!t) return null;
+    const here = ([x, ahead]: readonly [number, number]): [number, number] => [x + own[0], ahead - own[1]];
+    return {
+      ...t,
+      top: t.top - m[14],
+      edge: t.edge - own[1],
+      right: t.right + own[0],
+      left: t.left + own[0],
+      lies: { L: here(t.lies.L), R: here(t.lies.R) },
+    };
+  }
+
+  /** Whoever sits at a table has the hands on it, where they lie whenever they do nothing else. */
+  private atTable(r: BodyRun, own: readonly Act[]): void {
+    const { span, times } = this;
+    const { p } = r;
+    /** From when to when they sit, and whether the picture begins with it. */
+    const sits: { from: number; to: number; cut: boolean }[] = [];
+    let since: { from: number; cut: boolean } | null =
+      p.stance === 'sit' ? { from: p.frame ?? span.from, cut: true } : null;
+    const ends = (frame: number): void => {
+      if (since && frame - since.from > times.fps) sits.push({ ...since, to: frame });
+      since = null;
+    };
+    for (const a of own) {
+      if (a.type === 'WALK' || a.type === 'CUT' || a.type === 'STANCE') {
+        if (since) ends(Math.round(a.from));
+        if (a.type !== 'WALK' && a.stance === 'sit')
+          since =
+            a.type === 'CUT'
+              ? { from: Math.round(a.from), cut: true }
+              : { from: Math.round(a.to) + 4, cut: false };
+      }
+    }
+    ends(span.to);
+    for (const [i, s] of sits.entries()) {
+      // what somebody has in the hand stays where it is
+      if (own.some((a) => a.type === 'HOLD' && a.from < s.to && (a.let_go ?? Infinity) > s.from)) continue;
+      const table = this.tableOf(r.meta, s.from + 1, true);
+      if (!table) continue;
+      this.tried(p, own[0] ?? NOTHING, () => {
+        const clip = tableClip((s.to - s.from) / times.fps, seedOf(p.who) + i, table.lean);
+        applyClip(this.doc, p.actor, clip, {
+          frame: s.from,
+          layer: 'upper',
+          face: false,
+          table,
+          blend_in: s.cut ? 0 : Math.round(0.7 * times.fps),
+          blend_out: s.to >= span.to ? 0 : Math.round(0.35 * times.fps),
+        });
+      });
+    }
+  }
+
+  /** The strokes on what is said and heard, those that follow one another as one movement. */
+  private speech(r: BodyRun, own: readonly Act[]): void {
+    const { doc, span, times } = this;
+    const { fps } = times;
+    const { p, meta } = r;
+    const list = own.filter((a) => a.type === 'STROKES').sort((a, b) => a.from - b.from);
+    const runs: ActOfType<'STROKES'>[][] = [];
+    for (const a of list) {
+      const last = runs.at(-1);
+      if (last && a.from - Math.max(...last.map((x) => x.to)) < RUNS_ON_S * fps) last.push(a);
+      else runs.push([a]);
+    }
+    const arm = doc.getArmature(meta.armature);
+    if (!arm) return;
+    const body = actBody(meta, arm);
+    for (const acts of runs) {
+      const from = Math.max(span.from, Math.floor(Math.min(...acts.map((a) => a.from))) - 2);
+      const to = Math.min(span.to, Math.ceil(Math.max(...acts.map((a) => a.to))) + 2);
+      if (to - from < 6) continue;
+      const stance = this.stanceAt(p, own, acts[0]);
+      const beats = acts.flatMap((a) => a.beats);
+      const hands = beats.filter((b) => strokeOf(b.stroke)?.lead);
+      const table = hands.length || stance === 'sit' ? this.tableOf(meta, from + 1, stance === 'sit') : null;
+      this.tried(p, acts[0], () => {
+        const clip = speechClip(
+          beats.map((b) => ({
+            stroke: b.stroke,
+            t: (b.at - from) / fps,
+            hand: b.hand,
+            size: b.size,
+            tempo: b.tempo,
+            ...(b.stays === null ? {} : { stays: b.stays / fps }),
+            ...(b.count ? { count: b.count } : {}),
+            ...this.wayTo(p, body, b),
+          })),
+          {
+            seconds: (to - from) / fps,
+            table: !!table,
+            rest: stance === 'sit' ? (table ? 'soft' : 'flat') : 'relaxed',
+            reach: hands.length ? this.roomAhead(p, body, Math.round(hands[0].at)) : undefined,
+          },
+        );
+        applyClip(doc, p.actor, clip, {
+          frame: from,
+          layer: 'upper',
+          face: false,
+          blend_in: 2,
+          blend_out: 2,
+          ...(table ? { table } : {}),
+        });
+        if (table)
+          for (const a of acts) {
+            const hits = a.beats.filter((b) => b.stroke === 'flat_down' || b.stroke === 'fist_beat');
+            this.touched(
+              p.who,
+              p.actor,
+              a,
+              'speech',
+              hits.filter((b) => b.size >= 0.8).map((b) => ({ frame: Math.round(b.at), what: 'slap' })),
+            );
+          }
+      });
+    }
+  }
+
+  /** The way from a shoulder to what a stroke points at. */
+  private wayTo(p: Performer, body: ActBody, b: StrokeBeat): { way?: Vec3 } {
+    const { target } = b;
+    if (!target) return {};
+    const state = new FrameState(this.doc, Math.round(b.at));
+    const id =
+      target.type === 'WHO' ? roleActor(this.doc, target.who) : target.type === 'OBJECT' ? target.id : null;
+    const bone = target.type === 'WHO' && id ? state.boneMatrix(id, 'chest')?.matrix : null;
+    const to: Vec3 | null = bone ? [bone[12], bone[13], bone[14]] : target.type === 'WHO' ? null : target.at;
+    const [m, chest] = [state.world(p.actor), state.boneMatrix(p.actor, 'chest')?.matrix];
+    if (!to || !m || !chest) return {};
+    const q = transformPoint3(invert4(m), to);
+    const c = transformPoint3(invert4(m), [chest[12], chest[13], chest[14]]);
+    const side = b.hand === 'L' ? 1 : -1;
+    const rest = body.joint('chest');
+    const shoulder = body.joint(`upper_arm.${b.hand}`).map((v, i) => v - rest[i] + c[i]);
+    const d = q.map((v, i) => v - shoulder[i]);
+    return { way: [side * d[0], -d[1], d[2]] };
+  }
+
+  /** How far the hands of somebody may go ahead (arm lengths) before they are at somebody, or in a wall. */
+  private roomAhead(p: Performer, body: ActBody, frame: number): number | undefined {
+    const state = new FrameState(this.doc, frame);
+    const [m, chest] = [state.world(p.actor), state.boneMatrix(p.actor, 'chest')?.matrix];
+    if (!m || !chest) return undefined;
+    const at: Vec3 = [chest[12], chest[13], chest[14]];
+    const back = invert4(m);
+    let far = Infinity;
+    for (const x of new Set(this.acts.map((a) => a.who))) {
+      const id = x === p.who ? null : roleActor(this.doc, x);
+      const o = id ? state.boneMatrix(id, 'chest')?.matrix : null;
+      if (!o) continue;
+      const q = transformPoint3(back, [o[12], o[13], o[14]]);
+      const own = transformPoint3(back, at);
+      // (half a body, and a hand's breadth)
+      if (Math.abs(q[0] - own[0]) < 0.5 && q[1] < own[1]) far = Math.min(far, own[1] - q[1] - 0.24);
+    }
+    const ahead: Vec3 = [-m[4], -m[5], 0];
+    const long = Math.hypot(...ahead) || 1;
+    const hit = this.room?.(frame)?.cast(at, ahead.map((v) => v / long) as Vec3, 1.2);
+    if (hit) far = Math.min(far, hit.distance - 0.05);
+    const reach = (far - body.handLen) / body.armLen;
+    return reach < 0.96 ? Math.max(0.42, reach) : undefined;
   }
 
   /**

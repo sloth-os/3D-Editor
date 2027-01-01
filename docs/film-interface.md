@@ -818,6 +818,24 @@ name in the middle, what is said under it, a heading at the edge.
 - **Make the film…** makes everything of it at once ([A new film](#a-new-film)); **Shots from the
   script…** makes the shots of the scene the caret is in.
 
+### Directing a line
+
+A strip over the page says how the line at the caret is to be played, or, with the caret in a
+heading or in the action, the whole scene
+([Directing the acting](film-editing.md#acting-the-script)):
+
+- **Energy** from 0 to 2: how much there is of everything; 1 is as the line has it.
+- **Hands**: by the words of the line, still, or one stroke, with the word it falls on.
+- **Looks**: as it comes, away, down, up, or at somebody.
+- **Pause**: seconds of silence before the line. What follows comes later at once, with its sound.
+- **Take**: as meant, smaller or bigger, each with other hands. A click acts the scene with it, for
+  this line alone when the caret is in one.
+- **Act it** acts the scene again as it was directed, while the page goes on.
+
+What a line was told stands over its words on the page, in blue, whoever told it. It is no part of
+the script and is not saved with the file. A face, a posture, a direction in words, and one about a
+sentence of the action or a time are given with the operators `film.perform` and `film.direction`.
+
 ### What the shots do not have yet
 
 When a scene has shots, the page marks what was written since, as the revised pages of a screenplay

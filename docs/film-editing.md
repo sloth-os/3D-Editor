@@ -525,6 +525,95 @@ what they look at and the eyes the rest, and whoever turns to somebody to say so
 with the first word. They start at a bang. In between they breathe, blink, shift their weight. Where
 a figure has no face, the face is left out.
 
+**Hands that speak.** A line gets few strokes, on the words that carry it: short movements that get
+ready, strike, stay a moment and go back ([strokes](film-animation.md#strokes-on-words)). The hand
+is there when the stressed vowel of its word sounds, to the frame, also when the sound is another.
+
+- **On which word:** the last accent of a phrase, a denial, a number, a word with `*stars*` or in
+  CAPITALS. A line of a few words has none, a calm one of four seconds one, a long angry one three
+  or four.
+- **Which one:** by what the word says: a number is counted on the fingers; `you` gets an open hand,
+  in anger a finger; `never`, `nobody`, `stop` push something away; `I`, `me` go to the chest; "I
+  don't know" shrugs; a question opens the palms; `here`, `there`, `all`, `only` have their own. Who
+  looks at the door as they name it shows it. Otherwise by the feeling the line is said in.
+- **How large:** by the feeling, by what stands in brackets (`quietly` half, `whispers` hardly,
+  `shouts` more), by the marks (`!`) and by who it is: one talks with the hands, another does not.
+- **Nobody is a twin:** the same person does a thing again after three other lines of theirs at the
+  earliest, and who answers never does it with the stroke they were given. A stroke that was asked
+  for is not done in the lines around it, so that it tells where it is meant.
+- **What the hands do besides comes first.** Who holds a lamp speaks with the other hand; who waves,
+  opens a door or hugs does that. Who sits at a table has the hands on it, beside the plate, and the
+  flat hand comes down on the wood, which is heard. No hand goes through the table, the body, or
+  into whoever stands close.
+- **Who listens** is still for long stretches. A nod comes only where a phrase ends, half of them
+  slow, and seldom from who is being scolded. Now and then the head tilts, the face turns away, the
+  weight goes over, arms close for the length of a line, and often a breath comes before the answer.
+
+What is not done: hands do not go round single things on the table that are moved later; who stands
+with the back right at a worktop has the hands in it, as that is where they were staged; and nobody
+strokes in step with a walk.
+
+It is the same each time a scene is acted again. The answer of `film.perform` tells each stroke with
+its word and its frame: `flat hand down on 'cold.' (right hand, frame 250)`.
+
+**Directing the acting.** `film.perform {direct}` tells the people of a scene how to play it, in
+numbers or in words, and acts it so:
+
+```json
+{
+  "op": "film.perform",
+  "params": {
+    "scene": "2",
+    "direct": [
+      {
+        "line": 11,
+        "pause_before": 1.5,
+        "note": "smaller; still until the word never; then the flat hand on the table"
+      },
+      { "line": "the soup went cold", "hands": { "stroke": "point_at", "word": "cold" }, "look": "door" },
+      { "line": 4, "who": "Otto", "hands": "still", "look": "down" },
+      { "who": "Mila", "from": 20, "to": 35, "posture": "tired", "energy": 0.6 }
+    ]
+  }
+}
+```
+
+A direction is about a `line` or a `beat` (a sentence of the action), by its number from 1 or some
+of its words; about a time (`from`, `to`, in seconds from the beginning of the scene); or, without
+any of these, about the whole scene. Without `who` it is for whoever says the line or does the
+action; with the name of somebody else it says how that one listens.
+
+| Field          | What it does                                                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `energy`       | 0 hardly a thing, 1 as the line has it, 2 twice that: how many strokes, how large, how quick                                                                                                         |
+| `hands`        | `still`; or a [stroke](film-animation.md#strokes-on-words), a clip, or words for one (`slams the table`), with the `word` it falls on and the `hand`. What is named is all the hands do in that line |
+| `pause_before` | Seconds of silence before the line. The line, its sound, its lips and all that comes after move along, like with `film.shot_time`; changed or taken back, the time goes out again                    |
+| `tempo`        | How fast hands and head go, 0.5 to 2. How fast a line is said is the voice's (`sound.speak`)                                                                                                         |
+| `look`         | A name, `away`, `down`, `up`, or a thing of the set, for all of the time; afterwards the eyes go on where they would be                                                                              |
+| `posture`      | How somebody holds themselves: a manner of walking (`tired`, `proud`, `old` …) or `hunched`, `chin up`                                                                                               |
+| `face`         | An expression of the face                                                                                                                                                                            |
+| `note`         | The direction in words. What it says of the above is read, and comes under what is given beside it; the answer tells how it was understood                                                           |
+
+What is narrower counts: a line over a time, a time over the scene, and a direction over the script.
+The script says the same in parentheses, `(quietly)`, `(without moving)`, `(slams the table)`,
+`(looking away)`, and in its action: where the library has no movement for a sentence, a stroke that
+is called so does it ("Tom slams the table").
+
+The directions stay with the scene. Acting it anew, making its shots anew and
+[rewriting it](#a-scene-that-is-rewritten) keep them; a line that was reworded keeps its own as long
+as half of its words are there, and a direction whose line is gone is told in `not_acted`. A second
+one for the same line and person changes only what it names. `film.direction {scene}` lists them
+with their ids, with what the script has in parentheses; `remove: ["d2"]` or `"ALL"` takes them
+back, and `film.perform` then acts the scene without. Where nothing is seen before a line, at the
+very beginning of a scene, there is no place for a pause: the answer says so.
+
+**Takes.** `film.perform {scene, takes: 3}` tells besides how three takes of the acting differ:
+which strokes on which words, and the frames to look at. Take 2 is smaller and slower, take 3 bigger
+and quicker, each with other strokes; directions hold in all three. `film.take_use {scene, take: 2}`
+makes one count, `{scene, line: 7, take: 3}` for one line alone, and acts the scene with it. A take
+is not stored: it is the same every time it is made. So whoever was keyed by hand in between keeps
+that, as always, and has no takes.
+
 **Time.** What a sentence tells begins with the shot that shows it, and the next thing somebody does
 begins when they are done with the one before. Nobody runs because a shot is short, and nobody
 sprints to make up for lost time: who sets off late is there late. Where the picture is cut as they
@@ -1173,8 +1262,8 @@ over: using a cut puts the present one aside first, under its own name.
   aside sees through stays when its shot leaves the film.
 - **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
   aside as well: their shots show the same acting as before. An approved shot that gets another
-  length by it is not approved any more. Other changes of scene time
-  (`desk.brief_update`) move the cut in the film alone.
+  length by it is not approved any more. Other changes of scene time (`desk.brief_update`) move the
+  cut in the film alone.
 - At most 20 cuts are put aside. Each takes about 100 KB in the project for a film of 34 shots, and
   they go along when it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps
   those put aside since.

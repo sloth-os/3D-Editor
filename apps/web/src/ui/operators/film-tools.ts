@@ -102,6 +102,13 @@ const SCRIPT: OperatorGroup = {
       labels: { scene: 'Scenes' },
       verb: 'Act',
     },
+    {
+      id: 'film.take_use',
+      title: 'Another take',
+      hint: 'The same scene, or one line of it, acted smaller or bigger, with other hands.',
+      only: ['scene', 'line', 'take'],
+      verb: 'Use',
+    },
   ],
 };
 

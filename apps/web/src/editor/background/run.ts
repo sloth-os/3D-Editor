@@ -21,6 +21,7 @@ const SLOW: ReadonlySet<string> = new Set([
   'film.quickstart',
   'film.conform',
   'film.perform',
+  'film.take_use',
   'film.shots_from_script',
   'film.check',
   'light_rig.auto',

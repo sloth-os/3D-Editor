@@ -77,6 +77,58 @@ describe('the script page', () => {
   });
 });
 
+describe('a line is directed on the script page', () => {
+  const caretIn = (ui: ReturnType<typeof render>, words: string) => {
+    const el = within(ui.getByTestId('script-page')).getByText(words);
+    document.getSelection()!.setBaseAndExtent(el.firstChild!, 2, el.firstChild!, 2);
+    act(() => void document.dispatchEvent(new Event('selectionchange')));
+  };
+  const directions = () => s.doc.getFilm().scenes['1']?.directions;
+  const choose = (el: HTMLElement, value: string) =>
+    act(() => void fireEvent.change(el, { target: { value } }));
+
+  beforeEach(() => {
+    run('film.script_set', { text: SCRIPT.replace('DAY', 'DAY #1#') }, 'ui');
+  });
+
+  it('says for the line at the caret what hands and eyes do, and writes it over the line', () => {
+    const ui = render(<ScriptPage s={s} />);
+    expect(ui.queryByTestId('script-direct')).toBeNull();
+    caretIn(ui, 'Not yet.');
+    expect(ui.getByTestId('script-direct').textContent).toContain('BEN Not yet.');
+    choose(ui.getByTestId('direct-hands'), 'shake');
+    choose(ui.getByTestId('direct-word'), 'not');
+    choose(ui.getByTestId('direct-look'), 'ANNA');
+    expect(directions()).toEqual([
+      {
+        id: 'd1',
+        line: { index: 1, text: 'Not yet.' },
+        hands: [{ stroke: 'shake', word: 'not' }],
+        look: 'ANNA',
+      },
+    ]);
+    const line = within(ui.getByTestId('script-page')).getByText('Not yet.');
+    expect(line.dataset.told).toBe("shake the head on 'not'; looks at ANNA");
+    // the script itself is as it was
+    expect(s.doc.getScript()).not.toContain('shake');
+    choose(ui.getByTestId('direct-hands'), '');
+    expect(directions()![0]).not.toHaveProperty('hands');
+    choose(ui.getByTestId('direct-look'), '');
+    expect(directions()).toBeUndefined();
+    expect(line.dataset.told).toBeUndefined();
+  });
+
+  it('is about the whole scene with the caret in its action, and cannot act before there are shots', () => {
+    const ui = render(<ScriptPage s={s} />);
+    caretIn(ui, 'Wind. ANNA, 8, holds a kite.');
+    expect(ui.getByTestId('script-direct').textContent).toContain('Scene 1');
+    expect(ui.queryByTestId('direct-pause')).toBeNull();
+    choose(ui.getByTestId('direct-hands'), 'still');
+    expect(directions()).toEqual([{ id: 'd1', hands: 'still' }]);
+    expect((ui.getByTestId('direct-act') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('the scene and the cast', () => {
   it('casts the names of the script and gives them voices', () => {
     run('film.script_set', { text: SCRIPT }, 'ui');

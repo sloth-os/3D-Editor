@@ -388,7 +388,10 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   };
 }
 
-/** Keeps how scenes were covered: what is new in them later is covered in the same way (film.conform). */
+/**
+ * Keeps how scenes were covered: what is new in them later is covered in the same way (film.conform). The pauses their
+ * people were told to make are in no shot of the new ones: film.perform puts them in again.
+ */
 function rememberCoverage(
   doc: SceneDoc,
   numbers: readonly string[],
@@ -399,8 +402,13 @@ function rememberCoverage(
   let some = false;
   for (const n of numbers) {
     const { covered: was, ...info } = scenes[n] ?? defaultSceneInfo();
-    if (was?.style === covered?.style && was?.pace === covered?.pace) continue;
-    scenes[n] = { ...info, ...(covered ? { covered } : {}) };
+    const paused = info.directions?.some((d) => d.paused);
+    if (was?.style === covered?.style && was?.pace === covered?.pace && !paused) continue;
+    scenes[n] = {
+      ...info,
+      ...(covered ? { covered } : {}),
+      ...(paused ? { directions: info.directions!.map(({ paused: _paused, ...d }) => d) } : {}),
+    };
     some = true;
   }
   if (some) doc.updateFilm({ scenes });
