@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { isActor, safeJsonSchema, type ObjectData } from '@3d-editor/core';
+import { HUMAN_CLIPS, armatureOf, isActor, safeJsonSchema, slotsOf, type ObjectData } from '@3d-editor/core';
 import { toast } from '../app/store';
 import { registry, run } from '../editor/editor';
 import { sceneRevisionOf } from '../project/revisions';
@@ -21,6 +21,7 @@ import './stage.css';
 export function MotionPanel({ s }: PanelProps) {
   return (
     <div class="stage-panel" data-testid="motion-panel">
+      <Moves s={s} />
       <ClipLibrary s={s} />
       <Recording s={s} />
       <MotionTools s={s} />
@@ -35,6 +36,60 @@ function moving(s: ProjectSession): ObjectData | null {
   const ids = s.state.$selectedIds.value;
   const active = id && ids.includes(id) ? [id] : ids.slice(0, 1);
   return active.length ? (clipOwners(s.doc, active)[0] ?? null) : null;
+}
+
+const GROUPS = [...new Set(HUMAN_CLIPS.map((c) => c.group))];
+const spoken = (id: string) => id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ');
+
+/** The motion library for a skeleton made by hand: whatever has hips and legs can walk. */
+function Moves({ s }: { s: ProjectSession }) {
+  void sceneRevisionOf(s).value;
+  const id = s.state.$activeId.value;
+  const active = id ? s.doc.getObject(id) : null;
+  const rig = active ? armatureOf(s.doc, active) : null;
+  const arm = rig?.data ? s.doc.getArmature(rig.data) : null;
+  const [move, setMove] = useState('walk');
+  if (!rig || !arm || isActor(s.doc, rig.id) || !registry.has('mocap.retarget')) return null;
+  const has = slotsOf(arm.bones);
+  if (!['hips', 'thigh.L', 'thigh.R', 'shin.L', 'shin.R'].every((x) => has.has(x))) return null;
+  return (
+    <Panel title="Moves" id="moves">
+      <Row label="Does" title="From the motion library, fitted to its size and build">
+        <select
+          class="select"
+          value={move}
+          data-testid="move-select"
+          onChange={(e) => setMove(e.currentTarget.value)}
+        >
+          <optgroup label="Goes ahead">
+            <option value="walk">Walk</option>
+            <option value="run">Run</option>
+          </optgroup>
+          {GROUPS.map((g) => (
+            <optgroup key={g} label={spoken(g)}>
+              {HUMAN_CLIPS.filter((c) => c.group === g).map((c) => (
+                <option key={c.id} value={c.id} title={c.about}>
+                  {spoken(c.id)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </Row>
+      <button
+        type="button"
+        class="btn primary"
+        data-testid="move-apply"
+        title="Keys on the bones, from the current frame on"
+        onClick={() => {
+          if (run('mocap.retarget', { source: move, actor: rig.id }, 'ui'))
+            toast(`${rig.name}: ${spoken(move).toLowerCase()}. Play to see it`);
+        }}
+      >
+        Put it on {rig.name}
+      </button>
+    </Panel>
+  );
 }
 
 const SPEEDS = [

@@ -4,14 +4,15 @@ import { transformPoint3 } from '../math/vec3';
 import { vertexCount, type MeshData } from '../mesh/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import {
+  MAX_WEIGHT_POINTS,
   WEIGHT_BLENDS,
   limitWeights,
   mirroredVertices,
   normalizeWeights,
   otherSide,
-  shareRest,
   smoothWeights,
-  strokeWeights,
+  skinNormals,
+  strokeSkin,
   vertexNeighbours,
   weightCoverage,
   type WeightDab,
@@ -93,28 +94,6 @@ function groupsNamed(s: Skin, names: string[] | undefined): number[] {
   });
 }
 
-/** Unit normals of the vertices, in the space of the positions × scale. */
-function vertexNormals(mesh: MeshData, scale: Vec3): Float32Array {
-  const P = mesh.positions;
-  const out = new Float32Array(P.length);
-  const at = (v: number, k: number) => P[v * 3 + k]! * scale[k]!;
-  for (const f of mesh.faces)
-    for (let i = 1; i + 1 < f.length; i++) {
-      const [a, b, c] = [f[0]!, f[i]!, f[i + 1]!];
-      const e = [0, 1, 2].map((k) => at(b, k) - at(a, k));
-      const g = [0, 1, 2].map((k) => at(c, k) - at(a, k));
-      const n = [e[1]! * g[2]! - e[2]! * g[1]!, e[2]! * g[0]! - e[0]! * g[2]!, e[0]! * g[1]! - e[1]! * g[0]!];
-      for (const v of [a, b, c]) for (let k = 0; k < 3; k++) out[v * 3 + k]! += n[k]!;
-    }
-  for (let i = 0; i < out.length; i += 3) {
-    const l = Math.sqrt(out[i]! ** 2 + out[i + 1]! ** 2 + out[i + 2]! ** 2) || 1;
-    out[i]! /= l;
-    out[i + 1]! /= l;
-    out[i + 2]! /= l;
-  }
-  return out;
-}
-
 const SIDES = ['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM'] as const;
 interface Place {
   co?: number[];
@@ -143,7 +122,10 @@ function placesOn(ctx: OperatorContext, s: Skin, side: (typeof SIDES)[number], n
     size: Math.hypot(...[0, 1, 2].map((k) => surface.max[k]! - surface.min[k]!)),
     find(p: Place): { at: Vec3; normal: Vec3; off: number } {
       if ([p.co, p.place, p.vertex].filter((x) => x !== undefined).length !== 1)
-        throw new OperatorError('A point needs exactly one of `co`, `place` and `vertex`', 'INVALID_PARAMS');
+        throw new OperatorError(
+          'A point needs exactly one of `co`, `place`, `vertex` and `rest`',
+          'INVALID_PARAMS',
+        );
       if (p.vertex !== undefined) {
         if (p.vertex >= vertexCount(s.mesh))
           throw new OperatorError(
@@ -210,13 +192,21 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
                 .optional()
                 .describe('Or [across, up] from −1 to 1 of the object as seen from `side`'),
               vertex: z.number().int().min(0).optional().describe('Or a vertex, by index'),
+              rest: vec3
+                .optional()
+                .describe(
+                  'Or a point of the mesh at rest: its positions × the scale of the object, in metres',
+                ),
+              normal: vec3
+                .optional()
+                .describe('With `rest`: the way the surface faces there; without it both sides are painted'),
               radius: z.number().positive().max(100).optional().describe('Radius here (default: `radius`)'),
               strength: z.number().min(0).max(1).optional().describe('Strength here (default: `strength`)'),
             }),
           )
           .min(1)
-          .max(1000)
-          .describe('The way of the brush; each point has one of `co`, `place` and `vertex`'),
+          .max(MAX_WEIGHT_POINTS)
+          .describe('The way of the brush; each point has one of `co`, `place`, `vertex` and `rest`'),
         side: z.enum(SIDES).default('FRONT').describe('The side `place` is seen from (FRONT: −Y)'),
         weight: z.number().min(0).max(1).default(1).describe('Weight 0..1 that is painted'),
         radius: z
@@ -262,13 +252,18 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
             'INVALID_PARAMS',
           );
         const scale = sizeOf([...ctx.doc.worldMatrix(s.object.id)] as never);
-        const normals = vertexNormals(s.mesh, scale);
+        const normals = skinNormals(s.mesh, scale);
         const on = placesOn(ctx, s, p.side, normals);
         const radius = p.radius ?? on.size * 0.06;
         const warnings: string[] = [];
         const far: number[] = [];
         const dabs: WeightDab[] = p.points.map((q, i) => {
-          const f = on.find(q);
+          const f = q.rest ? { at: q.rest, normal: q.normal, off: 0 } : on.find(q);
+          if (q.rest && (q.co || q.place || q.vertex !== undefined))
+            throw new OperatorError(
+              'A point needs only one of `co`, `place`, `vertex` and `rest`',
+              'INVALID_PARAMS',
+            );
           const r = q.radius ?? radius;
           if (f.off > r) far.push(i);
           return { at: f.at, normal: f.normal, radius: r, strength: q.strength ?? p.strength };
@@ -287,16 +282,15 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
           const reached = cover.reduce((n, k) => n + (k > 0 ? 1 : 0), 0);
           if (!reached) return;
           const i = groupOf(s, group);
-          s.weights[i] = strokeWeights(s.weights[i]!, cover, p.weight, p.blend, around);
-          if (p.normalize && s.bones.includes(i)) {
-            const fixed = new Set([...locked].filter((k) => k !== i).map((k) => s.bones.indexOf(k)));
-            alone += shareRest(
-              s.bones.map((b) => s.weights[b]!),
-              s.bones.indexOf(i),
-              cover,
-              fixed,
-            );
-          }
+          const drawn = strokeSkin(s.weights, i, cover, {
+            weight: p.weight,
+            blend: p.blend,
+            neighbours: around,
+            share: p.normalize ? s.bones : null,
+            locked,
+          });
+          s.weights = drawn.groups;
+          alone += drawn.alone;
           painted += reached;
           cover.forEach((k, v) => (sum += k > 0 ? s.weights[i]![v]! : 0));
         };
@@ -310,7 +304,7 @@ export function registerWeightPaintOperators(reg: OperatorRegistry): void {
             dabs.map((d) => ({
               ...d,
               at: [-d.at[0], d.at[1], d.at[2]],
-              normal: [-d.normal![0], d.normal![1], d.normal![2]],
+              normal: d.normal && [-d.normal[0], d.normal[1], d.normal[2]],
             })),
           );
         }

@@ -398,7 +398,7 @@ function triangleNormal(C: Float32Array, o: number): Vec3 {
 }
 
 /** Weights of a triangle's corners at its point nearest to p. */
-function nearestWeights(C: Float32Array, o: number, p: readonly number[]): Vec3 {
+export function nearestWeights(C: Float32Array, o: number, p: readonly number[]): Vec3 {
   const at = (k: number, d: number) => C[o + k * 3 + d]!;
   const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
   const ab = [0, 1, 2].map((d) => at(1, d) - at(0, d));

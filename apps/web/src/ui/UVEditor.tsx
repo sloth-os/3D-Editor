@@ -1,11 +1,26 @@
+import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { MenuButton } from './Menu';
 import { UV_MENU } from '../editor/menus';
+import { uvModule } from '../stage/hooks';
 
-/** UV Editor: shows the UV layout of the edited mesh (selected faces highlighted) over its texture. */
-export function UVEditor({ session: s }: { session: ProjectSession }) {
+/** The UV Editor: the one that edits where it can be loaded, else the map to look at. */
+export function UVEditor({ session }: { session: ProjectSession }) {
+  const [Edit, setEdit] = useState<ComponentType<{ session: ProjectSession }> | null>(null);
+  useEffect(() => {
+    let open = true;
+    void uvModule.load?.().then((m) => open && setEdit(() => m.UVEdit));
+    return () => {
+      open = false;
+    };
+  }, []);
+  return Edit ? <Edit session={session} /> : <UVDisplay session={session} />;
+}
+
+/** Shows the UV layout of the edited mesh (selected faces highlighted) over its texture. */
+function UVDisplay({ session: s }: { session: ProjectSession }) {
   void sceneRevisionOf(s).value;
   const sel = s.state.$meshSelection.value;
   const mode = s.state.$mode.value;

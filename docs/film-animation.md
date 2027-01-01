@@ -322,7 +322,8 @@ Creator (`CC_Base_L_Thigh`), Unreal (`thigh_l`), and `LeftHip`, `J_Bip_L_UpperLe
   person.
 - `no_motion_for` names what the source did not move, mostly the fingers: `pose.library_apply` with
   a shape of the hand closes them. The face acts by its own operators.
-- Library clips go onto imported skeletons as well: `source: "wave"`, `actor` the armature.
+- Library clips go onto imported skeletons as well: `source: "wave"`, `actor` the armature. `"walk"`
+  and `"run"` go straight ahead.
 
 ### Example: a recorded walk
 
@@ -410,6 +411,7 @@ skeleton at rest, `object.vertex_group_*` says how much each bone moves each ver
 
 | Operator              | Main parameters                                                                       | What it does                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `object.armature_add` | `preset: HUMAN`, `inside` or `height`, `arms: A`                                      | adds a skeleton: one bone, or a whole human one as tall as a mesh and in its place |
 | `armature.bones_set`  | `bones: [{bone, name, head, tail, roll, align_roll, parent, connect, deform}]`, `add` | changes many bones at once; with `add` a whole skeleton in one call                |
 | `armature.extrude`    | `bone`, `end`, `by` or `points`, `name`, `connect`, `mirror`                          | grows a bone, or a chain of them, out of an end; `mirror` makes the pair           |
 | `armature.subdivide`  | `bones`, `cuts`, `weights`                                                            | divides bones into pieces and shares out their weights along the bone              |

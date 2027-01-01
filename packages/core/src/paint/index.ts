@@ -16,6 +16,8 @@ export {
   blankPaint,
   bleedPaint,
   blendTexel,
+  byteTable,
+  bleedTargets,
   copyPaint,
   paintPictures,
   type FlatBlend,
@@ -29,16 +31,38 @@ export {
   layOn,
   packStrokePoints,
   strokeCoverage,
+  unpackStrokePoints,
   type Coverage,
   type PaintStroke,
   type StrokePoint,
 } from './stroke';
-export { facesInsideOut, flatUVs, nearestOnSurface, surfaceAtlas, type SurfaceAtlas } from './surface';
-export { MeshPaint, type PaintOnMesh, type PaintRecord } from './mesh-paint';
+export { LivePainting, RestFinder, liftBrush, type DrawnStroke, type StrokeStyle } from './live-stroke';
+export { SurfaceRays, type SurfaceHit } from './surface-rays';
+export {
+  facesInsideOut,
+  flatUVs,
+  nearestOnSurface,
+  nearestWeights,
+  surfaceAtlas,
+  type SurfaceAtlas,
+} from './surface';
+export {
+  MAX_KEPT_STROKES,
+  MeshPaint,
+  beginPaint,
+  begunPaint,
+  paintSizeFor,
+  relayPaint,
+  rememberBegun,
+  rememberDrawn,
+  sameFaces,
+  type PaintOnMesh,
+  type PaintRecord,
+} from './mesh-paint';
 export { maskOf, type Mask } from './masks';
 export { surfaceField, type FieldKind, type FieldOptions } from './bake';
-export { MAX_BAKE_PATHS, MAX_BAKE_RAYS } from './bake-operators';
-export { followSurface, scatterDabs } from './paint-operators';
+export { MAX_BAKE_PATHS, MAX_BAKE_RAYS, surfaceColourAt } from './bake-operators';
+export { MAX_STROKE_POINTS, followSurface, scatterDabs } from './paint-operators';
 export { DECAL_PROP } from './decal-operators';
 export { cutDecal, type DecalCut, type DecalMesh, type DecalSource } from './decal-shape';
 export { DECAL_SHAPES, DECAL_STAINS, type DecalShape, type DecalStain } from './decal-pictures';

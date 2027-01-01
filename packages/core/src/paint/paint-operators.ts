@@ -30,6 +30,9 @@ import { sequence } from './tile';
  * they are seen (in the world, posed); paint is kept on the mesh at rest.
  */
 
+/** Most points a stroke is made of, also once it follows the surface. */
+export const MAX_STROKE_POINTS = 4000;
+
 const SIDES = ['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM'] as const;
 
 const round = (v: number, d = 3) => Number(v.toFixed(d));
@@ -377,9 +380,6 @@ function normalOf(a: Vec3, b: Vec3, c: Vec3): Vec3 {
   return [n[0]! / l, n[1]! / l, n[2]! / l];
 }
 
-/** Most points a stroke is made of once it follows the surface. */
-const MAX_STROKE_POINTS = 4000;
-
 /** The way between points laid on the surface, so that a stroke follows it round a cheek or a hull. */
 export function followSurface(atlas: SurfaceAtlas, points: readonly StrokePoint[]): StrokePoint[] {
   const out: StrokePoint[] = [];
@@ -547,13 +547,24 @@ export function registerSurfacePaintOperators(reg: OperatorRegistry): void {
           .array(
             z.object({
               ...placeShape,
-              radius: z.number().positive().max(100).optional().describe('Radius here (default: `radius`).'),
+              rest: vec
+                .optional()
+                .describe(
+                  'Or a place on the surface at rest as a viewport’s brush found it (object space × its scale), with `normal`. A stroke of such points goes straight from one to the next.',
+                ),
+              normal: vec.optional().describe('With `rest`: the way the surface faces there.'),
+              radius: z
+                .number()
+                .min(0)
+                .max(100)
+                .optional()
+                .describe('Radius here (default: `radius`; 0 with `rest`: the brush is lifted).'),
               strength: z.number().min(0).max(1).optional().describe('Strength here (default: `strength`).'),
             }),
           )
           .min(1)
-          .max(1000)
-          .describe('The way of the brush. Every point has one of `co`, `uv` and `place`.'),
+          .max(MAX_STROKE_POINTS)
+          .describe('The way of the brush. Every point has one of `co`, `uv` and `place` (or `rest`).'),
         side: sideParam,
         radius: z
           .number()
@@ -581,6 +592,12 @@ export function registerSurfacePaintOperators(reg: OperatorRegistry): void {
           .max(1)
           .default(0)
           .describe('Uneven like chalk or a dry brush, 0 … 1 (default 0).'),
+        cell: z
+          .number()
+          .positive()
+          .max(100)
+          .optional()
+          .describe('Size of the grain in metres (default: by the mean radius).'),
         dots: z.boolean().default(false).describe('Every point is a dab by itself, not joined to the next.'),
         scatter: z
           .object({
@@ -614,7 +631,22 @@ export function registerSurfacePaintOperators(reg: OperatorRegistry): void {
             (now[0] * now[1] * now[2]),
         );
         const far: number[] = [];
+        const drawn = p.points.some((q) => q.rest);
+        if (drawn && !p.points.every((q) => q.rest && q.normal && !q.co && !q.uv && !q.place))
+          throw new OperatorError(
+            'With `rest` every point needs `rest` and `normal`, and no other place',
+            'INVALID_PARAMS',
+          );
+        if (!drawn && p.points.some((q) => q.radius === 0))
+          throw new OperatorError('`radius` of a point must be greater than 0', 'INVALID_PARAMS');
         let points: StrokePoint[] = p.points.map((q, i) => {
+          if (q.rest)
+            return {
+              at: q.rest,
+              normal: q.normal!,
+              radius: q.radius ?? radius * measure,
+              strength: q.strength ?? p.strength,
+            };
           const f = finder.find(q as Parameters<PlaceFinder['find']>[0]);
           const r = q.radius ?? radius;
           if (f.off > Math.max(r, diagonal(atlas) * 0.02)) far.push(i);
@@ -624,12 +656,13 @@ export function registerSurfacePaintOperators(reg: OperatorRegistry): void {
         if (p.scatter) {
           const way = p.dots ? points : followSurface(atlas, points);
           points = scatterDabs(atlas, way, { ...p.scatter, spread: p.scatter.spread * measure });
-        } else if (joined) points = followSurface(atlas, points);
+        } else if (joined && !drawn) points = followSurface(atlas, points);
         const stroke: PaintStroke = {
           blend: p.blend,
           color: linearOf(p.color),
           hardness: p.hardness,
           ...(p.grain ? { grain: p.grain } : {}),
+          ...(p.grain && p.cell ? { cell: p.cell } : {}),
           ...(joined ? {} : { dots: true }),
           ...(p.mirror ? { mirror: true } : {}),
           points: packStrokePoints(points),

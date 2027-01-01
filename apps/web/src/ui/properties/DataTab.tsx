@@ -91,7 +91,7 @@ export function activeEntryIndex(names: readonly string[], entry: ActiveEntry | 
 }
 
 /** The entry to remember for `name` in a list (its position now). */
-const entryOf = (names: readonly string[], name: string): ActiveEntry => ({
+export const entryOf = (names: readonly string[], name: string): ActiveEntry => ({
   name,
   index: names.indexOf(name),
 });
@@ -99,7 +99,7 @@ const entryOf = (names: readonly string[], name: string): ActiveEntry => ({
 /** Active list entries per datablock (UI state, like Blender's active_index). */
 const activeVertexGroups = signal<Record<string, ActiveEntry>>({});
 const activeShapeKeys = signal<Record<string, ActiveEntry>>({});
-const activeBones = signal<Record<string, ActiveEntry>>({});
+export const activeBones = signal<Record<string, ActiveEntry>>({});
 const activeSplines = signal<Record<string, number>>({});
 /** Weight used by Assign in Edit Mode (Blender's tool setting vertex_group_weight). */
 const vertexGroupWeight = signal(1);

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { signal } from '@preact/signals';
 import { session, workspace, toasts, serverConfig, online, openDialog } from '../app/store';
 import { prefs } from '../app/prefs';
 import { MenuButton, PopupMenuHost, CommandPalette } from './Menu';
@@ -12,6 +11,7 @@ import { InfoLog, Console, Diagnostics } from './InfoLog';
 import { Viewport } from './Viewport';
 import { DopeSheet } from './DopeSheet';
 import { UVEditor } from './UVEditor';
+import { uvModule } from '../stage/hooks';
 import { OperatorHost } from './operators/OperatorHost';
 import { DialogHost, ProjectList } from './dialogs/Dialogs';
 import { DirectorPanel } from './director/DirectorPanel';
@@ -19,7 +19,7 @@ import { SequenceStrip } from './director/SequenceStrip';
 import { AssetBrowser } from './assets/AssetBrowser';
 import { WORKSPACES, WORKSPACE_IDS, type BottomEditor, type SidePanel, type Workspace } from './workspaces';
 import { settleWorkspace } from './enter-workspace';
-import { LoadedPanel, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
+import { LoadedPanel, chosenSide, mainShown, opensOn, panelsOf, placeTabs, showMain } from './panels';
 import { TabStrip, useTabStrip } from './tab-strip';
 import { hoveredArea, run } from '../editor/editor';
 import { createProject } from '../project/manager';
@@ -287,7 +287,13 @@ const bottomTabs = (s: ProjectSession): (BottomTab & { id: BottomEditor })[] => 
   { id: 'shots', label: 'Shots', mobileOnly: true, panel: true, render: () => <DirectorPanel s={s} /> },
   { id: 'assets', label: 'Assets', panel: true, render: () => <AssetBrowser session={s} /> },
   { id: 'dopesheet', label: 'Dope Sheet', render: () => <DopeSheet session={s} /> },
-  { id: 'uv', label: 'UV Editor', render: () => <UVEditor session={s} /> },
+  {
+    id: 'uv',
+    label: 'UV Editor',
+    // (a map to work on needs more room than one to look at)
+    minHeight: uvModule.load ? 300 : undefined,
+    render: () => <UVEditor session={s} />,
+  },
   { id: 'info', label: 'Info', render: () => <InfoLog /> },
   { id: 'console', label: 'Console', render: () => <Console /> },
   { id: 'diagnostics', label: 'Diagnostics', render: () => <Diagnostics /> },
@@ -446,9 +452,6 @@ function sideTabsOf(s: ProjectSession, ws: Workspace): SideTab[] {
     })),
   );
 }
-
-/** The panel chosen in the right column of each workspace, kept while the page is open. */
-const chosenSide = signal<Partial<Record<Workspace, string>>>({});
 
 /** The workspace's panels in the right column: one as it is, several under a strip of tabs. */
 function SidePanels({ s, ws }: { s: ProjectSession; ws: Workspace }) {

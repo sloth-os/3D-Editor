@@ -9,7 +9,9 @@ import {
   otherSide,
   shareRest,
   skinColours,
+  skinNormals,
   smoothWeights,
+  strokeSkin,
   strokeWeights,
   vertexNeighbours,
   weightColour,
@@ -261,5 +263,73 @@ describe('object.vertex_group_*', () => {
     expect(stroke({})).toMatch(/bone/);
     expect(stroke({ bone: 'Lower', points: [{ vertex: 0, co: [0, 0, 0] }] })).toMatch(/exactly one/);
     expect(stroke({ bone: 'Lower', points: [{ vertex: 9999 }] })).toMatch(/out of range/);
+  });
+});
+
+describe('a stroke drawn by hand', () => {
+  it('is stored as it was shown, from places on the mesh at rest', () => {
+    const t = arm();
+    const scale: [number, number, number] = [1, 1, 1];
+    const mesh = t.doc.getMesh(t.data)!;
+    const normals = skinNormals(mesh, scale);
+    const points = [0.9, 1, 1.15].map((z, i) => ({
+      rest: [0.2, 0, z],
+      normal: [1, 0, 0],
+      radius: 0.25,
+      strength: 0.4 + i * 0.2,
+    }));
+    const dabs = points.map((p) => ({
+      ...p,
+      at: p.rest as [number, number, number],
+      normal: [1, 0, 0] as const,
+    }));
+    // piece by piece, as the pointer goes
+    const cover = new Float32Array(mesh.positions.length / 3);
+    for (const way of [dabs.slice(0, 1), dabs.slice(0, 2), dabs.slice(1)])
+      weightCoverage(mesh.positions, normals, way, 0.3, scale).forEach(
+        (k, v) => (cover[v] = Math.max(cover[v]!, k)),
+      );
+    const start = [t.weights('Lower'), t.weights('Upper')];
+    const shown = strokeSkin(start, 1, cover, { weight: 0.8, blend: 'MIX', share: [0, 1] });
+    t.ok('object.vertex_group_stroke', { object: 'Tube', bone: 'Upper', points, weight: 0.8, hardness: 0.3 });
+    expect(shown.groups[1]).toEqual(t.weights('Upper'));
+    expect(shown.groups[0]).toEqual(t.weights('Lower'));
+    expect(start[1]).not.toEqual(shown.groups[1]);
+    expect(Math.max(...cover)).toBeGreaterThan(0.7);
+    for (const s of t.sums()) expect(s).toBeCloseTo(1, 5);
+  });
+
+  it('reaches the far side without a direction, and takes one kind of place at a time', () => {
+    const t = arm();
+    const at = { rest: [0.2, 0, 1.5], radius: 0.6, strength: 1 };
+    const near = t.ok('object.vertex_group_stroke', {
+      object: 'Tube',
+      bone: 'Lower',
+      points: [{ ...at, normal: [1, 0, 0] }],
+    });
+    t.um.undo();
+    const all = t.ok('object.vertex_group_stroke', { object: 'Tube', bone: 'Lower', points: [at] });
+    expect(all.vertices).toBeGreaterThan(near.vertices as number);
+    expect(
+      t.run('object.vertex_group_stroke', { object: 'Tube', bone: 'Lower', points: [{ ...at, vertex: 3 }] })
+        .ok,
+    ).toBe(false);
+  });
+
+  it('leaves the bones it does not touch as the same arrays', () => {
+    const g = [Float32Array.of(1, 0.5, 0), Float32Array.of(0, 0.5, 0), Float32Array.of(0, 0, 1)];
+    const r = strokeSkin(g, 0, [0, 1, 0], { weight: 1, blend: 'MIX', share: [0, 1, 2] });
+    expect(r.groups[2]).toBe(g[2]);
+    expect([...r.groups[0]!]).toEqual([1, 1, 0]);
+    expect([...r.groups[1]!]).toEqual([0, 0, 0]);
+    expect([...g[1]!]).toEqual([0, 0.5, 0]);
+    // a locked one keeps its share
+    const l = strokeSkin(g, 0, [0, 1, 0], {
+      weight: 1,
+      blend: 'MIX',
+      share: [0, 1, 2],
+      locked: new Set([1]),
+    });
+    expect([...l.groups[0]!]).toEqual([1, 0.5, 0]);
   });
 });

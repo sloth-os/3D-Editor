@@ -104,6 +104,24 @@ function itemOf(o: EvaluatedObject): RenderItem {
   };
 }
 
+/** The colour (linear) that a surface shows before the light, next to a place in the world; null off it. */
+export function surfaceColourAt(
+  ctx: Pick<OperatorContext, 'doc'>,
+  scene: EvaluatedScene,
+  object: string,
+  at: Readonly<Vec3>,
+  normal: Readonly<Vec3>,
+): Vec3 | null {
+  const o = scene.byId.get(object);
+  if (!o?.mesh) return null;
+  const reader = new SurfaceReader([itemOf(o)], bakeDeps(ctx, scene));
+  const b = Math.hypot(...sizeOf(o.worldMatrix)) * 0.01;
+  if (!reader.across(...(at as Vec3), ...(normal as Vec3), b)) return null;
+  const h = reader.integrator.isect;
+  const s = reader.integrator.surfaceAt(h.inst, h.tri, h.b1, h.b2, 0);
+  return [unit(s.baseR), unit(s.baseG), unit(s.baseB)];
+}
+
 /** The meshes of the objects named, with what is parented to them. */
 function named(ctx: OperatorContext, scene: EvaluatedScene, names: string[], not: string, what: string) {
   const out: EvaluatedObject[] = [];

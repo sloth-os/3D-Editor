@@ -1,0 +1,25 @@
+.uv-edit {
+  height: 100%;
+}
+.uv-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  outline: none;
+}
+.uv-board canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.uv-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-dim);
+  pointer-events: none;
+}

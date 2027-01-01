@@ -22,7 +22,7 @@ import { prefs } from '../app/prefs';
 import { telemetry } from '../telemetry/telemetry';
 import { continueRepeat, type RepeatAction } from '../editor/runner';
 import { BrushStroke } from './brush';
-import type { StageTools } from '../stage/hooks';
+import type { ChoiceTools, ModeTools, PenPoint, StageTools } from '../stage/hooks';
 
 export interface InteractionHost {
   run(id: string, params?: unknown, source?: 'hotkey' | 'ui' | 'toolbar'): boolean;
@@ -47,6 +47,12 @@ export class ViewportInteraction {
   modal: ModalTool | null = null;
   /** The animation tools, once loaded (stage/hooks.ts); Pose Mode's pointer and keys go to them. */
   stage: StageTools | null = null;
+  /** The tools of the mode for work by hand that is on (stage/hooks.ts, `modeModules`), once loaded. */
+  tools: ModeTools | null = null;
+  /** A brush of these tools is down. */
+  private drawing: { pointer: number } | null = null;
+  /** A pen has been used: fingers move the view, however many. */
+  private penSeen = false;
   private stroke: BrushStroke | null = null;
   private drag: {
     mode: DragMode;
@@ -82,6 +88,8 @@ export class ViewportInteraction {
     el.addEventListener('pointerleave', () => {
       this.mouse.inside = false;
       this.stage?.hover(null);
+      this.tools?.pen?.hover(null);
+      this.tools?.choice?.hover(null);
     });
     el.addEventListener('pointerenter', () => (this.mouse.inside = true));
 
@@ -99,6 +107,11 @@ export class ViewportInteraction {
     this.disposers.push(() => engine.onAfterRender.delete(this.updateGizmo));
   }
 
+  /** What clicks choose and gestures move in the mode that is on, besides objects and meshes. */
+  private get choice(): ChoiceTools | null {
+    return this.session.state.mode === 'POSE' ? this.stage : (this.tools?.choice ?? null);
+  }
+
   // ------------------------------------------------------------------ gizmo
 
   private updateGizmo = () => {
@@ -110,14 +123,11 @@ export class ViewportInteraction {
     };
     const gmode = modeMap[tool];
     const st = this.session.state;
-    const posed = st.mode === 'POSE' && gmode ? this.stage?.gizmo(GIZMO_KINDS[gmode]) : null;
+    const posed = gmode ? this.choice?.gizmo(GIZMO_KINDS[gmode]) : null;
+    const byMode = st.mode !== 'OBJECT' && st.mode !== 'EDIT';
     const hasSel =
-      st.mode === 'EDIT'
-        ? st.meshSelection.verts.size > 0
-        : st.mode === 'POSE'
-          ? !!posed
-          : st.selectedIds.length > 0;
-    if (!gmode || !hasSel || this.modal || st.mode === 'SCULPT' || st.mode === 'VERTEX_PAINT') {
+      st.mode === 'EDIT' ? st.meshSelection.verts.size > 0 : byMode ? !!posed : st.selectedIds.length > 0;
+    if (!gmode || !hasSel || this.modal) {
       if (this.gizmo.object) {
         this.gizmo.detach();
         this.engine.requestRender();
@@ -187,8 +197,8 @@ export class ViewportInteraction {
     this.gizmoStart = null;
     if (!g) return;
     const res = g.modal.finish(true);
-    // a pose is stored as it was shown
-    if (res && this.session.state.mode === 'POSE') this.host.run(res.operator, res.params, 'toolbar');
+    // bones are stored as they were shown
+    if (res && this.choice) this.host.run(res.operator, res.params, 'toolbar');
     else if (res) {
       const p = res.params;
       if (this.gizmo.mode === 'translate')
@@ -248,7 +258,7 @@ export class ViewportInteraction {
   startModal(kind: ModalKind, continues: RepeatAction | null = null): void {
     if (this.modal) return;
     const st = this.session.state;
-    if (st.mode !== 'OBJECT' && st.mode !== 'EDIT' && st.mode !== 'POSE') return;
+    if (st.mode !== 'OBJECT' && st.mode !== 'EDIT' && !this.choice) return;
     const m = this.newModal(kind);
     if (!m) return;
     if (m.isEmpty) {
@@ -261,10 +271,18 @@ export class ViewportInteraction {
     telemetry.count('editor.modal.started', 1, { kind });
   }
 
+  /** Starts a gesture of a mode's tools that runs as G, R and S do: the size of a brush. */
+  startTool(tool: ModalTool): void {
+    if (this.modal) return;
+    this.modal = tool;
+    this.modalContinues = null;
+    this.el.focus();
+  }
+
   /** A transform of what the mode is about; null in Pose Mode without a chosen bone. */
   private newModal(kind: ModalKind): ModalTool | null {
     const mouse = { x: this.mouse.x, y: this.mouse.y };
-    if (this.session.state.mode === 'POSE') return this.stage?.transform(kind, mouse) ?? null;
+    if (this.session.state.mode === 'POSE' || this.choice) return this.choice?.transform(kind, mouse) ?? null;
     return new ModalTransform(this.engine, this.session, kind, mouse);
   }
 
@@ -307,7 +325,7 @@ export class ViewportInteraction {
     }
     if (up === 'G' || up === 'R' || up === 'S') {
       const kind: ModalKind = up === 'G' ? 'translate' : up === 'R' ? 'rotate' : 'resize';
-      if (kind !== m.kind) {
+      if (kind !== m.kind && !m.alone) {
         m.finish(false);
         this.modal = this.newModal(kind);
       }
@@ -324,20 +342,35 @@ export class ViewportInteraction {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  private penPoint(e: PointerEvent): PenPoint {
+    // (a mouse has no pressure; a finger's says how flat it lies)
+    const pressure = e.pointerType === 'pen' ? e.pressure : 1;
+    return { ...this.local(e), pressure };
+  }
+
   private onPointerDown = (e: PointerEvent) => {
     const p = this.local(e);
     this.mouse.x = p.x;
     this.mouse.y = p.y;
     this.el.focus({ preventScroll: true });
     if (this.modal) {
-      this.finishModal(e.button === 0);
+      // the second finger says that the first was not meant to drag: both move the view
+      const second = this.posing && e.pointerType === 'touch';
+      this.finishModal(!second && e.button === 0);
       e.preventDefault();
-      return;
+      if (!second) return;
+      this.posing = false;
     }
+    if (e.pointerType === 'pen') this.penSeen = true;
     if (e.pointerType === 'touch') {
       this.pointers.set(e.pointerId, p);
       this.el.setPointerCapture(e.pointerId);
       if (this.pointers.size === 2) {
+        // the second finger says that the first was not meant to draw
+        if (this.drawing) {
+          this.drawing = null;
+          this.tools?.pen?.release(true);
+        }
         const [a, b] = [...this.pointers.values()];
         this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
         this.drag = null;
@@ -366,12 +399,27 @@ export class ViewportInteraction {
         return;
       }
     }
+    const pen = this.tools?.pen;
+    const draws =
+      e.pointerType === 'touch'
+        ? this.pointers.size === 1 && !this.penSeen
+        : (e.button === 0 && !emulate) || (e.pointerType === 'pen' && e.button === 5);
+    if (pen && draws) {
+      const keys = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, eraser: e.button === 5 };
+      if (pen.press(this.penPoint(e), keys)) {
+        this.drawing = { pointer: e.pointerId };
+        this.el.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+    }
     let mode: DragMode = 'none';
     if (e.button === 1 || emulate) mode = e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
     else if (e.button === 0) {
       const touch = e.pointerType === 'touch';
-      mode = touch ? 'orbit' : 'box';
-      if (st.mode === 'POSE' && !e.shiftKey && !e.ctrlKey && this.stage?.grabs(p, touch)) mode = 'pose';
+      // (a brush beside what it paints turns the view)
+      mode = touch || pen ? 'orbit' : 'box';
+      if (!e.shiftKey && !e.ctrlKey && this.choice?.grabs(p, touch)) mode = 'pose';
     } else if (e.button === 2) {
       if (e.shiftKey) this.placeCursor(p.x, p.y);
       else this.host.openContextMenu(e.clientX, e.clientY);
@@ -396,12 +444,20 @@ export class ViewportInteraction {
     const p = this.local(e);
     this.mouse.x = p.x;
     this.mouse.y = p.y;
+    this.mouse.inside = p.x >= 0 && p.y >= 0 && p.x <= this.engine.width && p.y <= this.engine.height;
     if (this.modal) {
       this.modal.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
       return;
     }
     if (this.stroke) {
       this.stroke.move(p.x, p.y);
+      return;
+    }
+    if (this.drawing) {
+      if (e.pointerId !== this.drawing.pointer) return;
+      if (e.pointerType === 'touch') this.pointers.set(e.pointerId, p);
+      const all = e.getCoalescedEvents?.() ?? [];
+      this.tools?.pen?.move((all.length ? all : [e]).map((q) => this.penPoint(q)));
       return;
     }
     if (e.pointerType === 'touch' && this.pointers.has(e.pointerId)) {
@@ -419,7 +475,9 @@ export class ViewportInteraction {
     }
     const d = this.drag;
     if (!d) {
-      if (this.session.state.mode === 'POSE' && e.pointerType !== 'touch') this.stage?.hover(p);
+      if (e.pointerType === 'touch') return;
+      this.choice?.hover(p);
+      this.tools?.pen?.hover(p);
       return;
     }
     const dx = p.x - d.x;
@@ -462,6 +520,13 @@ export class ViewportInteraction {
       this.posing = false;
       this.pointers.delete(e.pointerId);
       this.finishModal(e.type !== 'pointercancel');
+      return;
+    }
+    if (this.drawing) {
+      if (e.pointerId !== this.drawing.pointer) return;
+      this.drawing = null;
+      this.pointers.delete(e.pointerId);
+      this.tools?.pen?.release(e.type === 'pointercancel');
       return;
     }
     if (this.stroke) {
@@ -586,7 +651,7 @@ export class ViewportInteraction {
 
   clickSelect(x: number, y: number, extend: boolean, alt = false, ctrl = false, touch = false): void {
     const st = this.session.state;
-    if (st.mode === 'POSE') return this.stage?.click({ x, y }, extend, touch);
+    if (this.choice) return this.choice.click({ x, y }, extend, touch);
     if (st.mode === 'EDIT') return this.clickSelectEdit(x, y, extend, alt, ctrl);
     if (st.mode !== 'OBJECT') return;
     const id = pickObject(this.engine, x, y);
@@ -672,7 +737,7 @@ export class ViewportInteraction {
   boxSelect(r: { x0: number; y0: number; x1: number; y1: number }, extend: boolean, subtract: boolean): void {
     const st = this.session.state;
     telemetry.count('editor.select.box', 1, { mode: st.mode });
-    if (st.mode === 'POSE') return this.stage?.box(r, extend, subtract);
+    if (this.choice) return this.choice.box(r, extend, subtract);
     if (st.mode === 'OBJECT') {
       const ids = objectsInRect(this.engine, r);
       if (subtract) st.selectedIds = st.selectedIds.filter((id) => !ids.includes(id));

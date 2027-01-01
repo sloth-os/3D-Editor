@@ -13,7 +13,7 @@ import {
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import type { ProjectSession } from '../src/project/session';
-import { chosenShapeAt, nearestShape, shapesInRect } from '../src/stage/bone-shapes';
+import { chosenShapeAt, nearestMiddle, nearestShape, shapesInRect } from '../src/stage/bone-shapes';
 import { ClipEditor } from '../src/stage/clips/ClipEditor';
 import { clipRows, dragEnd, dragFade, keysOverClip, moveStrips, stripText } from '../src/stage/clips/model';
 import { clipStateOf } from '../src/stage/clips/state';
@@ -142,6 +142,9 @@ describe('a bone under the pointer', () => {
     expect(chosenShapeAt(arm, ['hand.L'], 50, 0, 7)).toBeNull();
     expect(chosenShapeAt(arm, [], 100, 0, 7)).toBeNull();
     expect(nearestShape(arm, 50, 3, 7)?.name).toBe('forearm.L');
+    // (inside a shape far from its lines, where no body is under it)
+    expect(nearestMiddle(arm, 50, 3, 7)).toBe('forearm.L');
+    expect(nearestMiddle(arm, 50, 30, 7)).toBeNull();
     expect(shapesInRect(arm, { x0: 105, y0: -5, x1: 140, y1: 5 })).toEqual(['hand.L']);
   });
 });
