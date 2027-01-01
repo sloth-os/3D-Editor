@@ -6,6 +6,7 @@ import type { RoomManager } from './sync/room-manager';
 import { sharedRenderer, type Renderer } from './render';
 import { sharedRenderStore, type RenderStore } from './render/store';
 import { FilmService } from './film/service';
+import { LibraryService } from './library/service';
 import { VideoExports } from './video';
 import { ModelStore } from './store';
 
@@ -27,6 +28,8 @@ export interface ServerServices {
   readonly store: ModelStore;
   /** Pictures, sound and findings of films for agents and hosts. */
   readonly film: FilmService;
+  /** Things kept for every project, and project files. */
+  readonly library: LibraryService;
 }
 
 /**
@@ -65,6 +68,7 @@ class Services implements ServerServices {
   readonly exports: VideoExports;
   readonly store: ModelStore;
   readonly film: FilmService;
+  readonly library: LibraryService;
   private registryInstance: OperatorRegistry | null;
 
   constructor(private readonly opts: ServerServicesOptions) {
@@ -81,6 +85,7 @@ class Services implements ServerServices {
     this.exports = new VideoExports(ctx);
     this.store = new ModelStore(ctx);
     this.film = new FilmService(ctx);
+    this.library = new LibraryService(ctx);
   }
 
   get renderer(): Renderer {
@@ -104,5 +109,6 @@ export function createServerServices(opts: ServerServicesOptions): ServerService
  */
 export async function closeServerServices(services: ServerServices): Promise<void> {
   services.film.close();
+  services.library.close();
   await Promise.allSettled([services.exports.close(), services.store.close()]);
 }

@@ -84,6 +84,11 @@ export interface OperatorContext {
   report(level: ReportLevel, message: string): void;
   /** Optional UI services (only present in the browser). */
   ui?: unknown;
+  /**
+   * A file the host hands the operator beside its parameters, for operators that take one as base64 `data`
+   * (library.append): a project of 100 MB need not become a string on its way.
+   */
+  attached?: Uint8Array;
 }
 
 export class OperatorError extends Error {

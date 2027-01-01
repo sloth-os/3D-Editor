@@ -1,4 +1,5 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
+import type { OperatorContext } from '../operators/context';
 import { base64Decode } from '../util/json';
 import { DIRECTORY_BYTES, documentBytes } from './directory';
 
@@ -10,17 +11,24 @@ import { DIRECTORY_BYTES, documentBytes } from './directory';
 /** Memory a document takes for each byte of its stored state: its records, their copies, and lists of numbers. */
 const HELD_BYTES = 6;
 
-const appended: Estimator = (_ctx, p) => {
+/** How large the file of a run is, and the document in it: read from its end, without unpacking it. */
+function sizes(ctx: OperatorContext, p: Record<string, unknown>): { packed: number; said: number } {
+  const { attached } = ctx;
+  if (attached) return { packed: attached.length, said: documentBytes(attached.subarray(-DIRECTORY_BYTES)) };
   const data = typeof p.data === 'string' ? p.data : '';
   const packed = Math.floor((data.length * 3) / 4);
   // the directory of the archive, at its end, says how large the document is
   const tail = data.slice(-Math.ceil(DIRECTORY_BYTES / 3) * 4);
-  let said = 0;
   try {
-    said = documentBytes(base64Decode(tail));
+    return { packed, said: documentBytes(base64Decode(tail)) };
   } catch {
     // not base64: the operator refuses it
+    return { packed, said: 0 };
   }
+}
+
+const appended: Estimator = (ctx, p) => {
+  const { packed, said } = sizes(ctx, p);
   const document = Math.max(packed, said);
   return {
     bytes: OPERATOR_FIXED_BYTES + packed + document * (1 + 2 * HELD_BYTES),

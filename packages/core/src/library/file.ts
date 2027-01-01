@@ -88,16 +88,36 @@ const LIMITS: Readonly<Record<string, number>> = {
   'picture.png': MAX_PICTURE_BYTES,
 };
 
+/** What a project file says of itself and its picture, without unpacking the document in it. */
+export function readProjectCard(bytes: Uint8Array): Omit<ProjectFile, 'update'> {
+  const files = entries(bytes, (name) => name !== DOCUMENT_ENTRY);
+  return { card: cardOf(files['project.json']), picture: files['picture.png'] ?? null };
+}
+
 /** Reads a project file; refuses what is none, a damaged one, and one of a later version. */
 export function readProjectFile(bytes: Uint8Array): ProjectFile {
+  const files = entries(bytes);
+  const card = cardOf(files['project.json']);
+  const update = files[DOCUMENT_ENTRY];
+  if (!update) return refuse(`This archive is no project file: it has no ${DOCUMENT_ENTRY}`);
+  const { document } = card;
+  if (document.bytes !== update.length || document.crc32 !== crc32(update))
+    refuse('The project file is damaged: its document is not the one that was saved');
+  return { card, update, picture: files['picture.png'] ?? null };
+}
+
+/** The entries of a project file that are asked for, unpacked. */
+function entries(
+  bytes: Uint8Array,
+  wanted: (name: string) => boolean = () => true,
+): Record<string, Uint8Array> {
   if (!isProjectFile(bytes)) refuse(`This is no project file (${PROJECT_FILE_EXTENSION})`);
-  let files: Record<string, Uint8Array>;
   try {
     // an entry is unpacked into as many bytes as it says it has, and never into more
-    files = unzipSync(bytes, {
+    return unzipSync(bytes, {
       filter: (f) => {
         const most = LIMITS[f.name];
-        if (most === undefined) return false;
+        if (most === undefined || !wanted(f.name)) return false;
         if (f.originalSize > most)
           refuse(`'${f.name}' of the project file is too large: ${Math.round(f.originalSize / 1e6)} MB`);
         return true;
@@ -107,10 +127,10 @@ export function readProjectFile(bytes: Uint8Array): ProjectFile {
     if (e instanceof OperatorError) throw e;
     return refuse('The project file is damaged: it cannot be unpacked');
   }
-  const text = files['project.json'];
-  const update = files[DOCUMENT_ENTRY];
-  if (!text || !update)
-    return refuse(`This archive is no project file: it has no ${text ? DOCUMENT_ENTRY : 'project.json'}`);
+}
+
+function cardOf(text: Uint8Array | undefined): ProjectCard {
+  if (!text) return refuse('This archive is no project file: it has no project.json');
   let raw: unknown;
   try {
     raw = JSON.parse(strFromU8(text));
@@ -125,10 +145,7 @@ export function readProjectFile(bytes: Uint8Array): ProjectFile {
     );
   const card = cardSchema.safeParse(raw);
   if (!card.success) return refuse('The project file is damaged: its card is not complete');
-  const { document } = card.data;
-  if (document.bytes !== update.length || document.crc32 !== crc32(update))
-    refuse('The project file is damaged: its document is not the one that was saved');
-  return { card: card.data, update, picture: files['picture.png'] ?? null };
+  return card.data;
 }
 
 /** The document of a project file, or of a stored state without one. */

@@ -48,7 +48,7 @@ export interface PutOptions {
   /** Whose sky a set brings: see `library.append`. */
   world?: 'AUTO' | 'KEEP' | 'SCENE' | 'PROJECT';
   frame?: number;
-  from?: { project?: string; item?: string };
+  from?: { project?: string; item?: string; revision?: number };
 }
 
 export interface PutThing {
@@ -362,6 +362,7 @@ function mark(
         name: t.name,
         ...(opts.from?.project ? { project: opts.from.project } : {}),
         ...(opts.from?.item ? { item: opts.from.item } : {}),
+        ...(opts.from?.item && opts.from.revision ? { revision: opts.from.revision } : {}),
         at: new Date().toISOString(),
         ...(whole ? { ids: idsOfThing(asset, h, t) } : {}),
       }),

@@ -2,6 +2,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { openProjectFile } from '@3d-editor/core';
 import { MAX_DOCUMENTS, RenderEngine } from './engine';
 import {
   INTERRUPTED_PREFIX,
@@ -717,6 +718,10 @@ class MainThread implements RenderThread {
         return this.engine.filmLayers(req.doc, req);
       case 'film-sheet':
         return this.engine.filmSheet(req.frames, req.labels, req.options);
+      case 'library':
+        return this.engine.library(req.doc, req.work);
+      case 'project-open':
+        return openProjectFile(req.file);
       case 'film-ask':
         return this.engine.filmAsk(req.doc, req.question);
       case 'film-sound':

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { OperatorError } from '../operators/context';
 import { joinPath, type FileStore } from '../storage/filestore';
 import { isUuid, newUuid } from '../util/id';
-import { MAX_PROJECT_BYTES, PROJECT_FILE_MIME, readProjectFile } from './file';
+import { MAX_PROJECT_BYTES, PROJECT_FILE_MIME, readProjectCard } from './file';
 import { THING_KINDS, type ThingKind } from './kinds';
 
 /*
@@ -137,7 +137,7 @@ export class ItemLibrary {
   /** Keeps a project file with one thing; the card it has from then on. */
   async save(bytes: Uint8Array, o: SaveItem): Promise<LibraryItem> {
     if (bytes.length > MAX_PROJECT_BYTES) throw new OperatorError('The file is too large', 'INVALID_PARAMS');
-    const file = readProjectFile(bytes);
+    const file = readProjectCard(bytes);
     const thing = file.card.things?.[0];
     if (!thing || file.card.things!.length !== 1)
       throw new OperatorError('An item of the library is a file with one thing in it', 'INVALID_PARAMS');
@@ -169,10 +169,30 @@ export class ItemLibrary {
     await this.fs.write(this.path(item.id, FILE), bytes, { contentType: PROJECT_FILE_MIME });
     if (picture) await this.fs.write(this.path(item.id, PICTURE), picture, { contentType: 'image/png' });
     // the card last: what has no card is no item
+    await this.writeCard(item);
+    return item;
+  }
+
+  /** Gives an item another name or other tags; the thing in it stays as it is. */
+  async change(id: string, o: { name?: string; tags?: readonly string[] }): Promise<LibraryItem> {
+    const was = await this.find(id);
+    if (!was) throw new OperatorError(`The library has no item '${id}'`, 'NOT_FOUND');
+    const name = o.name?.trim() || was.name;
+    const other = (await this.list()).find((i) => i.id !== id && i.kind === was.kind && alike(i.name, name));
+    if (other)
+      throw new OperatorError(
+        `The library has '${other.name}' (${was.kind}) already: give another name`,
+        'POLL_FAILED',
+      );
+    const item = itemSchema.parse({ ...was, name, ...(o.tags ? { tags: tagsOf(o.tags) } : {}) });
+    await this.writeCard(item);
+    return item;
+  }
+
+  private async writeCard(item: LibraryItem): Promise<void> {
     await this.fs.write(this.path(item.id, CARD), encoder.encode(JSON.stringify(item, null, 2)), {
       contentType: 'application/json',
     });
-    return item;
   }
 
   /** Throws an item away; projects that took from it keep what they have. */

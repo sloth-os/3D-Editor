@@ -35,6 +35,9 @@ import {
   type PathTraceRenderInput,
   type SheetLayoutOptions,
   type Vec3,
+  libraryWork,
+  type LibraryWorkAnswer,
+  type LibraryWork,
 } from '@3d-editor/core';
 import { answerFilm, type FilmAnswers, type FilmQuestion, type FilmTopic } from '../film/ask';
 import {
@@ -228,6 +231,11 @@ export class RenderEngine {
   /** Answers a question about the film of `ref` (film/ask.ts). */
   filmAsk(ref: DocRef, question: FilmQuestion): FilmAnswers[FilmTopic] | Promise<FilmAnswers[FilmTopic]> {
     return answerFilm(this.document(ref), question);
+  }
+
+  /** Work for the library on the project of `ref` (core library/work.ts). */
+  library(ref: DocRef, work: LibraryWork): LibraryWorkAnswer {
+    return libraryWork(this.document(ref).doc, work);
   }
 
   private evictDocuments(): void {

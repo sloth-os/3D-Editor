@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { SceneDoc } from '../src/doc/scene-doc';
 import {
   ItemLibrary,
+  isOutOfDate,
   listThings,
   findThing,
   openDocument,
@@ -153,6 +154,28 @@ describe('the library', () => {
     expect((await lib.list()).map((i) => i.name)).toEqual(['Bucket']);
     await expect(lib.file(lantern.id)).rejects.toThrow(/missing/);
     await expect(lib.remove(lantern.id)).rejects.toThrow(/no item/);
+  });
+
+  it('gives an item another name and other tags, never the name of another', async () => {
+    const lib = new ItemLibrary(new MemoryFileStore());
+    const a = await lib.save(fileOf(lamp('Lantern'), 'Lantern'), { name: 'Lantern', tags: ['light'] });
+    await lib.save(fileOf(lamp('Bucket'), 'Bucket'), { name: 'Bucket' });
+    expect(await lib.change(a.id, { name: ' Old Lantern ' })).toEqual({ ...a, name: 'Old Lantern' });
+    expect((await lib.change(a.id, { tags: ['Brass'] })).tags).toEqual(['brass']);
+    await expect(lib.change(a.id, { name: 'bucket' })).rejects.toThrow(/already/);
+    await expect(lib.change(a.id.replace(/^./, 'f'), { name: 'x' })).rejects.toThrow(/no item/);
+    expect((await lib.named('Old Lantern')).revision).toBe(1);
+  });
+
+  it('tells a later version of an item from the one that was brought in', () => {
+    const was = { key: 'k', kind: 'OBJECT', name: 'Lantern', item: 'i', at: '2027-01-02T00:00:00.000Z' };
+    const item = { id: 'i', revision: 2, saved_at: '2027-01-01T00:00:00.000Z' };
+    expect(isOutOfDate({ ...was, revision: 1 }, item)).toBe(true);
+    expect(isOutOfDate({ ...was, revision: 2 }, item)).toBe(false);
+    expect(isOutOfDate({ ...was, revision: 1 }, { ...item, id: 'other' })).toBe(false);
+    // one that does not know its revision goes by the time
+    expect(isOutOfDate(was, item)).toBe(false);
+    expect(isOutOfDate(was, { ...item, saved_at: '2027-01-03T00:00:00.000Z' })).toBe(true);
   });
 
   it('takes nothing but files with one thing, and only ids for folders', async () => {

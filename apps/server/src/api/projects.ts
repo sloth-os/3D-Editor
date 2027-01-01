@@ -81,7 +81,7 @@ export function isNotImplemented(err: unknown): boolean {
  * 409 for a name another project has: its id and what to do. Project names are unique (ignoring
  * letter case) because projects are found by name (MCP tools, `?project=` links).
  */
-function nameTaken(reply: FastifyReply, err: ProjectNameTakenError) {
+export function nameTaken(reply: FastifyReply, err: ProjectNameTakenError) {
   const ids = err.ids;
   return reply.code(409).send({
     error:

@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { DESK_PROPS } from '../desk/props';
 import type { Vec3 } from '../math/types';
 import { sceneField, scenesNamed, setField } from '../fx/home';
-import { OperatorError } from '../operators/context';
+import { OperatorError, type OperatorContext } from '../operators/context';
 import { pollObjectMode, setSelection, vec3 } from '../operators/helpers';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { base64Decode } from '../util/json';
@@ -12,7 +11,7 @@ import { putThings } from './put';
 import { takeThings } from './take';
 import { findThing, Holdings, listThings } from './things';
 import { originOf } from './origin';
-import { updateThing } from './update';
+import { broughtRoot, updateThing } from './update';
 
 /*
  * What a project offers to others, and bringing things of another project in (docs/library.md). Where the other
@@ -21,6 +20,16 @@ import { updateThing } from './update';
 
 /** Base64 of the largest file: a string of this length can be held in every browser. */
 const MAX_DATA = 400_000_000;
+
+/** The file an operator reads: what the host handed over (OperatorContext.attached), else `data`. */
+function fileOf(ctx: OperatorContext, data: string | undefined): Uint8Array {
+  if (ctx.attached) return ctx.attached;
+  if (data) return base64Decode(data);
+  throw new OperatorError(
+    'Give `data`, the base64 of a project file. Agents use the tool library_add, which reads it itself',
+    'INVALID_PARAMS',
+  );
+}
 
 /** Kinds that are only counted unless they are asked for: a set has a hundred materials. */
 const COUNTED: ReadonlySet<ThingKind> = new Set(['MATERIAL', 'CLIP', 'SOUND']);
@@ -83,7 +92,11 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .string()
           .min(1)
           .max(MAX_DATA)
-          .describe('Base64 of a project file (.3dproject), or of the stored state of a project'),
+          .optional()
+          .describe(
+            'Base64 of a project file (.3dproject), or of the stored state of a project (not needed when the program ' +
+              'that calls hands the file over itself)',
+          ),
         things: z
           .array(z.string().trim().min(1).max(400))
           .min(1)
@@ -141,9 +154,15 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .max(64)
           .optional()
           .describe('Id of the item of the library it is from; kept with it'),
+        revision: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('Which saving of that item it is: a later one can then be told from it'),
       }),
       execute(ctx, p) {
-        const { doc: other, card } = openDocument(base64Decode(p.data));
+        const { doc: other, card } = openDocument(fileOf(ctx, p.data));
         try {
           const h = new Holdings(other);
           const all = listThings(other, h);
@@ -178,7 +197,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
               role: p.role,
               world: p.world,
               frame: ctx.state.frame,
-              from: { project: p.from ?? card?.name, item: p.item },
+              from: { project: p.from ?? card?.name, item: p.item, revision: p.revision },
             });
             const warnings = [...taken.warnings, ...put.warnings];
             for (const w of warnings) ctx.report('WARNING', w);
@@ -211,8 +230,10 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .string()
           .min(1)
           .max(MAX_DATA)
+          .optional()
           .describe(
-            'Base64 of a project file (.3dproject), or of the stored state of a project, with the new version',
+            'Base64 of a project file (.3dproject), or of the stored state of a project, with the new version (not ' +
+              'needed when the program that calls hands the file over itself)',
           ),
         thing: z
           .string()
@@ -227,13 +248,18 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .max(64)
           .optional()
           .describe('Id of the item of the library it is from; kept with it'),
+        revision: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('Which saving of that item it is: a later one can then be told from it'),
       }),
       execute(ctx, p) {
         const o = ctx.doc.resolveObject(p.object);
         if (!o) throw new OperatorError(`Object '${p.object}' not found`, 'NOT_FOUND');
-        const actor = o.custom_props?.[DESK_PROPS.actor];
-        const id = typeof actor === 'string' && ctx.doc.getObject(actor) ? actor : o.id;
-        const { doc: other, card } = openDocument(base64Decode(p.data));
+        const id = broughtRoot(ctx.doc, o.id);
+        const { doc: other, card } = openDocument(fileOf(ctx, p.data));
         try {
           const h = new Holdings(other);
           const was = originOf(ctx.doc.getObject(id));
@@ -244,6 +270,7 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
             const out = updateThing(ctx.doc, id, taken.doc, taken.things[0], {
               project: p.from ?? card?.name,
               item: p.item,
+              revision: p.revision,
             });
             const warnings = [...taken.warnings, ...out.warnings];
             for (const w of warnings) ctx.report('WARNING', w);

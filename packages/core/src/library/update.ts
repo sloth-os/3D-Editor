@@ -30,6 +30,22 @@ export interface UpdateResult {
   warnings: string[];
 }
 
+/**
+ * The object that stands for what `id` was brought in with: its figure, or what it hangs from that knows where it
+ * came from; the object itself when nothing does.
+ */
+export function broughtRoot(doc: SceneDoc, id: string): string {
+  const o = doc.getObject(id);
+  const actor = o?.custom_props?.[DESK_PROPS.actor];
+  if (typeof actor === 'string' && doc.getObject(actor)) return actor;
+  const seen = new Set<string>();
+  for (let up = o; up && !seen.has(up.id); up = up.parent ? doc.getObject(up.parent) : null) {
+    if (originOf(up)) return up.id;
+    seen.add(up.id);
+  }
+  return id;
+}
+
 /** What an object keeps of itself when a newer version takes its place. */
 const KEPT: readonly (keyof ObjectData)[] = ['name', 'parent', 'collection', 'parent_type', 'parent_bone'];
 /** What the object the thing begins with keeps besides: where it is, whether it is seen, its clips. */
@@ -101,7 +117,7 @@ export function updateThing(
   root: string,
   asset: SceneDoc,
   thing: Thing,
-  from: { project?: string; item?: string } = {},
+  from: { project?: string; item?: string; revision?: number } = {},
 ): UpdateResult {
   const o = doc.getObject(root)!;
   const kind = kindOfObject(doc, o);
@@ -221,6 +237,7 @@ export function updateThing(
           name: thing.name,
           ...((from.project ?? origin?.project) ? { project: from.project ?? origin!.project } : {}),
           ...((from.item ?? origin?.item) ? { item: from.item ?? origin!.item } : {}),
+          ...(from.item && from.revision ? { revision: from.revision } : {}),
           at: new Date().toISOString(),
           ids: idsOfThing(asset, there, thing),
         }),

@@ -123,6 +123,10 @@ export interface ModelProvider {
   readonly name: string;
   /** The setting a download needs and the server lacks (e.g. SKETCHFAB_TOKEN), else null. */
   missingKey(): string | null;
+  /**
+   * True: it has nothing to offer and is left out of answers nobody asked it for by name (an empty library).
+   */
+  silent?(): Promise<boolean>;
   /** Whether searching works without that setting (Sketchfab: yes; Poly Pizza: no). */
   searchesWithoutKey(): boolean;
   search(q: ProviderQuery, env: ProviderEnv): Promise<ProviderPage>;

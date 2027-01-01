@@ -18,6 +18,8 @@ const originSchema = z.object({
   /** The project it is from, and the item of the library. */
   project: z.string().max(400).optional(),
   item: z.string().max(64).optional(),
+  /** Which saving of the item it was (LibraryItem.revision). */
+  revision: z.number().int().min(1).optional(),
   /** When it was brought in or brought up to date (ISO). */
   at: z.string().max(40),
   /** The ids its datablocks have there; absent for sets, which are not brought up to date. */
@@ -34,6 +36,15 @@ export function originOf(o: Pick<ObjectData, 'custom_props'> | null | undefined)
   } catch {
     return null;
   }
+}
+
+/** Whether the library has a later version of what was brought in from an item of it. */
+export function isOutOfDate(
+  o: ThingOrigin,
+  item: { id: string; revision: number; saved_at: string },
+): boolean {
+  if (o.item !== item.id) return false;
+  return o.revision ? item.revision > o.revision : item.saved_at > o.at;
 }
 
 export const originProp = (o: ThingOrigin): Record<string, string> => ({ [LIBRARY_PROP]: JSON.stringify(o) });

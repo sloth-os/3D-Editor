@@ -253,6 +253,41 @@ function lookThing(doc: SceneDoc): Thing | null {
   };
 }
 
+/**
+ * The things an object belongs to, the one somebody most likely means first: the whole figure for a part of it, a rig
+ * for its lamp, an effect for its light, the object everything hangs from, and the place it lies in; for what was
+ * made with a place, the place first.
+ */
+export function thingsAround(doc: SceneDoc, id: string, h = new Holdings(doc)): Thing[] {
+  const o = h.byId.get(id);
+  if (!o) return [];
+  const out: Thing[] = [];
+  const add = (t: Thing) => {
+    if (!out.some((x) => x.id === t.id)) out.push(t);
+  };
+  const actor = o.custom_props[DESK_PROPS.actor];
+  let top = o;
+  let person = typeof actor === 'string' && isActor(doc, actor) ? (h.byId.get(actor) ?? null) : null;
+  for (const seen = new Set([o.id]); ;) {
+    if (!person && isActor(doc, top.id)) person = top;
+    const up = top.parent ? h.byId.get(top.parent) : undefined;
+    if (!up || seen.has(up.id) || kindOfObject(doc, up) === 'SET') break;
+    seen.add(up.id);
+    top = up;
+  }
+  const effect = h.objects.find((e) => e.effect && [e.effect.light, ...e.effect.pieces].includes(o.id));
+  const set = [...h.sets].find((s) => s !== ROOT_COLLECTION_ID && h.collections(s).includes(o.collection));
+  if (person) add(objectThing(doc, person, h));
+  else if (effect) add(objectThing(doc, effect, h));
+  else if (kindOfObject(doc, o) !== 'SET') {
+    const made = typeof top.custom_props[SET_PROPS_KEYS.key] === 'string';
+    if (made && set) add(setThing(doc, set, h));
+    if (!isHelper(top)) add(objectThing(doc, top, h));
+  } else add(objectThing(doc, o, h));
+  if (set) add(setThing(doc, set, h));
+  return out;
+}
+
 const NAMED = /^([A-Z]+):\s*(.+)$/;
 
 /**

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SceneDoc } from '../src/doc/scene-doc';
-import { originOf } from '../src/library';
+import { originOf, packProjectFile, thingsAround } from '../src/library';
+import { createOperatorRegistry } from '../src/operators';
 import { readSet, skyOfSet } from '../src/sets';
 import {
   apart,
@@ -34,6 +35,39 @@ function dangling(doc: SceneDoc, known: SceneDoc): string[] {
     .map((o) => o.id)
     .filter((id) => text.includes(id));
 }
+
+describe('what an object belongs to', () => {
+  const around = (name: string) =>
+    thingsAround(film.doc, idOf(film.doc, name)).map((t) => `${t.kind}:${t.name}`);
+
+  it('is the whole figure, the thing it hangs from, or the place it was made with', () => {
+    const part = film.doc
+      .listObjects()
+      .find((o) => o.id !== film.mila && family(film.doc, film.mila).has(o.id))!;
+    expect(around(part.name)[0]).toBe('CHARACTER:Mila');
+    expect(around('Mila')[0]).toBe('CHARACTER:Mila');
+    expect(around('Boat Wheel')).toEqual(['OBJECT:Boat']);
+    const piece = film.doc.listObjects().find((o) => o.custom_props.set_key && o.type === 'MESH')!;
+    expect(around(piece.name)[0]).toBe('SET:Workshop');
+    expect(thingsAround(film.doc, film.room.root).map((t) => t.kind)).toEqual(['SET']);
+    expect(thingsAround(film.doc, 'nobody')).toEqual([]);
+  });
+});
+
+describe('a file the host hands over', () => {
+  it('is read in the place of `data`; without either the refusal says what to do', () => {
+    const e = filmEditor();
+    const params = { things: ['Boat'], at: [0, 0, 0] };
+    expect(e.no('library.append', params)).toMatch(/library_add/);
+    const r = createOperatorRegistry().run<any>(
+      { ...e.ctx, attached: packProjectFile(film.doc.encodeState(), { name: 'The Red Boat' }) },
+      'library.append',
+      params,
+    );
+    expect(r.ok).toBe(true);
+    expect(r.result.things).toMatchObject([{ kind: 'OBJECT', name: 'Boat', objects: 2 }]);
+  });
+});
 
 describe('library.things', () => {
   it('lists people, places and things by kind, and counts surfaces, clips and sounds', () => {

@@ -97,7 +97,7 @@ export interface ServerConfig {
   /** Most video exports waiting to start (`EXPORT_MAX_QUEUED`, default 8; more answer QUEUE_FULL). */
   exportMaxQueued: number;
   /**
-   * The model store's providers, in search order (`STORE_PROVIDERS`, default builtin, khronos,
+   * The model store's providers, in search order (`STORE_PROVIDERS`, default builtin, library, khronos,
    * polyhaven, sketchfab, polypizza, and catalog when STORE_CATALOG_URLS is set).
    */
   storeProviders: StoreProviderId[];
@@ -124,6 +124,7 @@ export interface ServerConfig {
 /** The model store providers the server knows (STORE_PROVIDERS picks and orders them). */
 export const STORE_PROVIDER_IDS = [
   'builtin',
+  'library',
   'khronos',
   'polyhaven',
   'sketchfab',
@@ -134,6 +135,7 @@ export type StoreProviderId = (typeof STORE_PROVIDER_IDS)[number];
 /** STORE_PROVIDERS when unset (catalog is added when STORE_CATALOG_URLS is set). */
 export const DEFAULT_STORE_PROVIDERS: readonly StoreProviderId[] = [
   'builtin',
+  'library',
   'khronos',
   'polyhaven',
   'sketchfab',
