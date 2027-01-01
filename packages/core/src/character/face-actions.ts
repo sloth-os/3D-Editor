@@ -16,13 +16,19 @@ import type { Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import { OperatorError } from '../operators/context';
 import { shakeModifiers } from '../clips/shake';
-import { requireCharacter } from './character';
+import { requireFigure } from './character';
 import { faceEvents, moveFace, writeFace, type CurveTarget, type FaceWritten } from './face-curves';
-import { parseControl, FACE_CONTROL_NAMES, type ExpressionName, type FaceValues } from './face-controls';
+import {
+  FACE_CONTROL_NAMES,
+  expressionValues,
+  parseControl,
+  type ExpressionName,
+  type FaceValues,
+} from './face-controls';
+import { EYES_TURN, type FaceMeasures } from './face-measures';
 import { blinkAt, eventEnd, speechFrames, type FaceEvent, type SpeechEvent } from './face-track';
-import { characterSkeleton } from './skeleton';
+import { faceCan } from './model-face';
 import { speechCues } from './speech-text';
-import { resolveCharacter } from './spec';
 
 /*
  * Acting with a character's face in a document: each adds events to the list the face keeps
@@ -31,6 +37,36 @@ import { resolveCharacter } from './spec';
 
 const smallest = (f: number): number => Math.round(f * 1000) / 1000;
 
+/** What a face is to do that the model it came with has nothing for, in words; empty for the film's own faces. */
+function cannotShow(name: string, face: FaceMeasures, events: readonly FaceEvent[]): string[] {
+  if (!face.only) return [];
+  const lacks = new Set<string>(faceCan(face, [...face.only]).lacks);
+  const no = new Set<string>();
+  for (const e of events) {
+    const controls =
+      e.type === 'key'
+        ? Object.keys(e.values)
+        : e.type === 'expression'
+          ? [...expressionValues(e.name, 1).keys()]
+          : e.type === 'blink'
+            ? ['blink']
+            : e.type === 'speech'
+              ? ['jawOpen', 'stretch', 'mouthO', 'pucker', 'press']
+              : [];
+    const asked = controls.map((c) => c.replace(/\.[LR]$/, ''));
+    const missing = asked.filter((c) => lacks.has(c));
+    if (e.type === 'key') missing.forEach((c) => no.add(c));
+    else if (asked.length && missing.length === asked.length)
+      no.add(e.type === 'expression' ? e.name : e.type === 'blink' ? 'a blink' : 'speech');
+  }
+  return no.size
+    ? [
+        `${name}'s face cannot show ${[...no].join(', ')}: its model has no blend shapes and no bones for that ` +
+          '(character.describe says what it can do)',
+      ]
+    : [];
+}
+
 /** Adds events to a face; `replaces` says which of those it has go. */
 function act(
   doc: SceneDoc,
@@ -38,11 +74,12 @@ function act(
   added: readonly FaceEvent[],
   replaces: (e: FaceEvent) => boolean,
 ): FaceWritten & { meta: ActorMeta } {
-  const { meta, spec } = requireCharacter(doc, character);
-  const { face } = characterSkeleton(resolveCharacter(spec));
+  const { meta, shape } = requireFigure(doc, character);
+  const { face } = shape.skeleton;
   return doc.transact(() => {
     const kept = faceEvents(doc.getObject(meta.id)).filter((e) => !replaces(e));
-    return { meta, ...writeFace(doc, meta, face, [...kept, ...added]) };
+    const written = writeFace(doc, meta, face, [...kept, ...added]);
+    return { meta, ...written, warnings: [...written.warnings, ...cannotShow(meta.name, face, added)] };
   });
 }
 
@@ -96,7 +133,7 @@ export function checkFaceValues(values: FaceValues): void {
 /** Keys controls of a character's face at a frame. */
 export function keyFace(doc: SceneDoc, character: string, values: FaceValues, frame: number, blend?: number) {
   checkFaceValues(values);
-  const { meta } = requireCharacter(doc, character);
+  const { meta } = requireFigure(doc, character);
   const f = smallest(frame);
   const was = faceEvents(doc.getObject(meta.id)).filter((e) => e.type === 'key' && at(e.frame, f));
   const e: FaceEvent = {
@@ -450,13 +487,22 @@ export function lookFace(doc: SceneDoc, character: string, o: LookOptions) {
     throw new OperatorError(`'to' (${o.to}) must lie after 'from' (${o.from})`, 'INVALID_PARAMS');
   if (o.to !== undefined && !given)
     throw new OperatorError("'to' ends a look: give 'target', 'point' or 'camera' as well", 'INVALID_PARAMS');
-  const [eyes, head] = [o.eyes ?? true, o.head ?? true];
-  if (!eyes && !head)
+  const head = o.head ?? true;
+  if (o.eyes === false && !head)
     throw new OperatorError("Nothing would look: leave 'eyes' or 'head' on", 'INVALID_PARAMS');
-  const { meta } = requireCharacter(doc, character);
+  const { meta, shape } = requireFigure(doc, character);
+  const { only } = shape.skeleton.face;
+  const still = !!only && !only.has(EYES_TURN);
+  const eyes = (o.eyes ?? true) && !still;
+  if (!eyes && !head)
+    throw new OperatorError(
+      `The eyes of '${meta.name}' have no bones to turn: only its head can look ('head')`,
+      'INVALID_PARAMS',
+    );
   const k = doc.getScene().fps / 24;
   return doc.transact(() => {
     const warnings: string[] = [];
+    if (still && o.eyes) warnings.push(`The eyes of ${meta.name} have no bones to turn: only the head looks`);
     let target: { id: string; bone?: string } | null = null;
     if (o.point) target = { id: lookPoint(doc, meta, o.point, o.from, o.along) };
     else if (o.camera) {
@@ -568,7 +614,7 @@ export function idleFace(doc: SceneDoc, character: string, o: IdleOptions) {
     throw new OperatorError(`'to' (${o.to}) must lie after 'from' (${o.from})`, 'INVALID_PARAMS');
   const { fps } = doc.getScene();
   const [from, to] = [Math.round(o.from), Math.round(o.to)];
-  const seed = o.seed ?? seedOf(requireCharacter(doc, character).meta.name);
+  const seed = o.seed ?? seedOf(requireFigure(doc, character).meta.name);
   return doc.transact(() => {
     const r = act(
       doc,
@@ -635,7 +681,6 @@ export function moveFaceEvents(
   events: readonly FaceEvent[],
   made: readonly string[],
 ): string[] {
-  const { meta, spec } = requireCharacter(doc, character);
-  const { face } = characterSkeleton(resolveCharacter(spec));
-  return moveFace(doc, meta, face, events, made);
+  const { meta, shape } = requireFigure(doc, character);
+  return moveFace(doc, meta, shape.skeleton.face, events, made);
 }

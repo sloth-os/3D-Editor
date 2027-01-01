@@ -58,7 +58,12 @@ export interface FaceMeasures {
   jaw: { head: Vec3; tail: Vec3 };
   /** Ears that act, of a creature: where they are rooted and which way they point. */
   ears: { root: Record<Side, Vec3>; tip: Record<Side, Vec3>; hang: boolean } | null;
+  /** The channels this face has where it has not all of them: a figure from another program. */
+  only?: ReadonlySet<string>;
 }
+
+/** Said with the channels of a face whose eyes turn by bones of their own, so that they can look at things. */
+export const EYES_TURN = 'gaze';
 
 /** What a shape of the face changes: jaw, chin, cheeks, width of the forehead, length of the lower face. */
 interface FaceForm {

@@ -8,6 +8,7 @@ import { Planner, daylight } from '../planner';
 import type { SetPlan, SetSurface } from '../types';
 import { finish, r2, seasonColors, setKind, type SetBasics } from './define';
 import { lampRoom } from './lamp_room';
+import { clouds } from './land';
 import { isDark, lightChoice, placeLight, type SetLight } from './light';
 import { FLOOR_LOOKS, Room, WALL_LOOKS, type FloorLook, type Placed, type WallLook } from './room';
 
@@ -347,6 +348,7 @@ function plan(b: SetBasics, p: Params, own: Params): SetPlan {
   cameras(ctx, made);
   outside(ctx, variant);
 
+  clouds(pl, { amount: 0.4, light: p.evening && p.light === 'DAY' ? 'DUSK' : p.light });
   const world = lightOf(b, p, mirror);
   return finish(pl, b, { ...own }, palette, [b.size, p.depth], world);
 }

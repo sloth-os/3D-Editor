@@ -16,6 +16,7 @@ import {
   footfalls,
   impactsOf,
   pictureCues,
+  LoudnessMeter,
   renderRecipe,
   saidSounds,
   setShots,
@@ -753,6 +754,36 @@ describe('things and effects in the picture', () => {
     // they come from one side and leave on the other: it is heard
     expect(cues.map((c) => c.name)).not.toContain('Fish');
     expect(cues).toHaveLength(3);
+  });
+
+  it('a crowd that walks is heard by its feet', { timeout: 60_000 }, () => {
+    const y = yardFilm('EXT. YARD - DAY\n\nNobody is here.\n', ['1']);
+    y.ok('film.shots_from_script', {});
+    const path = [
+      [-10, 2, 0],
+      [10, 2, 0],
+    ];
+    y.ok('fx.crowd', { name: 'Walkers', count: 14, variants: 2, path, closed: true });
+    const { cues } = heard(y);
+    const [steps, ...more] = cues.filter((c) => c.source.generator === 'sfx.crowd_steps');
+    expect(more).toEqual([]);
+    expect(steps).toMatchObject({ bus: 'EFFECTS', loop: true, at: 0 });
+    expect(steps.source.params).toMatchObject({ gait: 'WALK', weight: 0.5 });
+    expect(new Set(cues.map((c) => c.key)).size).toBe(cues.length);
+  });
+});
+
+describe('steps of many', () => {
+  it('marches in step and walks out of it', () => {
+    /** How uneven the sound is from one tenth of a second to the next. */
+    const beat = (gait: string): number => {
+      const s = renderRecipe({ generator: 'sfx.crowd_steps', params: { gait, many: 0.7 }, seed: 3 });
+      const m = new LoudnessMeter(48000, 2);
+      m.add([s.channels[0], s.channels[1]], s.channels[0].length);
+      const e = [...m.energies].sort((a, b) => a - b);
+      return e[Math.floor(e.length * 0.9)] / e[Math.floor(e.length * 0.1)];
+    };
+    expect(beat('MARCH')).toBeGreaterThan(5 * beat('WALK'));
   });
 });
 

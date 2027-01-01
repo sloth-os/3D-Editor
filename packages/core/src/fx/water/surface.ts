@@ -61,6 +61,11 @@ const FOAM_STEPS = 6;
 const FOAM_STEP = 0.45;
 const FOAM_LASTS = 1.5;
 
+/** How high foam stands on the water (m). */
+const FOAM_HEIGHT = 0.03;
+/** Largest lumps across the noise tile. */
+const LUMPS = 5;
+
 /** Patches where gusts ruffle the water: size (m), strength, changes per second. */
 const PATCHES = [
   [260, 1.1, 0.015],
@@ -379,7 +384,8 @@ export class OpenWater {
     out[2] = z * calm + this.surfNow[0];
     let f = Math.max(best * calm * calm, this.surfNow[1]);
     if (this.wakes) {
-      wakeAt(this.wakes, x, y, this.wake);
+      const { flow } = this.s;
+      wakeAt(this.wakes, x - flow[0] * this.t, y - flow[1] * this.t, this.wake);
       out[2] += this.wake[0];
       f = Math.max(f, this.wake[1]);
     }
@@ -396,6 +402,17 @@ export class OpenWater {
   private crest(squeeze: number): number {
     const b = this.breaks;
     return b > 0 && this.s.foam > 0 ? smooth(b, b + 0.55 * this.waves.squeeze + 1e-9, squeeze) : 0;
+  }
+
+  /** Foam of the crest that breaks at a point here and now: torn, where the waves alone would draw a smooth edge. */
+  private breaking(squeeze: number, x: number, y: number): number {
+    const b = this.breaks;
+    if (!(b > 0) || this.s.foam <= 0) return 0;
+    const over = (squeeze - b) / (1.1 * this.waves.squeeze + 1e-9);
+    if (over < -0.7) return 0;
+    const torn =
+      0.8 * (this.grain(x * 0.45, y * 0.45) - 0.5) + 0.6 * (this.grain(x * 1.7 + 5.1, y * 1.7) - 0.5);
+    return smooth(0, 0.9, over + torn);
   }
 
   /** Height of the water over (x, y), smoothed over `size` metres; and its slope into `slope`. */
@@ -505,13 +522,18 @@ export class OpenWater {
     }
     const r = this.result;
     // foam: what the mesh carries (of the last seconds), and the crest that breaks here and now
-    const now = this.crest(xx + yy) * calm;
+    const now = this.breaking(xx + yy, X, Y) * calm;
     const cover = Math.min(1, Math.max(foam, now));
     let white = 0;
     if (cover > 0.004) {
-      const lace = this.lace(X, Y, across);
-      // little foam is a net of threads, much of it closes
-      white = smooth(1 - cover - 0.12, 1 - cover + 0.42, lace) * Math.min(1, 0.45 + cover * 0.9);
+      white = this.froth(X, Y, across, cover);
+      // foam is a few centimetres thick: its threads stand up in light from the side
+      if (white > 0.02 && across < 0.12) {
+        const e = Math.max(0.05, across);
+        const high = FOAM_HEIGHT * smooth(0.12, 0.05, across);
+        nx -= ((this.froth(X + e, Y, across, cover) - white) / e) * high;
+        ny -= ((this.froth(X, Y + e, across, cover) - white) / e) * high;
+      }
     }
     r.foam = white;
     // colour: the deep, lighter over shallow ground and where a crest is thin
@@ -532,22 +554,29 @@ export class OpenWater {
     return r;
   }
 
+  /**
+   * How white the water is where foam covers `cover` of it, 0…1: little foam is a net of threads, much of it
+   * closes but for holes, torn into flakes a few metres long, and is never one even white.
+   */
+  private froth(x: number, y: number, size: number, cover: number): number {
+    const flakes = this.grain(x * 0.34, y * 0.34);
+    const c = Math.min(1, cover * (0.7 + 0.95 * flakes));
+    const lace = this.lace(x, y, size);
+    const near = smooth(0.3, 0.05, size);
+    const body = 1 - near * 0.45 * (1 - this.grain(x * 2.9 + 11.3, y * 2.9));
+    return smooth(1 - c - 0.06, 1 - c + 0.42, lace) * Math.min(1, 0.5 + c * 0.8) * body;
+  }
+
+  /** Lumps of one metre, 0…1 evenly spread. */
+  private grain(x: number, y: number): number {
+    return lumpAt(this.foamTile, (x * NOISE_TILE) / LUMPS, (y * NOISE_TILE) / LUMPS);
+  }
+
   /** The net of the foam, 0…1 evenly spread. */
   private lace(x: number, y: number, size: number): number {
     const t = this.foamTile;
     const n = NOISE_TILE;
-    const m = n - 1;
-    const read = (u: number, v: number): number => {
-      const iu = Math.floor(u);
-      const iv = Math.floor(v);
-      const fu = u - iu;
-      const fv = v - iv;
-      const a = t[(iv & m) * n + (iu & m)];
-      const b = t[(iv & m) * n + ((iu + 1) & m)];
-      const c = t[((iv + 1) & m) * n + (iu & m)];
-      const d = t[((iv + 1) & m) * n + ((iu + 1) & m)];
-      return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
-    };
+    const read = (u: number, v: number): number => lumpAt(t, u, v);
     const drift = this.t * 0.6;
     // creases between the lumps are the threads of the foam: large nets, small nets, bubbles
     const c = n / 7.3;
@@ -565,6 +594,21 @@ export class OpenWater {
     const far = smooth(0.25, 1.6, size);
     return v + (0.5 - v) * far * 0.8;
   }
+}
+
+/** A value of a noise tile between its points; the tile repeats in both directions. */
+function lumpAt(t: Float32Array, u: number, v: number): number {
+  const n = NOISE_TILE;
+  const m = n - 1;
+  const iu = Math.floor(u);
+  const iv = Math.floor(v);
+  const fu = u - iu;
+  const fv = v - iv;
+  const a = t[(iv & m) * n + (iu & m)];
+  const b = t[(iv & m) * n + ((iu + 1) & m)];
+  const c = t[((iv + 1) & m) * n + (iu & m)];
+  const d = t[((iv + 1) & m) * n + ((iu + 1) & m)];
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
 }
 
 /** The waters whose surface a mesh is: a renderer that shades them point by point looks here. */

@@ -1,11 +1,4 @@
-import type {
-  ArmatureData,
-  ConstraintData,
-  FCurve,
-  MaterialData,
-  PoseBone,
-  ShapeKeyData,
-} from '../doc/types';
+import type { ArmatureData, ConstraintData, MaterialData, PoseBone, ShapeKeyData } from '../doc/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
@@ -25,17 +18,18 @@ import {
   type Side,
 } from '../desk/characters/rig';
 import type { HumanoidKind } from '../desk/characters/mannequin';
-import { bonePath } from '../desk/characters/keys';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
-import { characterBlueprint } from './blueprint';
+import { characterBlueprint, filmShape } from './blueprint';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from './build';
 import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { FOLLOW_PROP } from '../clips/follow';
 import { skirtHang } from './chains';
-import { bodyShape } from './shape';
+import type { BodyShape } from './shape';
 import { LID_FOLLOWS } from './face-skin';
+import { readModelRecord } from './model-record';
+import { feetSlide, refitHips, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
 import {
   CLOTHES_SLOT,
@@ -364,57 +358,44 @@ export function characterActor(doc: SceneDoc, ref: string): ActorMeta {
   return requireActor(doc, typeof owner === 'string' ? owner : ref);
 }
 
-/** The film character `ref` names (its armature, its name or one of its parts) and its spec. */
-export function requireCharacter(doc: SceneDoc, ref: string): { meta: ActorMeta; spec: CharacterSpec } {
+/** An actor with the property of a film character. */
+function filmActor(doc: SceneDoc, ref: string): ActorMeta & { film: string } {
   const meta = characterActor(doc, ref);
   if (!meta.film)
     throw new OperatorError(
       `'${meta.name}' is a mannequin, not a film character: character.dress turns it into one and keeps its animation`,
       'INVALID_PARAMS',
     );
+  return { ...meta, film: meta.film };
+}
+
+const unreadable = (meta: ActorMeta) =>
+  new OperatorError(
+    `What '${meta.name}' is made from cannot be read (its custom property ${FILM_CHARACTER_PROP}): character.dress makes it anew`,
+    'FAILED',
+  );
+
+/** The film character `ref` names (its armature, its name or one of its parts) and its spec. */
+export function requireCharacter(doc: SceneDoc, ref: string): { meta: ActorMeta; spec: CharacterSpec } {
+  const meta = filmActor(doc, ref);
   const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film });
-  if (!spec)
+  if (!spec && readModelRecord(meta.film))
     throw new OperatorError(
-      `What '${meta.name}' is made from cannot be read (its custom property ${FILM_CHARACTER_PROP}): character.dress makes it anew`,
-      'FAILED',
+      `'${meta.name}' is a model from another program: its looks are its own materials and meshes, not a character's ` +
+        "spec. character.dress puts one of the film's own characters in its place and keeps its animation",
+      'INVALID_PARAMS',
     );
+  if (!spec) throw unreadable(meta);
   return { meta, spec };
 }
 
-/** Scales the hips' keys and pose when the legs under them got longer or shorter. Returns whether keys were changed. */
-function refitHips(doc: SceneDoc, meta: ActorMeta, k: number): boolean {
-  if (Math.abs(k - 1) < 1e-4) return false;
-  const o = doc.getObject(meta.id)!;
-  const hips = o.pose.bones.hips;
-  if (hips)
-    doc.updateObject(meta.id, {
-      pose: {
-        ...o.pose,
-        bones: { ...o.pose.bones, hips: { ...hips, location: hips.location.map((x) => x * k) as Vec3 } },
-      },
-    });
-  const path = bonePath('hips', 'location');
-  const curves = doc.listFCurves(meta.id).filter((c) => c.path === path);
-  for (const c of curves)
-    doc.setFCurve({
-      ...c,
-      keyframes: c.keyframes.map((key) => ({
-        ...key,
-        value: key.value * k,
-        ...(key.handle_left ? { handle_left: [key.handle_left[0], key.handle_left[1] * k] } : {}),
-        ...(key.handle_right ? { handle_right: [key.handle_right[0], key.handle_right[1] * k] } : {}),
-      })),
-    } as FCurve);
-  return curves.length > 0;
+/** The film character `ref` names and its body, whether the film made it or it came from another program. */
+export function requireFigure(doc: SceneDoc, ref: string): { meta: ActorMeta; shape: BodyShape } {
+  const meta = filmActor(doc, ref);
+  const shape = filmShape(meta.film);
+  if (!shape) throw unreadable(meta);
+  return { meta, shape };
 }
-
-/** Whether the object itself is carried along (a walk). */
-const travels = (doc: SceneDoc, id: string): boolean =>
-  doc.listFCurves(id).some((c) => {
-    if (c.path !== 'location' || c.index > 1) return false;
-    const v = c.keyframes.map((k) => k.value);
-    return Math.max(...v) - Math.min(...v) > 0.05;
-  });
 
 export interface DressResult extends CharacterObjects {
   warnings: string[];
@@ -442,11 +423,7 @@ function putOn(
   const added = before ? arm.bones.filter((b) => !names.has(b.name)) : [];
   doc.updateArmature(meta.armature, { bones: [...own, ...added] });
   refitHips(doc, meta, k);
-  if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id))
-    warnings.push(
-      `${meta.name}'s legs are ${Math.round(Math.abs(k - 1) * 100)}% ${k > 1 ? 'longer' : 'shorter'} than when its ` +
-        'walks were made, so its feet slide a little: make them again with desk.actor_move',
-    );
+  if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id)) warnings.push(feetSlide(meta.name, k));
   const o = doc.getObject(meta.id)!;
   const bones = { ...o.pose.bones };
   for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))
@@ -535,8 +512,8 @@ export function shapeHands(
   shape: HandShape,
   o: HandsOptions = {},
 ): { bones: string[]; frames: number[]; warnings: string[] } {
-  const { meta, spec } = requireCharacter(doc, character);
-  const sk = bodyShape(resolveCharacter(spec)).skeleton;
+  const { meta, shape: body } = requireFigure(doc, character);
+  const sk = body.skeleton;
   const sides: readonly Side[] = o.side === 'left' ? ['L'] : o.side === 'right' ? ['R'] : SIDES;
   const rot = Object.assign({}, ...sides.map((S) => handRotations(sk, S, shape, o.amount ?? 1))) as Record<
     string,

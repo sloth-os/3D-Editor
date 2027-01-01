@@ -20,7 +20,18 @@ export interface Source {
   /** Kept with what comes from it (library.append `from`). */
   name: string;
   things(): Promise<Thing[]>;
-  take(things: string[], motion: boolean): Promise<Uint8Array>;
+  /** Some of its things as a project file, and what was left behind. */
+  take(things: string[], motion: boolean): Promise<{ file: Uint8Array; warnings: string[] }>;
+}
+
+/** What the editor server says it left behind (api/library.ts warningsHeader). */
+function warningsOf(headers: Headers): string[] {
+  try {
+    const said: unknown = JSON.parse(decodeURIComponent(headers.get('x-warnings') ?? '[]'));
+    return Array.isArray(said) ? said.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 const heldSource = (name: string, doc: Held): Source => ({
@@ -28,17 +39,8 @@ const heldSource = (name: string, doc: Held): Source => ({
   name,
   things: async () =>
     (await libraryThread.work(doc, { do: 'things', kinds: THING_KINDS, limit: MOST })).things,
-  take: async (things, motion) =>
-    (
-      await libraryThread.work(doc, {
-        do: 'take',
-        things,
-        motion,
-        name,
-        picture: false,
-        savedWith: SAVED_WITH,
-      })
-    ).file,
+  take: (things, motion) =>
+    libraryThread.work(doc, { do: 'take', things, motion, name, picture: false, savedWith: SAVED_WITH }),
 });
 
 const serverSource = (p: ProjectListEntry): Source => {
@@ -55,8 +57,10 @@ const serverSource = (p: ProjectListEntry): Source => {
       ).things,
     take: async (things, motion) => {
       const q = new URLSearchParams(things.map((t) => ['things', t]));
+      q.set('picture', '0');
       if (motion) q.set('motion', '1');
-      return (await requestBytes(`${path}/file?${q}`, `Taking things out of '${p.name}'`)).data;
+      const { data, headers } = await requestBytes(`${path}/file?${q}`, `Taking things out of '${p.name}'`);
+      return { file: data, warnings: warningsOf(headers) };
     },
   };
 };

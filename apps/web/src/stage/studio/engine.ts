@@ -1,7 +1,6 @@
 import {
   SceneDoc,
   SceneEvaluator,
-  characterSkeleton,
   createEditorState,
   createOperatorRegistry,
   effectBody,
@@ -10,7 +9,9 @@ import {
   mergeCharacterSpec,
   readSet,
   renderSceneSoftware,
-  resolveCharacter,
+  requireFigure,
+  modelOf,
+  type CharacterSkeleton,
   type CharacterSpec,
   type OperatorContext,
   type SoftwareRenderOptions,
@@ -26,7 +27,15 @@ import {
   transformPoint3,
 } from '@3d-editor/core';
 import type { Answer } from '../../playback/doc-thread';
-import type { EffectWish, PersonWish, PropWish, SetWish, StudioPicture, StudioRequest } from './protocol';
+import {
+  sceneOf,
+  type EffectWish,
+  type PersonWish,
+  type PropWish,
+  type SetWish,
+  type StudioPicture,
+  type StudioRequest,
+} from './protocol';
 
 /*
  * The work of the studio worker: each wish gets a scene of its own, made with the same operators the
@@ -47,8 +56,8 @@ interface Stage {
   run<T = Record<string, unknown>>(id: string, params: Record<string, unknown>): T;
 }
 
-function openStage(key: string): Stage {
-  const doc = SceneDoc.create({ empty: true });
+function openStage(key: string, project?: Uint8Array): Stage {
+  const doc = project ? SceneDoc.fromUpdate(project) : SceneDoc.create({ empty: true });
   const ctx: OperatorContext = {
     doc,
     state: createEditorState(),
@@ -73,11 +82,11 @@ function openStage(key: string): Stage {
 const KEPT = 2;
 let kept: Stage[] = [];
 
-/** The stage of this name, made by `make` unless it is one of the last used. */
-function stageOf(key: string, make: (s: Stage) => void): Stage {
+/** The stage of this name, made by `make` (out of a small project) unless it is one of the last used. */
+function stageOf(key: string, make: (s: Stage) => void, project?: Uint8Array): Stage {
   let s = kept.find((k) => k.key === key);
   if (!s) {
-    s = openStage(key);
+    s = openStage(key, project);
     make(s);
   }
   kept = [s, ...kept.filter((k) => k !== s)].slice(0, KEPT);
@@ -135,52 +144,68 @@ function sun(s: Stage, energy: number, color: Vec3): void {
 const FACE_FRAME = 40;
 const FOV = 0.42;
 
-function person(w: PersonWish, width: number, height: number): StudioPicture {
+/** Puts who a wish is about into a stage, on its feet at the origin. */
+function enter(s: Stage, w: PersonWish): string {
+  if ('spec' in w) {
+    const spec: CharacterSpec = mergeCharacterSpec(w.spec, { detail: w.view === 'body' ? 0 : 1 });
+    return s.run<{ character: string }>('character.create', { ...spec, name: 'P', location: [0, 0, 0] })
+      .character;
+  }
+  const rig = s.doc.listObjects().find((o) => o.type === 'ARMATURE');
+  if (!rig) throw new Error('There is nobody in this picture');
+  if (rig.custom_props?.desk_role !== 'actor')
+    return s.run<{ character: string }>('character.from_model', {
+      ...w.as,
+      model: rig.id,
+      location: [0, 0, 0],
+      facing_deg: 0,
+    }).character;
+  s.doc.updateObject(rig.id, { location: [0, 0, 0], rotation_euler: [0, 0, 0] });
+  return rig.id;
+}
+
+function person(w: PersonWish, width: number, height: number, project?: Uint8Array): StudioPicture {
   const s = stageOf(
-    `person ${JSON.stringify(w.spec)} ${w.view === 'body' ? 'far' : ''} ${w.rig ? 'lit' : ''}`,
+    sceneOf(w),
     (t) => {
       t.doc.updateWorld({
         environment: 'NONE',
         color: w.rig ? [0.012, 0.014, 0.02] : [0.3, 0.34, 0.4],
         strength: 1,
       });
-      const spec: CharacterSpec = mergeCharacterSpec(w.spec, { detail: w.view === 'body' ? 0 : 1 });
-      t.id = t.run<{ character: string }>('character.create', {
-        ...spec,
-        name: 'P',
-        location: [0, 0, 0],
-      }).character;
+      t.id = enter(t, w);
       ground(t, w.rig ? [0.1, 0.1, 0.11] : [0.32, 0.37, 0.44]);
       if (w.rig) wall(t, 2.6, [0.12, 0.125, 0.14]);
       else sun(t, 3, [1, 0.95, 0.88]);
     },
+    project,
   );
-  const d = resolveCharacter(w.spec);
-  const head = d.height / d.build.heads;
-  if (w.expression || w.controls) {
-    if (faceEvents(s.doc.getObject(s.id)).length) s.run('character.face_clear', { character: s.id });
-    if (w.controls)
-      s.run('character.face_key', {
-        character: s.id,
-        controls: w.controls,
-        frame: FACE_FRAME,
-        blend_frames: 0,
-      });
-    else if (w.expression !== 'neutral')
-      s.run('character.expression', { character: s.id, expression: w.expression, frame: FACE_FRAME, in: 0 });
-  }
+  const { meta, shape } = requireFigure(s.doc, s.id);
+  const body = { ...shape.skeleton, height: meta.height };
+  const head = body.marks.headH;
+  // the face of the picture before this one
+  if (faceEvents(s.doc.getObject(s.id)).length) s.run('character.face_clear', { character: s.id });
+  if (w.controls && Object.keys(w.controls).length)
+    s.run('character.face_key', {
+      character: s.id,
+      controls: w.controls,
+      frame: FACE_FRAME,
+      blend_frames: 0,
+    });
+  else if (w.expression && w.expression !== 'neutral')
+    s.run('character.expression', { character: s.id, expression: w.expression, frame: FACE_FRAME, in: 0 });
   const frame = FACE_FRAME + 2;
-  const at = headPlaces(s, d, frame);
+  const at = headPlaces(s, body, frame);
   const tall0 = at.top[2] - at.chin[2];
   const target: Vec3 =
     w.view === 'body'
-      ? [0, 0, d.height * 0.49]
+      ? [0, 0, meta.height * 0.49]
       : w.view === 'bust'
         ? [at.top[0], at.top[1], at.top[2] - head * 0.86]
         : [at.top[0], at.top[1], at.chin[2] + tall0 * 0.55];
   // hair and hats need room above; a wide picture is cut to the height
-  const room = w.view === 'body' ? d.height * 1.2 : w.view === 'bust' ? head * 2.15 : tall0 * 1.42;
-  const across = w.view === 'body' ? 0.5 * d.height : room * 0.95;
+  const room = w.view === 'body' ? meta.height * 1.2 : w.view === 'bust' ? head * 2.15 : tall0 * 1.42;
+  const across = w.view === 'body' ? 0.5 * meta.height : room * 0.95;
   const tall = Math.max(room, (across * height) / width);
   const away = tall / 2 / Math.tan(FOV / 2);
   const turn = ((w.turn ?? 18) * Math.PI) / 180;
@@ -197,11 +222,15 @@ function person(w: PersonWish, width: number, height: number): StudioPicture {
     s.run('light_rig.add', { rig: w.rig, subject: s.id, camera, frame: 1 });
     s.rig = w.rig;
   }
-  const picture = shoot(s, width, height, {
-    frame,
-    view: { position, target, fovY: FOV },
-    ...(w.rig ? {} : { background: [0.55, 0.61, 0.68, 1] }),
-  });
+  const facts = modelOf(s.doc.getObject(s.id));
+  const picture: StudioPicture = {
+    ...shoot(s, width, height, {
+      frame,
+      view: { position, target, fovY: FOV },
+      ...(w.rig ? {} : { background: [0.55, 0.61, 0.68, 1] }),
+    }),
+    ...(facts ? { figure: { ...facts, height: meta.height } } : {}),
+  };
   if (w.view !== 'face') return picture;
   const seen = seenFrom(position, target, FOV, width / height);
   return {
@@ -213,10 +242,9 @@ function person(w: PersonWish, width: number, height: number): StudioPicture {
 /** Where the head of a person stands at a frame, whatever its posture, and the parts of its face (world). */
 function headPlaces(
   s: Stage,
-  d: ReturnType<typeof resolveCharacter>,
+  { face, marks, rest, height }: Pick<CharacterSkeleton, 'face' | 'marks' | 'rest'> & { height: number },
   frame: number,
 ): { top: Vec3; chin: Vec3; parts: Record<string, Vec3> } {
-  const { face, marks, rest } = characterSkeleton(d);
   const ev = s.evaluator.evaluate(frame).byId.get(s.id);
   const [posed, was] = [ev?.pose?.bones.get('head')?.matrix, rest.get('head')];
   const m =
@@ -238,7 +266,7 @@ function headPlaces(
   parts.gaze = to(0, front, face.eye.L[2]);
   parts.lips = to(0, front, face.mouth.z);
   parts.jaw = to(0, front, (marks.chin + face.mouth.z) / 2 - (face.mouth.z - marks.chin) * 0.25);
-  return { top: to(0, 0, d.height), chin: to(0, 0, marks.chin), parts };
+  return { top: to(0, 0, height), chin: to(0, 0, marks.chin), parts };
 }
 
 /** The place of a point on a picture taken from `eye`, 0 … 1 from the upper left. */
@@ -394,8 +422,8 @@ function effect(w: EffectWish, width: number, height: number): StudioPicture {
   return shoot(s, width, height, { frame, view: { ...view, fovY: boxes.length && !own ? FOV : 0.75 } });
 }
 
-export function drawWish({ wish, width, height }: Omit<StudioRequest, 'id'>): StudioPicture {
-  if (wish.kind === 'person') return person(wish, width, height);
+export function drawWish({ wish, width, height, project }: Omit<StudioRequest, 'id'>): StudioPicture {
+  if (wish.kind === 'person') return person(wish, width, height, project);
   if (wish.kind === 'set') return set(wish, width, height);
   if (wish.kind === 'prop') return prop(wish, width, height);
   return effect(wish, width, height);

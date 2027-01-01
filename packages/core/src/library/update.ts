@@ -1,18 +1,22 @@
 import { CHARACTER_PART_PROP } from '../character/parts';
 import { dressActor } from '../character/character';
-import { FILM_FACE_PROP } from '../character/face-curves';
+import { filmShape } from '../character/blueprint';
+import { FILM_FACE_PROP, refreshFace } from '../character/face-curves';
+import { feetSlide, refitHips, travels } from '../character/refit';
 import { readCharacterSpec } from '../character/spec';
-import { isActor } from '../desk/characters';
+import { isActor, refreshAttached } from '../desk/characters';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { collectRecordRefs } from '../desk/units/refs';
 import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { ConstraintData, DatablockKind, ObjectData, PoseBone } from '../doc/types';
+import type { ConstraintData, DatablockKind, DriverData, ObjectData, PoseBone } from '../doc/types';
 import { SCENES_PROP } from '../eval/shot-scene';
+import { decompose4, invert4, multiply4 } from '../math/mat4';
 import { OperatorError } from '../operators/context';
 import { idFor, withIds } from './ids';
 import type { Thing } from './kinds';
-import { LIBRARY_PROP, originOf, originProp } from './origin';
+import { LIBRARY_PROP, originOf, originProp, type ThingOrigin } from './origin';
 import { idsOfThing } from './put';
-import { addBlock, replaceBlock, Same, SHARED_KINDS } from './records';
+import { addBlock, replaceBlock, Same, sameFields, SHARED_KINDS } from './records';
 import { Holdings, kindOfObject } from './things';
 
 /*
@@ -69,6 +73,8 @@ const KEPT_PROPS = [
   LIBRARY_PROP,
 ];
 
+const withoutNumber = (name: string): string => name.replace(/\.\d{3,}$/, '');
+
 /** Pairs the objects of the new version with those it takes the place of: by their ids, or as the same part. */
 function pairs(
   doc: SceneDoc,
@@ -84,6 +90,11 @@ function pairs(
   const part = new Map(mine.map((o) => [String(o.custom_props[CHARACTER_PART_PROP] ?? ''), o.id]));
   const taken = new Set([root]);
   const own = String(h.byId.get(root)!.name);
+  /** What a part is called without the name of the figure and the numbers of copies: 'Mast' of 'Boat Mast.001'. */
+  const loose = (name: string, whole: string): string => {
+    const figure = [whole, withoutNumber(whole)].find((n) => name.startsWith(n)) ?? '';
+    return withoutNumber(name.slice(figure.length));
+  };
   for (const o of asset.family(thing.id)) {
     if (o.id === thing.id) continue;
     const byId = key ? idFor(key, o.id) : '';
@@ -92,7 +103,15 @@ function pairs(
     const rest = o.name.startsWith(thing.name) ? own + o.name.slice(thing.name.length) : o.name;
     const found =
       (under.has(byId) ? byId : undefined) ??
-      (typeof p === 'string' ? part.get(p) : mine.find((x) => x.name === rest && x.type === o.type)?.id);
+      (typeof p === 'string'
+        ? part.get(p)
+        : (
+            mine.find((x) => x.name === rest && x.type === o.type) ??
+            mine.find(
+              (x) =>
+                !taken.has(x.id) && x.type === o.type && loose(x.name, own) === loose(o.name, thing.name),
+            )
+          )?.id);
     if (!found || taken.has(found) || doc.getObject(found)?.type !== o.type) continue;
     out.set(o.id, found);
     taken.add(found);
@@ -109,6 +128,15 @@ function constraintsOf(
   const outside = (now ?? []).filter((c) => c.target && !own.has(c.target));
   const names = new Set((next ?? []).map((c) => c.name));
   return [...(next ?? []), ...outside.filter((c) => !names.has(c.name))];
+}
+
+/**
+ * Where the object at hand is from. A duplicate of it says the same of itself, but the ids it tells of are those
+ * of the first one: nothing may be found, replaced or removed by them.
+ */
+function ownOrigin(root: string, from: ThingOrigin | null): ThingOrigin | null {
+  if (!from?.ids || from.key === root || from.ids.some((id) => idFor(from.key, id) === root)) return from;
+  return { ...from, key: root, ids: [] };
 }
 
 /** Puts `thing` of the small project `asset` in the place of the object `root`. */
@@ -131,23 +159,28 @@ export function updateThing(
       `'${o.name}' is ${kind === 'OBJECT' ? 'an object' : `a ${kind.toLowerCase()}`} and '${thing.name}' is not: they cannot take each other's place`,
       'INVALID_PARAMS',
     );
-  const origin = originOf(o);
+  const origin = ownOrigin(root, originOf(o));
   const key = origin?.key ?? null;
   const warnings: string[] = [];
 
   return doc.transact(() => {
+    const before = isActor(doc, root) ? partsOf(doc, root) : null;
+    let dressed = false;
+    const had = doc.listObjects().flatMap((x) => (x.data ? [x.data] : []));
     // a film character with other bones: its poses and holds are measured again
     if (isActor(doc, root)) {
       const next = asset.getObject(thing.id)!.custom_props;
       const spec = readCharacterSpec(next);
-      if (spec && next[FILM_CHARACTER_PROP] !== o.custom_props[FILM_CHARACTER_PROP])
+      if (spec && next[FILM_CHARACTER_PROP] !== o.custom_props[FILM_CHARACTER_PROP]) {
         warnings.push(...dressActor(doc, root, spec, false).warnings);
-      else if (!spec && o.custom_props[FILM_CHARACTER_PROP] !== undefined)
+        dressed = true;
+      } else if (!spec && readCharacterSpec(o.custom_props))
         throw new OperatorError(
-          `'${thing.name}' is no film character, and '${o.name}' is one`,
+          `'${o.name}' is one of the film's own characters and '${thing.name}' is a ${next[FILM_CHARACTER_PROP] ? 'figure from another program' : 'mannequin'}: it cannot take its place. Bring it in beside, and give it the role`,
           'INVALID_PARAMS',
         );
     }
+    const legs = legsOf(doc, root);
     const h = new Holdings(doc);
     const there = new Holdings(asset);
     const objects = pairs(doc, h, there, thing, root, key);
@@ -185,10 +218,19 @@ export function updateThing(
     const changed: string[] = [];
     const added: string[] = [];
     const home = o.collection;
+    const backThere = invert4(asset.worldMatrix(thing.id));
+    const beside = backThere && multiply4(doc.worldMatrix(root), backThere);
     for (const [id, k] of kinds) {
       if (shared.has(id) || k === 'collections') continue;
       const here = to.get(id)!;
       const fields = withIds(asset.readRecord(k, id)!, to);
+      // what belongs to it and hangs from nothing (the cutter of a hole) goes where the thing stands here
+      if (k === 'objects' && beside && id !== thing.id && !fields.parent) {
+        const at = decompose4(multiply4(beside, asset.worldMatrix(id)));
+        fields.location = at.location;
+        fields.rotation_euler = at.rotation;
+        fields.scale = at.scale;
+      }
       if (!doc.has(k, here)) {
         const name = String(fields.name ?? '');
         addBlock(doc, k, here, {
@@ -205,6 +247,11 @@ export function updateThing(
       if (replaceBlock(doc, k, here, fields)) changed.push(uses.get(here) ?? String(now.name));
     }
 
+    // a figure from another program has what its face and its limbs do as drivers
+    for (const d of asset.listDrivers()) {
+      const driver = withIds(d, to) as DriverData;
+      if (driver.target_id !== root || !doc.getFCurve(fcurveKey(driver))) doc.setDriver(driver);
+    }
     // what the thing moves by itself: a wheel, a flame; what the film does with it stays
     if (!isActor(doc, root))
       for (const c of asset.listFCurves()) {
@@ -213,19 +260,37 @@ export function updateThing(
       }
 
     // parts it had from the library and has no more; what somebody hung on it here stays
-    const removed: string[] = [];
     const still = new Set(to.values());
-    for (const src of origin?.ids ?? []) {
-      const id = idFor(origin!.key, src);
-      const lost = still.has(id) || id === root ? null : doc.getObject(id);
-      if (lost) removed.push(lost.name);
+    const gone = new Set(
+      (origin?.ids ?? [])
+        .map((src) => idFor(origin!.key, src))
+        .filter((id) => !still.has(id) && id !== root && h.byId.has(id)),
+    );
+    // (what hangs elsewhere goes only when nothing else in the film has to do with it)
+    const mine = new Set(h.family(root).map((x) => x.id));
+    for (const x of doc.listObjects())
+      if (!mine.has(x.id) && !gone.has(x.id))
+        for (const r of collectRecordRefs('objects', doc.readRecord('objects', x.id)!))
+          if (!mine.has(r.id)) gone.delete(r.id);
+    const removed = [...gone].map((id) => doc.getObject(id)!.name);
+    doc.removeObjects(gone);
+    // (removing an object leaves what moved its shape or its light)
+    for (const id of new Set(had))
+      if (!BLOCK_KINDS.some((k) => doc.has(k, id))) {
+        for (const c of doc.listFCurves(id)) doc.removeFCurve(fcurveKey(c));
+        for (const d of doc.listDrivers(id)) doc.removeDriver(fcurveKey(d));
+      }
+
+    if (before && !dressed) warnings.push(...refit(doc, root, legs));
+
+    // (a figure has its new parts from its spec: what became of them is seen by comparing)
+    if (before) {
+      const now = partsOf(doc, root);
+      for (const [id, x] of now)
+        if (!before.has(id)) added.push(x.name);
+        else if (!sameFields(before.get(id)!.data, x.data)) changed.push(x.name);
+      for (const [id, x] of before) if (!now.has(id)) removed.push(x.name);
     }
-    if (removed.length)
-      doc.removeObjects(
-        (origin?.ids ?? [])
-          .map((s) => idFor(origin!.key, s))
-          .filter((id) => !still.has(id) && doc.getObject(id)),
-      );
 
     const after = doc.getObject(root)!;
     doc.updateObject(root, {
@@ -243,9 +308,57 @@ export function updateThing(
         }),
       },
     });
-    return { id: root, name: after.name, changed: [...new Set(changed)], added, removed, warnings };
+    const once = (names: string[]) => [...new Set(names)];
+    return {
+      ...{ id: root, name: after.name, changed: once(changed), added: once(added), removed: once(removed) },
+      warnings,
+    };
   });
 }
+
+/** How long a figure's legs are, from the hips to the ankles; 0: it has none. */
+function legsOf(doc: SceneDoc, actor: string): number {
+  const bones = doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones ?? [];
+  const at = (name: string) => bones.find((b) => b.name === name)?.head[2];
+  return Math.max(0, (at('hips') ?? 0) - (at('foot.L') ?? 0));
+}
+
+/** Measures the acting of a figure again whose bones were put in the place of others. */
+function refit(doc: SceneDoc, actor: string, legs: number): string[] {
+  const warnings: string[] = [];
+  const o = doc.getObject(actor)!;
+  const now = legsOf(doc, actor);
+  const k = legs > 1e-3 && now > 1e-3 ? now / legs : 1;
+  if (Math.abs(k - 1) > 1e-4) {
+    refitHips(doc, { id: actor }, k);
+    if (Math.abs(k - 1) > 0.02 && travels(doc, actor)) warnings.push(feetSlide(o.name, k));
+  }
+  const film = o.custom_props[FILM_CHARACTER_PROP];
+  const shape = typeof film === 'string' ? filmShape(film) : null;
+  if (shape)
+    warnings.push(
+      ...refreshFace(
+        doc,
+        { id: actor, name: o.name, height: Number(o.custom_props[DESK_PROPS.heightM]) },
+        shape.skeleton.face,
+      ),
+    );
+  refreshAttached(doc, actor);
+  return warnings;
+}
+
+/** The objects of a figure with the data and the surfaces they are made of. */
+const partsOf = (doc: SceneDoc, root: string): Map<string, { name: string; data: unknown }> =>
+  new Map(
+    new Holdings(doc).family(root).map((o) => {
+      const kind = o.type === 'MESH' ? 'meshes' : o.type === 'CURVE' ? 'curves' : null;
+      const data = [
+        kind && o.data ? doc.readRecord(kind, o.data) : null,
+        ...o.material_slots.map((m) => m && doc.readRecord('materials', m)),
+      ];
+      return [o.id, { name: o.name, data }];
+    }),
+  );
 
 /** Gives the fields of a new version what the object it replaces keeps. */
 function merge(

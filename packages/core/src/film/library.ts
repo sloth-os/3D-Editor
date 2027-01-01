@@ -1110,6 +1110,13 @@ const SETTINGS: readonly (readonly [
     { distance: 80 },
   ],
   [
+    'clouds',
+    'Clouds in the sky, lit by its sun, that drift with the wind: white heaps, high towers, long banks, thin streaks, a grey lid, a storm',
+    'cloudy overcast stormy sky weather heaps cirrus cumulus',
+    'world.clouds_set',
+    { kind: 'TOWERS', amount: 0.6 },
+  ],
+  [
     'widescreen',
     'Black bars above and below: the shape of cinema pictures',
     'aspect ratio format shape letterbox bars cinemascope',

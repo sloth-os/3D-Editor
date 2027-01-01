@@ -265,6 +265,41 @@ describe('light_rig.auto', () => {
     }
   }, 60_000);
 
+  it('gives dark skin more light than light skin, and lets it be dark', () => {
+    const lit = (skin: [number, number, number]) => {
+      const { doc, run, a } = stage();
+      // (the figures are made of one material a part; the face shows its first)
+      for (const m of doc.listMaterials()) doc.updateMaterial(m.id, { base_color: [...skin, 1] });
+      const people = run('light_rig.auto', {}).scenes[0].shots.flatMap((s: any) => s.people);
+      const energy = (key: string) =>
+        Math.max(
+          0,
+          ...listRigs(doc).flatMap((r) => r.lamps.filter((l) => l.key === key).map((l) => l.light.energy)),
+        );
+      const s = getShots(doc).find((q) => q.id === a)!;
+      const probe = new ShotLightProbe(
+        createExportRenderDocument(doc),
+        s,
+        s.frame_start + 12,
+        new DeskScene(doc).actorIds(),
+      );
+      const seen = probe.faces.map((f) => probe.face(f).brightness);
+      return { face: seen.reduce((x, y) => x + y) / seen.length, told: people[0].after.face_pct, energy };
+    };
+    const pale = lit([0.9, 0.38, 0.16]);
+    const dark = lit([0.16, 0.047, 0.016]);
+    // three stops between the skins: more than one of them stays in the picture, and none of the face is lost
+    expect(dark.face).toBeLessThan(pale.face * 0.75);
+    expect(dark.face).toBeGreaterThan(0.18);
+    expect(dark.told).toBeLessThan(pale.told * 0.75);
+    const [key, rim] = ['key', 'rim'].map((k) => dark.energy(k) / pale.energy(k));
+    expect(key).toBeGreaterThan(1.3);
+    expect(key).toBeLessThan(4);
+    // hair and clothes are no darker than anybody's: their edge is the same
+    expect(rim).toBeGreaterThan(0.5);
+    expect(rim).toBeLessThan(1.6);
+  }, 120_000);
+
   it('can be run again: the same lamps, not more of them', () => {
     const { doc, run } = stage();
     run('light_rig.auto', {});

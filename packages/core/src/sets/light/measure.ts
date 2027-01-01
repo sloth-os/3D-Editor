@@ -30,6 +30,8 @@ export interface MeasuredFace {
   pixels: Uint32Array;
   normals: Float32Array;
   albedo: Float32Array;
+  /** How light the skin is: the luminance of half of the face's surface is less. */
+  skin: number;
   /** Pixels round the head that belong to somebody or something else. */
   around: Uint32Array;
 }
@@ -170,12 +172,16 @@ export class ShotLightProbe {
         );
       }
     if (pixels.length < 4) return null;
+    const tones = pixels
+      .map((_, k) => luminance([albedo[k * 3], albedo[k * 3 + 1], albedo[k * 3 + 2]]))
+      .sort((x, y) => x - y);
     return {
       actor,
       size: (2 * radius) / h,
       pixels: Uint32Array.from(pixels),
       normals: Float32Array.from(normals),
       albedo: Float32Array.from(albedo),
+      skin: tones[tones.length >> 1],
       around: Uint32Array.from(around),
     };
   }

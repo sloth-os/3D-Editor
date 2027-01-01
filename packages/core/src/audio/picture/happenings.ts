@@ -402,9 +402,26 @@ function crowdCues(r: PictureReader, run: SceneRun, o: ObjectData, c: CrowdData)
     const way = new Way(move.way, move.closed);
     const { bed } = crowdSound([move.loop], { ...about, seconds: 1 });
     const middle = way.at(way.length / 2);
-    return bed
-      ? lay('', bed, -Infinity, Infinity, (f) => transformPoint3(world(f), middle), way.length / 2)
-      : [];
+    const there = (f: number) => transformPoint3(world(f), middle);
+    const first = run.shots[0];
+    const steps: Bed = {
+      source: {
+        generator: 'sfx.crowd_steps',
+        params: {
+          surface: first
+            ? r.surfaceAt(first, there(first.shot.frame_start), first.shot.frame_start)
+            : 'STONE',
+          gait: /^run/.test(move.loop) ? 'RUN' : /^march/.test(move.loop) ? 'MARCH' : 'WALK',
+          many,
+          weight: about.children ? 0.2 : 0.5,
+        },
+      },
+      gain: -8,
+    };
+    return [
+      ...(bed ? lay('', bed, -Infinity, Infinity, there, way.length / 2) : []),
+      ...(move.speed > 0 ? lay(':steps', steps, -Infinity, Infinity, there, way.length / 2) : []),
+    ];
   }
   const middle: Vec3 = [0, 0, 0];
   const n = Math.max(1, move.places.length / 4);

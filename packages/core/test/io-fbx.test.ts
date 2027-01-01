@@ -117,6 +117,7 @@ describe('the container', () => {
 
   it('knows the ending', () => {
     expect(detectFormat('Dancer.FBX')).toBe('fbx');
+    expect(detectFormat('Dancer.vrm')).toBe('glb');
     expect(sniffFormat(new TextEncoder().encode('v 1 2 3\n'))).toBe('obj');
   });
 

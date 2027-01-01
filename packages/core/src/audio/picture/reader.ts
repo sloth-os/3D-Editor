@@ -14,6 +14,7 @@ import { isRoomName, placeNamed, type Place, type Weather } from './beds';
 import { hear, type HeardPlace } from './hear';
 import type { Heard } from './cue';
 import { surfaceNamed } from './words';
+import { weatherTold, type Falls, type WeatherTold } from './weather';
 
 /*
  * The film as its sound needs it: which shots a scene's frames are seen in, where the camera is, what is
@@ -204,12 +205,14 @@ export class PictureReader {
       ? [set.info.kind, set.info.variant]
       : placeNamed(scene ? `${scene.place} ${scene.area}` : said, inside);
     const night = scene?.daytime ? /NIGHT|DUSK/.test(scene.daytime) : /NIGHT|STORM|DUSK/.test(light);
-    const weather = this.weatherOf(run, said, light);
+    const told = weatherTold(said);
+    const weather = this.weatherOf(run, told, light);
+    const gone = new Set<Falls>([...told.over, ...(before?.gone ?? [])]);
     if (before && before.night === night && !weather.calm && (inside || !set)) {
       // nobody says that it has stopped; outside, a set shows what weather it has
-      weather.rain = Math.max(weather.rain, before.weather.rain * GOES_ON);
-      weather.wind = Math.max(weather.wind, before.weather.wind * GOES_ON);
-      weather.thunder ||= before.weather.thunder && inside !== before.inside;
+      if (!gone.has('rain')) weather.rain = Math.max(weather.rain, before.weather.rain * GOES_ON);
+      if (!gone.has('wind')) weather.wind = Math.max(weather.wind, before.weather.wind * GOES_ON);
+      if (!gone.has('thunder')) weather.thunder ||= before.weather.thunder && inside !== before.inside;
     }
     const { calm: _calm, ...rest } = weather;
     return {
@@ -223,12 +226,13 @@ export class PictureReader {
       beam: params.beam === true,
       season: String(params.season ?? ''),
       weather: rest,
+      ...(told.stops.length ? { gone: told.stops } : {}),
       outside: null,
     };
   }
 
   /** The weather of a scene: what falls in it, what its words say, and the light of its set. */
-  private weatherOf(run: SceneRun, words: string, light: string): Weather & { calm: boolean } {
+  private weatherOf(run: SceneRun, told: WeatherTold, light: string): Weather & { calm: boolean } {
     const w = { ...CALM, calm: false };
     const more = (p: Partial<Omit<Weather, 'thunder'>> & { thunder?: boolean }) => {
       w.rain = Math.max(w.rain, p.rain ?? 0);
@@ -240,10 +244,10 @@ export class PictureReader {
       const falls = o.effect && WEATHER_EFFECTS[o.effect.preset];
       if (falls && this.inScene(o, run)) more(falls);
     }
-    for (const [re, says] of WEATHER_WORDS) if (re.test(words)) more(says);
+    for (const says of told.says) more(says);
     if (light === 'STORM') more({ wind: 0.8, rain: 0.6 });
     // a hollow, or a calm that is told of, takes the storm away
-    if (/\b(?:calm|still|windless|quiet|silent|shelter\w*)\b/i.test(words)) {
+    if (/\b(?:calm|still|windless|quiet|silent|shelter\w*)\b/i.test(told.rest)) {
       w.wind = Math.min(w.wind, 0.15);
       w.calm = true;
     }
@@ -276,15 +280,3 @@ const WEATHER_EFFECTS: Readonly<Record<string, Partial<Weather>>> = {
   sand: { wind: 0.85 },
   leaves: { wind: 0.35 },
 };
-const WEATHER_WORDS: readonly (readonly [RegExp, Partial<Weather>])[] = [
-  [/\bblizzard\b|\bsnow ?storm\b/i, { snow: 1, wind: 0.9 }],
-  [/\bsand ?storm\b/i, { wind: 0.95 }],
-  [/\b(?<!sand |snow )(?:storm\w*|tempest|hurricane|gale)\b/i, { wind: 0.85, rain: 0.6, thunder: true }],
-  [/\bthunder\w*\b|\blightning\b/i, { thunder: true, rain: 0.6, wind: 0.5 }],
-  [/\b(?:pouring|heavy|lashing|driving|torrential) rain\b|\bdownpour\b/i, { rain: 0.9, wind: 0.4 }],
-  [/\brain(?:s|ing|y|drops?)?\b(?! ?(?:coat|bow|boots))/i, { rain: 0.55 }],
-  [/\bdrizzl\w+\b/i, { rain: 0.2 }],
-  [/\b(?:windy|wind (?:howls|blows|whips|tears|roars|rushes))\b/i, { wind: 0.6 }],
-  [/\b(?:breeze|breezy)\b/i, { wind: 0.25 }],
-  [/\bsnow(?:s|ing|fall|flakes?)\b/i, { snow: 0.5 }],
-];

@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../math/types';
-import type { WorldSettings } from '../doc/types';
+import type { SkyClouds, WorldSettings } from '../doc/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
 import { Rng } from '../generate/random';
@@ -72,6 +72,8 @@ export class Planner {
   readonly parts: SetPart[] = [];
   readonly waters: SetWater[] = [];
   readonly warnings: string[] = [];
+  /** The clouds over the place: part of its sky. */
+  clouds: SkyClouds | null = null;
   private readonly names = new Map<string, number>();
 
   constructor(
@@ -751,7 +753,7 @@ export function daylight(o: {
 
 /** The colour of a sky low over the horizon, so that what fades into the mist fades into the sky. */
 export function skyLow(world: Partial<WorldSettings>): Vec3 {
-  const sky = prepareSky(world);
+  const sky = prepareSky({ ...world, clouds: null });
   const sum: Vec3 = [0, 0, 0];
   const c = [0, 0, 0];
   const n = 9;

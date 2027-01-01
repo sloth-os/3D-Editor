@@ -19,7 +19,8 @@ The files in this folder:
 
 - `script.fountain`: the screenplay, eight scenes.
 - `build.mjs`: the whole film, from the empty project to the finished file.
-- `poster.jpg` and `contact_sheet.jpg`: made by the export.
+- `poster.jpg` and `contact_sheet.jpg`: a frame of the film and one of every shot, as the export
+  makes them (the sheet made smaller here).
 
 The film itself (`small-lights.mp4`) is not kept here: the build writes it.
 
@@ -69,3 +70,20 @@ the [film documentation](../../docs/film.md); what the script says beside them i
 | light, looks                    | Light that is set for every shot from where the scene's light comes from; night in teal and blue-grey, people in yellow and red, gold only for the small lights until the dawn takes it up  | `light_rig.auto`, `look.apply_preset`, `look.set`                           |
 | title, credits                  | The first firefly settles as the dot of the i and dissolves into the lamp of the tower; at the end the picture closes round the last one                                                    | `film.title`, `film.transition`, `film.credits`, `film.subtitles`           |
 | sound, music                    | Steps, waves, rain and thunder follow the picture; the storm runs through two scenes and stops before the first small light. The music box is the voice of the fireflies                    | `sound.design`, `sound.place`, `sound.score`, `sound.mix_settings`          |
+
+## How long it takes
+
+On a machine with four cores and no graphics card:
+
+- The build takes about six minutes, from the empty project to the mixed and checked film.
+- The export of the 3,484 frames at 1280 × 720 in standard quality takes about an hour and a half
+  with four render processes (`RENDER_WORKERS=4`), each of which wants about 1.5 GB of memory. An
+  export that is cut off goes on where it stopped when the server starts again.
+- `small-lights.mp4` is 77 MB: H.264 at 24 frames a second with stereo sound at −16 LUFS, with
+  subtitles beside it.
+
+## What could be better
+
+- When Mira gets up from the stool in shot 2-030, the seat cuts through the coat for a moment.
+- Hair and beards are made of solid locks, which a close-up such as shot 7-020 shows.
+- The hand lamp covers a part of Mira's face for a moment when she lifts it in shot 2-080.

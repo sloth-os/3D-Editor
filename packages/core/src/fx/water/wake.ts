@@ -6,7 +6,10 @@ import { NOISE_TILE, noiseTiles } from '../noise';
  * at both sides a crest runs out at the angle every wake has (about 19.5°), steeper the faster the boat.
  */
 
-/** Where a boat was: place, age in seconds, speed (m/s), and its heading there (unit vector). */
+/**
+ * Where a boat was: place in the water (a stream carries it along), age in seconds, speed (m/s), and its heading
+ * there (unit vector).
+ */
 export interface WakePoint {
   x: number;
   y: number;
@@ -89,6 +92,9 @@ function lay(map: WakeMap, t: WakeTrack): void {
   const lumps = noiseTiles().lumps;
   const P = t.points;
   const done = new Float32Array(map.nx * map.ny).fill(Infinity);
+  // what this boat makes of the water; the wakes of others are already in the map, and stay
+  const height = new Float32Array(done.length);
+  const foam = new Float32Array(done.length);
   for (let i = 0; i + 1 < P.length; i++) {
     const a = P[i];
     const b = P[i + 1];
@@ -135,13 +141,17 @@ function lay(map: WakeMap, t: WakeTrack): void {
         const wide = 0.35 + 0.1 * speed + 0.12 * age;
         const crest = Math.exp(-((off / wide) ** 2)) - 0.45 * Math.exp(-(((off + 1.6 * wide) / wide) ** 2));
         const arms = strong * Math.exp(-age / 5.5) * smooth(0, 0.5, age);
-        map.height[c] = 0.09 * t.width * Math.sqrt(speed) * 0.6 * arms * crest - 0.03 * wash;
-        map.foam[c] = Math.min(1, Math.max(0.9 * wash, 0.55 * arms * Math.max(0, crest) ** 2));
+        height[c] = 0.09 * t.width * Math.sqrt(speed) * 0.6 * arms * crest - 0.03 * wash;
+        foam[c] = Math.min(1, Math.max(0.9 * wash, 0.55 * arms * Math.max(0, crest) ** 2));
       }
+  }
+  for (let c = 0; c < done.length; c++) {
+    map.height[c] += height[c];
+    map.foam[c] = Math.max(map.foam[c], foam[c]);
   }
 }
 
-/** Height and foam of the wakes at a place, into `out`. */
+/** Height and foam of the wakes at a place in the water, into `out`. */
 export function wakeAt(m: WakeMap, x: number, y: number, out: Float64Array): void {
   out[0] = 0;
   out[1] = 0;

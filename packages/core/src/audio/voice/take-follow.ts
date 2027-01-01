@@ -2,7 +2,7 @@ import type { StripData } from '../../doc/film-types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { clearFace, lipsyncStrip } from '../../character/face-actions';
 import { faceEvents } from '../../character/face-curves';
-import { requireCharacter } from '../../character/character';
+import { requireFigure } from '../../character/character';
 import { markActing, outdatedActing } from '../../film/perform';
 import { doneInSpan, sceneSpan } from '../../film/scene-keys';
 import { roleActor } from '../../film/stage-shots';
@@ -141,7 +141,7 @@ export function followingVoice(doc: SceneDoc, l: VoiceLine, change: () => string
   const actor = l.off ? null : roleActor(doc, l.speaker);
   let face = null;
   try {
-    face = actor && requireCharacter(doc, actor).meta;
+    face = actor && requireFigure(doc, actor).meta;
   } catch {
     // (a mannequin has no mouth)
   }

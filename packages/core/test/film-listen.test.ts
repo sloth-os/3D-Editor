@@ -185,6 +185,18 @@ describe('listenFilm', () => {
     expect(quiet.findings.find((f) => f.code === 'sound_loudness')!.message).toMatch(
       /-16 is what it aims at/,
     );
+    // what helps is a call: with it the film is as loud as it should be
+    const { call, fix } = quiet.findings.find((f) => f.code === 'sound_loudness')!;
+    expect(fix).toContain('The ambience');
+    expect(call!.params).toEqual({ ambience: 12 });
+    const soft = film();
+    lay(soft, 'AMBIENCE', tone(12, 0.02), 0);
+    lay(soft, 'MUSIC', tone(12, 0.01, 440), 0);
+    const mend = (await hear(soft)).findings.find((f) => f.code === 'sound_loudness')!.call!;
+    run(soft, mend.operator, mend.params);
+    const mended = await hear(soft);
+    expect(codes(mended)).not.toContain('sound_loudness');
+    expect(Math.abs(mended.buses.AMBIENCE! - mended.buses.MUSIC! - 6.5)).toBeLessThan(0.5);
     const loud = film();
     lay(loud, 'MUSIC', tone(12, 0.05), 0);
     lay(loud, 'EFFECTS', tone(0.02, 0.95), 6);
@@ -192,7 +204,8 @@ describe('listenFilm', () => {
     expect(l.limited_db).toBeGreaterThan(5);
     const pushed = l.findings.find((f) => f.code === 'sound_limited')!;
     expect(pushed.shot).toBe('B'.repeat(16));
-    expect(Math.abs(pushed.frame! - 144)).toBeLessThan(12);
+    expect(Math.abs(pushed.frame! - 144)).toBeLessThan(3);
+    expect(loud.getStrip(pushed.strip!)!.bus).toBe('EFFECTS');
   });
 
   it('listens to a stretch, to single buses, and again without measuring', async () => {

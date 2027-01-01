@@ -14,6 +14,7 @@ export {
 export { solveIk, type IkBone, type IkChain, type IkResult } from './ik';
 export {
   boneEnvelopeWeight,
+  boundBones,
   deformBones,
   denseToSkinWeights,
   envelopeFactor,

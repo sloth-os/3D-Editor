@@ -1,5 +1,6 @@
 import { SOUND_ROOMS, type SoundRoom, type SoundRoomType, type StripData } from '../doc/film-types';
 import { biquad, runBiquad } from './dsp/filters';
+import { dB, loudestOf } from './dsp/level';
 import { reverb, ROOMS, type Room, type RoomName } from './dsp/reverb';
 import { saturate } from './dsp/wave';
 import { SOUND_RATE, soundSamples, type PcmSound } from './pcm';
@@ -131,6 +132,11 @@ export function inSpace(sound: PcmSound, space: SoundSpace, loop = false): PcmSo
   const amount = Math.min(1, Math.max(0, space.room.amount));
   let through = dry;
   if (way.low || way.high) {
+    // a narrow band of a voice is a quieter voice: a receiver is turned up until it is heard as well
+    const louder = (y: Float32Array, x: Float32Array) => {
+      const g = dB(Math.max(0, Math.min(8, loudestOf(x) - loudestOf(y))));
+      for (let i = 0; i < y.length; i++) y[i] *= g;
+    };
     through = dry.map((x) => {
       const y = Float32Array.from(x);
       if (way.low) for (const q of [0.54, 1.31]) runBiquad(y, biquad('high', hz(way.low), q), warm);
@@ -138,6 +144,7 @@ export function inSpace(sound: PcmSound, space: SoundSpace, loop = false): PcmSo
       if (way.drive) {
         const g = 1 / Math.max(0.05, saturate(0.5 * way.drive) * 2);
         for (let i = 0; i < y.length; i++) y[i] = saturate(y[i] * way.drive) * g;
+        louder(y, x);
       }
       return y;
     });

@@ -383,6 +383,16 @@ export function ObjectTab({ s, o }: { s: ProjectSession; o: ObjectData }) {
             />
           </Row>
         )}
+        {(o.behind_clouds || (o.type === 'MESH' && !!s.doc.getWorld().clouds)) && (
+          <Row label="" title="It stands in the sky: the clouds pass before it">
+            <Checkbox
+              value={o.behind_clouds === true}
+              label="Behind Clouds"
+              testId="object-behind-clouds"
+              onChange={(v) => setProp(s, 'objects', o.id, 'behind_clouds', v)}
+            />
+          </Row>
+        )}
       </Panel>
       <Panel title="Viewport Display" defaultOpen={false}>
         {o.type === 'EMPTY' && (

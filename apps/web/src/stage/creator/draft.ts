@@ -4,14 +4,21 @@ import {
   CLOTHES_ITEMS,
   CLOTHES_SLOT,
   mergeCharacterSpec,
+  modelFigures,
+  modelOf,
   randomCharacterSpec,
   readCharacterSpec,
   resolveCharacter,
   type CharacterSpec,
   type ClothesItem,
   type ClothesSlot,
+  type ModelFacts,
+  type ModelFigure,
+  type ObjectData,
   type SceneDoc,
 } from '@3d-editor/core';
+import { figureLook } from '../studio/figures';
+import type { PersonLook } from '../studio/protocol';
 
 /*
  * A person that is being made in the Creator, before it is in the project: its fields, the steps back,
@@ -19,7 +26,10 @@ import {
  */
 
 export interface Draft {
-  /** The character of the scene it changes, or the actor it takes the place of; null: a new one. */
+  /**
+   * The character of the scene it changes, the actor it takes the place of, or the figure from another
+   * program that is looked at; null: a new one.
+   */
   of: string | null;
   spec: CharacterSpec;
   /** The spec the draft began with: what differs is what has been changed. */
@@ -42,31 +52,64 @@ export function draftOf(view: object): Signal<Draft> {
   return d;
 }
 
-export type ActorRow = { id: string; name: string; spec: CharacterSpec | null };
-
-/** The film characters of the scene, and its actors that are mannequins still (`spec` null). */
-export function actorsIn(doc: SceneDoc): ActorRow[] {
-  const out: ActorRow[] = [];
-  for (const o of doc.listObjects()) {
-    if (o.type !== 'ARMATURE') continue;
-    const spec = readCharacterSpec(o.custom_props);
-    if (spec || o.custom_props?.desk_role === 'actor') out.push({ id: o.id, name: o.name, spec });
-  }
-  return out;
+/**
+ * Somebody who acts: a film character by its `spec`, a figure from another program by what is known of its
+ * `model`, a mannequin by neither.
+ */
+export interface ActorRow {
+  id: string;
+  name: string;
+  spec: CharacterSpec | null;
+  model: ModelFacts | null;
 }
 
-/** The actor an object belongs to, by the parents above it. */
-export function actorOf(doc: SceneDoc, id: string | null | undefined): ActorRow | null {
+function rowOf(o: ObjectData): ActorRow | null {
+  if (o.type !== 'ARMATURE') return null;
+  const spec = readCharacterSpec(o.custom_props);
+  const model = spec ? null : modelOf(o);
+  if (!spec && !model && o.custom_props?.desk_role !== 'actor') return null;
+  return { id: o.id, name: o.name, spec, model };
+}
+
+/** Everybody of the scene who acts. */
+export const actorsIn = (doc: SceneDoc): ActorRow[] => doc.listObjects().flatMap((o) => rowOf(o) ?? []);
+
+/** What is found first among an object and those above it. */
+function above<T>(doc: SceneDoc, id: string | null | undefined, find: (o: ObjectData) => T | null): T | null {
   let o = id ? doc.getObject(id) : null;
   for (let i = 0; o && i < 64; i++) {
-    if (o.type === 'ARMATURE') {
-      const spec = readCharacterSpec(o.custom_props);
-      if (spec || o.custom_props?.desk_role === 'actor') return { id: o.id, name: o.name, spec };
-    }
+    const found = find(o);
+    if (found) return found;
     o = o.parent ? doc.getObject(o.parent) : null;
   }
   return null;
 }
+
+/** The actor an object belongs to, by the parents above it. */
+export const actorOf = (doc: SceneDoc, id: string | null | undefined): ActorRow | null =>
+  above(doc, id, rowOf);
+
+/** The figure from another program an object belongs to that is no actor yet. */
+export function figureAt(doc: SceneDoc, id: string | null | undefined): ModelFigure | null {
+  const figures = modelFigures(doc);
+  if (!figures.length) return null;
+  return above(
+    doc,
+    id,
+    (o) =>
+      figures.find(
+        (f) => f.id === o.id || o.modifiers.some((m) => m.type === 'ARMATURE' && m.params.object === f.id),
+      ) ?? null,
+  );
+}
+
+/** What the studio draws an actor by; null for a mannequin. */
+export function lookOf(doc: SceneDoc, a: ActorRow): PersonLook | null {
+  return a.spec ? { spec: a.spec } : a.model ? figureLook(doc, a.id) : null;
+}
+
+/** Whether an actor has a face that does something. */
+export const hasFace = (a: ActorRow): boolean => !!a.spec || !!a.model?.acts.length;
 
 /** A step of the draft that can be taken back; `quiet` while a slider moves. */
 export function stepped(d: Draft, spec: CharacterSpec, quiet = false): Draft {

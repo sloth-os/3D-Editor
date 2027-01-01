@@ -348,8 +348,9 @@ the cloth: hair, grass or a boat of one's own can follow it.
 
 `fx.ocean_add` makes a sea, a lake, a pond or a river that moves. The waves are a sum of many
 running waves, so any frame is worked out at once. They lie down towards a shore, and where they
-break they leave foam. The water is dark where it is deep, light over shallow ground and through
-thin crests; it mirrors the sky and what stands in it.
+break they leave foam, torn into flakes and full of holes. The water is dark where it is deep, light
+over shallow ground and through thin crests; it mirrors the sky, what stands in it and light in the
+air such as the beam of a lighthouse.
 
 | Water    | What it is                                                                 |
 | -------- | -------------------------------------------------------------------------- |
@@ -1001,7 +1002,8 @@ took less than 0.1 s.
 
 Of water, cloth and swarms:
 
-- Waves do not feel what floats on them but for its wake. Rain rings lie on the level of the water,
+- Waves do not feel what floats on them but for its wake. The wakes of several boats add up where
+  they cross, and in a stream they drift with the water. Rain rings lie on the level of the water,
   so in high waves many are hidden by the crests.
 - The bright patterns that waves throw on the ground under water are not drawn: the renderer has no
   light that a pattern shapes.

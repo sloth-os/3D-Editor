@@ -125,8 +125,41 @@ An object with `visible_shadow: false` is seen and lit but throws no shadows its
 ray visibility "Shadow":
 `data.set_property {kind: "objects", target: "Branch", values: {visible_shadow: false}}`, or **Casts
 Shadows** in the Object tab of the browser. Use it for what stands in the light of a face but
-belongs in the picture. The clouds, stars and moons of the sets are made so. It counts for every
-renderer, and for copies when their source or what copies them has it.
+belongs in the picture. The stars and moons of the sets are made so. It counts for every renderer,
+and for copies when their source or what copies them has it.
+
+### Clouds
+
+The procedural sky (`world.sky_set`) has clouds: `world.clouds_set {kind: "TOWERS", amount: 0.5}`.
+Their light is that of its sun and sky, so they glow at dawn, turn dark before a storm and stand
+before the stars at night. Sets bring their own
+([Hours and weather](film-sets.md#hours-and-weather)).
+
+| Kind       | What stands in the sky                                        |
+| ---------- | ------------------------------------------------------------- |
+| `FAIR`     | Small white heaps with flat feet, as on a summer day          |
+| `TOWERS`   | Heaps piled high, with thin streaks above them                |
+| `BANKS`    | Long flat ones in rows, good for dawn and dusk                |
+| `HIGH`     | Thin streaks only, drawn out by the wind                      |
+| `OVERCAST` | A grey lid, closed from `amount` 0.5 on                       |
+| `STORM`    | A dark lid with heavy clouds under it, closed at every amount |
+
+- `amount` says how many there are, `size` how large, `seed` which. The operator answers with the
+  share of the sky they hide (`cover`) and how much of the sun's disc comes through (`sun`).
+- They drift with `speed` (metres a second) towards `heading`: 6 is hardly seen, 30 drives before a
+  storm, 300 and more is a time lapse. Where they stand follows from the time of the scene, so any
+  frame can be drawn by itself.
+- `scene: "3"` gives one scene of the script clouds of its own.
+- They are kilometres away. Nothing flies through them or behind them, the camera's own way does not
+  shift them, and they throw no shadows: how strongly the sun shines on the ground is
+  `sun_intensity` alone, also when a cloud passes before it. For what people walk through there are
+  the effects `fog_bank`, `fog_wisps` and `cloud` ([film-effects.md](film-effects.md)).
+- Something that stands in the sky behind them (a painted moon, stars of your own) has
+  `behind_clouds: true`
+  (`data.set_property {kind: "objects", target: "Moon", values: {behind_clouds: true}}`).
+- The sky of a shot is drawn once and then kept: about a second for its first picture, next to
+  nothing for the others. In the browser a worker draws it, coarse at first: a second or two after a
+  change the sky shows them.
 
 ### Light from a picture of a place
 
@@ -170,6 +203,10 @@ place: a lamp shows below itself in the wet street, a wall rises out of its own 
 sea far out mirrors the sky and not the red door the camera looks at, nor the lamp in the room from
 whose window one sees it. The rougher a material (`roughness`), the softer the mirrored picture;
 from about 0.7 on a surface shows only the colour of the light around it. There is nothing to set.
+
+Glass lets through what stands behind it, tinted by its colour, and mirrors what stands before it.
+It does not bend the picture behind it, and a bottle throws no bright spots on the table: only the
+path tracer bends light.
 
 ### Highlights
 

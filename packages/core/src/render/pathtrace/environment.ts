@@ -2,7 +2,7 @@ import type { Vec3 } from '../../math/types';
 import type { WorldSettings } from '../../doc/types';
 import { reducePanorama, samplePanorama } from '../panorama';
 import type { SampledTexture } from '../raster';
-import { prepareSky, sampleSkyModel, skySun, type SkyModel } from '../sky';
+import { cloudsBefore, prepareSky, sampleSkyModel, skySun, type SkyModel } from '../sky';
 import {
   buildDistribution2D,
   distribution2DPdf,
@@ -294,6 +294,7 @@ export class Environment {
   private readonly uv = new Float64Array(2);
   private readonly dir = new Float64Array(3);
   private readonly rgb = new Float64Array(3);
+  private readonly veil = new Float64Array(4);
 
   constructor(readonly data: EnvironmentData) {
     this.cosR = Math.cos(data.rotation);
@@ -337,6 +338,21 @@ export class Environment {
         this.lookupImage(u, v, e.scale);
       }
     }
+  }
+
+  /** The clouds of a sky before what stands in it: their light into r/g/b; returns how much comes through them. */
+  cloudsBefore(dx: number, dy: number, dz: number): number {
+    const e = this.data;
+    const c = this.veil;
+    if (e.kind !== ENV_SKY) {
+      this.r = this.g = this.b = 0;
+      return 1;
+    }
+    cloudsBefore(e.sky!, dx, dy, dz, 0.001, c);
+    this.r = c[0] * e.scale;
+    this.g = c[1] * e.scale;
+    this.b = c[2] * e.scale;
+    return c[3];
   }
 
   private lookupImage(u: number, v: number, scale: number): void {

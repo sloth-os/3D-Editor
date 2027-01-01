@@ -6,7 +6,6 @@ import {
   listHours,
   listRigs,
   shotScene,
-  type CharacterSpec,
   type RigRecord,
   type SetTimeOfDay,
   type ShotLight,
@@ -18,10 +17,11 @@ import type { ProjectSession } from '../../project/session';
 import { Checkbox, EnumButtons, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { Icon } from '../../ui/icons';
 import type { PanelProps } from '../../ui/panels';
-import { actorOf, actorsIn } from '../creator/draft';
+import { actorOf, actorsIn, lookOf } from '../creator/draft';
 import { placeNow, type ShotPlace } from '../look/shown-shot';
 import { StudioView } from '../studio/StudioPicture';
 import { Dial, HexField, Tile } from '../studio/parts';
+import type { PersonLook } from '../studio/protocol';
 import '../stage.css';
 import '../look/look.css';
 import '../sets/sets.css';
@@ -314,6 +314,7 @@ function Faces({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
   const active = actorOf(s.doc, s.state.$activeId.value);
   const [chosen, choose] = useState<string>('');
   const who = active ?? people.find((p) => p.id === chosen) ?? people[0];
+  const look = (who && lookOf(s.doc, who)) ?? PLAIN;
   const rigs = listRigs(s.doc).filter((r) => burnsIn(r, place));
   const [busy, setBusy] = useState(false);
   return (
@@ -351,7 +352,7 @@ function Faces({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
                   }
                 >
                   <StudioView
-                    wish={{ kind: 'person', spec: who.spec ?? PLAIN, view: 'bust', rig: r.id, turn: 14 }}
+                    wish={{ kind: 'person', ...look, view: 'bust', rig: r.id, turn: 14 }}
                     width={96}
                     height={84}
                     label={r.label}
@@ -392,7 +393,7 @@ function Faces({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
   );
 }
 
-const PLAIN: CharacterSpec = { kind: 'woman' };
+const PLAIN: PersonLook = { spec: { kind: 'woman' } };
 
 const burnsIn = (r: RigRecord, place: ShotPlace): boolean =>
   (!r.info.scenes.length && !r.info.shots.length) ||

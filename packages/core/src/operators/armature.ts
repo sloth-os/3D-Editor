@@ -26,6 +26,7 @@ import { computePose } from '../armature/pose';
 import { humanSkeleton } from '../armature/human-skeleton';
 import { ikSettingsOf } from '../armature/ik';
 import { rollFromZAxis } from '../armature/bone-math';
+import { boundBones } from '../armature/skinning';
 import {
   BONE_CONSTRAINT_LABELS,
   BONE_CONSTRAINT_SCHEMAS,
@@ -581,9 +582,19 @@ export function armatureParentSet(
         pos[v * 3 + 1] = p[1];
         pos[v * 3 + 2] = p[2];
       }
-      if (type === 'ARMATURE_ENVELOPE') weights = computeEnvelopeWeights(pos, weightBones);
+      // a mesh bound in another pose than the rest: the bones as they lay in it
+      const bind = ctx.doc
+        .getObject(id)!
+        .modifiers.find((m) => m.type === 'ARMATURE' && m.params.object === parentId)?.bind;
+      const lying = boundBones(restPose, deform, bind).map((b, i): WeightBone => {
+        if (!b.bindRest) return weightBones[i];
+        const back = multiply4(b.bindRest, invert4(b.rest));
+        const { head, tail } = weightBones[i];
+        return { ...weightBones[i], head: transformPoint3(back, head), tail: transformPoint3(back, tail) };
+      });
+      if (type === 'ARMATURE_ENVELOPE') weights = computeEnvelopeWeights(pos, lying);
       else {
-        const res = computeHeatWeights({ ...mesh, positions: pos }, weightBones);
+        const res = computeHeatWeights({ ...mesh, positions: pos }, lying);
         weights = res.weights;
         for (const w of res.warnings) warnings.push(`'${o.name}': ${w}`);
       }

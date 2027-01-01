@@ -45,6 +45,13 @@
   flex: 1 1 40%;
   min-width: 0;
 }
+.creator-rows {
+  padding: 2px 8px 8px 0;
+}
+.creator-can {
+  color: var(--text-dim);
+  line-height: 1.4;
+}
 .creator-give {
   flex-wrap: wrap;
   padding: 0 8px 8px;

@@ -108,6 +108,8 @@ fits says so.
 
 A film is seldom finished in one program. Three things carry it on: the cut
 ([film.export_text](film-editing.md#files-for-other-programs)), a master, and the layers of shots.
+It is a way out only: the edit takes still pictures and sounds, but no moving ones, so a shot that
+was composited elsewhere is put into the film there, with the cut and the master.
 
 ### A master
 
@@ -155,6 +157,10 @@ does not fit goes on in `layers-<shot>.2.zip`.
   open shutter, and fit `SHARP`. Composite with that, then blur the result by `MOTION` and `DEPTH`.
   In a film without motion blur, and in drafts, `MOTION` still counts the way of a shutter open for
   half a frame, or for `motion_blur_shutter` of the render settings.
+- **Edges and the sky.** Where a pixel shows two things, depth, normals and motion are those of the
+  nearer one, never a mean. `A` is 1 wherever the picture shows the world behind the scene. The
+  matte of the sky, with soft edges, is what the mattes leave: 1 minus the sum of
+  `CryptoObject00.g`, `CryptoObject00.a`, `CryptoObject01.g` and `CryptoObject01.a`.
 - **Glass and air.** A pane counts in depth, normals and mattes from half its opacity up. Sprites
   (rain, sparks, fireflies), mist and beams of light are in the light only.
 - **Numbers.** The first frame of a shot is 1001 as in other studios, `2-080.1001.exr`, also when
@@ -177,6 +183,10 @@ takes it from there:
 
 - new titles, subtitles, sounds, transitions, fades, another order of the shots: no shot is drawn;
 - a change in a shot: that shot is drawn;
+- a change of a look, be it only the exposure: every shot that has this look is drawn again, for the
+  finished picture is what is kept. (The Look panel of the browser shows a change at once: it keeps
+  the light of the one picture it shows.) So settle the grade on a few frames before the long
+  export;
 - a frame that shows what another one shows, such as a held pose: it is drawn once;
 - an export that stopped with its server goes on with what it had drawn.
 
@@ -192,6 +202,7 @@ shot.
 | What            | How                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------- |
 | Where           | `<DATA_DIR>/film-cache/<project>`, one file per picture; it can be deleted at any time                         |
+| Sounds          | In `sounds` beside them, those made for the mix: 48 kHz, 4 bytes a sample; they count as pictures do           |
 | How much        | `FILM_CACHE_MB` (20480) for all projects; those used longest ago are deleted first, never during a film export |
 | Deleted project | Its pictures go within a quarter of an hour, or once no film is exported any more                              |
 | Off             | `FILM_CACHE_MB=0`                                                                                              |

@@ -713,7 +713,7 @@ function plan(b: SetBasics, p: Params): SetPlan {
     wood: 'far',
     mesh: [150, 9],
   });
-  clouds(pl, { amount: p.clouds, distance: b.size * 4.1, arc: [towards, 1.9], salt: 63 });
+  clouds(pl, { amount: p.clouds });
 
   // ------------------------------------------------------------ grass and flowers
   const rocky = (x: number, y: number): number =>

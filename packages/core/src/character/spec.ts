@@ -627,7 +627,10 @@ export function readCharacterSpec(
   const text = props?.[FILM_CHARACTER_PROP];
   if (typeof text !== 'string') return null;
   try {
-    const r = characterSpecSchema.safeParse(JSON.parse(text));
+    const made = JSON.parse(text) as unknown;
+    // (a figure from another program has measures of its own there: model-record.ts)
+    if (made && typeof made === 'object' && 'model' in made) return null;
+    const r = characterSpecSchema.safeParse(made);
     return r.success ? r.data : null;
   } catch {
     return null;

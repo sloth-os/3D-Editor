@@ -244,6 +244,12 @@ export function renameBones(doc: SceneDoc, armatureId: string, names: ReadonlyMa
         patch.parent_bone = names.get(o.parent_bone!)!;
       const cs = renameInConstraints(o.constraints, users, names);
       if (cs) patch.constraints = cs;
+      if (o.modifiers.some((m) => m.bind && users.has(String(m.params.object))))
+        patch.modifiers = o.modifiers.map((m) =>
+          m.bind && users.has(String(m.params.object))
+            ? { ...m, bind: Object.fromEntries(Object.entries(m.bind).map(([b, x]) => [now(b), x])) }
+            : m,
+        );
       if (o.type === 'ARMATURE' && o.pose?.bones) {
         let changed = false;
         const bones = Object.entries(o.pose.bones).map(([k, pb]): [string, PoseBone] => {

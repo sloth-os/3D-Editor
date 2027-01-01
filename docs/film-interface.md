@@ -120,7 +120,7 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 
 | Files                                | Become                                             | Largest | Operator                |
 | ------------------------------------ | -------------------------------------------------- | ------- | ----------------------- |
-| .glb .gltf .obj .stl .ply            | objects of the scene                               |         | `import_scene.gltf` …   |
+| .glb .gltf .vrm .fbx .obj .stl .ply  | objects of the scene, figures with their skeletons |         | `import_scene.gltf` …   |
 | .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit       | 32 MB   | `texture.image_import`  |
 | .hdr .exr                            | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
 | .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                            | 48 MB   | `sound.import`          |
@@ -129,6 +129,9 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 | .srt .vtt                            | the film's subtitles, in place of those before     | 4 MB    | `film.subtitles`        |
 | .cube                                | a look-up table for the look                       | 12 MB   | `look.lut_import`       |
 
+- A figure with a skeleton keeps it, its blend shapes and its clips; the Creator makes an actor of
+  it ([figures from other programs](#figures-from-other-programs)). An FBX file with motion and no
+  mesh becomes a clip.
 - On the edit timeline a sound or a picture lands at the frame under the pointer; the file and its
   strip are one step of the undo. Pictures stand three seconds.
 - PNG and upright JPEG files are kept as they are. Other pictures, and photographs that were taken
@@ -573,6 +576,26 @@ dragged; under it are the whole figure, the bust or the face, and an expression 
 and place stay. **Play** puts a film character in the place of a mannequin of the Director
 (`character.dress`), which keeps its blocking. **As a new one** begins another character from it.
 
+### Figures from other programs
+
+A figure that was modelled and rigged elsewhere and brought in as a file (glTF, VRM, FBX) stands
+under **Whom** as "not an actor yet". Choose it there or in the scene:
+
+| Row             | What it is for                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| Name            | What the script and the shots call it                                                       |
+| Kind            | Whose postures it has; **By its height** decides between grown-up, child and toddler        |
+| Height          | In metres; it begins with the height the figure came with                                   |
+| Plays           | **Somebody new**, or an actor of the scene, whose keys, walks and shots it takes over       |
+| Stands          | Where somebody new stands: where it is, a free mark of the set, or the 3D cursor            |
+| Bones not found | Only when their names say nothing: which of its bones is the hips, the left thigh and so on |
+
+**Make it an actor** gives it the film's skeleton (`character.from_model`; [what that
+does](film-characters.md#characters-from-other-programs)). From then on it walks, acts and talks
+like everybody else. The Creator shows it with what its face can do and what it lacks. How it looks
+is changed on its materials and meshes; **Play it by one of the film's own** opens the tiles and
+dials for somebody else in its place.
+
 ## The face
 
 The **Face** panel (Character, Animation) shows the face of the selected character at the current
@@ -589,6 +612,9 @@ frame.
   lips to a line of the sound.
 - **Every control** has a slider, by the part of the face.
 - **What it does** lists the events on this face. A click goes to one, the cross takes it out.
+
+A figure from another program shows its own face, and only the rings, the sliders and the
+expressions its blend shapes and bones can do. One without any is not in the list.
 
 ## Building a set
 
@@ -678,6 +704,11 @@ The panel **Light** of the Lighting workspace, for the film, the scene or the sh
 
 What these panels do needs no form of the last operation: it is changed in the panel itself.
 
+The sky of the project itself is in the World tab of the Properties, with the environment **Sky**:
+its colours and its sun, and under **Clouds** their kind, amount, size and seed, and the wind that
+carries them ([Clouds](film-look.md#clouds)). Every change is seen in Rendered shading; clouds take
+a second or two to draw and come coarse at first.
+
 ## Flying through the scene
 
 Shift and the key under Escape over the viewport, or **View › Fly**. The view is carried like a
@@ -712,13 +743,14 @@ look-up table, computed with the same numbers. Lamps that light one figure alone
 there, a scene and a shot show their own hour and lamps, and sea, wind and effects move as in the
 film. What stays different:
 
-| In the film                                 | In the viewport                                         |
-| ------------------------------------------- | ------------------------------------------------------- |
-| Soft shadows and light that is thrown back  | Shadow maps, and an even light from the sky             |
-| Mirrors and water show what is round them   | They show the sky, and what lies behind glass and water |
-| Depth of field, motion blur                 | Sharp                                                   |
-| Lens fringes and bending, sharpening, grain | Left out                                                |
-| Ink lines and the grain of a painted look   | Left out                                                |
+| In the film                                      | In the viewport                                         |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| Soft shadows and light that is thrown back       | Shadow maps, and an even light from the sky             |
+| Mirrors and water show what is round them        | They show the sky, and what lies behind glass and water |
+| Stars and moons of a set stand behind the clouds | They stand before them                                  |
+| Depth of field, motion blur                      | Sharp                                                   |
+| Lens fringes and bending, sharpening, grain      | Left out                                                |
+| Ink lines and the grain of a painted look        | Left out                                                |
 
 The preview of the film (**The film** in the viewport's bar, and the picture of the Look panel) is
 drawn by the film's renderer and has all of it.

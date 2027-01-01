@@ -165,11 +165,20 @@ export class ItemLibrary {
       saved_at: now,
       revision: (was?.revision ?? 0) + 1,
     });
-    await this.fs.mkdirp(joinPath(this.dir, item.id));
-    await this.fs.write(this.path(item.id, FILE), bytes, { contentType: PROJECT_FILE_MIME });
-    if (picture) await this.fs.write(this.path(item.id, PICTURE), picture, { contentType: 'image/png' });
-    // the card last: what has no card is no item
-    await this.writeCard(item);
+    const folder = joinPath(this.dir, item.id);
+    try {
+      await this.fs.mkdirp(folder);
+      await this.fs.write(this.path(item.id, FILE), bytes, { contentType: PROJECT_FILE_MIME });
+      if (picture) await this.fs.write(this.path(item.id, PICTURE), picture, { contentType: 'image/png' });
+      // the card last: what has no card is no item
+      await this.writeCard(item);
+    } catch (err) {
+      // a new item that did not get its card would take room that nobody sees
+      if (!was)
+        for (const path of [this.path(item.id, FILE), this.path(item.id, PICTURE), folder])
+          await this.fs.remove(path).catch(() => undefined);
+      throw notKept(err, bytes.length);
+    }
     return item;
   }
 
@@ -203,6 +212,25 @@ export class ItemLibrary {
     await this.fs.remove(joinPath(this.dir, id));
     return item;
   }
+}
+
+/** Why the place the library lies in did not take a file, where it is known. */
+function notKept(err: unknown, bytes: number): unknown {
+  const { name, status } = (err ?? {}) as { name?: string; status?: number };
+  const mb = (bytes / 1e6).toFixed(1);
+  if (name === 'QuotaExceededError')
+    return new OperatorError(
+      `This browser has no room for it (${mb} MB): throw items away, or keep the library on a server`,
+      'POLL_FAILED',
+    );
+  if (status === 507 || status === 413)
+    return new OperatorError(
+      `The server does not take a file of ${mb} MB: ${status === 507 ? 'it has no room left' : 'it is too large for it'}`,
+      'POLL_FAILED',
+    );
+  if (status === 423)
+    return new OperatorError('Somebody else is writing to this item: try again in a moment', 'POLL_FAILED');
+  return err;
 }
 
 /** Tags as they are kept: single words or short names, small letters, each once. */

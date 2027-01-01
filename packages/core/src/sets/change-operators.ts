@@ -3,6 +3,7 @@ import type { Vec2, Vec3 } from '../math/types';
 import { invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
+import { CLOUD_KINDS } from '../doc/types';
 import { WIND_PROP, WIND_YAW_PROP } from '../instancing/sway';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -544,6 +545,12 @@ const skySchema = z.object({
   sun_elevation: z.number().min(1).max(89).optional().describe('How high it stands (degrees)'),
   mist: z.number().min(0).max(1).default(0.1).describe('0 clear air … 1 thick fog'),
   clouds: z.number().min(0).max(1).default(0.4).describe('How many clouds'),
+  cloud_kind: z
+    .enum(CLOUD_KINDS)
+    .optional()
+    .describe(
+      'FAIR: small white heaps; TOWERS: high ones; BANKS: long flat ones; HIGH: thin streaks; OVERCAST: a grey lid; STORM: dark and heavy. Default: what suits the light',
+    ),
   stars: z.number().min(0).max(1).optional().describe('How many stars; default: some by night'),
   moon: z.boolean().optional().describe('A moon in the sky; default: by night'),
   aurora: z.number().min(0).max(1).default(0).describe('Northern lights'),

@@ -227,6 +227,40 @@ describe('discs of light', () => {
   });
 });
 
+describe('something that rushes past a fire', () => {
+  it('leaves no line in the flames where its edge is', () => {
+    const [w, h] = [96, 24];
+    const n = w * h;
+    const base: BlurPicture = {
+      film: new Float32Array(n * 4),
+      depth: new Float32Array(n).fill(8),
+      motion: new Float32Array(n * 4),
+    };
+    const air: BlurPicture = {
+      film: new Float32Array(n * 4),
+      depth: new Float32Array(n).fill(Infinity),
+      motion: null,
+    };
+    for (let i = 0; i < n; i++) {
+      const x = i % w;
+      const dark = x >= 40 && x < 70;
+      base.film.set(dark ? [0.1, 0.1, 0.1, 1] : [0.5, 0.5, 0.5, 1], i * 4);
+      if (dark) {
+        base.depth[i] = 3;
+        base.motion!.set([-10, 0, 10, 0], i * 4);
+      }
+      // the flames lie behind it; of its first column half is free, where they are thinner and redder
+      if (dark && x > 40) continue;
+      air.film.set(x === 40 ? [1.4, 0.3, 0, 0.7] : [3, 2, 0.3, 1], i * 4);
+      air.depth[i] = 5;
+    }
+    blurFilm(base, air, w, h, null);
+    const green = (x: number) => base.film[(12 * w + x) * 4 + 1];
+    for (let x = 33; x < 46; x++) expect(green(x)).toBeLessThan(green(x - 1) + 0.01);
+    expect(Math.abs(green(40) - (green(39) + green(41)) / 2)).toBeLessThan(0.03);
+  });
+});
+
 describe('focus', () => {
   it('follows a keyed distance: the cube is sharp when it is reached and soft before', () => {
     const { doc, entry, shot, camera } = scene([[1, 0]]);

@@ -5,10 +5,8 @@ import { requireActor } from '../desk/characters/rig';
 import { isActor } from '../desk/characters';
 import type { PoseBone, SceneDoc } from '../doc';
 import type { Vec3 } from '../math';
-import { bodyShape } from './shape';
-import { requireCharacter } from './character';
+import { requireFigure } from './character';
 import { HAND_SHAPE_NAMES, handRotations } from './hand-shape';
-import { resolveCharacter } from './spec';
 
 /** A pose a figure knows by itself, for a pose library. */
 export interface KnownPose {
@@ -44,7 +42,7 @@ export function knownPoses(doc: SceneDoc, object: string): KnownPose[] {
     ),
   }));
   if (!meta.film) return out;
-  const sk = bodyShape(resolveCharacter(requireCharacter(doc, meta.id).spec)).skeleton;
+  const sk = requireFigure(doc, meta.id).shape.skeleton;
   for (const name of HAND_SHAPE_NAMES) {
     const turned = { ...handRotations(sk, 'L', name), ...handRotations(sk, 'R', name) };
     out.push({

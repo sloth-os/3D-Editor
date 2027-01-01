@@ -2,7 +2,7 @@ export { DESIGN_PARTS, type DesignPart, type SoundCue, type SoundSource } from '
 export { footfalls, bodyMoves, type Footfall, type FeetInput, type Sole } from './feet';
 export { distanceDb, distanceLowpass } from './hear';
 export { impactsOf, type Impact } from './impacts';
-export { saidSounds } from './script';
+export { saidSounds } from './said';
 export { bedOf, placeNamed, type Bed, type BedLayer, type Place, type Spots } from './beds';
 export { surfaceNamed, materialNamed, type ThingMaterial } from './words';
 export { PictureReader } from './reader';

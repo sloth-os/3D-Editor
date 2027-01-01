@@ -9,7 +9,7 @@ import { roundSides, softBends } from '../src/sets/shape';
 import { writeSet } from '../src/sets/write';
 import { SceneDoc } from '../src/doc/scene-doc';
 import type { WorldSettings } from '../src/doc/types';
-import { sunDirection } from '../src/render/sky';
+import { cloudsBefore, prepareSky, sunDirection } from '../src/render/sky';
 import type { SetPlan } from '../src/sets/types';
 import { ALL_VARIANTS, floating, unsupported, inViews, onMarks, onWays } from './sets-helpers';
 
@@ -225,20 +225,30 @@ describe('a low sun', () => {
 });
 
 describe('a storm', () => {
-  it('fills the sky with clouds, one of them before the sun; none where none are wanted', () => {
-    const plan = (light: string, clouds = 0.4) =>
-      planSet({ kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', params: { light, clouds } });
-    const cloudsOf = (p: SetPlan) => p.pieces.filter((q) => q.model === 'cloud');
-    const storm = plan('STORM');
-    expect(cloudsOf(storm).length).toBeGreaterThan(2 * cloudsOf(plan('DAY')).length);
-    for (const p of [storm, plan('OVERCAST')]) {
-      const sun = sunDirection(p.world as WorldSettings);
-      const { at } = cloudsOf(p).at(-1)!;
-      const off = Math.acos((at[0] * sun[0] + at[1] * sun[1] + at[2] * sun[2]) / Math.hypot(...at));
-      expect(off).toBeLessThan(0.1);
+  it('closes the sky before the sun; by day there are gaps, and no clouds where none are wanted', () => {
+    const world = (light: string, clouds = 0.4) =>
+      planSet({ kind: 'COAST', variant: 'LIGHTHOUSE_ISLAND', params: { light, clouds } })
+        .world as WorldSettings;
+    /** The share of the sun that comes through the clouds. */
+    const sunOf = (w: WorldSettings) => {
+      const c = new Float64Array(4);
+      const sun = sunDirection(w);
+      cloudsBefore(prepareSky(w), sun[0], sun[1], sun[2], 0.006, c);
+      return c[3];
+    };
+    for (const light of ['STORM', 'OVERCAST']) {
+      const w = world(light);
+      expect(w.clouds!.kind).toBe(light);
+      expect(sunOf(w), light).toBeLessThan(0.1);
+      // they move with the wind, in a storm faster
+      expect(w.clouds!.speed).toBe(light === 'STORM' ? 28 : 6);
     }
+    expect(['FAIR', 'TOWERS', 'BANKS', 'HIGH']).toContain(world('DAY').clouds!.kind);
+    expect(world('DAY').clouds!.amount).toBeCloseTo(0.4);
     const none = planSet({ kind: 'DESERT', params: { light: 'STORM', clouds: 0 } });
-    expect(cloudsOf(none)).toEqual([]);
+    expect(none.world.clouds ?? null).toBe(null);
+    // no set builds clouds of pieces
+    expect(none.pieces.filter((q) => q.model === 'cloud')).toEqual([]);
   });
 });
 

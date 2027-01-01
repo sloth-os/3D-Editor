@@ -1,4 +1,4 @@
-import type { Vec2, Vec3, Vec4 } from '../math/types';
+import type { Mat4, Vec2, Vec3, Vec4 } from '../math/types';
 import type {
   ActionData,
   FilmSettings,
@@ -41,6 +41,12 @@ export interface ModifierData {
   show_expanded: boolean;
   /** Type-specific parameters (validated by the modifier's schema). */
   params: Record<string, unknown>;
+  /**
+   * Of an Armature modifier whose mesh is stored as it was bound, in another pose than the bones' rest: for a bone
+   * the rigid transform (column-major, armature space) that takes what it holds from there to the rest. A bone that
+   * is not listed goes with the one above it.
+   */
+  bind?: Record<string, Mat4>;
 }
 
 export interface ObjectData {
@@ -96,6 +102,8 @@ export interface ObjectData {
    * sky. Absent: on.
    */
   visible_shadow?: boolean;
+  /** On: it stands in the sky itself, as stars and a moon do, and the clouds of the sky pass before it. Absent: off. */
+  behind_clouds?: boolean;
   /** Force field that this object exerts on particles, cloth and hair (physics/fields.ts); absent: none. */
   force_field?: ForceFieldData | null;
   /** The water it floats on, which moves it up and down (fx/water/float.ts); absent: it stands still. */
@@ -640,6 +648,26 @@ export interface WorldSettings {
    */
   mist_height?: number;
   mist_base?: number;
+  /** Clouds in the procedural sky. Absent: a clear one. */
+  clouds?: SkyClouds | null;
+}
+
+export const CLOUD_KINDS = ['FAIR', 'TOWERS', 'BANKS', 'HIGH', 'OVERCAST', 'STORM'] as const;
+export type CloudKind = (typeof CLOUD_KINDS)[number];
+
+/** The clouds of a sky (render/clouds): the same numbers give the same sky everywhere. */
+export interface SkyClouds {
+  kind: CloudKind;
+  /** How much of the sky they cover, 0..1. */
+  amount: number;
+  seed: number;
+  /** How large they are, 1 as their kind is. */
+  size?: number;
+  /** The wind they drift with: metres a second, and where it blows to (radians about Z from +X). */
+  speed?: number;
+  heading?: number;
+  /** Seconds they have drifted; set when a frame is drawn. */
+  time?: number;
 }
 
 export interface SceneSettings {

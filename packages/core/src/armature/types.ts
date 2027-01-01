@@ -25,6 +25,8 @@ export interface PoseBoneMatrix {
   /** Rest head/tail positions (armature space; a connected bone's head is its parent's tail). */
   restHead?: Vec3;
   restTail?: Vec3;
+  /** Where the bone was when the mesh was bound to it, when that is not its rest (`boundBones`). */
+  bindRest?: Mat4;
   /** Whether the bone deforms meshes (BoneData.use_deform). */
   deform?: boolean;
   /** Envelope settings (used by envelope skinning and envelope weights). */

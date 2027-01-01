@@ -15,6 +15,8 @@ export interface SceneInstances {
    * they pass it as if it were not there (it throws no shadows).
    */
   filtered: Uint8Array;
+  /** 1 for what stands in the sky itself: its clouds pass before it. */
+  behindClouds?: Uint8Array;
 }
 
 /** Relative safety margin making slab tests conservative (2γ₃ for doubles). */

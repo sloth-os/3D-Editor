@@ -11,7 +11,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { fpsRational } from '../export/timing';
 import { filmShotAt, filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
 import { LIMIT_AFTER, LIMIT_BEFORE, LIMIT_CELL, limitGains } from './dsp/limit';
-import { findSoundGenerator, renderRecipe } from './generators';
+import { findSoundGenerator, readSoundParams, recipeKey, renderRecipe } from './generators';
 import {
   dbToGain,
   gainToDb,
@@ -21,6 +21,7 @@ import {
   truePeakOf,
   type LoudnessReport,
 } from './loudness';
+import { loudestOf } from './dsp/level';
 import { atMostStereo, SOUND_RATE, soundSamples, type PcmSound } from './pcm';
 import { readAt } from './resample';
 import { inSpace, spaceKey, spaceOf, tailSeconds, type SoundSpace } from './space';
@@ -69,6 +70,13 @@ export const DUCK_SHARE: Readonly<Record<SoundBus, number>> = {
   AMBIENCE: 0.5,
 };
 
+/** A line quieter than this in its loudest 0.4 s (LUFS) has the others go further down, by what it lacks. */
+const SPOKEN_ALOUD = -18;
+/** … but by no more than this (dB). */
+const MOST_DEEPER_DB = 9;
+/** One as quiet as this (LUFS) is no line but a silence. */
+const SPOKEN_NOT = -50;
+
 /** Reads a compressed sound file: the browser's or the server's work. */
 export type SoundDecoder = (bytes: Uint8Array, mime: string) => Promise<PcmSound>;
 
@@ -81,6 +89,11 @@ export interface FilmMixerOptions {
   without?: readonly string[];
   /** Makes the sound of a recipe (default: renderRecipe): a host that keeps made sounds gives one it has. */
   render?: (recipe: SoundRecipe) => PcmSound;
+  /**
+   * Keeps what recipes make, dry and in their rooms, beyond this mixer: gives the sound of `key` if it has it,
+   * else the one `make` makes. Equal keys are equal samples, in this version of the generators.
+   */
+  keep?: (key: string, make: () => PcmSound) => PcmSound;
 }
 
 /** What measuring a film found: another mixer of the same document can go on with it. */
@@ -168,9 +181,11 @@ export class FilmMixer {
   private readonly sounds = new Map<string, { data: SoundData; bytes: Uint8Array | null }>();
   private readonly files = new Map<string, PcmSound>();
   private readonly sources = new Map<string, PcmSound>();
+  /** Whether a sound was made since the last pause: that can take seconds. */
+  private busy = false;
   private voices: Voice[] = [];
-  /** Stretches of the film in which somebody speaks: [first sample, last sample]. */
-  private spoken: [number, number][] = [];
+  /** Stretches of the film in which somebody speaks: [first sample, last sample, dB it is too quiet by]. */
+  private spoken: [number, number, number][] = [];
   private readonly chunks = new Map<number, Chunk>();
   private readonly wanted: ReadonlySet<SoundBus>;
   /** The limiter's level at the start of every cell. */
@@ -279,9 +294,18 @@ export class FilmMixer {
     const key = sourceKey(data, space, loop);
     let s = this.sources.get(key);
     if (!s) {
-      if (space) s = inSpace(this.source(data), space, loop);
-      else s = (this.opts.render ?? renderRecipe)(data.recipe!);
+      const { recipe } = data;
+      const make = () =>
+        space ? inSpace(this.source(data), space, loop) : (this.opts.render ?? renderRecipe)(recipe!);
+      s =
+        recipe && this.opts.keep
+          ? this.opts.keep(
+              `${recipeKey(recipe)}${space ? ` ${spaceKey(space)}` : ''}${loop ? ' loop' : ''}`,
+              make,
+            )
+          : make();
       this.sources.set(key, s);
+      this.busy = true;
     }
     return s;
   }
@@ -332,12 +356,14 @@ export class FilmMixer {
     }
     this.spoken.sort((a, b) => a[0] - b[0]);
     // the music does not come up between two words
-    const joined: [number, number][] = [];
+    const joined: [number, number, number][] = [];
     const gap = (DUCK_TIMES.down + DUCK_TIMES.hold + DUCK_TIMES.up * 0.7) * SOUND_RATE;
-    for (const [a, b] of this.spoken) {
+    for (const [a, b, quiet] of this.spoken) {
       const last = joined[joined.length - 1];
-      if (last && a - last[1] < gap) last[1] = Math.max(last[1], b);
-      else joined.push([a, b]);
+      if (last && a - last[1] < gap) {
+        last[1] = Math.max(last[1], b);
+        last[2] = Math.max(last[2], quiet);
+      } else joined.push([a, b, quiet]);
     }
     this.spoken = joined;
   }
@@ -349,20 +375,35 @@ export class FilmMixer {
   }
 
   /** When a line is heard in the film: by its words, else by where the sound is loud. */
-  private wordsOf(v: Voice): [number, number][] {
+  private wordsOf(v: Voice): [number, number, number][] {
     const words = v.sound.speech?.words ?? [];
     const rate = this.files.get(v.sound.id)?.rate ?? SOUND_RATE;
     const place = (seconds: number) => v.from + (seconds * rate - v.begin) / v.step;
+    const level = v.strip.gain_db + this.levelOf(v.sound);
+    const quiet = level > SPOKEN_NOT ? Math.max(0, Math.min(MOST_DEEPER_DB, SPOKEN_ALOUD - level)) : 0;
     const spans = words.length
       ? words.map((w) => [w.start, w.end] as const)
       : loudSpans(this.source(v.sound));
     return spans
-      .map(([a, b]): [number, number] => [Math.max(v.from, place(a)), Math.min(v.to, place(b))])
+      .map(([a, b]): [number, number, number] => [
+        Math.max(v.from, place(a)),
+        Math.min(v.to, place(b)),
+        quiet,
+      ])
       .filter(([a, b]) => b > a);
   }
 
-  /** How far music goes down at a film sample, 0 (not at all) … 1. */
-  private duckAt(sample: number): number {
+  /** How loud a line is at its loudest (LUFS). */
+  private levelOf(sound: SoundData): number {
+    const g = sound.recipe && findSoundGenerator(sound.recipe.generator);
+    if (g) return g.level(readSoundParams(g, sound.recipe!.params));
+    return loudestOf(this.source(sound).channels[0]);
+  }
+
+  /** How many dB a bus goes down at a film sample, for all that is said. */
+  private duckAt(bus: SoundBus, sample: number): number {
+    const share = DUCK_SHARE[bus];
+    const usual = this.mix.duck_db * share;
     const list = this.spoken;
     let lo = 0;
     let hi = list.length;
@@ -376,11 +417,11 @@ export class FilmMixer {
     let most = 0;
     const ease = (x: number) => x * x * (3 - 2 * x);
     for (let i = lo; i < list.length && i < lo + 2; i++) {
-      const [a, b] = list[i];
+      const [a, b, quiet] = list[i];
       const before = (sample - (a - DUCK_TIMES.down * SOUND_RATE)) / (DUCK_TIMES.down * SOUND_RATE);
       const after = (b + back - sample) / (DUCK_TIMES.up * SOUND_RATE);
       const v = Math.min(1, before, after);
-      if (v > 0) most = Math.max(most, ease(v));
+      if (v > 0) most = Math.max(most, ease(v) * (usual + quiet * Math.sqrt(share)));
     }
     return most;
   }
@@ -396,9 +437,8 @@ export class FilmMixer {
     if (v.fadeOut > 0 && left < v.fadeOut) g *= Math.sin((Math.PI / 2) * Math.max(0, left / v.fadeOut));
     if (v.openCut && t < EDGE) g *= Math.max(0, t / EDGE);
     if (v.endCut && left < EDGE) g *= Math.max(0, left / EDGE);
-    const share = DUCK_SHARE[v.strip.bus];
-    if (share && this.mix.duck_db > 0 && this.spoken.length)
-      g *= dbToGain(-this.mix.duck_db * share * this.duckAt(sample));
+    if (DUCK_SHARE[v.strip.bus] && this.mix.duck_db > 0 && this.spoken.length)
+      g *= dbToGain(-this.duckAt(v.strip.bus, sample));
     return g;
   }
 
@@ -512,7 +552,8 @@ export class FilmMixer {
         sides.map((x) => x.subarray(PEAK_HISTORY)),
         Math.min(CHUNK, this.length - k * CHUNK),
       );
-      if (k % 64 === 63) {
+      if (k % 64 === 63 || this.busy) {
+        this.busy = false;
         opts.onProgress?.(k / count);
         await opts.pause?.();
       }
