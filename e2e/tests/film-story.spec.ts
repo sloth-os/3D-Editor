@@ -137,8 +137,17 @@ test.describe('on a wide screen', () => {
     await page.mouse.up();
     await page.getByTestId('note-text').fill('She should look up here');
     await page.getByTestId('note-send').click();
-    await expect(page.getByTestId('note')).toHaveCount(1);
+    const note = page.getByTestId('note');
+    await expect(note).toHaveCount(1);
     await expect(page.getByTestId('note-lines')).toBeVisible();
+    // somebody does it and says so; now it waits for a look
+    await page.getByTestId('note-go').click();
+    await page.getByTestId('note-answer').fill('She looks up at the kite');
+    await page.getByTestId('note-done').click();
+    await expect(note).toHaveAttribute('data-state', 'DONE');
+    await expect(page.getByTestId('note-said')).toContainText('She looks up at the kite');
+    await page.getByTestId('notes-shown').selectOption({ label: 'Done, to look at (1)' });
+    await expect(note).toHaveCount(1);
 
     await page
       .getByTestId('review-tab')
@@ -220,8 +229,13 @@ test.describe('on a phone', () => {
     await page.getByTestId('film-play').tap();
     await page.getByTestId('bottom-tab-review').click();
     await page.getByTestId('note-text').fill('Longer');
+    await page.getByTestId('note-for').fill('edit');
     await page.getByTestId('note-send').tap();
-    await expect(page.getByTestId('note')).toContainText('Longer');
+    await expect(page.getByTestId('note')).toContainText('for edit');
+    await page.getByTestId('note-go').tap();
+    await page.getByTestId('note-answer').fill('By how much?');
+    await page.getByTestId('note-say').tap();
+    await expect(page.getByTestId('note-said')).toContainText('By how much?');
     expect(await overflow(page)).toBe(0);
 
     await page.getByTestId('review-tab-CHECKS').tap();

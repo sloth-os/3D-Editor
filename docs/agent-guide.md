@@ -851,9 +851,12 @@ already. It lists the library, and with `project` what another project offers.
 A director writes notes on frames of the film and draws on the picture. `film_overview` lists the
 open ones under the table of the shots, and `film_frames {notes: true}` shows each on its frame,
 with the lines drawn for it and its number. Go through them one by one: change what the note is
-about, look at the same frames again, and only then settle it with
-`film.note_set {shot, note, resolved: true}`, `note` being its id. When you cannot do what a note
-asks for, leave it open and say so in a note of your own.
+about, look at the same frames again, and then say what you did with
+`film.note_answer {shot, note, text, author, done: true}`, `note` being its id. Settling it
+(`film.note_set {shot, note, resolved: true}`) is for the director, who looks at what is done
+(`film_frames {notes: "DONE"}`) and may ask for more. When you do not understand a note, or cannot
+do what it asks for, answer it without `done` and go on with the next. A note `for` somebody else is
+theirs.
 
 A shot the director has approved (`film.approve`) stays as it is. An operator that would change it
 refuses and says who approved it: work on something else, or ask; do not take an approval back that

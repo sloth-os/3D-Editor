@@ -34,6 +34,19 @@ export function filmNotes(film: FilmTimeline): FilmNote[] {
   return out;
 }
 
+/** How far a note is: to do, done and waiting for a look of whoever decides, or settled. */
+export type NoteState = 'TO_DO' | 'DONE' | 'SETTLED';
+
+export const noteState = (n: Pick<ReviewNote, 'resolved' | 'done'>): NoteState =>
+  n.resolved ? 'SETTLED' : n.done ? 'DONE' : 'TO_DO';
+
+/** Which open notes are meant: all of them, those to do, or those that are done and wait for a look. */
+export type OpenNotes = boolean | Exclude<NoteState, 'SETTLED'>;
+
+/** Whether an open note is one of those meant. */
+export const noteMeant = (n: FilmNote, which: OpenNotes): boolean =>
+  n.number !== null && (which === true || which === noteState(n.note));
+
 /** What was drawn for a note: how many lines, and the part of the picture they lie in, in shares of it. */
 export interface NoteDrawn {
   lines: number;
@@ -65,13 +78,30 @@ export function noteDrawn(note: Pick<ReviewNote, 'drawing'>): NoteDrawn | null {
   return { lines: lines.length, box: box.map(share) as NoteDrawn['box'], where };
 }
 
-/** A note in words: its number, who says what, and where something is drawn for it. */
+/** So many of the last answers to a note are told. */
+const ANSWERS_TOLD = 4;
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * A note in words: its number, who says what to whom, where something is drawn for it, what was answered, and
+ * whether somebody has done it.
+ */
 export function noteWords(n: FilmNote): string {
-  const drawn = noteDrawn(n.note);
-  const text = n.note.text.replace(/\s+/g, ' ').trim();
+  const { note } = n;
+  const drawn = noteDrawn(note);
+  const text = oneLine(note.text);
+  const answers = note.answers ?? [];
+  const before = answers.length - ANSWERS_TOLD;
   return (
-    `note ${n.number ?? '(settled)'}${n.note.author ? `, ${n.note.author}` : ''}: ${text ? `"${text}"` : 'a drawing'}` +
-    (drawn ? ` (drawn ${drawn.where === 'middle' ? 'in the middle' : `at the ${drawn.where}`})` : '')
+    `note ${n.number ?? '(settled)'}${note.author ? `, ${note.author}` : ''}${note.for ? ` for ${note.for}` : ''}: ` +
+    (text ? `"${text}"` : 'a drawing') +
+    (drawn ? ` (drawn ${drawn.where === 'middle' ? 'in the middle' : `at the ${drawn.where}`})` : '') +
+    (before > 0 ? `; ${before} earlier ${before > 1 ? 'answers' : 'answer'}` : '') +
+    answers
+      .slice(-ANSWERS_TOLD)
+      .map((a) => `; ${a.author || 'answer'}: "${oneLine(a.text)}"`)
+      .join('') +
+    (note.done && !note.resolved ? `; done${note.done.by ? ` by ${note.done.by}` : ''}, to be looked at` : '')
   );
 }
 

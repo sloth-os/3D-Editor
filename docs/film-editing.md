@@ -853,17 +853,30 @@ from the lowest channel up; the bars of the film's shape cover them, subtitles c
 the default) or of the scene (`SCENE`), and answers with the shot and the timecode it stands at;
 with `marker` it changes one. `film.marker_remove {marker}` takes one or several away.
 
-`film.note_set {shot, note?, text, author?, frame?, resolved?, drawing?}` writes a note of a review
-to a shot, on one of its film frames (0 = its first) or on all of it; with `note` (its id) it
-changes one, and `resolved: true` closes it. `drawing` lays lines over the picture of its frame: up
-to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the picture from its upper
-left corner. `film.note_remove {shot, notes?}` deletes the notes named, or without `notes` those
-that are resolved.
+`film.note_set {shot, note?, text, author?, for?, frame?, resolved?, drawing?}` writes a note of a
+review to a shot, on one of its film frames (0 = its first) or on all of it; with `note` (its id) it
+changes one. `for` says whom it is for, in words: a name, `light`. `drawing` lays lines over the
+picture of its frame: up to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the
+picture from its upper left corner. `film.note_remove {shot, notes?}` deletes the notes named, or
+without `notes` those that are settled.
+
+A note goes round between who decides and who works:
+
+| A note is | By                                     | Then                                                                 |
+| --------- | -------------------------------------- | -------------------------------------------------------------------- |
+| to do     | `film.note_set` writes it              | `film.note_answer {shot, note, text, author}` asks back              |
+| done      | `film.note_answer {…, done: true}`     | it waits for a look; `done: false` with a text says what still lacks |
+| settled   | `film.note_set {note, resolved: true}` | `resolved: false` opens it again, to do once more                    |
+
+`noteState(note)` says which (`TO_DO`, `DONE`, `SETTLED`). Another text or drawing makes a note that
+was done one to do. It holds up to 50 answers.
 
 `filmNotes(timeline)` gives all of them in the order of the film, the open ones numbered;
-`film.describe` lists these, with where on the picture something was drawn
-(`drawn {lines, box, where}`). `renderFilmFrame` with `notes: true` lays the lines and numbers of
-the open notes over the frame they stand at, and `filmLooks(doc, {notes: true})` picks these frames.
+`film.describe` lists these, those to do before those that are done, with their answers and where on
+the picture something was drawn (`drawn {lines, box, where}`). `renderFilmFrame` with `notes: true`
+lays the lines and numbers of the open notes over the frame they stand at, and
+`filmLooks(doc, {notes: true})` picks these frames; `TO_DO` and `DONE` in place of `true` mean those
+alone.
 
 ### Approved shots
 

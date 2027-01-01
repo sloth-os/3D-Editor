@@ -16,8 +16,9 @@ import { COVERAGE_STYLES } from './coverage';
 import { describeFilm } from './describe';
 import type { ReviewNote } from '../doc/film-types';
 import { ordinaryPicture } from '../paint/assign';
-import { MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
+import { MAX_ANSWERS, MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
+import { noteState } from './notes';
 import {
   asList,
   blockOf,
@@ -989,13 +990,19 @@ const noteSet = defineOperator({
   id: 'film.note_set',
   label: 'Review Note',
   description:
-    'Writes a note of a review to a shot, on one of its frames or on all of it; with note it changes one.',
+    'Writes a note of a review to a shot, on one of its frames or on all of it; with note it changes one, and with ' +
+    'resolved settles it. What was done about it is said with film.note_answer.',
   category: 'Film',
   schema: z.object({
     shot: z.string().min(1).max(200).describe('Name or id of the shot'),
     note: z.string().max(100).optional().describe('Id of the note to change'),
     text: z.string().min(1).max(2000).optional().describe('What it says'),
     author: z.string().max(100).optional().describe('Who says it'),
+    for: z
+      .string()
+      .max(100)
+      .optional()
+      .describe('Whom it is for: a name, "light", "animation"; "": whoever takes it'),
     frame: z
       .number()
       .int()
@@ -1004,7 +1011,10 @@ const noteSet = defineOperator({
       .nullable()
       .optional()
       .describe("Film frame counted from the shot's start; null or left out: the whole shot"),
-    resolved: z.boolean().optional().describe('true closes it'),
+    resolved: z
+      .boolean()
+      .optional()
+      .describe('true settles it: whoever decides is content; false opens it again, to do once more'),
     drawing: z
       .array(noteStrokeSchema)
       .max(MAX_NOTE_STROKES)
@@ -1041,6 +1051,10 @@ const noteSet = defineOperator({
     };
     if (p.drawing?.length) note.drawing = p.drawing;
     else if (p.drawing) delete note.drawing;
+    if (p.for) note.for = p.for;
+    else if (p.for === '') delete note.for;
+    // what was done was something else
+    if ((p.text !== undefined && p.text !== old.text) || p.drawing || p.resolved === false) delete note.done;
     const next = [...notes];
     if (i >= 0) next[i] = note;
     else next.push(note);
@@ -1057,6 +1071,53 @@ const noteSet = defineOperator({
       film_frame: at ? at.start + (note.frame ?? 0) : null,
       open: next.filter((n) => !n.resolved).length,
     };
+  },
+});
+
+const noteAnswer = defineOperator({
+  id: 'film.note_answer',
+  label: 'Answer Note',
+  description:
+    'Says something to a note of a review, and that what it asks for is done; then it waits for a look of whoever ' +
+    'decides, who settles it with film.note_set {resolved: true} or says what is still missing with done: false.',
+  category: 'Film',
+  schema: z.object({
+    shot: z.string().min(1).max(200).describe('Name or id of the shot'),
+    note: z.string().min(1).max(100).describe('Id of the note'),
+    text: z.string().min(1).max(2000).optional().describe('What is said to it: what was changed, a question'),
+    author: z.string().max(100).optional().describe('Who says it'),
+    done: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: what it asks for is done; false: it is to do, again or still, also when it was settled',
+      ),
+  }),
+  execute(ctx, p) {
+    const { doc } = ctx;
+    const s = shotOf(doc, p.shot);
+    const notes = doc.getShotFilm(s.id).notes;
+    const i = notes.findIndex((n) => n.id === p.note);
+    if (i < 0)
+      refuse(`Shot ${s.name} has no note '${p.note}'; it has ${listed(notes.map((n) => n.id))}`, 'NOT_FOUND');
+    if (!p.text && p.done === undefined) refuse('Give text, done, or both');
+    const old = notes[i]!;
+    if (p.text && (old.answers?.length ?? 0) >= MAX_ANSWERS)
+      refuse(`A note has at most ${MAX_ANSWERS} answers: settle it and write a new one`);
+    const now = new Date().toISOString();
+    const note: ReviewNote = {
+      ...old,
+      ...(p.text
+        ? { answers: [...(old.answers ?? []), { author: p.author ?? '', text: p.text, created_at: now }] }
+        : {}),
+    };
+    if (p.done) note.done = { by: p.author ?? '', at: now };
+    else if (p.done === false) {
+      delete note.done;
+      note.resolved = false;
+    }
+    doc.updateShotFilm(s.id, { notes: notes.map((n, k) => (k === i ? note : n)) });
+    return { shot: s.name, note, state: noteState(note) };
   },
 });
 
@@ -1167,6 +1228,7 @@ export function registerStoryOperators(reg: OperatorRegistry): void {
   reg.register(shotOp);
   reg.register(transitionOp);
   reg.register(noteSet);
+  reg.register(noteAnswer);
   reg.register(noteRemove);
   reg.register(describeOp);
   reg.register(checkOp);

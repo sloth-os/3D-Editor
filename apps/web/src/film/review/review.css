@@ -45,13 +45,11 @@
 .review-pen.active {
   box-shadow: 0 0 0 2px var(--accent-hi);
 }
-.review-more {
-  margin: 6px 10px 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #9cc0ff;
-  cursor: pointer;
+.review-pick {
+  padding: 8px 10px 0;
+}
+.review-pick .select {
+  max-width: 100%;
 }
 .review-notes,
 .review-found ul {
@@ -124,10 +122,49 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.review-draw .textfield {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.note-answers {
+  margin: 5px 0 0;
+  padding: 0 0 0 8px;
+  border-left: 2px solid rgba(255, 255, 255, 0.14);
+  list-style: none;
+}
+.note-answers li {
+  display: block;
+  padding: 1px 0;
+  border: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.note-answers b {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.note-done {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: #8fdc9c;
+}
+.note-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.note-answer input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
 .review-change {
   display: flex;
   gap: 14px;
-  margin-top: 5px;
+  margin-top: 7px;
 }
 .review-change button {
   padding: 0;
@@ -345,6 +382,9 @@
   font-style: normal;
   font-weight: 600;
   text-align: center;
+}
+.overview-words i.done {
+  background: #8fdc9c;
 }
 .overview-words em {
   display: inline-flex;

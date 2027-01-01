@@ -236,8 +236,10 @@ test.describe('on a phone', () => {
     await expect(words).toHaveValue('The Kite');
     await words.fill('The Boat');
     await words.blur();
-    // the shot under it is settled
+    // the second shot is settled: chosen in the edit, approved beside it
+    await page.getByTestId('bottom-tab-edit').click();
     await page.touchscreen.tap(x(70), b.y + 29 + 28 + 30);
+    await page.getByTestId('bottom-tab-clip').click();
     await page.getByTestId('shot-approved-TIMING').tap();
     await expect(page.getByTestId('shot-approval')).toHaveText(/^Its cut is approved by .+\.$/);
     expect(await overflow(page)).toBe(0);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/preact';
 import { SceneDoc, filmStrips, filmTimeline, getShots, setShots } from '@3d-editor/core';
+import { prefs } from '../src/app/prefs';
 import { session as sessionSignal } from '../src/app/store';
 import { run } from '../src/editor/editor';
 import { Mixer } from '../src/film/mixer/Mixer';
@@ -219,6 +220,74 @@ describe('notes', () => {
     act(() => transportOf(s).seek(0));
     act(() => ui.getAllByTestId('note-go')[0].click());
     expect(transportOf(s).frame.value).toBe(30);
+  });
+});
+
+describe('the round of a note', () => {
+  it('is for somebody, answered, done by one and settled by another', () => {
+    for (const [i, name] of ['A', 'B'].entries())
+      run('desk.shot_add', { name, frame_start: 1 + i * 24, frame_end: 24 + i * 24 }, 'ui');
+    const was = prefs.peek();
+    const as = (userName: string) => act(() => void (prefs.value = { ...was, userName }));
+    const ui = render(<ReviewPanel s={s} />);
+    const type = (id: string, value: string) =>
+      act(() => void fireEvent.input(ui.getByTestId(id), { target: { value } }));
+    const press = (id: string) => act(() => ui.getByTestId(id).click());
+    const [a] = getShots(s.doc);
+    const note = (i = 0) => s.doc.getShotFilm(a!.id).notes[i]!;
+
+    as('Ana');
+    type('note-text', 'Too dark at the door');
+    type('note-for', 'light');
+    act(() => void fireEvent.blur(ui.getByTestId('note-for')));
+    press('note-send');
+    type('note-text', 'Slower');
+    type('note-for', '');
+    act(() => void fireEvent.blur(ui.getByTestId('note-for')));
+    press('note-send');
+    expect(s.doc.getShotFilm(a!.id).notes.map((n) => n.for)).toEqual(['light', undefined]);
+    expect(ui.getAllByTestId('note')[0]!.textContent).toContain('A, Ana for light');
+    const shown = () => ui.getByTestId('notes-shown') as HTMLSelectElement;
+    const options = () => [...shown().options].map((o) => o.text);
+    expect(options()).toEqual(['Open (2)', 'To do (2)', 'For light (1)', 'All (2)']);
+    act(() => void fireEvent.change(shown(), { target: { value: 'for light' } }));
+    expect(ui.getAllByTestId('note')).toHaveLength(1);
+
+    // who takes it asks, and says that it is done
+    as('Ben');
+    act(() => ui.getAllByTestId('note-go')[0]!.click());
+    type('note-answer', 'Only the door?');
+    press('note-say');
+    expect((ui.getByTestId('note-answer') as HTMLInputElement).value).toBe('');
+    type('note-answer', 'The lamp is brighter now');
+    press('note-done');
+    expect(note()).toMatchObject({
+      done: { by: 'Ben' },
+      answers: [{ author: 'Ben', text: 'Only the door?' }, { text: 'The lamp is brighter now' }],
+    });
+    expect(ui.getAllByTestId('note-said').map((x) => x.textContent)).toEqual([
+      'Ben Only the door?',
+      'Ben The lamp is brighter now',
+    ]);
+    expect(ui.getByTestId('note-is-done').textContent).toContain('Done by Ben');
+    expect(options()).toEqual(['Open (2)', 'To do (1)', 'Done, to look at (1)', 'For light (1)', 'All (2)']);
+
+    // who wrote it wants more, then is content
+    as('Ana');
+    type('note-answer', 'The frame too');
+    press('note-again');
+    expect(note()).not.toHaveProperty('done');
+    press('note-done');
+    expect(note().answers).toHaveLength(3);
+    act(() => within(ui.getAllByTestId('note')[0]!).getByTestId('note-resolved').click());
+    expect(note()).toMatchObject({ resolved: true });
+    // the last one for the light is gone: all that are open show
+    act(() => void (reviewOf(s).note.value = null));
+    expect(shown().value).toBe('OPEN');
+    expect(ui.getAllByTestId('note').map((x) => x.textContent)).toEqual([expect.stringContaining('Slower')]);
+    act(() => void fireEvent.change(shown(), { target: { value: 'SETTLED' } }));
+    expect(ui.getAllByTestId('note')[0]!.getAttribute('data-state')).toBe('SETTLED');
+    act(() => void (prefs.value = was));
   });
 });
 

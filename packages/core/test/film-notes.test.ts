@@ -10,9 +10,10 @@ import { filmEditor, type FilmEditor } from './film-script-fixture';
 
 let doc: SceneDoc;
 let ok: FilmEditor['ok'];
+let no: FilmEditor['no'];
 
 beforeEach(() => {
-  ({ doc, ok } = filmEditor());
+  ({ doc, ok, no } = filmEditor());
   [1, 49, 97].forEach((from, i) =>
     ok('desk.shot_add', { name: `1-0${i + 1}0`, frame_start: from, frame_end: from + 47, solve: false }),
   );
@@ -75,6 +76,70 @@ describe('the notes of a review', () => {
     ]);
     ok('film.note_set', { shot: '1-010', note: a!.note.id, resolved: true });
     expect((ok('film.describe', {}) as { text: string }).text).toContain('1-020  note 1: "Slower"');
+  });
+
+  it('are for somebody, answered, done by one and settled by another', () => {
+    const id = note('1-010', 'Nearer to the door', { author: 'Ana', for: 'staging', frame: 4 });
+    const other = note('1-020', 'Slower', { author: 'Ana' });
+    const answer = (more: object) =>
+      ok('film.note_answer', { shot: '1-010', note: id, ...more }) as { state: string; note: object };
+    expect(noteWords(notes()[0]!)).toBe('note 1, Ana for staging: "Nearer to the door"');
+    expect(answer({ text: 'How near?', author: 'Ben' }).state).toBe('TO_DO');
+    expect(answer({ text: 'At arm\u2019s length', author: 'Ana' }).state).toBe('TO_DO');
+    expect(answer({ text: 'She stands 40 cm nearer', author: 'Ben', done: true }).state).toBe('DONE');
+    const said =
+      'note 1, Ana for staging: "Nearer to the door"; Ben: "How near?"; Ana: "At arm\u2019s length"; ' +
+      'Ben: "She stands 40 cm nearer"; done by Ben, to be looked at';
+    expect(noteWords(notes()[0]!)).toBe(said);
+    const film = ok('film.describe', {}) as { text: string; shots: { notes?: object[] }[] };
+    expect(film.text).toMatch(
+      /to do [^\n]*:\n[^\n]*note 2, Ana: "Slower", id \S+\n\nNotes that are done[^\n]*:\n[^\n]*note 1/,
+    );
+    expect(film.shots[0]!.notes).toMatchObject([
+      { for: 'staging', done_by: 'Ben', answers: [{ author: 'Ben', text: 'How near?' }, {}, {}] },
+    ]);
+    const open = () =>
+      (
+        ok('film.check', { continuity: false }) as {
+          findings: { code: string; message: string; fix: string }[];
+        }
+      ).findings
+        .filter((f) => f.code === 'notes_open')
+        .map((f) => `${f.message} | ${f.fix}`);
+    expect(open()).toEqual([
+      expect.stringMatching(
+        /^Shot 1-010, note of Ana for staging: .*; done by Ben \| Look whether it is good/,
+      ),
+      expect.stringMatching(/^Shot 1-020, note of Ana: .*\| Do what it asks for, then film\.note_answer/),
+    ]);
+    // somebody who works sees what is to do, somebody who decides what was done
+    const seen = (which: true | 'TO_DO' | 'DONE') =>
+      filmLooks(doc, { notes: which }).looks.map((l) => l.frame);
+    expect([seen(true), seen('TO_DO'), seen('DONE')]).toEqual([[4, 48], [48], [4]]);
+
+    // not good yet, done once more, settled; opened again it is to do
+    expect(answer({ text: 'Still too far', author: 'Ana', done: false }).state).toBe('TO_DO');
+    expect(answer({ done: true }).note).toMatchObject({ done: { by: '' } });
+    ok('film.note_set', { shot: '1-010', note: id, resolved: true });
+    expect(open()).toHaveLength(1);
+    expect(noteWords(notes()[0]!)).not.toContain('looked at');
+    ok('film.note_set', { shot: '1-010', note: id, resolved: false });
+    expect(notes()[0]!.note).not.toHaveProperty('done');
+    // what it says is another thing now: what was done does not count
+    answer({ done: true });
+    ok('film.note_set', { shot: '1-010', note: id, for: '', frame: 6 });
+    expect(notes()[0]!.note).toHaveProperty('done');
+    expect(notes()[0]!.note).not.toHaveProperty('for');
+    ok('film.note_set', { shot: '1-010', note: id, text: 'Nearer, and to the left' });
+    expect(notes()[0]!.note).not.toHaveProperty('done');
+
+    expect(no('film.note_answer', { shot: '1-010', note: other, text: 'Yes' })).toMatch(/has no note/);
+    expect(no('film.note_answer', { shot: '1-020', note: other })).toMatch(/Give text, done, or both/);
+    for (let i = 0; i < 50; i++) ok('film.note_answer', { shot: '1-020', note: other, text: `${i}` });
+    expect(no('film.note_answer', { shot: '1-020', note: other, text: '50' })).toMatch(/at most 50 answers/);
+    expect(noteWords(notes()[1]!)).toBe(
+      'note 2, Ana: "Slower"; 46 earlier answers; answer: "46"; answer: "47"; answer: "48"; answer: "49"',
+    );
   });
 
   it('say which pictures to look at', () => {

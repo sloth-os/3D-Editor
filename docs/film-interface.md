@@ -1001,9 +1001,12 @@ same mix.
 
 **Notes**: write what should change at the frame that shows, or for the whole shot (Ctrl+Enter adds
 it). **Draw on the picture** lays lines over it, in four colours; they show again whenever that
-frame rests. The time of a note goes there; a tick settles it, and settled ones are hidden until
-they are asked for. Open notes stand as dots on the ruler of the edit timeline. Everybody who works
-on the project sees them, on a phone too.
+frame rests. **For whom** takes a name or a department; empty it is for whoever takes it. The time
+of a note goes there and opens it for an answer: **Answer** says something to it, **Done** that what
+it asks for is done. Then it waits for a look of who decides: the tick settles it, **Still to do**
+gives it back. The list shows what is open; above it one chooses what is to do, done, settled or for
+somebody. Open notes stand as dots on the ruler of the edit timeline. Everybody who works on the
+project sees them, on a phone too, and agents do in the pictures they look at.
 
 **Checks** looks through the film for what is missing or wrong (`film.check`): shots without a
 camera, words that stand too short, lines nobody speaks, people out of place. The worst come first.

@@ -184,8 +184,10 @@ describe('film_frames', () => {
     answers.look = () => seen;
     await call('film_frames', { project: 'p1', notes: true, shots: ['1-010'] });
     expect(asked[0][2]).toMatchObject({ notes: true, shots: ['1-010'] });
+    await call('film_frames', { project: 'p1', notes: 'DONE' });
+    expect(asked[1][2]).toMatchObject({ notes: 'DONE' });
     await call('film_frames', { project: 'p1' });
-    expect(asked[1][2]).not.toHaveProperty('notes');
+    expect(asked[2][2]).not.toHaveProperty('notes');
     const both = await call('film_frames', { project: 'p1', notes: true, frames: [3] });
     expect(both.text).toMatch(/notes picks the frames itself/);
   });

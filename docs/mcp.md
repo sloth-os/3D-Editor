@@ -544,7 +544,7 @@ particle systems or an instanced collection is an error. The JSON is compact.
 
 Arguments: `category`, `search`, `include_parameters`.
 
-The operator catalogue: 519 operators are registered, of which the 2 `render.*` operators are not
+The operator catalogue: 520 operators are registered, of which the 2 `render.*` operators are not
 listed (renders go through the [rendering tools](#rendering)). `category` accepts,
 case-insensitively:
 
@@ -1904,7 +1904,8 @@ or the timecode `"00:01:04:12"`.
   No picture is started after 40 seconds: the answer says what `skip` goes on with. `grey: true`
   shows whether light and dark alone lead the eye. `notes: true` shows what a review has noted: the
   frame of every open note with the lines that were drawn on it and its number, and in the line of
-  the picture who says what, and the note's id.
+  the picture who says what to whom, what was answered, and the note's id. `notes: "TO_DO"` shows
+  those nobody has done yet, `"DONE"` those that wait for a look.
 - **`film_listen`** mixes the film as an export does. The picture shows the shots, a waveform for
   each bus, the loudness against its target, a spectrogram and the lines where they are said. Of
   each line it says how many decibels it stands `above` everything else: less than 6 is hard to

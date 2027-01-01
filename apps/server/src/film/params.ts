@@ -51,10 +51,10 @@ export const filmFramesShape = {
   from: timeArg.optional().describe(`A stretch of the film begins here: ${TIME}`),
   to: timeArg.optional().describe('The stretch ends here'),
   notes: z
-    .boolean()
+    .union([z.boolean(), z.enum(['TO_DO', 'DONE'])])
     .default(false)
     .describe(
-      'The frames the open notes of the review stand at, with what was drawn on them and the number of each note, whose words come with the pictures; with scenes or shots only theirs',
+      'The frames the open notes of the review stand at, with what was drawn on them and the number of each note, whose words come with the pictures; with scenes or shots only theirs. TO_DO: those nobody has done yet; DONE: those that are done and wait for a look',
     ),
   every: z
     .number()
@@ -171,7 +171,7 @@ export function lookRequest(doc: SceneDoc, a: FilmFramesArgs): FilmLookRequest {
   return {
     scenes: a.scenes,
     shots: a.shots,
-    ...(a.notes ? { notes: true } : {}),
+    ...(a.notes ? { notes: a.notes } : {}),
     per_shot: a.per_shot,
     frames: a.frames?.map((t) => frameOf(t, film, 'frames')),
     ...(a.from === undefined && a.to === undefined

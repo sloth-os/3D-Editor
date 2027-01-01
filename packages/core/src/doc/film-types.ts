@@ -533,10 +533,24 @@ export interface ReviewNote {
   text: string;
   /** Film frame of the shot it is about (from the shot's start), null for the whole shot. */
   frame: number | null;
+  /** Whoever decides is content with it. */
   resolved: boolean;
   created_at: string;
   /** What was drawn over the picture (absent: nothing). */
   drawing?: NoteStroke[];
+  /** Whom it is for, in words: a name, "light" (absent: whoever takes it). */
+  for?: string;
+  /** What was said to it since, oldest first (absent: nothing). */
+  answers?: NoteAnswer[];
+  /** Who has done what it asks for, and when: it waits for a look (absent: it is to do). */
+  done?: { by: string; at: string };
+}
+
+/** Something said to a note of a review. */
+export interface NoteAnswer {
+  author: string;
+  text: string;
+  created_at: string;
 }
 
 /** A line of the script heard in a shot (or the part of it heard there). */

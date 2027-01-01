@@ -1,6 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import { tellsLine } from './breakdown';
-import { filmNotes, noteWords, type FilmNote } from './notes';
+import { filmNotes, noteMeant, noteWords, type FilmNote, type OpenNotes } from './notes';
 import { MAX_SHEET_FRAMES, filmSheetFrames, type SheetFrame } from './overview';
 import {
   filmPictureAt,
@@ -29,8 +29,8 @@ export interface FilmPick {
   frames?: readonly number[];
   /** A stretch of the film, a picture at every `every`-th frame (default: 12 pictures). */
   range?: { from: number; to: number; every?: number };
-  /** The frames the open notes of the review stand at, of these shots and scenes or of the whole film. */
-  notes?: boolean;
+  /** The frames open notes of the review stand at, of these shots and scenes or of the whole film. */
+  notes?: OpenNotes;
 }
 
 /** A picture to look at. */
@@ -82,8 +82,9 @@ export function filmLooks(doc: SceneDoc, pick: FilmPick = {}): { looks: FilmLook
     const every = Math.max(1, Math.round(pick.range.every ?? Math.max(1, (to - from) / (STRETCH - 1))));
     for (let f = from; f <= to && frames.length < MAX_SHEET_FRAMES; f += every) frames.push(f);
   }
-  const notes = pick.notes
-    ? filmNotes(film).filter((n) => n.number !== null && (!wanted.size || wanted.has(n.shot.id)))
+  const which = pick.notes;
+  const notes = which
+    ? filmNotes(film).filter((n) => noteMeant(n, which) && (!wanted.size || wanted.has(n.shot.id)))
     : [];
   frames.push(...new Set(notes.map((n) => n.frame)));
   const inside = frames.filter((f) => f >= 0 && f < film.length);

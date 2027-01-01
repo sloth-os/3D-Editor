@@ -228,6 +228,7 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.shot', reason: FEW_VALUES },
     { match: 'film.transition', reason: FEW_VALUES },
     { match: 'film.note_set', reason: 'writes one note' },
+    { match: 'film.note_answer', reason: 'writes one answer' },
     { match: 'film.note_remove', reason: 'takes notes out' },
     { match: 'film.describe', reason: READS },
     { match: 'film.media', reason: READS },

@@ -170,6 +170,18 @@ describe.skipIf(!run)('a film made by an agent', { timeout: 120_000 }, () => {
     expect(seen.text).toContain('[note 1, Ana: "Nearer to the door"');
     const plain = await tool('film_frames', { frames: [2], width: 128 });
     expect(seen.images[0].data).not.toBe(plain.images[0].data);
+    // whoever works says what was done; whoever decides looks at that
+    await op('film.note_answer', {
+      shot: '1-010',
+      note: note.id,
+      text: 'One step nearer',
+      author: 'Ben',
+      done: true,
+    });
+    expect((await overview()).text).toContain('Ben: "One step nearer"; done by Ben, to be looked at');
+    expect(await failing(tool('film_frames', { notes: 'TO_DO' }))).toMatch(/no notes here that are to do/);
+    const done = await tool('film_frames', { notes: 'DONE', width: 128 });
+    expect(done.images[0].data).toBe(seen.images[0].data);
     await op('film.note_set', { shot: '1-010', note: note.id, resolved: true });
     expect((await overview()).text).not.toContain('Nearer to the door');
 

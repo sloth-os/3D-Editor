@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { filmTimecode, pictureSwatches, type FilmShot } from '@3d-editor/core';
+import { filmTimecode, noteState, pictureSwatches, type FilmShot } from '@3d-editor/core';
 import { readStorage, writeStorage } from '../../app/safe-storage';
 import { filmRevisionOf, sceneRevisionOf } from '../../project/revisions';
 import { transportOf } from '../../playback/transport';
@@ -9,7 +9,7 @@ import { Icon } from '../../ui/icons';
 import { chooseShots, editStateOf } from '../edit/state';
 import { thumbsOf } from '../thumbs';
 import { approvalWords } from './approval';
-import { goTo } from './ReviewPanel';
+import { goTo } from './go';
 import { Rhythm } from './Rhythm';
 import './review.css';
 
@@ -159,6 +159,7 @@ function Shot({
   const r = s.doc.getRender();
   const { fps } = transportOf(s).cut.value.film;
   const open = x.film.notes.filter((n) => !n.resolved).length;
+  const done = x.film.notes.filter((n) => noteState(n) === 'DONE').length;
   return (
     <button
       type="button"
@@ -187,7 +188,14 @@ function Shot({
             <Icon name="check" size={13} />
           </em>
         )}
-        {open > 0 && <i title={open === 1 ? 'One open note' : `${open} open notes`}>{open}</i>}
+        {open > 0 && (
+          <i
+            class={done === open ? 'done' : ''}
+            title={(open === 1 ? 'One open note' : `${open} open notes`) + (done ? `, ${done} done` : '')}
+          >
+            {open}
+          </i>
+        )}
         <span>{(x.length / fps).toFixed(1)} s</span>
       </span>
     </button>

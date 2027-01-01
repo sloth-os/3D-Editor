@@ -387,8 +387,11 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         if (!n.resolved)
           add(
             'notes_open',
-            `Shot ${s.name}, note${n.author ? ` of ${n.author}` : ''}: ${quoted(n.text, 120)}`,
-            'Settle it, then film.note_set {"resolved": true}',
+            `Shot ${s.name}, note${n.author ? ` of ${n.author}` : ''}${n.for ? ` for ${n.for}` : ''}: ${quoted(n.text, 120)}` +
+              (n.done ? `; done${n.done.by ? ` by ${n.done.by}` : ''}` : ''),
+            n.done
+              ? 'Look whether it is good, then film.note_set {"resolved": true}'
+              : 'Do what it asks for, then film.note_answer {"done": true}',
             { shot: s.id, frame: f.start + (n.frame ?? 0) },
           );
     });

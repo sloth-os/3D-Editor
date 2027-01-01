@@ -5,7 +5,7 @@ property names (`rotation_euler`, `bevel_depth`, `energy`) and data paths
 (`pose.bones["Arm"].rotation_euler`, `constraints["Track To"].influence`) are Blender's, and so is
 the coordinate system (Z up, meters, radians).
 
-Every action is an operator in one registry ([architecture](architecture.md#operators)): about 510
+Every action is an operator in one registry ([architecture](architecture.md#operators)): about 520
 operators in `packages/core/src`, plus about 40 UI-only ones (view navigation, dialogs, modal tools)
 registered by the web app. Apart from those UI-only actions, whatever a menu, hotkey or panel does
 (panels edit fields through `data.set_property` and the feature operators) can also be done from the

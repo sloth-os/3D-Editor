@@ -6,7 +6,7 @@ import { completeLook, isNeutralLook } from '../look/settings';
 import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
-import { filmNotes, noteDrawn, noteWords } from './notes';
+import { filmNotes, noteDrawn, noteState, noteWords } from './notes';
 import { roleActor } from './stage-shots';
 import { titlePlain } from './title-layout';
 import { filmStrips, filmTimecode, filmTimeline, markerFilmFrame } from './timeline';
@@ -75,10 +75,14 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
                 ? {
                     notes: notes
                       .filter((n) => n.shot.id === s.shot.id)
-                      .map(({ number, note: { drawing, created_at: _, ...note } }) => ({
+                      .map(({ number, note: { drawing, created_at: _, answers, done, ...note } }) => ({
                         ...note,
                         ...(number === null ? {} : { number }),
                         ...(drawing?.length ? { drawn: noteDrawn({ drawing }) } : {}),
+                        ...(answers
+                          ? { answers: answers.map((a) => ({ author: a.author, text: a.text })) }
+                          : {}),
+                        ...(done ? { done_by: done.by } : {}),
                       })),
                   }
                 : {}),
@@ -196,14 +200,22 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       );
   }
   const open = notes.filter((n) => n.number !== null && shots.some((s) => s.id === n.shot.id));
-  if (open.length) {
-    text.push(
-      '',
-      'Open notes of the review (film.note_set {shot, note: its id, resolved: true} settles one):',
-    );
-    for (const n of open.slice(0, NOTES_TOLD))
+  for (const [state, title] of [
+    [
+      'TO_DO',
+      'Notes of the review to do (film.note_answer {shot, note: its id, text, done: true} when one is)',
+    ],
+    [
+      'DONE',
+      'Notes that are done, to be looked at (film.note_set {shot, note: its id, resolved: true} settles one)',
+    ],
+  ] as const) {
+    const list = open.filter((n) => noteState(n.note) === state);
+    if (!list.length) continue;
+    text.push('', `${title}:`);
+    for (const n of list.slice(0, NOTES_TOLD))
       text.push(`  ${n.frame}  ${time(n.frame)}  ${n.shot.name}  ${noteWords(n)}, id ${n.note.id}`);
-    if (open.length > NOTES_TOLD) text.push(`  and ${open.length - NOTES_TOLD} more`);
+    if (list.length > NOTES_TOLD) text.push(`  and ${list.length - NOTES_TOLD} more`);
   }
   if (missing.length) {
     text.push('', 'Open:');

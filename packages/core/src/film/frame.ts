@@ -35,7 +35,7 @@ import {
 } from './compose';
 import { titleFace } from './fonts/face';
 import { imageLayer, imageLevels, imagePlaceAt, type ImageLevels } from './image-layer';
-import { drawNotes, filmNotes, type FilmNote } from './notes';
+import { drawNotes, filmNotes, noteMeant, type FilmNote, type OpenNotes } from './notes';
 import { slateLayers } from './slate';
 import { placeInPicture } from './stage-shots';
 import {
@@ -75,8 +75,8 @@ export interface FilmFrameOptions {
   strips?: boolean;
   /** Draw the subtitles (default: the film's `burn_subtitles`). */
   subtitles?: boolean;
-  /** Lays what was drawn for the open notes of this frame over it, with their numbers (`filmNotes`). */
-  notes?: boolean;
+  /** Lays what was drawn for open notes of this frame over it, with their numbers (`filmNotes`). */
+  notes?: OpenNotes;
   /** Leaves out motion blur, lens blur and grain: a quick look at a frame. */
   plain?: boolean;
   /**
@@ -139,9 +139,9 @@ function filmIndex(doc: SceneDoc): FilmIndex {
   return index;
 }
 
-/** The open notes that stand at a film frame. */
-const openNotesAt = (index: FilmIndex, frame: number): FilmNote[] =>
-  (index.notes ??= filmNotes(index.timeline)).filter((n) => n.number !== null && n.frame === frame);
+/** The open notes that stand at a film frame, of those meant. */
+const openNotesAt = (index: FilmIndex, frame: number, which: OpenNotes): FilmNote[] =>
+  (index.notes ??= filmNotes(index.timeline)).filter((n) => noteMeant(n, which) && n.frame === frame);
 
 function movesWithFilm(doc: SceneDoc, index: FilmIndex, shot: string): boolean {
   let v = index.moving.get(shot);
@@ -265,7 +265,7 @@ function draftFrame(
     key.push(`${strip.id}*${x.share}${state}`);
   }
   if (o.notes)
-    for (const n of openNotesAt(index, Math.round(frame)))
+    for (const n of openNotesAt(index, Math.round(frame), o.notes))
       key.push(`note ${n.number} ${hashString(JSON.stringify(n.note.drawing ?? null))}`);
   return {
     frame,
@@ -488,7 +488,7 @@ export function renderFilmFrame(
   if (rect.x0 || rect.y0) drawBars(out, rect);
   for (const x of plan.subtitles) drawStrip(x);
   // 8: the notes of a review
-  if (opts.notes) drawNotes(out, openNotesAt(index, Math.round(frame)));
+  if (opts.notes) drawNotes(out, openNotesAt(index, Math.round(frame), opts.notes));
   return out;
 
   function drawStrip(x: StripShow): void {

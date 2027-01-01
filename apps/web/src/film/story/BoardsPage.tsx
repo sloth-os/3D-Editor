@@ -9,7 +9,7 @@ import { Icon } from '../../ui/icons';
 import type { PanelProps } from '../../ui/panels';
 import { openOperator } from '../../ui/operators/state';
 import { ColorStrip, Thumb } from '../review/Overview';
-import { goTo } from '../review/ReviewPanel';
+import { goTo } from '../review/go';
 import { thumbsOf } from '../thumbs';
 import { runTogether } from '../edit/actions';
 import { PlayBar } from '../edit/TransportBar';

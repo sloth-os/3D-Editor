@@ -117,7 +117,7 @@ see who selected what). MCP agents have the same per-user state on the server.
 
 All user actions are operators (`registry.run(ctx, id, params)`) with Blender-style ids such as
 `mesh.primitive_cube_add`, `object.modifier_add`, `mesh.extrude_region_move` or
-`transform.rotate`. The core registers about 510 of them (`createOperatorRegistry()` in
+`transform.rotate`. The core registers about 520 of them (`createOperatorRegistry()` in
 `packages/core/src/operators/index.ts`); the web app adds UI-only operators (view navigation,
 dialogs, modal tools) with `uiOnly: true`. An operator:
 

@@ -4,7 +4,8 @@ import { run } from '../../editor/editor';
 import { transportOf } from '../../playback/transport';
 import { chooseShots, editStateOf } from '../edit/state';
 import type { PanelProps } from '../../ui/panels';
-import { fixWords, goTo } from './ReviewPanel';
+import { goTo } from './go';
+import { fixWords } from './ReviewPanel';
 
 /*
  * The rhythm of the cut (`film.pacing`): a bar for each shot, as high as the shot is long, over the time of
