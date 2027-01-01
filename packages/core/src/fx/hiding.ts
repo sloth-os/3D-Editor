@@ -40,7 +40,8 @@ export function showUntil(doc: SceneDoc, id: string, frame: number, from = false
     };
     doc.setFCurve(curve);
   }
-  if (!from) doc.updateObject(id, { custom_props: { ...o.custom_props, [HIDDEN_PROP]: JSON.stringify(had) } });
+  if (!from)
+    doc.updateObject(id, { custom_props: { ...o.custom_props, [HIDDEN_PROP]: JSON.stringify(had) } });
 }
 
 /** Undoes showUntil. */

@@ -1,8 +1,8 @@
 # Building 3D projects through MCP: a guide for AI agents
 
 This guide is for AI agents (and the people who write their scripts) that build complete scenes
-through the editor's MCP endpoint: modelled, lit, animated, rendered and exported. It is
-distilled from the server code and from five projects that agents built entirely through MCP (see
+through the editor's MCP endpoint: modelled, lit, animated, rendered and exported. It is distilled
+from the server code and from five projects that agents built entirely through MCP (see
 [Example projects](#example-projects)). The exact tool arguments and limits are in the
 [MCP reference](mcp.md); the server also sends a short version of this guide with its `initialize`
 result.
@@ -32,9 +32,9 @@ Contents:
 
 ## Before you start
 
-- **Connect** as described in [mcp.md](mcp.md#connecting). If your client reconnects for every
-  call (a CLI, a script that restarts), send an agent id (`x-mcp-agent-id` header or `?agent=` on
-  the URL) so `undo` and your selection survive between connections.
+- **Connect** as described in [mcp.md](mcp.md#connecting). If your client reconnects for every call
+  (a CLI, a script that restarts), send an agent id (`x-mcp-agent-id` header or `?agent=` on the
+  URL) so `undo` and your selection survive between connections.
 - **Check persistence** with `get_project`: with `persistence: "memory"` the project is lost when
   the server stops. Export what you need (`export_scene`) or ask for a server with `DATA_DIR`. When
   another server sharing the storage, or a browser syncing with it, deleted the project while you
@@ -47,48 +47,48 @@ Contents:
   `project.json` of some stored projects failed, only those are missing.
 - **Read schemas instead of guessing.** Names are strict: a misspelled tool argument
   (`set_scene_settings {"sampels": 5}`), a misspelled key inside `view`, `selection` or a batch
-  operation, and a misspelled operator or modifier parameter all fail with did-you-mean
-  suggestions and the valid names before anything changes (in a `batch`, the operations before
-  the failing one stay applied). Tool input schemas are in `tools/list`
-  (`node scripts/mcp.mjs tools <tool>` prints a tool's arguments with types, ranges and defaults);
-  operator parameters go inside `params`. The catalogues explain themselves:
+  operation, and a misspelled operator or modifier parameter all fail with did-you-mean suggestions
+  and the valid names before anything changes (in a `batch`, the operations before the failing one
+  stay applied). Tool input schemas are in `tools/list` (`node scripts/mcp.mjs tools <tool>` prints
+  a tool's arguments with types, ranges and defaults); operator parameters go inside `params`. The
+  catalogues explain themselves:
   - `list_operators {category: "<group>"}` returns the operators of a feature with their JSON
-    schemas, e.g. `Curves`, `Constraints`, `Rigging`, `Physics`, `Generators`, `Drivers`,
-    `Shading`, `Lights and Cameras`, `Layout`, `Scene`;
+    schemas, e.g. `Curves`, `Constraints`, `Rigging`, `Physics`, `Generators`, `Drivers`, `Shading`,
+    `Lights and Cameras`, `Layout`, `Scene`;
   - `list_modifier_types {type}` for modifier parameters;
   - the read-only operators `constraint.type_list`, `anim.fmodifier_type_list`,
     `material.preset_list` describe their families.
-- **Humans may be editing at the same time.** Re-read (`get_scene`, `get_object`) before you rely
-  on earlier results, and use names from results rather than the names you asked for.
+- **Humans may be editing at the same time.** Re-read (`get_scene`, `get_object`) before you rely on
+  earlier results, and use names from results rather than the names you asked for.
 
 ## The build loop
 
 Every example project follows the same loop:
 
 1. **Start from a clean project.** Delete an older project of the same name and create it with
-   `empty: true`, so the build is reproducible (all five example scripts do this). Project names
-   are unique, ignoring letter case: `create_project` refuses a taken name and gives the id of the
+   `empty: true`, so the build is reproducible (all five example scripts do this). Project names are
+   unique, ignoring letter case: `create_project` refuses a taken name and gives the id of the
    project that has it.
-2. **Set the scene up first** with one `set_scene_settings` call: resolution, frame range and
-   fps, render engine, samples, bounces, denoising, view transform.
+2. **Set the scene up first** with one `set_scene_settings` call: resolution, frame range and fps,
+   render engine, samples, bounces, denoising, view transform.
 3. **Build in stages.** Group the operators of one stage into a `batch`: it is one undo step, the
-   result lists every operation's `result` and `reports`, and it stops at the first failure. A
-   batch takes at most 200 operations; split longer lists.
+   result lists every operation's `result` and `reports`, and it stops at the first failure. A batch
+   takes at most 200 operations; split longer lists.
 4. **Verify after each stage**, numerically before visually:
    - `get_scene {max_objects}`: `counts` and especially `problems`;
-   - `get_object {object, frame}`: evaluated transforms at a frame, `world_transform`,
-     constraint and modifier errors;
+   - `get_object {object, frame}`: evaluated transforms at a frame, `world_transform`, constraint
+     and modifier errors;
    - `scene.measure`, `scene.raycast`, `scene.stats` (operators, read-only; they take `frame`).
      `scene.measure` computes exact surface distances for up to 25 objects, nearest pairs first,
-     within about 3 s; a pair left out says why in `surface_distance_skipped` (`time budget`, or
-     an object without faces), and `surface_distances {computed, skipped, no_surface}` adds up to
-     the number of pairs;
-   - `get_mesh_data` for vertex indices, face materials, vertex colours, UVs and terrain
-     heightmaps; `get_instances` for where scattered instances are;
+     within about 3 s; a pair left out says why in `surface_distance_skipped` (`time budget`, or an
+     object without faces), and `surface_distances {computed, skipped, no_surface}` adds up to the
+     number of pairs;
+   - `get_mesh_data` for vertex indices, face materials, vertex colours, UVs and terrain heightmaps;
+     `get_instances` for where scattered instances are;
    - per feature: `armature.describe {frame}`, `constraint.describe {frame}`,
      `rigidbody.describe {frame}`, `anim.driver_list {frame}`.
-5. **Look at it**: a `RASTER` `render_image` for layout, a small path-traced still for lighting
-   and materials, a `render_animation` contact sheet for motion.
+5. **Look at it**: a `RASTER` `render_image` for layout, a small path-traced still for lighting and
+   materials, a `render_animation` contact sheet for motion.
 6. **Fix and repeat.** `undo` reverts your last tool call (a whole batch at once). Your history
    keeps the last 100 steps per project and at most 64 MB of replaced or deleted data (server
    defaults; each replaced value counts with 167 bytes more), so undo soon after a change and
@@ -153,8 +153,8 @@ try {
 
 ## Units, axes and rotations
 
-- **Metres, Z up, right-handed.** The ground is the XY plane. Blender's front view looks along
-  +Y, so "facing the viewer" usually means facing −Y.
+- **Metres, Z up, right-handed.** The ground is the XY plane. Blender's front view looks along +Y,
+  so "facing the viewer" usually means facing −Y.
 - **Euler XYZ in radians** (Blender's default rotation mode; objects have no quaternion or other
   rotation modes). The rotation is applied about X, then Y, then Z, in the parent's axes. Only
   `add_object`, `create_mesh` and `transform_object` accept `rotation_degrees`; every operator
@@ -174,10 +174,9 @@ try {
   scale with `object.transform_apply {rotation: false, scale: true}` (a selection-based operator)
   first; the preset and procedural operators warn about it. Pass `rotation: false`: it defaults to
   true, so `{scale: true}` alone applies the rotation too, which resets `rotation_euler` to 0
-  (rotation keys and aims that follow start from there) and lines the texture up with the world
-  axes instead of the object's former ones. Children of a non-uniformly scaled parent shear when
-  they rotate, so scale meshes rather than parents (the robot workcell keeps every object scale
-  at 1).
+  (rotation keys and aims that follow start from there) and lines the texture up with the world axes
+  instead of the object's former ones. Children of a non-uniformly scaled parent shear when they
+  rotate, so scale meshes rather than parents (the robot workcell keeps every object scale at 1).
 - **Colours are linear RGB(A)**, components 0..1. Convert sRGB colour values first:
 
   ```js
@@ -205,40 +204,39 @@ Each agent has its own selection, active object and mode, separate from every hu
   }
   ```
 
-  Passing `objects` to such an operator fails with a message that tells you so. Running one
-  without setting the selection silently acts on whatever was selected last.
+  Passing `objects` to such an operator fails with a message that tells you so. Running one without
+  setting the selection silently acts on whatever was selected last.
 
-- Inside a `batch`, give an operation its own `selection` (`{operator, params, selection}`; it
-  stays set for the following operations), or put `object.select {objects, active}` before the
+- Inside a `batch`, give an operation its own `selection` (`{operator, params, selection}`; it stays
+  set for the following operations), or put `object.select {objects, active}` before the
   selection-based operation (the product-shot script does this for `object.shade_smooth`).
 - A call that fails changes nothing, your editor state included: a `selection` is applied all or
   nothing, and when the operator (or a batch operation) fails, your selection, active object and
   mode stay as they were before it.
-- `mesh.*` operators need Edit Mode. Use `edit_mesh`, which enters Edit Mode on one object,
-  selects the elements you list, runs the operator and returns to Object Mode, leaving the object
-  selected and active. If you enter Edit Mode yourself through
-  `run_operator {selection: {mode: "EDIT"}}` (an element selection in `selection.mesh` needs
-  `mode: "EDIT"`), you stay there until you pass `selection: {mode: "OBJECT"}`, and object
-  operators fail their mode checks meanwhile.
+- `mesh.*` operators need Edit Mode. Use `edit_mesh`, which enters Edit Mode on one object, selects
+  the elements you list, runs the operator and returns to Object Mode, leaving the object selected
+  and active. If you enter Edit Mode yourself through `run_operator {selection: {mode: "EDIT"}}` (an
+  element selection in `selection.mesh` needs `mode: "EDIT"`), you stay there until you pass
+  `selection: {mode: "OBJECT"}`, and object operators fail their mode checks meanwhile.
 - Element indices are those of the stored (base) mesh: read them with
   `get_mesh_data {source: "BASE"}`. An edge in `edges` is `[a, b]` with two vertices that follow
   each other in one of its faces (the last with the first) or a loose edge
   (`include: ["loose_edges"]`); any other pair is refused (`POLL_FAILED`), not skipped. Operators
   that change topology renumber elements, so read again after them.
-- `select_mode` decides how the lists are read: `VERT` selects the listed vertices together with
-  the vertices of the listed edges and faces, `EDGE` only the listed `edges` and `FACE` only the
-  listed `faces`. Left out, it is `FACE` for faces alone, `EDGE` for edges alone and `VERT`
-  otherwise. Lists that the select mode would not use are refused (`POLL_FAILED`), and so is
-  `all: true` with lists (it selects everything); `all: false` without lists selects nothing. The
-  refusal names both problems when they come together, and every remedy it names works as it is.
+- `select_mode` decides how the lists are read: `VERT` selects the listed vertices together with the
+  vertices of the listed edges and faces, `EDGE` only the listed `edges` and `FACE` only the listed
+  `faces`. Left out, it is `FACE` for faces alone, `EDGE` for edges alone and `VERT` otherwise.
+  Lists that the select mode would not use are refused (`POLL_FAILED`), and so is `all: true` with
+  lists (it selects everything); `all: false` without lists selects nothing. The refusal names both
+  problems when they come together, and every remedy it names works as it is.
 
 ## Modelling
 
-- **Primitives**: `add_object` (17 types) or the `mesh.primitive_*_add` operators, which also
-  take `name`, `location`, `rotation` and `scale` and can go into a `batch`.
-- **Computed geometry**: `create_mesh` or `object.add_mesh_from_data {name, vertices, faces}`
-  (faces counter-clockwise seen from outside). The robot-workcell script builds almost every part
-  this way, as boxes and cylinders at their real size and position, in batches.
+- **Primitives**: `add_object` (17 types) or the `mesh.primitive_*_add` operators, which also take
+  `name`, `location`, `rotation` and `scale` and can go into a `batch`.
+- **Computed geometry**: `create_mesh` or `object.add_mesh_from_data {name, vertices, faces}` (faces
+  counter-clockwise seen from outside). The robot-workcell script builds almost every part this way,
+  as boxes and cylinders at their real size and position, in batches.
 - **Edit-mode operations** with `edit_mesh`: `mesh.extrude_region_move {value}`, `mesh.inset`,
   `mesh.bevel`, `mesh.subdivide`, `mesh.loopcut` (needs an `edge`), `mesh.delete {type}`,
   `mesh.merge`, `mesh.bridge_edge_loops`, `mesh.spin`, `mesh.solidify`, `transform.*` on elements.
@@ -257,15 +255,15 @@ Each agent has its own selection, active object and mode, separate from every hu
   the cutter, as the orrery's gear windows do).
 - **Joining and shading**: `object.join` merges the selected meshes into the active one;
   `object.shade_smooth` / `object.shade_auto_smooth {angle}` or a `SMOOTH_BY_ANGLE` modifier.
-- **Sculpting numerically**: `sculpt.brush_stroke {object, brush, points, radius, strength}`
-  applies dabs at world-space points. `GRAB` with `grab_delta` is the precise brush for shaping
-  terrain; `FLATTEN` converges to the average plane of the area, which can be tilted.
+- **Sculpting numerically**: `sculpt.brush_stroke {object, brush, points, radius, strength}` applies
+  dabs at world-space points. `GRAB` with `grab_delta` is the precise brush for shaping terrain;
+  `FLATTEN` converges to the average plane of the area, which can be tilted.
 
 ## Materials
 
-- `set_material {object, name, base_color, metallic, roughness, …}` creates or updates a
-  principled material and assigns it to a slot, for meshes, curves and text alike. Reuse a
-  material with `{material: "Name"}`; assign one to many objects with
+- `set_material {object, name, base_color, metallic, roughness, …}` creates or updates a principled
+  material and assigns it to a slot, for meshes, curves and text alike. Reuse a material with
+  `{material: "Name"}`; assign one to many objects with
   `object.material_assign {material, objects, slot}`.
 - **Presets**: `material.preset_list` lists 33 physically plausible presets (metals, plastics,
   glass, water, ceramics, stone, wood, fabrics, emissive, ground, patterns);
@@ -277,36 +275,35 @@ Each agent has its own selection, active object and mode, separate from every hu
   texture on a channel: `base_color`, `metallic`, `roughness`, `normal` (bump), `emission` or
   `alpha`. Types: `NOISE`, `VORONOI`, `CHECKER`, `GRADIENT`, `WAVE`, `BRICK`, `MARBLE`, `WOOD`,
   `MAGIC`; mapping `GENERATED`, `OBJECT` (metres in object space) or `UV`; `color_a` / `color_b`
-  with `ramp_low` / `ramp_high` shape the colour ramp; type-specific settings go in `params`
-  (e.g. `BRICK {brick_width, row_height, mortar_size}`, `WAVE {wave_type, direction}`; see the
-  operator's schema). Fields you pass are merged into the channel's existing texture unless
-  `replace: true`. The viewport, both renderers and the glTF bake evaluate textures the same way.
+  with `ramp_low` / `ramp_high` shape the colour ramp; type-specific settings go in `params` (e.g.
+  `BRICK {brick_width, row_height, mortar_size}`, `WAVE {wave_type, direction}`; see the operator's
+  schema). Fields you pass are merged into the channel's existing texture unless `replace: true`.
+  The viewport, both renderers and the glTF bake evaluate textures the same way.
 - **Line widths come from the ramp**, not from the type options: for thin `MARBLE` veins set
   `ramp_low: 0`, `ramp_high` about 0.25 and `params.ramp_interpolation: "EASE"` (with the default
   0..1 ramp, marble is a soft, cloudy mix of both colours); narrow the ramp the same way for thin
   `WAVE` or `WOOD` lines. `WOOD` rings go around `params.axis`: `Z` (the default) suits a post or
-  log standing up; set `X` or `Y` for table tops and floor boards running along X or Y, so the
-  grain follows the boards.
+  log standing up; set `X` or `Y` for table tops and floor boards running along X or Y, so the grain
+  follows the boards.
 - **Watch the warnings**: presets and procedurals warn when an object is scaled (OBJECT mapping
   stretches with the scale: apply the scale first), when alpha is used with `blend_method: OPAQUE`
   (set `CLIP` or `BLEND`) or emission has strength 0.
 - **Glass and liquids**: `transmission: 1`, `roughness: 0`, `ior` (1.45–1.5 for glass, about 1.33
-  for water). The camera sees through several surfaces, so raise `max_bounces` (a glass bottle
-  with liquid inside means six refractions before the backdrop; the product shot sets 10). Lamps
-  inside glass (lanterns, bulbs) light their surroundings without tricks: the path tracer lets
-  direct light through glass as through a thin sheet, tinted by the base colour and dimmed by the
-  reflection, and index-matched glass (IOR 1) casts almost no shadow. Glass casts no caustics
-  (no bright focus under a glass ball), and reflections of glass in glossy (not mirror-smooth)
-  surfaces show it as a thin sheet, without refraction.
+  for water). The camera sees through several surfaces, so raise `max_bounces` (a glass bottle with
+  liquid inside means six refractions before the backdrop; the product shot sets 10). Lamps inside
+  glass (lanterns, bulbs) light their surroundings without tricks: the path tracer lets direct light
+  through glass as through a thin sheet, tinted by the base colour and dimmed by the reflection, and
+  index-matched glass (IOR 1) casts almost no shadow. Glass casts no caustics (no bright focus under
+  a glass ball), and reflections of glass in glossy (not mirror-smooth) surfaces show it as a thin
+  sheet, without refraction.
 - **Several materials on one mesh**: fill slots 0, 1, 2 … with `set_material {slot}`, then assign
   faces in Edit Mode with `edit_mesh` and the operator `object.material_slot_assign {index}`,
-  passing the faces as `selection: {faces: [...], all: false}` (the lighthouse terrain zones and
-  the robot gripper pads do this). Generators come with numbered slots (listed in their result as
+  passing the faces as `selection: {faces: [...], all: false}` (the lighthouse terrain zones and the
+  robot gripper pads do this). Generators come with numbered slots (listed in their result as
   `material_slots`). Curve splines pick a slot with `material_index`.
 - **Shared generator materials**: generators fill their slots with default materials by name
-  (`Bark`, `Rock`, `Grass` …) and reuse existing materials of that name, so editing `Rock`
-  changes every generated rock. Pass `materials: false` to get empty slots, or assign new
-  materials.
+  (`Bark`, `Rock`, `Grass` …) and reuse existing materials of that name, so editing `Rock` changes
+  every generated rock. Pass `materials: false` to get empty slots, or assign new materials.
 - **Vertex colours**: `paint.vertex_color_set` / `paint.vertex_color_stroke` multiply the base
   colour; `paint.vertex_color_set_data {object, colors}` (with `indices` or `start`, or `ranges`
   instead) writes exact linear colours per vertex in one call (in `get_mesh_data` vertex order),
@@ -319,8 +316,8 @@ Each agent has its own selection, active object and mode, separate from every hu
 ## Curves and text
 
 - **Create** with `curve.add_from_points {points, type, cyclic, dimensions, location}` (`type`
-  `POLY`, `BEZIER` (a smooth curve through the points) or `NURBS`; `dimensions` `2D` or `3D`) or
-  the `curve.primitive_*` operators; `add_object` offers `bezier_curve`, `bezier_circle` and
+  `POLY`, `BEZIER` (a smooth curve through the points) or `NURBS`; `dimensions` `2D` or `3D`) or the
+  `curve.primitive_*` operators; `add_object` offers `bezier_curve`, `bezier_circle` and
   `nurbs_path`.
 - **Give it a surface**: `bevel_depth` (round tube), `extrude` (ribbon), a 2D fill
   (`dimensions: "2D"` with `fill_mode` `BOTH`, `FRONT`, `BACK` or `NONE`), or a profile:
@@ -336,12 +333,12 @@ Each agent has its own selection, active object and mode, separate from every hu
   refuses it. Modifiers still work on the wire, so a `SCREW` modifier on a profile curve makes a
   lathed object: the product shot turns its bottle, perfume, cap and pedestal this way (a POLY
   profile in a vertical plane, `SCREW {axis: "Z", steps}`, then `SMOOTH_BY_ANGLE`).
-- **Text**: `object.text_add {body, size, extrude, align_x, align_y}` (the built-in font,
-  printable ASCII and Latin-1; `\n` for new lines). Its result gives the layout box from the font
-  metrics (`width`, `height`, `bounds`: what `align_x` and `align_y` place) and the extent of the
-  letters themselves (`ink_width`, `ink_height`, `ink_bounds`: what `scene.measure` reports), so
-  you can fit text to a plate and resize it with `font.text_set {object, size}` (the orrery's
-  motto plate). `size` is the em height; capitals are 0.7 × size.
+- **Text**: `object.text_add {body, size, extrude, align_x, align_y}` (the built-in font, printable
+  ASCII and Latin-1; `\n` for new lines). Its result gives the layout box from the font metrics
+  (`width`, `height`, `bounds`: what `align_x` and `align_y` place) and the extent of the letters
+  themselves (`ink_width`, `ink_height`, `ink_bounds`: what `scene.measure` reports), so you can fit
+  text to a plate and resize it with `font.text_set {object, size}` (the orrery's motto plate).
+  `size` is the em height; capitals are 0.7 × size.
 - **Materials** work on curves and text like on meshes (`set_material`).
 - **Convert** to a mesh for booleans, mesh editing or exact geometry:
   `object.convert {target: "MESH"}` with `selection: {objects: [...]}`. It keeps name, transform and
@@ -355,15 +352,15 @@ Each agent has its own selection, active object and mode, separate from every hu
 
 ## Lights, cameras and the world
 
-- **Lights**: `add_object {type: "light", light_type: "AREA", params: {...}}` or
-  `object.light_add`, with `energy`, `color`, `shape`, `size`, `size_y` … given directly. Energy is
-  in watts (`SUN`: W/m²; the daytime sky presets use 3–3.5). Irradiance falls with the square of
-  the distance, so a light twice as far away needs four times the energy for the same brightness.
+- **Lights**: `add_object {type: "light", light_type: "AREA", params: {...}}` or `object.light_add`,
+  with `energy`, `color`, `shape`, `size`, `size_y` … given directly. Energy is in watts (`SUN`:
+  W/m²; the daytime sky presets use 3–3.5). Irradiance falls with the square of the distance, so a
+  light twice as far away needs four times the energy for the same brightness.
 - **Change light data** with `light.properties_set`: `object` or `objects`, then any of `energy`,
-  `color`, `shape`, `size`, `size_y`, `spot_size`, `spot_blend`, `shadow_soft_size`, `angle`
-  (sun softness) and `keyframe`. It changes several lights at once, warns about fields that do not
-  apply to the light type, and keys the values with `keyframe: true`. `get_object` shows the
-  values (and the datablock `id`).
+  `color`, `shape`, `size`, `size_y`, `spot_size`, `spot_blend`, `shadow_soft_size`, `angle` (sun
+  softness) and `keyframe`. It changes several lights at once, warns about fields that do not apply
+  to the light type, and keys the values with `keyframe: true`. `get_object` shows the values (and
+  the datablock `id`).
 - **Lamps are invisible to the camera in the path tracer**; they only appear in reflections. For a
   visible lamp, add an emissive mesh (the lighthouse lamp is a sphere with `emission_strength: 45`
   next to a point light). The path tracer has no volumes either: the lighthouse beams are glowing
@@ -372,8 +369,8 @@ Each agent has its own selection, active object and mode, separate from every hu
 - **Emissive meshes light their surroundings only in the path tracer.** RASTER renders and the
   viewport draw the emitter itself but light nothing with it, so a scene lit only by mesh lights
   looks dark in a RASTER preview. A scene with no lamp, no sky or environment light, no emissive
-  material and a dark world is lit by a camera-relative studio rig in every renderer, so it is
-  never black; that rig disappears as soon as you add a light.
+  material and a dark world is lit by a camera-relative studio rig in every renderer, so it is never
+  black; that rig disappears as soon as you add a light.
 - **Cameras**: `add_object {type: "camera", params: {lens}}` (the first camera becomes the scene
   camera), aim it with `object.look_at` or a tracking constraint, and switch with
   `set_active_camera`. `camera.properties_set` changes `lens`, clipping, `type: "ORTHO"`,
@@ -385,14 +382,14 @@ Each agent has its own selection, active object and mode, separate from every hu
   - `environment: "STUDIO"` (the default): an even studio light; scale it with
     `environment_strength`;
   - a procedural sky: `sky_preset` (`NOON`, `CLEAR_DAY`, `MORNING`, `SUNSET`, `DUSK`, `NIGHT`,
-    `OVERCAST`) plus `sun_elevation` and `sun_rotation` (radians; azimuth counter-clockwise from
-    +Y; about 3.9 lights a scene seen from Blender's default camera direction from the front).
+    `OVERCAST`) plus `sun_elevation` and `sun_rotation` (radians; azimuth counter-clockwise from +Y;
+    about 3.9 lights a scene seen from Blender's default camera direction from the front).
     `world.sky_set` also sets zenith, horizon and ground colours;
   - **a picture of a place** (HDRI): `media_import` with an `.hdr` or `.exr` file, or
     `world.environment_set {data_base64}`, lights the scene as that place would and stands behind
     it. The sun in it throws shadows; `sun_rotation` turns the picture until its sun stands there,
-    and the answer says how high it stands and how much light falls on the ground ([light from a
-    picture](film-look.md#light-from-a-picture-of-a-place));
+    and the answer says how high it stands and how much light falls on the ground
+    ([light from a picture](film-look.md#light-from-a-picture-of-a-place));
   - `environment: "NONE"` with `world_color` and `world_strength` for a plain background;
   - mist: `mist_distance` (metres at which it reaches 95 %) and `mist_color`;
   - the studio environment lights the scene but is hidden from the background by default (the
@@ -419,15 +416,14 @@ Each agent has its own selection, active object and mode, separate from every hu
   `anim.extrapolation_set {objects, type: "CYCLIC"}` (or `extrapolation` on
   `anim.keyframes_insert_many`). The orrery keys its master rotation from 0 at frame 1 to 2π at
   frame 49 for a seamless 48-frame loop; `anim.turntable` builds such a loop for a camera orbit.
-- **Drivers** compute a value every frame: `anim.driver_add {target, path, index, expression}`
-  plus optional `variables`. Expressions are a safe Python-like subset with `frame`, `pi`, maths
+- **Drivers** compute a value every frame: `anim.driver_add {target, path, index, expression}` plus
+  optional `variables`. Expressions are a safe Python-like subset with `frame`, `pi`, maths
   functions, `noise()`, conditionals and variables that read other properties, for example
   `{name: "m", target: "Master Drive", path: "rotation_euler", index: 2}`. A driver overrides
-  keyframes on the same channel. Its result gives the value at the current frame and an `error`
-  (for example a math domain error), which also appears in `get_scene` `problems`; it does not
-  fail the call. The lighthouse beams turn half a revolution in 24 frames with an expression of
-  the form `"<start angle> + (frame - 1) * pi / 24"`; the orrery drives a whole gear train from
-  one channel.
+  keyframes on the same channel. Its result gives the value at the current frame and an `error` (for
+  example a math domain error), which also appears in `get_scene` `problems`; it does not fail the
+  call. The lighthouse beams turn half a revolution in 24 frames with an expression of the form
+  `"<start angle> + (frame - 1) * pi / 24"`; the orrery drives a whole gear train from one channel.
 - **F-curve modifiers**: `anim.fmodifier_add {target, path, index, type, params}` with `NOISE`
   (`{strength, scale}`: camera shake, flicker), `STEPPED` (stop motion), `GENERATOR`, `LIMITS` or
   `ENVELOPE`; `anim.fmodifier_type_list` has the schemas.
@@ -438,9 +434,9 @@ Each agent has its own selection, active object and mode, separate from every hu
   `object.origin_set` and `object.transform_apply` key an animated channel they change at your
   current frame the same way. Drivers override keys and stored values. `get_object {frame}` shows
   evaluated values with the stored ones under `stored`.
-- **Check motion** with `get_object {object, frame}` at a few frames (`world_transform` for
-  parented or constrained objects), `anim.driver_list {frame}`, and a `render_animation` contact
-  sheet with a `frame_step` that gives 12–24 tiles.
+- **Check motion** with `get_object {object, frame}` at a few frames (`world_transform` for parented
+  or constrained objects), `anim.driver_list {frame}`, and a `render_animation` contact sheet with a
+  `frame_step` that gives 12–24 tiles.
 - **Bake** the visual result into keys with `anim.bake_transforms {objects, frame_start, frame_end}`
   (optionally `clear_constraints`, `clear_parents`) when you need plain keyframes; it also bakes
   rigid body motion.
@@ -457,45 +453,44 @@ Each agent has its own selection, active object and mode, separate from every hu
   The same errors appear in `get_object` and in `get_scene` `problems`.
 - `object.track_set {type: TRACKTO | DAMPTRACK | LOCKTRACK, target, objects}` adds tracking
   constraints set up for cameras and lights (−Z at the target).
-- **Child Of** sets its inverse when it gets a target, so the owner does not jump. To pick an
-  object up and put it down, key the constraint's influence with `CONSTANT` interpolation and key
-  the object's own transform where it is released. The robot workcell reads the crate's world
-  position at the release frame with `constraint.describe {object, frame}` and keys it there.
+- **Child Of** sets its inverse when it gets a target, so the owner does not jump. To pick an object
+  up and put it down, key the constraint's influence with `CONSTANT` interpolation and key the
+  object's own transform where it is released. The robot workcell reads the crate's world position
+  at the release frame with `constraint.describe {object, frame}` and keys it there.
 - **Follow Path**: `constraint.followpath_path_animate {object, constraint, frame_start, length}`
   times the trip along the curve (the orrery's moon).
-- `constraint.update`, `constraint.move_to_index`, `constraint.apply` and `constraint.delete`
-  edit the stack; `constraint.describe {frame}` gives the evaluated world location, rotation and
-  scale.
+- `constraint.update`, `constraint.move_to_index`, `constraint.apply` and `constraint.delete` edit
+  the stack; `constraint.describe {frame}` gives the evaluated world location, rotation and scale.
 
 ## Rigging
 
-1. **Armature**: `object.armature_add {name, bone_name, radius, location}` makes one bone along
-   +Z, `radius` metres long. Shape it with `armature.bone_update {bone, head, tail}`, add bones
-   with `armature.bone_add` or a connected chain with `armature.chain_add {points, names, parent}`
+1. **Armature**: `object.armature_add {name, bone_name, radius, location}` makes one bone along +Z,
+   `radius` metres long. Shape it with `armature.bone_update {bone, head, tail}`, add bones with
+   `armature.bone_add` or a connected chain with `armature.chain_add {points, names, parent}`
    (armature space unless `space: "WORLD"`). Helper bones that should not deform get
-   `use_deform: false`. `armature.properties_set {display_type, show_names}` changes how the rig
-   is drawn.
-2. **Rigid parts** follow a bone: `object.parent_to` with `parent: "Rig"`, `type: "BONE"` and
-   `bone` (the robot's arm segments, gears and clamps).
+   `use_deform: false`. `armature.properties_set {display_type, show_names}` changes how the rig is
+   drawn.
+2. **Rigid parts** follow a bone: `object.parent_to` with `parent: "Rig"`, `type: "BONE"` and `bone`
+   (the robot's arm segments, gears and clamps).
 3. **Skinned meshes**: `object.parent_to` with `parent: "Rig"` and `type: "ARMATURE_AUTO"` adds an
-   Armature modifier and vertex groups with automatic weights; the result lists the groups. The
-   mesh needs vertices where it bends (loop cuts, a dense sweep: the robot's hose is resampled
-   every 4 cm). `ARMATURE_NAME` and `ARMATURE_ENVELOPE` are the other binding types;
-   `object.vertex_group_*` operators edit weights.
-4. **Posing**: `pose.bone_transform_set {object, bone, rotation_euler, keyframe: true, frame}`
-   (bone axes: Y runs along the bone; rotating about X or Z bends it) or `insert_keyframe` with
+   Armature modifier and vertex groups with automatic weights; the result lists the groups. The mesh
+   needs vertices where it bends (loop cuts, a dense sweep: the robot's hose is resampled every 4
+   cm). `ARMATURE_NAME` and `ARMATURE_ENVELOPE` are the other binding types; `object.vertex_group_*`
+   operators edit weights.
+4. **Posing**: `pose.bone_transform_set {object, bone, rotation_euler, keyframe: true, frame}` (bone
+   axes: Y runs along the bone; rotating about X or Z bends it) or `insert_keyframe` with
    `property: 'pose.bones["Upper"].rotation_euler'`. `pose.transforms_clear` resets.
 5. **IK**: `pose.ik_add {object, bone, target, chain_count, pole_target, pole_angle}` puts the end
    of a `chain_count`-bone chain on a target object (usually an empty you animate) or bone.
    `pose.ik_settings_set {object, bone, …}` locks (`lock_ik_x`), limits (`use_ik_limit_z` with
    `ik_min_z` / `ik_max_z`, radians from the rest pose) or stiffens (`ik_stiffness_y`) a bone's
    rotation in every IK chain that contains it; a base bone that may only yaw locks X and Z (two
-   locks make a hinge about the third axis; `lock_ik_y` alone allows swing without twist). The
-   web editor shows these settings in the Inverse Kinematics panel of the active bone.
-   Other bone constraints (`pose.constraint_add`): `COPY_ROTATION`, `COPY_LOCATION`,
-   `DAMPED_TRACK`, `TRACK_TO` (its track axis at the target, its up axis kept as near the world's
-   up as that allows: no roll), `LIMIT_ROTATION`. The robot keeps its wrist vertical with a
-   `DAMPED_TRACK` to an empty below the IK target.
+   locks make a hinge about the third axis; `lock_ik_y` alone allows swing without twist). The web
+   editor shows these settings in the Inverse Kinematics panel of the active bone. Other bone
+   constraints (`pose.constraint_add`): `COPY_ROTATION`, `COPY_LOCATION`, `DAMPED_TRACK`, `TRACK_TO`
+   (its track axis at the target, its up axis kept as near the world's up as that allows: no roll),
+   `LIMIT_ROTATION`. The robot keeps its wrist vertical with a `DAMPED_TRACK` to an empty below the
+   IK target.
 6. **Verify** with `armature.describe {object, frame}`: `posed_head_world` and `posed_tail_world`
    per bone and pose `errors`. The robot script measures its IK error in millimetres this way.
 
@@ -512,19 +507,18 @@ Each agent has its own selection, active object and mode, separate from every hu
    friction 0.5, restitution 0, margin 0.04 m, `CONVEX_HULL` for ACTIVE and `MESH` for PASSIVE.
    Shapes: `BOX`, `SPHERE`, `CAPSULE`, `CYLINDER`, `CONE`, `CONVEX_HULL`, `MESH`. Only mesh objects
    can have rigid bodies. Collision shapes keep the true thickness of thin objects (a domino, a
-   coin, a card) down to 0.2 % of their largest dimension; a thinner mesh is simulated thicker,
-   and the result's `collision_note` (and a warning) says so.
+   coin, a card) down to 0.2 % of their largest dimension; a thinner mesh is simulated thicker, and
+   the result's `collision_note` (and a warning) says so.
 2. **Small objects need small margins.** `collision_margin` is the distance within which contacts
-   are detected before surfaces touch (shapes are not inflated by it). The 4 cm default is more
-   than the gap between closely spaced dominoes; the domino cascade uses 0.001–0.002 m. Bounces
-   use the product of both bodies' `restitution`, so the ground needs a non-zero value too.
-   Collision shapes are built from each object's mesh and world scale at the world's
-   `frame_start`.
+   are detected before surfaces touch (shapes are not inflated by it). The 4 cm default is more than
+   the gap between closely spaced dominoes; the domino cascade uses 0.001–0.002 m. Bounces use the
+   product of both bodies' `restitution`, so the ground needs a non-zero value too. Collision shapes
+   are built from each object's mesh and world scale at the world's `frame_start`.
 3. **World**: `rigidbody.world_set` (`frame_start`, `frame_end`, `substeps_per_frame`,
    `solver_iterations`) or the same fields in `set_scene_settings` (`rigidbody_frame_end` …).
    Objects keep their own transforms up to `frame_start`; after `frame_end` they hold the last
-   state; at most 20000 frames are simulated. Fast or small objects need more substeps (the
-   domino cascade uses 20 substeps and 20 iterations).
+   state; at most 20000 frames are simulated. Fast or small objects need more substeps (the domino
+   cascade uses 20 substeps and 20 iterations).
 4. **Inspect** with `rigidbody.describe {frame, objects}` (world location and rotation, whether a
    body is moving, `sleeping`, the simulated shape and problems), `get_object {frame}`, and a
    `RASTER` contact sheet. Any change to bodies or the world resets the simulation cache;
@@ -551,22 +545,22 @@ named material slots: `object.generate_terrain`, `generate_rock`, `generate_tree
 `generate_pipe` (along points), `generate_table`, `generate_chair`, `generate_shelf`,
 `generate_barrel`, `generate_wheel`, `generate_gear`, `generate_spring`. Their results report
 `dimensions`, world `bounds` and `material_slots`. They run in Object Mode, place the object at the
-3D cursor unless you pass `location`, and refuse meshes over 1,000,000 faces. `generate_cloud`
-makes one connected cloud at any proportions (flat layers, long streaks), so generate clouds at
-their final size instead of scaling small ones.
+3D cursor unless you pass `location`, and refuse meshes over 1,000,000 faces. `generate_cloud` makes
+one connected cloud at any proportions (flat layers, long streaks), so generate clouds at their
+final size instead of scaling small ones.
 
 **Placing things** (category Layout):
 
-- `object.drop_to_ground {objects, surface: ["Terrain"], align_to_normal}` lowers objects onto
-  what is below them (`surface` is a list; without it any visible surface, else the plane z = 0).
-  A parent drops together with its children.
-- `scene.raycast {origin, direction, objects}` returns hit point and normal. Batch many raycasts
-  in one `batch` to read terrain heights (the lighthouse path and fence), or read a whole
-  heightmap with `get_mesh_data {include: ["heightmap"]}`.
+- `object.drop_to_ground {objects, surface: ["Terrain"], align_to_normal}` lowers objects onto what
+  is below them (`surface` is a list; without it any visible surface, else the plane z = 0). A
+  parent drops together with its children.
+- `scene.raycast {origin, direction, objects}` returns hit point and normal. Batch many raycasts in
+  one `batch` to read terrain heights (the lighthouse path and fence), or read a whole heightmap
+  with `get_mesh_data {include: ["heightmap"]}`.
 - `object.snap_to_surface`, `object.align`, `object.distribute`, `object.dimensions_set`,
   `object.array_place` (`LINE`, `GRID`, `CIRCLE`; linked copies by default) and
-  `object.randomize_transform`. The last keeps Blender's defaults, which randomize the scale
-  between 0× and 2×: pass `use_scale: false` or small values.
+  `object.randomize_transform`. The last keeps Blender's defaults, which randomize the scale between
+  0× and 2×: pass `use_scale: false` or small values.
 
 **Scattering**:
 
@@ -574,8 +568,8 @@ their final size instead of scaling small ones.
   `rotation_random`, `align_to_normal`, `vertex_group`, `name`) adds a particle system that
   instances the source objects (up to 200,000 instances in a scene). Instances cost far less than
   real objects and render and export, but each one drawn still takes memory in a server render (it
-  grows with the number of instances and the size of the source), and OBJ, STL and PLY exports
-  write each one as a copy: when a server render or export runs out of memory, lower `count` or the
+  grows with the number of instances and the size of the source), and OBJ, STL and PLY exports write
+  each one as a copy: when a server render or export runs out of memory, lower `count` or the
   source's detail. Instances are not objects: `get_scene` counts them under `counts.instances`, and
   `get_instances {object}` lists each one's source object and world transform (to check spacing,
   paths and beaches without making them real). The sources are hidden by default (`get_scene` lists
@@ -583,8 +577,8 @@ their final size instead of scaling small ones.
   have their origin at the base (generators do; mesh primitives have it at the centre and sink
   halfway).
 - Density maps are vertex groups: write one weight per surface vertex with
-  `object.vertex_group_set_weights {object, group, weights}` and pass `vertex_group`. The
-  lighthouse keeps trees off paths, beaches and building pads this way.
+  `object.vertex_group_set_weights {object, group, weights}` and pass `vertex_group`. The lighthouse
+  keeps trees off paths, beaches and building pads this way.
 - `object.scatter_on_surface` places real, editable copies instead; `object.duplicates_make_real`
   turns instances into objects; `object.particle_system_add` / `_update` expose every particle
   setting.
@@ -593,8 +587,8 @@ their final size instead of scaling small ones.
 
 The director's desk ([director-desk.md](director-desk.md)) stages a scene for an AI video model and
 renders one reference clip per shot. Its `desk.*` operators run through `run_operator` and `batch`
-(`list_operators {category: "Director"}` lists them); the video export, the model store and a
-host's scene brief have tools of their own. A session goes like this:
+(`list_operators {category: "Director"}` lists them); the video export, the model store and a host's
+scene brief have tools of their own. A session goes like this:
 
 1. **Set**: `desk.set_build {width, depth, ground, sun_azimuth_deg, sun_elevation_deg}` lays a
    ground plane and a SKY world whose sun is the one key light (`interior: true` adds walls).
@@ -701,11 +695,11 @@ stands in them in angle brackets.
 | Out             | `film_export {size: "720p", quality: "draft"}`, then `{size: "1080p"}`; `film_publish`                    | `export_status`: `film.check` tells what the file holds              |
 
 Smoke, fog and water that fill the picture are what makes a frame slow. Crowds are cheap, and cloth
-and things that break are worked out once for a shot: see [what it
-costs](film-effects.md#what-it-costs-and-what-to-use-when). Put them into the scenes that show them
-(`scene`) and look at one picture first. `fx.bolt {scene}` alone makes lightning in the sky of a
-scene, `fx.dissolve` lets somebody vanish, and `texture.dress` gives a whole set its boards and
-bricks in one call.
+and things that break are worked out once for a shot: see
+[what it costs](film-effects.md#what-it-costs-and-what-to-use-when). Put them into the scenes that
+show them (`scene`) and look at one picture first. `fx.bolt {scene}` alone makes lightning in the
+sky of a scene, `fx.dissolve` lets somebody vanish, and `texture.dress` gives a whole set its boards
+and bricks in one call.
 
 You can go back at any step. When the script of a scene changes,
 `film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes
@@ -808,7 +802,9 @@ already. It lists the library, and with `project` what another project offers.
   `library_add {project, from: "The Red Boat", things: ["Otto", "SET:Workshop"]}` things of another
   project, each as one undo step. What a thing needs comes along; it comes without its acting
   (`motion: true`: with it). A character with the name of a role nobody plays yet is cast in it, and
-  a set with `scene` plays that script scene. Then stage it like anything you made.
+  a set with `scene` plays that script scene. People belong to no set and are seen wherever they
+  play; an object belongs to the set it lands in, so give what somebody carries from place to place
+  `set: null`. Then stage it like anything you made.
 - `library_save {project, thing, tags}` keeps what turned out well. Look at the picture it answers
   with.
 - When somebody in the library was changed, `library_add {project, update: "Mila"}` brings the one
@@ -857,13 +853,13 @@ already. It lists the library, and with `project` what another project offers.
 | Final still                    | `PATHTRACER`, 1280×720, 128–256 samples, `denoise: true`, `max_bounces` 6–10, `time_limit` 420–480     |
 | Animation (contact sheet, GIF) | `PATHTRACER`, 320×180 tiles or 480×270 GIF frames, 6–32 samples, `denoise: true`, `time_limit` 200–600 |
 
-- `RASTER` is for layout and motion, not for light: the server's rasterizer draws no shadows,
-  takes glossy reflections from one probe in front of what the image centre shows (water, floors
-  and large glossy tables far from that point can show reflections the path tracer does not), and
-  no rasterizer lights anything with emissive meshes. Judge shadows, reflections, glass and mesh
-  lights in a small path-traced preview.
-- Path tracing time grows with pixels × samples × bounces and with scene complexity. `time_limit`
-  is wall-clock time: sampling stops when it is used up, after at least one sample per pixel. The
+- `RASTER` is for layout and motion, not for light: the server's rasterizer draws no shadows, takes
+  glossy reflections from one probe in front of what the image centre shows (water, floors and large
+  glossy tables far from that point can show reflections the path tracer does not), and no
+  rasterizer lights anything with emissive meshes. Judge shadows, reflections, glass and mesh lights
+  in a small path-traced preview.
+- Path tracing time grows with pixels × samples × bounces and with scene complexity. `time_limit` is
+  wall-clock time: sampling stops when it is used up, after at least one sample per pixel. The
   result says what was reached (`samples` against `requested_samples`, `time_limit_reached`), so
   check it and raise the limit or lower the size or samples if needed.
 - For animations `time_limit` covers the whole render. Every path-traced frame gets an equal share
@@ -890,13 +886,13 @@ already. It lists the library, and with `project` what another project offers.
   (`scripts/mcp.mjs` does). Disconnecting cancels the render.
 - `seed` fixes the noise pattern, so two renders with the same settings are comparable.
 - `view_transform` (`AGX` default, `STANDARD`, `FILMIC`, `ACES`, `NEUTRAL`) and `exposure` change
-  the look of path-traced and `RASTER` renders alike (and of the editor's Rendered view, which
-  uses the same curves and light units). The orrery uses `STANDARD` to keep a saturated sun; the
-  product shot uses `NEUTRAL` for faithful product colours.
+  the look of path-traced and `RASTER` renders alike (and of the editor's Rendered view, which uses
+  the same curves and light units). The orrery uses `STANDARD` to keep a saturated sun; the product
+  shot uses `NEUTRAL` for faithful product colours.
 - In a browser, the web editor path traces on Web Workers (F12, Ctrl+F12). `render_image` path
   traces on the server unless you pass `renderer: "browser"`, which uses those workers of a
-  connected editor; the result then does not report the samples reached. `render_animation`
-  always renders on the server.
+  connected editor; the result then does not report the samples reached. `render_animation` always
+  renders on the server.
 - A screenshot shows the viewport as the person sees it, in the viewport's shading unless you pass
   `shading`. `RENDERED` is rasterized like the Rendered viewport, never path traced, whatever the
   render engine. An editor without GPU acceleration (software WebGL, e.g. a headless browser) is
@@ -922,10 +918,10 @@ already. It lists the library, and with `project` what another project offers.
   (3.0–5.1 s after a person's own edit)). The server holds up every request while it saves a
   project, 1.5 s after a change (at least every 15 s while changes keep coming; 0.3–0.9 s each time
   with 4 million triangles, then twice more, 0.7–1.2 s after it began, for at most 0.2 s each),
-  while it merges what storage holds of a project that an editor has open, once a minute
-  (0.3–1.9 s), and while it sends a project to an editor that has no copy of it yet (0.2–1.7 s); a
-  request sent during such a hold waits for the rest of it. Saves of a project with many objects
-  hold longer, as every save after the first merges the stored copy (0.7–0.8 s for the save after an
+  while it merges what storage holds of a project that an editor has open, once a minute (0.3–1.9
+  s), and while it sends a project to an editor that has no copy of it yet (0.2–1.7 s); a request
+  sent during such a hold waits for the rest of it. Saves of a project with many objects hold
+  longer, as every save after the first merges the stored copy (0.7–0.8 s for the save after an
   agent made 10,000 linked cubes), and an agent's undo history keeps the objects it deleted, which
   the save carries too (1.6–1.8 s after it deleted the 10,000 cubes). X-ray changes nothing in
   `MATERIAL` or `RENDERED` shading outside Edit Mode. A screenshot of a scene of millions of
@@ -946,18 +942,18 @@ already. It lists the library, and with `project` what another project offers.
   `SOLID` screenshot with 4 million triangles by 50 %; [how](mcp.md#live-editors)); on a busy one
   (load averages of 3–15) the same steps took up to 3.5 times as long.
 - An editor keeps drawing an image the server stopped waiting for, and its next renders and commands
-  wait behind it; a screenshot that timed out still compiles what it needs and keeps it, so
-  retrying it waits for the rest and compiles nothing again. Until it has finished,
-  `render_image` uses another connected editor that is not busy, else `renderer: "auto"` renders on
-  the server without asking it (`note` says so), and a timeout of `editor_command` or of a
-  `renderer: "browser"` render names the earlier request it was still busy with: do not fire more
-  requests at a busy editor. After an editor needed longer than `auto` waits (15 s) for a raster
-  image, `auto` renders on the server without asking it for 2 minutes after that image (so it stays
-  fast), except a smaller image whose time, that one's scaled to its pixels, comes to at most 15 s;
-  for 2 minutes after an image that took 5 s or more, a larger image whose time scaled that way
-  comes to more than 15 s goes to the server too (`SOLID` images and the others are judged apart).
-  `renderer: "browser"` still uses the editor, and once it has drawn an image within 15 s, `auto`
-  asks it again (for a larger image, by the rule above).
+  wait behind it; a screenshot that timed out still compiles what it needs and keeps it, so retrying
+  it waits for the rest and compiles nothing again. Until it has finished, `render_image` uses
+  another connected editor that is not busy, else `renderer: "auto"` renders on the server without
+  asking it (`note` says so), and a timeout of `editor_command` or of a `renderer: "browser"` render
+  names the earlier request it was still busy with: do not fire more requests at a busy editor.
+  After an editor needed longer than `auto` waits (15 s) for a raster image, `auto` renders on the
+  server without asking it for 2 minutes after that image (so it stays fast), except a smaller image
+  whose time, that one's scaled to its pixels, comes to at most 15 s; for 2 minutes after an image
+  that took 5 s or more, a larger image whose time scaled that way comes to more than 15 s goes to
+  the server too (`SOLID` images and the others are judged apart). `renderer: "browser"` still uses
+  the editor, and once it has drawn an image within 15 s, `auto` asks it again (for a larger image,
+  by the rule above).
 
 ## Exporting
 
@@ -980,18 +976,18 @@ already. It lists the library, and with `project` what another project offers.
   light, material and world properties are not exported (a warning names the properties; the file
   keeps their values at the export frame). Nor are soft particles (fire, smoke, weather, swarms) and
   pictures laid on by `BOX` projection, as `texture.dress` lays most surfaces; warnings name them.
-- Procedural bakes are sized per mesh at about 64 texels per metre of surface (512–2048 px),
-  within a budget for the whole export, but never below 512 px. A material whose bake depends on
-  the mesh (GENERATED or OBJECT mapping, bump) is baked once per distinct mesh and written as
-  `Name`, `Name.001` …, so a large scene with many such meshes can still make a large file: pass a
-  smaller `bake_resolution` (64–4096 px; it sets every bake and skips the budget). Pass a larger
-  one when a large object (a terrain, a floor) looks blurry. Meshes without UVs, or with
-  overlapping UVs, get generated UVs for those textures.
-- The glTF exporter samples the evaluated motion itself, so live drivers and constraints export
-  as they are: the orrery exports its driven gear train and the moon's Follow Path directly,
-  extending the frame range by one frame for the export so the clip ends where it starts. To get
-  plain keyframes (for another tool, or to edit the motion by hand), bake with
-  `anim.bake_transforms` inside one batch and `undo` it afterwards to get the live setup back.
+- Procedural bakes are sized per mesh at about 64 texels per metre of surface (512–2048 px), within
+  a budget for the whole export, but never below 512 px. A material whose bake depends on the mesh
+  (GENERATED or OBJECT mapping, bump) is baked once per distinct mesh and written as `Name`,
+  `Name.001` …, so a large scene with many such meshes can still make a large file: pass a smaller
+  `bake_resolution` (64–4096 px; it sets every bake and skips the budget). Pass a larger one when a
+  large object (a terrain, a floor) looks blurry. Meshes without UVs, or with overlapping UVs, get
+  generated UVs for those textures.
+- The glTF exporter samples the evaluated motion itself, so live drivers and constraints export as
+  they are: the orrery exports its driven gear train and the moon's Follow Path directly, extending
+  the frame range by one frame for the export so the clip ends where it starts. To get plain
+  keyframes (for another tool, or to edit the motion by hand), bake with `anim.bake_transforms`
+  inside one batch and `undo` it afterwards to get the live setup back.
 
 ## Common errors and how to read them
 
@@ -1020,14 +1016,14 @@ object and mode, which the failed call left as they were. In a `batch` each fail
   editor, not on your state: their selection, view, frame and undo history, windows on their screen,
   even their project (`wm.read_homefile` switches their editor to a new project, so the editor
   leaves yours before it can answer and `editor_command` reports that) and clipboard (`wm.share`),
-  and the interactive ones wait for their mouse (`object.duplicate_move` duplicates
-  the person's selection and leaves a move running). For an edit use `object.duplicate {offset}`
-  instead of `object.duplicate_move`, `transform.translate` / `rotate` / `resize` instead of
+  and the interactive ones wait for their mouse (`object.duplicate_move` duplicates the person's
+  selection and leaves a move running). For an edit use `object.duplicate {offset}` instead of
+  `object.duplicate_move`, `transform.translate` / `rotate` / `resize` instead of
   `view3d.transform_modal`, `edit_mesh` with `mesh.loopcut {edge}` instead of `mesh.loopcut_pick`,
   `undo` instead of `ed.undo`, `scene.frame_set` instead of `screen.frame_offset`, `create_project`
   instead of `wm.read_homefile`, `get_project` (`editor_url`) instead of `wm.share`;
-- `FAILED`: the operator itself failed, or `render.render_software` / `render.render_animation`
-  (use `render_image` / `render_animation`; `render.render` is a browser UI operator: `NOT_FOUND`);
+- `FAILED`: the operator itself failed, or `render.render_software` / `render.render_animation` (use
+  `render_image` / `render_animation`; `render.render` is a browser UI operator: `NOT_FOUND`);
 - `OUT_OF_MEMORY`: the server's process would run out of memory: the operator was not run, or a mesh
   it reads was not loaded (`get_scene` lists such a mesh with `not_loaded`). The message says how
   much it needs, what is free and what to lower (where the operator has something to lower); a
@@ -1048,8 +1044,8 @@ object and mode, which the failed call left as they were. In a `batch` each fail
   of many objects ("not evaluated on the server: …"). Renders and exports that ran out of memory
   carry this code too.
 
-The message is always one line (line breaks in names show as `\n`), so the JSON starts on the
-second line.
+The message is always one line (line breaks in names show as `\n`), so the JSON starts on the second
+line.
 
 The codes come from the kind of error, never from the wording of the message.
 
@@ -1093,8 +1089,8 @@ Problems that do not fail a call:
 
 - `reports` with level `WARNING` (scaled objects under OBJECT-mapped textures, settings that do not
   apply, a driver that fails at the current frame);
-- `errors` in operator results: constraints without targets or in cycles, particle system
-  problems, driver errors;
+- `errors` in operator results: constraints without targets or in cycles, particle system problems,
+  driver errors;
 - `get_scene` `problems`: every evaluation error in the scene, by object, then the modifiers that
   change nothing, which Blender disables (a Boolean without a mesh object, a Subdivision Surface
   with 0 levels, …), as `{source: "modifier", object, modifier, disabled: true, message}` with the
@@ -1108,12 +1104,12 @@ Problems that do not fail a call:
 
 Pitfalls the example projects ran into:
 
-- The selection persists: a selection-based operator without `selection` acts on what the last
-  call selected (often the object you just added).
+- The selection persists: a selection-based operator without `selection` acts on what the last call
+  selected (often the object you just added).
 - Names are made unique (`Cube.001`): use the `name` a result returns.
 - Operator parameters given as tool arguments fail the call, like misspelled tool arguments
-  (`base_colour`, `rotaton`, `parms`): `run_operator {operator: "object.empty_add", name: "E"}`
-  is rejected with a message that operator parameters go inside `params`.
+  (`base_colour`, `rotaton`, `parms`): `run_operator {operator: "object.empty_add", name: "E"}` is
+  rejected with a message that operator parameters go inside `params`.
 - `transform_object` on an animated channel keys the new value at your current frame only: its keys
   at other frames stay, so the object still moves between them.
 - `get_scene`, `get_object` and `render_image` use your current frame, which starts at 1.
@@ -1123,8 +1119,8 @@ Pitfalls the example projects ran into:
 - The default 4 cm collision margin is too large for small, closely spaced rigid bodies.
 - `object.drop_to_ground` takes `surface` as a list.
 - `time_limit` is capped at 600 s per render call; larger values are rejected.
-- A `RASTER` preview of a scene lit by emissive meshes looks dark: only the path tracer lights
-  with them.
+- A `RASTER` preview of a scene lit by emissive meshes looks dark: only the path tracer lights with
+  them.
 - A held value keyed with two equal `BEZIER` keys (a light's energy, a material's roughness) can
   still be reported by `export_scene` as an animated property it does not export, from rounding;
   `LINEAR` or `CONSTANT` keys avoid it.
@@ -1144,13 +1140,13 @@ scripts.
 
 [Folder](../examples/small-lights/), [build.mjs](../examples/small-lights/build.mjs),
 [README](../examples/small-lights/README.md). An animated short film with sound. Look for: a
-screenplay taken in with `media_import` and `film.script_breakdown`; `film.shots_from_script` with
-a pace for each scene; what moves by itself (`fx.ocean_add`, `fx.swarm`, keys of the boat) made
-before `film.perform`, so that people look after it; cameras corrected with `film.camera` by who is
-seen, how high and where in the picture; one sea and one weather for each set; a lamp that dies
-with keys on its light, its beam and its material; `fx.swarm` paths tied to a person, a bone and a
-tower; `sound.design` after the credits and all trims, then `sound.score` by sections; and
-`film_check`, `film_listen` and `film_export` at the end.
+screenplay taken in with `media_import` and `film.script_breakdown`; `film.shots_from_script` with a
+pace for each scene; what moves by itself (`fx.ocean_add`, `fx.swarm`, keys of the boat) made before
+`film.perform`, so that people look after it; cameras corrected with `film.camera` by who is seen,
+how high and where in the picture; one sea and one weather for each set; a lamp that dies with keys
+on its light, its beam and its material; `fx.swarm` paths tied to a person, a bone and a tower;
+`sound.design` after the credits and all trims, then `sound.score` by sections; and `film_check`,
+`film_listen` and `film_export` at the end.
 
 ### Lighthouse Cove
 
@@ -1158,12 +1154,11 @@ tower; `sound.design` after the credits and all trims, then `sound.score` by sec
 [README](../examples/lighthouse-cove/README.md). A coastal scene at dusk. Look for:
 `object.generate_terrain` shaped with `sculpt.brush_stroke` (GRAB, FLATTEN); per-face ground zones
 with `edit_mesh` and `object.material_slot_assign`; per-vertex colours computed in the script and
-written with `paint.vertex_color_set_data`; heights from batched `scene.raycast`; a
-flagstone path built with `curve.add_from_points` and `bevel_mode: "OBJECT"`;
-`object.generate_fence` along points with heights; density maps written with
-`object.vertex_group_set_weights` and used by `object.scatter_add`; `world.sky_set`,
-`world.mist_set` and `object.generate_cloud`; lighthouse beams turned by `anim.driver_add` on
-`frame`; a camera aimed by a `TRACK_TO` constraint.
+written with `paint.vertex_color_set_data`; heights from batched `scene.raycast`; a flagstone path
+built with `curve.add_from_points` and `bevel_mode: "OBJECT"`; `object.generate_fence` along points
+with heights; density maps written with `object.vertex_group_set_weights` and used by
+`object.scatter_add`; `world.sky_set`, `world.mist_set` and `object.generate_cloud`; lighthouse
+beams turned by `anim.driver_add` on `frame`; a camera aimed by a `TRACK_TO` constraint.
 
 ### Clockwork Orrery
 
@@ -1171,10 +1166,10 @@ flagstone path built with `curve.add_from_points` and `bevel_mode: "OBJECT"`;
 [README](../examples/clockwork-orrery/README.md). A brass orrery. Look for: one master channel
 (`anim.keyframes_insert_many` with `anim.extrapolation_set` CYCLIC) and a `batch` of
 `anim.driver_add` drivers with variables for every planet and gear ratio; `object.generate_gear`;
-numerals and an engraved motto (`object.text_add`, `font.text_set`, `object.convert`, `BOOLEAN`);
-a moon on `FOLLOW_PATH` timed with `constraint.followpath_path_animate`; depth of field; the
-motion checked with `get_object` and clearances with `scene.measure` at several frames; the live
-drivers and constraint exported directly to glTF over frames 1–49 for a seamless loop.
+numerals and an engraved motto (`object.text_add`, `font.text_set`, `object.convert`, `BOOLEAN`); a
+moon on `FOLLOW_PATH` timed with `constraint.followpath_path_animate`; depth of field; the motion
+checked with `get_object` and clearances with `scene.measure` at several frames; the live drivers
+and constraint exported directly to glTF over frames 1–49 for a seamless loop.
 
 ### Robot Workcell
 
@@ -1195,8 +1190,8 @@ read with `constraint.describe`; the IK error measured with `armature.describe`;
 with `object.array_place` and a batch of `object.transform_set`; a chute swept from a C-shaped
 profile (`bevel_object`) and converted to a mesh; `rigidbody.object_add` with BOX, SPHERE, MESH,
 CONVEX_HULL and CYLINDER shapes and small margins; `rigidbody.world_set` substeps; the topple order
-checked with `rigidbody.describe` frame by frame; `rigidbody.bake_to_keyframes` verified against
-the simulation; RASTER contact sheets from a second camera.
+checked with `rigidbody.describe` frame by frame; `rigidbody.bake_to_keyframes` verified against the
+simulation; RASTER contact sheets from a second camera.
 
 ### Product Shot
 
@@ -1219,8 +1214,7 @@ Compared with Blender, these are missing; plan around them rather than searching
 - **Object types**: meshes, curves, text, armatures, empties, cameras and lights only. No metaballs
   (`generate_blob` and `generate_cloud` produce meshes), NURBS surfaces, lattices, grease pencil,
   volumes, light probes or speakers (sounds are strips of the film: `sound.*`).
-- **Modifiers**: the 34 types above; no Multiresolution, Lattice or geometry-nodes
-  modifiers.
+- **Modifiers**: the 34 types above; no Multiresolution, Lattice or geometry-nodes modifiers.
 - **Simulation**: rigid bodies without constraints or joints. Cloth, ropes, soft bodies, moving
   water, crowds and things that break are set up by `fx.*` ([film-effects.md](film-effects.md));
   fire, smoke and clouds are sprites that the engine `PATHTRACER` does not draw. No volumes of fluid

@@ -125,7 +125,7 @@ So it is on the server's disk or on the WebDAV server where the projects are, on
 everybody who works there, agents included. A browser without the editor server uses the WebDAV
 server it saves to, else its own storage (IndexedDB); it then draws the pictures itself, in a
 worker. The embedded desk ([embedding.md](embedding.md)) has nothing of this: its host keeps a
-library of its own.
+library of its own. A place that has no room or refuses to write says so, and keeps no half item.
 
 With an editor server that keeps the library, the server reads the project it takes a thing from:
 saving waits for the project to be synced with it, and is refused with a word on why where sync is
