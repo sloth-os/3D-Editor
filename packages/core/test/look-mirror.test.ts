@@ -180,6 +180,28 @@ describe('what a place in the open mirrors', () => {
       }
   });
 
+  it('is the beam over the sea up to the tower that stands before it, and does not break off beside it', () => {
+    // a tower 60 m away, and the light it throws: bright air without a distance of its own
+    const coast: World = (from, dir) => {
+      if (dir[2] < 0) return { t: -from[2] / dir[2], rgb: [0, 0, 0.1] };
+      const t = (60 - from[1]) / dir[1];
+      const tower = dir[1] > 0 && Math.abs(from[0] + t * dir[0]) < 4 && from[2] + t * dir[2] < 30;
+      if (tower) return { t, rgb: [0, 1, 0] };
+      const high = Math.atan2(dir[2], Math.hypot(dir[0], dir[1]));
+      return dir[1] > 0 && high > 0.1 && high < 0.6 ? { t: Infinity, rgb: [1, 0, 0] } : null;
+    };
+    const field = mirrorField([0, 0, 2.2], facesOf([0, 0, 2.2], coast), sky);
+    for (const roughness of [0.08, 0.15, 0.25]) {
+      // from the left up to where the probe sees the tower; its image lies further right from this place
+      const reds = Array.from({ length: 141 }, (_, i) => {
+        const a = ((i - 140) / 4) * (Math.PI / 180);
+        return mirrored(field, [-6, 14, 0], [Math.sin(a), Math.cos(a), 0.35], roughness)[0];
+      });
+      expect(Math.max(...reds.slice(1).map((red, i) => Math.abs(red - reds[i])))).toBeLessThan(0.2);
+      for (const red of reds.slice(0, 100)) expect(red).toBeGreaterThan(0.75);
+    }
+  });
+
   it('does not change suddenly at the outlines of the hut', () => {
     for (const roughness of [0.1, 0.25, 0.5]) {
       let last = mirrored(field, [-3, 1, 0], [0, 1, 0.5], roughness);

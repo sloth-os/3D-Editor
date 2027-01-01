@@ -232,6 +232,28 @@ export function backgroundLighting(
 }
 
 /**
+ * `background` with what hangs before it in the pictures of a probe and has no distance: beams of light, glows,
+ * haze. Where a thing stands in a direction nothing is known of that. The faces carry their `inverseDepth`.
+ */
+export function veiledBackground(
+  faces: readonly ProbeFace[],
+  background: (x: number, y: number, z: number, out: Float64Array) => void,
+): (x: number, y: number, z: number, out: Float64Array) => void {
+  const d = new Float64Array(3);
+  const seen = new Float64Array(3);
+  return (x, y, z, out) => {
+    background(x, y, z, out);
+    d[0] = x;
+    d[1] = y;
+    d[2] = z;
+    sampleFaces(faces, d, 'inverseDepth', seen);
+    if (seen[0] > 0) return;
+    const rest = 1 - sampleFaces(faces, d, 'color', seen);
+    for (let c = 0; c < 3; c++) out[c] = out[c] * rest + seen[c];
+  };
+}
+
+/**
  * How near the things around a probe are, prefiltered like its lighting: per direction the share of it that
  * shows something, that share over its distance, and 0. The faces carry their `inverseDepth`.
  */

@@ -200,6 +200,43 @@ describe('a whole grid at once', () => {
   });
 });
 
+describe('foam', () => {
+  it('on a crest that breaks is torn and full of holes, never one even patch', () => {
+    const water = new OpenWater(
+      {
+        height: 0.6,
+        length: 11,
+        heading: 0.4,
+        spread: 0.5,
+        chop: 0.75,
+        seed: 3,
+        ripples: 0.5,
+        foam: 0.28,
+        speed: 1,
+        surf: 0,
+        flow: [0, 0],
+        deep: [0, 0.05, 0.1],
+        shallow: [0.1, 0.4, 0.4],
+        foam_color: [1, 1, 1],
+        clarity: 4,
+      },
+      100.7,
+    );
+    let [white, even, all] = [0, 0, 0];
+    for (let y = -30; y < 30; y += 0.13)
+      for (let x = -30; x < 30; x += 0.13) {
+        const foam = water.look(x, y, 0, 0, 1, 0, 0.02, 0.01).foam;
+        all++;
+        if (foam > 0.1) white++;
+        if (foam > 0.97) even++;
+      }
+    // some crests break, most of the sea is water
+    expect(white / all).toBeGreaterThan(0.002);
+    expect(white / all).toBeLessThan(0.08);
+    expect(even / white).toBeLessThan(0.12);
+  });
+});
+
 describe('wakes', () => {
   it('leave their foam where it is in the water while the boat goes on', () => {
     // 3 m/s to the north, seen every 24th of a second

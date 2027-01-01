@@ -85,5 +85,5 @@ On a machine with four cores and no graphics card:
 ## What could be better
 
 - When Mira gets up from the stool in shot 2-030, the seat cuts through the coat for a moment.
-- The clouds at dawn are flat shapes of one colour.
+- Hair and beards are made of solid locks, which a close-up such as shot 7-020 shows.
 - The hand lamp covers a part of Mira's face for a moment when she lifts it in shot 2-080.
