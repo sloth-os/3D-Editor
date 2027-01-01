@@ -3,6 +3,7 @@ import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
 import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
+import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
 import { filmChecks } from './checks';
 import { roleActor } from './stage-shots';
@@ -37,6 +38,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
         name: s.shot.name,
         scene: s.film.scene || null,
         status: s.film.status,
+        ...(s.film.approved ? { approved: approvalTold(s.film.approved) } : {}),
         film_start: s.start,
         film_end: s.start + s.length - 1,
         timecode: time(s.start),
@@ -243,6 +245,9 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       d.speed ? `speed ${d.speed}` : '',
       d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
       d.ending ? `ends with ${d.ending.type.toLowerCase()}` : '',
+      x.approved
+        ? `${x.approved.what === 'TIMING' ? 'timing approved' : 'approved'}${x.approved.by ? ` by ${x.approved.by}` : ''}`
+        : '',
     ].filter(Boolean);
     const shows = oneLine(d.shows ?? '', SHOWS_TOLD);
     // the plan's words often hold the line already

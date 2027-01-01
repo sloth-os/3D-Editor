@@ -197,4 +197,21 @@ describe('an approved shot', () => {
     expect(changed()).toEqual([]);
     expect(doc.getShotFilm(shot('1-010').id).approved).toMatchObject({ what: 'ALL', by: 'Ana', frames: 48 });
   });
+
+  it('is told by who approved it, without the list of what it shows', () => {
+    ok('film.approve', { shots: ['1-010'], by: 'Ana', note: 'Just so' });
+    ok('film.approve', { shots: ['2-010'], what: 'TIMING' });
+    const told = { what: 'ALL', by: 'Ana', at: expect.any(String), note: 'Just so' };
+    const [answer] = (ok('film.shot', { shot: '1-010', status: 'FINAL' }) as { shots: object[] }).shots;
+    expect(answer).toMatchObject({ approved: told });
+    expect(answer).not.toHaveProperty('approved.shown');
+    const film = ok('film.describe', {}) as { shots: { name: string }[]; text: string };
+    expect(film.shots.find((s) => s.name === '1-010')).toMatchObject({ approved: told });
+    expect(film.shots.find((s) => s.name === '1-020')).not.toHaveProperty('approved');
+    expect(film.text).toMatch(/1-010 .*approved by Ana/);
+    expect(film.text).toMatch(/2-010 .*timing approved/);
+    expect(JSON.stringify(film)).not.toContain('"shown"');
+    expect(ok('film.approve', { remove: true })).toEqual({ taken_back: ['1-010', '2-010'] });
+    expect(no('film.approve', { remove: true })).toMatch(/none is approved/);
+  });
 });

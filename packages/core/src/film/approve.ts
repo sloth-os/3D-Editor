@@ -31,6 +31,11 @@ export function approveShots(
   }
 }
 
+/** An approval as it is told: without the words for what the shot showed. */
+export function approvalTold(a: ShotApproval): Pick<ShotApproval, 'what' | 'by' | 'at' | 'note'> {
+  return { what: a.what, ...(a.by ? { by: a.by } : {}), at: a.at, ...(a.note ? { note: a.note } : {}) };
+}
+
 /** What has become of an approved shot: its frames then and now when they differ, and what it shows otherwise. */
 export interface ApprovedChange extends ShownChange {
   frames: [then: number, now: number] | null;

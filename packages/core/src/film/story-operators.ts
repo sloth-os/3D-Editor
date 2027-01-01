@@ -9,6 +9,7 @@ import { getShots } from '../desk/shots';
 import { ownScenes } from '../eval/shot-scene';
 import { keepToScenes } from '../fx/home';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { approvalTold } from './approve';
 import { applyBreakdown, filmBreakdown, roleVoice, renameInScript } from './breakdown';
 import { checkReport, filmChecks, isAsBad } from './checks';
 import { COVERAGE_STYLES } from './coverage';
@@ -723,6 +724,7 @@ const shotOp = defineOperator({
           id: s.id,
           name: s.name,
           ...f,
+          ...(f.approved ? { approved: approvalTold(f.approved) } : {}),
           notes: f.notes.length,
           film_frames: at ? [at.start, at.start + at.length - 1] : null,
           timecode: at ? filmTimecode(at.start, film.fps) : null,

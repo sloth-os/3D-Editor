@@ -860,6 +860,36 @@ to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the pi
 left corner. `film.note_remove {shot, notes?}` deletes the notes named, or without `notes` those
 that are resolved.
 
+### Approved shots
+
+A shot that is as it should be is approved, and stays so while the work goes on around it.
+`film.approve {shots | scene, what?, by?, note?}` keeps who says so and when; without shots or scene
+it is every shot of the film. `what` is `ALL`, or `TIMING` while only the cut is settled and light
+and surfaces are still to come.
+
+```json
+{ "op": "film.approve", "params": { "shots": ["2-030", "2-040"], "by": "Ana" } }
+```
+
+Two things happen then:
+
+- **Whatever is told to change the shot refuses** and says who approved it: with `TIMING` its
+  frames, speed, hold, gap, transitions and its place among the others that are approved; with `ALL`
+  also its camera, its staging and acting, its own light, hour, sets and look. Nothing is written
+  then, also not into the other shots of the same call. What goes through a whole scene or film
+  (`film.perform`, `light_rig.auto`, `desk.shot_solve`, each without naming it) leaves approved
+  shots as they are and says so. Shots before it may get longer: it comes later then, and is the
+  same.
+- **What changes it from outside is told.** A lamp, a wall, a coat or the look of the whole film
+  belong to other shots too, so they can be changed; `film.check` then finds `approved_changed` and
+  names what is another one in the picture: "changed: Window light, the look; gone: Lantern; new:
+  Crate". Approve the shot again when it is fine so, or take the change back.
+
+What a shot shows is looked at in five moments of it, from its first frame to its last: the camera,
+the look, the sky, every person, every set, every other lamp and thing. Names make no difference,
+nor does what happens in other shots. Sounds, titles and notes are not part of an approval. `remove:
+true` takes it back.
+
 ## Checks
 
 `film.check {scene?, shots?, min_severity?, continuity?, accepted?}` (`filmChecks(doc)`) looks
@@ -918,6 +948,7 @@ name of its shot, its timecode and a line of text, as the operator answers them.
 | `no_title`, `no_credits` | info     | No title strip at the start, none after the last shot                            |
 | `length_off`             | info     | The film is much longer or shorter than the script reads                         |
 | `notes_open`             | info     | Notes of a review are not resolved                                               |
+| `approved_changed`       | warning  | Something has changed an [approved shot](#approved-shots) from outside           |
 
 The desk's own checks run too, scene by scene, and keep their codes and severities
 ([director-desk.md](director-desk.md#concepts)): cameras on the other side of the line

@@ -208,6 +208,10 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     e.ok('desk.shot_update', { shot: 'C', frame_end: 97 + 24 * 60 });
   },
   notes_open: (e) => e.ok('film.note_set', { shot: 'A', text: 'Slower' }),
+  approved_changed: (e) => {
+    e.ok('film.approve', { shots: ['B'], by: 'Ana' });
+    e.ok('object.light_add', { type: 'POINT', location: [0, 0, 3], name: 'Lamp' });
+  },
 };
 
 const codes = (f: readonly FilmFinding[]) => new Set(f.map((x) => x.code));
@@ -277,6 +281,7 @@ describe('film.check', () => {
       'no_credits',
       'length_off',
       'notes_open',
+      'approved_changed',
     ]);
   });
 
