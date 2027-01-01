@@ -58,6 +58,81 @@ export interface GaitDef {
   nod: number;
   tail: number;
   flex: number;
+  /** What follows is for figures with a manner of their own (gait-styles.ts); absent, nothing of it happens. */
+  /** Distance of the feet from the middle line, as a share of the hip joints'. */
+  width?: number;
+  /** The feet turned out, and the heel held up while a foot stands (radians). */
+  toeOut?: number;
+  heelUp?: number;
+  /** How far a swinging foot goes round the other (fraction of the leg length). */
+  arc?: number;
+  /** How far footsteps fall beside their place, and the way itself wanders (fraction of the size). */
+  jitter?: number;
+  wander?: number;
+  /** What one leg does otherwise than the other. */
+  legs?: Readonly<Record<string, Partial<LegTiming>>>;
+  /** A leg that lands more than once in a cycle: each landing, its phase counted from the leg's offset. */
+  landings?: readonly Landing[];
+  /** How hips, back, head and arms go with the steps. */
+  body?: GaitBody;
+  /** Which figure it is: two that walk side by side differ a little. */
+  seed?: number;
+}
+
+/** What a leg can have of its own. */
+export type LegTiming = Pick<
+  GaitDef,
+  'duty' | 'mid' | 'heelEnd' | 'toeStart' | 'contactPitch' | 'liftPitch' | 'lift' | 'kick' | 'arc' | 'toeOut'
+>;
+
+/** One landing of a leg among several in a cycle. */
+export interface Landing extends Partial<LegTiming> {
+  at: number;
+}
+
+/**
+ * How the body goes with the steps of a walk or a run: degrees, lengths as fractions of the leg. What swings is given
+ * as how far it goes to each side; what stands still (lean, chin …) is a posture, the same with and without steps.
+ */
+export interface GaitBody {
+  /** The hips over the leg that stands; the hip of the leg that swings let down; the hips turned with the leg ahead. */
+  shift: number;
+  list: number;
+  turn: number;
+  /** Up over the standing leg, down after each landing. */
+  bounce: number;
+  /** The shoulders turned against the hips, and let down on the side that stands. */
+  twist: number;
+  roll: number;
+  /** The seat tucked under (+) or out; the back forward from the waist; the upper back round. */
+  tuck: number;
+  lean: number;
+  curl: number;
+  /** The neck forward, the face down (+) from level, and how much the head goes along with each step. */
+  poke: number;
+  chin: number;
+  nod: number;
+  /** The head laid from side to side with the steps. */
+  loll: number;
+  /** Shoulders up, and forward. */
+  shrug: number;
+  round: number;
+  /** Arms: swing, hanging how far ahead, how far out, turned in, elbow bent and bent more on the way forward. */
+  swing: number;
+  ahead: number;
+  out: number;
+  inward: number;
+  elbow: number;
+  pump: number;
+  /** Wrists: bent in (+) for good, and how far they trail the arm. */
+  wrist: number;
+  drag: number;
+  /** Swaying that does not go with the steps (somebody who is not steady). */
+  sway: number;
+  /** A leg that hurts: the body goes down and over as it takes the weight, quickly off it again. */
+  sore: number;
+  /** Heights of the body through the cycle [phase, leg lengths] in place of `bounce`. */
+  heights?: readonly (readonly [number, number])[];
 }
 
 const BASE: Omit<GaitDef, 'name' | 'duty' | 'offsets' | 'speed' | 'stride'> = {
@@ -271,16 +346,17 @@ export function moveTiming(
   size: number,
   L: number,
   dTurn: number,
-  o: { asked: GaitName | null; speed?: number; total: number | null },
+  o: { asked: GaitName | null; speed?: number; total: number | null; styled?: (g: GaitDef) => GaitDef },
 ): MoveTiming {
   const { asked, total } = o;
+  const defOf = (name: GaitName): GaitDef => (o.styled ?? ((g) => g))(gaitDef(family, name)!);
   let turnT = firstTurnTime(family, size, dTurn);
   if (total !== null && turnT > total / 3) turnT = total / 3;
   const walkT = total === null ? null : total - turnT;
-  const base = gaitDef(family, asked ?? 'walk')!;
+  const base = defOf(asked ?? 'walk');
   let v = o.speed ?? (walkT !== null ? L / walkT : gaitSpeed(base, family, size));
   let gait: GaitName = asked ?? autoGait(family, size, v);
-  let g = gaitDef(family, gait)!;
+  let g = defOf(gait);
   let S = gaitStride(g, family, size, v);
   let ta = Math.min(0.3 * (S / v), walkT !== null ? walkT / 3 : Infinity);
   if (walkT !== null) {
@@ -288,7 +364,7 @@ export function moveTiming(
     for (let i = 0; i < 5; i++) {
       v = L / Math.max(1e-6, walkT - ta);
       if (!asked) gait = autoGait(family, size, v);
-      g = gaitDef(family, gait)!;
+      g = defOf(gait);
       S = gaitStride(g, family, size, v);
       ta = Math.min(0.3 * (S / v), walkT / 3);
     }
