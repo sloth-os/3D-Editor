@@ -43,7 +43,7 @@ renderers and the importers/exporters are isomorphic (no DOM, no Node APIs).
 | Mesh kernel: topology, normals, triangulation, UV projections, sculpt and paint dabs, shape key blending, edit operations                                                             | `packages/core/src/mesh` (edit operations in `mesh/ops`)      |
 | Document model: `SceneDoc`, datablock types and defaults                                                                                                                              | `packages/core/src/doc`                                       |
 | Operator registry and all built-in operators                                                                                                                                          | `packages/core/src/operators`                                 |
-| Modifier registry and the 34 modifier types                                                                                                                                           | `packages/core/src/modifiers`                                 |
+| Modifier registry and the 35 modifier types                                                                                                                                           | `packages/core/src/modifiers`                                 |
 | F-curves, F-curve modifiers, drivers and their expression language, animatable data paths                                                                                             | `packages/core/src/anim`                                      |
 | Splines (Bezier, NURBS), curve-to-mesh (bevel, extrude, fill), built-in font, text layout, paths                                                                                      | `packages/core/src/curve`                                     |
 | Constraint catalogue and schemas, solvers, dependency graph, baking                                                                                                                   | `packages/core/src/constraints`                               |
@@ -117,7 +117,7 @@ see who selected what). MCP agents have the same per-user state on the server.
 
 All user actions are operators (`registry.run(ctx, id, params)`) with Blender-style ids such as
 `mesh.primitive_cube_add`, `object.modifier_add`, `mesh.extrude_region_move` or
-`transform.rotate`. The core registers about 520 of them (`createOperatorRegistry()` in
+`transform.rotate`. The core registers about 530 of them (`createOperatorRegistry()` in
 `packages/core/src/operators/index.ts`); the web app adds UI-only operators (view navigation,
 dialogs, modal tools) with `uiOnly: true`. An operator:
 

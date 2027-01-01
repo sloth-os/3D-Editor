@@ -283,6 +283,15 @@ function estimateParsed(
         lower: 'the branches',
       };
     }
+    case 'TEARS': {
+      // two wet lines of 128 rows, and a few drops of 40 faces on each
+      const faces = 2 * (128 * 4 + 12 * 40);
+      return {
+        result: { faces, corners: 4 * faces, vertices: faces },
+        bytes: K.OCEAN * faces,
+        lower: '',
+      };
+    }
     case 'TRAIL': {
       const faces = 24 * 6 * 201;
       return {

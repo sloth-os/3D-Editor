@@ -19,6 +19,7 @@ import {
 } from '../desk/characters/rig';
 import type { HumanoidKind } from '../desk/characters/mannequin';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { refreshTears } from './tear-ways';
 import { characterBlueprint, filmShape } from './blueprint';
 import { characterMeshes, type CharacterMeshes, type CharacterPart } from './build';
 import { refreshFace } from './face-curves';
@@ -440,6 +441,7 @@ function putOn(
     }),
   });
   const parts = writeParts(doc, meta.id, meta.name, meshes, before);
+  refreshTears(doc, meta.id, sk.face);
   warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));
   return { character: meta.id, name: meta.name, parts, warnings };
 }

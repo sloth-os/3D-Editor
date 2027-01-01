@@ -153,6 +153,7 @@ export const CHARACTER_COSTS: OperatorCosts = {
     },
     { match: 'character.face_key', reason: 'one key on each of at most 60 controls of a face' },
     { match: 'character.blink', reason: 'five keys a blink on ten curves, at most 200 blinks a call' },
+    { match: 'character.tears', reason: 'one object with a modifier and two ways of 44 places' },
     { match: 'character.look_at', reason: 'two constraints and four keys on two eyes, neck and head' },
     { match: 'character.face_clear', reason: 'takes keys away' },
     { match: 'character.describe', reason: 'reads what a character is made from, changes nothing' },

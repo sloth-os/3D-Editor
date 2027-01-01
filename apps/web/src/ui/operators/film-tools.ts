@@ -283,6 +283,15 @@ const FACES: OperatorGroup = {
       verb: 'Blink',
     },
     {
+      id: 'character.tears',
+      title: 'Tears',
+      hint: 'Drops that run down the cheeks; 0 takes them away.',
+      only: ['character', 'amount', 'side', 'from', 'to', 'seed'],
+      labels: WHEN,
+      start: who('character'),
+      verb: 'Weep',
+    },
+    {
       id: 'character.idle',
       title: 'Keep alive',
       hint: 'Breath, blinks and small looks while nothing else happens.',

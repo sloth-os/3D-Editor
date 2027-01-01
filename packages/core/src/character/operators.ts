@@ -21,6 +21,7 @@ import { describedCharacterSpec } from './described';
 import { EXPRESSIONS, EXPRESSION_NAMES, FACE_CONTROLS, FACE_CONTROL_NAMES } from './face-controls';
 import { faceEvents } from './face-curves';
 import { registerFaceOperators } from './face-operators';
+import { registerTears } from './tears';
 import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
 import { characterFromModel, modelFigures } from './model';
@@ -466,4 +467,5 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
     }),
   );
   registerFaceOperators(reg);
+  registerTears(reg);
 }

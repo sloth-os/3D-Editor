@@ -50,6 +50,7 @@ that names it.
 | `character.face_key`   | Sets single controls of the face at a frame                                              |
 | `character.look_at`    | Eyes, lids and head turn to an object, a character, a place or the camera                |
 | `character.blink`      | Blinks at frames of your choice, a wink, a long closing of the eyes                      |
+| `character.tears`      | Lets tears run down the cheeks                                                           |
 | `character.idle`       | Blinks, darts of the eyes, breath and sway over a stretch of frames                      |
 | `character.lipsync`    | Moves the mouth to a sound's cues, to a strip of the film or to a text                   |
 | `character.face_clear` | Takes the animation of the face away, all of it or some                                  |
@@ -501,6 +502,31 @@ they stay so), `slow` (2 to 3 is sleepy) and `side` (`left` or `right` winks).
 
 The sway is noise on the curves of spine, chest, neck, shoulders and head, on top of their keys.
 Another idle over the same frames replaces the first.
+
+### Tears
+
+```json
+{ "op": "character.tears", "params": { "character": "Mila", "amount": 0.4, "from": 110, "to": 260 } }
+```
+
+A drop wells up under the eye for a second, runs down the cheek in spurts in two or three seconds
+and leaves a wet line, which dries in five.
+
+| Parameter    | Default                           | Meaning                                                                   |
+| ------------ | --------------------------------- | ------------------------------------------------------------------------- |
+| `amount`     | 0.4                               | 0.1 a single tear now and then, 1 one after another, 0 takes them away    |
+| `side`       | `BOTH`                            | `LEFT` or `RIGHT`: one eye only, the character's own side                 |
+| `from`, `to` | the current frame, without an end | Scene frames of the first and of the last that wells up; that one runs on |
+| `seed`       | 1                                 | Another number, other times                                               |
+
+- The drops and lines are the object `<name>.Tears` with a `TEARS` modifier and a material of its
+  own. Their way is stored as places on the mesh of the face, so they stay on the skin whatever the
+  face does, in every picture and in the viewport. The frame alone says where they are.
+- Another call replaces them; a character that is changed (`character.update`) keeps them on its new
+  cheeks. A mesh of the head that was edited by hand needs another call.
+- They come without a feeling: `character.expression` with `sad` or `crying` makes the face.
+- A figure from another program weeps too when its head is where a person's is; otherwise the
+  operator refuses.
 
 ### Speech
 
