@@ -127,6 +127,7 @@ const PROPERTY_EDITS = new Set([
   'world.sky_set',
   'world.mist_set',
   'world.clouds_set',
+  'world.ground_set',
   'rigidbody.world_set',
   'rigidbody.object_settings_set',
   'anim.driver_update',

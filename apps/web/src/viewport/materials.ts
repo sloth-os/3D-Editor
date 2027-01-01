@@ -15,6 +15,7 @@ import {
   type ProceduralSurface,
   type SceneDoc,
 } from '@3d-editor/core';
+import { installGround } from './ground';
 import { installLightLinks } from './light-links';
 import { installSunShadowOffset } from './sun-shadow';
 import { installTransmissionLayer } from './transmission';
@@ -197,6 +198,7 @@ export function buildMaterial(
   // sun shadow normal offsets follow the map's texels along each face's slope (sun-shadow.ts)
   installSunShadowOffset(mat);
   installLightLinks(mat);
+  installGround(mat);
   const d = m;
   if (!d) {
     mat.color.copy(DEFAULT_GREY);

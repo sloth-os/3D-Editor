@@ -4,7 +4,7 @@ import type { WorldSettings } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { sunDirection } from '../render/sky';
 import type { SetLight } from '../sets/kinds/light';
-import { lightOfSet } from '../sets/light/hours';
+import { OWN_HOUR, lightOfSet } from '../sets/light/hours';
 import { timeNamed } from '../sets/light/times';
 import { readSet, skyOfSet } from '../sets/write';
 import type { ScriptScene } from './scenes';
@@ -73,7 +73,9 @@ export function hourOfHeading(doc: SceneDoc, scene: ScriptScene): string | null 
 /** The hour of its heading a scene has not been given yet; null when it needs none, or has one or a sky of its own. */
 export function missingHour(doc: SceneDoc, scene: ScriptScene): string | null {
   const info = doc.getFilm().scenes[scene.number];
-  return info?.set && !info.hour && !ownWorld(doc, info) ? hourOfHeading(doc, scene) : null;
+  return info?.set && (!info.hour || info.hour.time === OWN_HOUR) && !ownWorld(doc, info)
+    ? hourOfHeading(doc, scene)
+    : null;
 }
 
 /** Words of the hour and the weather that name a light; the first that fits counts. */

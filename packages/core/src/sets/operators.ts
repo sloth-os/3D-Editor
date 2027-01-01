@@ -7,6 +7,7 @@ import type { ObjectData } from '../doc/types';
 import { registerSetChanges, setWind } from './change-operators';
 import { writeHour } from './light/hours';
 import { registerLight } from './light/operators';
+import { registerWeather } from './weather';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { describeUnknownParams, suggestNames } from '../operators/params-check';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
@@ -890,4 +891,5 @@ export function registerSetOperators(reg: OperatorRegistry): void {
   );
   registerSetChanges(reg);
   registerLight(reg);
+  registerWeather(reg);
 }

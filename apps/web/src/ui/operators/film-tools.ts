@@ -454,6 +454,14 @@ const LIGHT: OperatorGroup = {
       verb: 'Set',
     },
     {
+      id: 'set.weather',
+      title: 'Weather of a scene',
+      hint: 'Rain or snow with all that goes with it: wet streets, puddles, light and clouds.',
+      only: ['kind', 'scene', 'amount', 'from', 'to', 'light', 'effect'],
+      labels: { kind: 'Weather', scene: 'Scenes', light: 'Light and clouds', effect: 'Seen falling' },
+      verb: 'Set',
+    },
+    {
       id: 'set.sky',
       title: 'Hour and weather of a set',
       only: ['set', 'light', 'sun_azimuth', 'sun_elevation', 'mist', 'clouds', 'stars', 'moon', 'aurora'],

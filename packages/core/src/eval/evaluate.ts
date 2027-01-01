@@ -42,6 +42,7 @@ import { crowdOf } from '../fx/crowd/data';
 import { evaluateCrowds } from '../fx/crowd/evaluate';
 import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { RigidBodySimulator } from '../physics/rigid-body';
+import { groundedWorld } from './ground';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { SceneHistory } from './history';
 import { copiedInShot } from './copied';
@@ -634,7 +635,13 @@ export class SceneEvaluator {
     }
     const scene = doc.getScene();
     const sceneWorld = fs.get<WorldSettings>('world', 'world') ?? doc.getWorld();
-    const world = movingWorld(view ? view.world(sceneWorld) : sceneWorld, scene, frame);
+    const world = groundedWorld(
+      doc,
+      movingWorld(view ? view.world(sceneWorld) : sceneWorld, scene, frame),
+      frame,
+      opts.shot,
+      view,
+    );
     const activeCamera = scene.camera ? (byId.get(scene.camera) ?? null) : null;
     return {
       frame,

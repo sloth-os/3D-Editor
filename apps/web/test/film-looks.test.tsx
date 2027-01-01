@@ -670,4 +670,28 @@ describe('the panels', () => {
     fireEvent.click(get('light-rig-remove'));
     expect(listRigs(s.doc)).toHaveLength(0);
   });
+
+  it('give a scene its weather and its season, and take the weather back', () => {
+    op('film.script_set', { text: 'EXT. MEADOW - DAY\n\nThe wind in the grass.\n' });
+    op('set.create', { kind: 'MEADOW', name: 'Hill', scene: '1' });
+    op('object.camera_add', { location: [0, -6, 1.5] });
+    const [{ id }] = setShots(s.doc, [
+      { name: '1-010', camera: s.state.activeId!, frame_start: 1, frame_end: 40 },
+    ]);
+    s.doc.updateShotFilm(id, { scene: '1' });
+    s.state.frame = 5;
+    render(<LightPanel s={s} />);
+    fireEvent.click(screen.getByText('Scene 1'));
+    const info = () => s.doc.getFilm().scenes['1'];
+    fireEvent.change(get('light-weather'), { target: { value: 'RAIN' } });
+    expect(info()).toMatchObject({ weather: { kind: 'RAIN' }, hour: { time: 'OVERCAST' } });
+    fireEvent.change(get('light-season'), { target: { value: 'AUTUMN' } });
+    expect(info().hour).toMatchObject({ time: 'OVERCAST', season: 'AUTUMN' });
+    fireEvent.change(get('light-weather'), { target: { value: 'DRY' } });
+    expect(info().weather).toBeUndefined();
+    expect(info().hour).toMatchObject({ time: 'SET', season: 'AUTUMN' });
+    // a picture of an hour is an hour again
+    fireEvent.click(get('light-time-SUNSET'));
+    expect(info().hour).toMatchObject({ time: 'SUNSET', season: 'AUTUMN' });
+  }, 60_000);
 });

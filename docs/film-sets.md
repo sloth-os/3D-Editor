@@ -332,6 +332,70 @@ itself.
   and what no scene needs any more is deleted.
 - **The wind** is that of the set at every hour; `set.update {wind}` changes it.
 
+## Weather
+
+`set.weather {kind: "RAIN", scene: "3"}` makes it rain on the place of film scene 3: drops fall, the
+street gets wet, puddles stand on it, the light is that of a grey day and the sky is shut. One call
+takes the place of five: `fx.add`, `world.ground_set`, `set.time_of_day`, `world.clouds_set` and the
+keys that let it begin. The set itself stays as it is, and so do the other scenes in it.
+
+| Kind         | What falls                   | What lies                               | Light and clouds              |
+| ------------ | ---------------------------- | --------------------------------------- | ----------------------------- |
+| `RAIN`       | rain, from 0.7 on a downpour | wet, puddles that fill                  | grey, from 0.85 on a storm    |
+| `AFTER_RAIN` |                              | wet, puddles; dries from `from` to `to` | the scene's, banks of clouds  |
+| `SNOW`       | snow, from 0.8 on a blizzard | snow that settles                       | snow light under a grey lid   |
+| `SNOWED_IN`  |                              | deep snow                               | the scene's, thin high clouds |
+| `THAW`       |                              | wet, and snow that goes back in patches | the scene's, banks of clouds  |
+| `DRY`        |                              | nothing                                 | as they were before           |
+| `SCRIPT`     |                              | what the words of each scene tell of    |                               |
+
+| Parameter | Values               | Default | Meaning                                                                                                 |
+| --------- | -------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `kind`    | see above            |         | The weather                                                                                             |
+| `scene`   | a number, or several |         | Scenes of the script; default: the project, which gets what falls and lies (SCRIPT: every scene)        |
+| `amount`  | 0.1 … 1              | 0.6     | How much: 0.2 a drizzle or a dusting, 0.6 as one knows it, 1 a downpour or deep snow                    |
+| `from`    | frame                |         | It begins here; default: it has been so for long when the scene begins                                  |
+| `to`      | frame                |         | Rain or snowfall ends here; what dries and thaws is through with it                                     |
+| `light`   | true, false          | true    | Gives the scene the light and the clouds that go with it. A scene that plays in the dark keeps its hour |
+| `effect`  | true, false          | true    | RAIN and SNOW: whether drops and flakes are seen; false: the place gets wet all the same                |
+
+Another call replaces the weather of a scene, `DRY` takes it back: the effect goes, the hour and the
+clouds are those of before, unless somebody has given the scene another hour since. `SCRIPT` reads
+the same words as the sound does ("rain falls", "the rain has stopped"): a scene in which the rain
+begins gets wet from the shot that tells of it. It leaves rooms and approved shots alone.
+
+`world.ground_set` writes the numbers alone, for a scene or the project:
+
+| Parameter | Values      | Default   | Meaning                                                                                             |
+| --------- | ----------- | --------- | --------------------------------------------------------------------------------------------------- |
+| `scene`   | a number    |           | Scene of the script; default: the world of the project                                              |
+| `wet`     | 0 … 1       | unchanged | 0.3 damp, 1 soaked: darker by what the material drinks, with a shine                                |
+| `puddles` | 0 … 1       | unchanged | How much level ground puddles take, at 1 about half                                                 |
+| `snow`    | 0 … 1       | unchanged | 0.3 in joints and hollows, 0.6 a thin cover, 1 everything                                           |
+| `people`  | 0 … 1       | unchanged | How wet people are wherever they are: who has come in from the rain. 0: as the sky over them has it |
+| `falls`   | true, false | unchanged | Whether the rain and the snow of the scene wet and cover it by themselves; `fx.add` turns it on     |
+| `at`      | frame       |           | Keys the numbers at this frame, so that they change                                                 |
+| `seconds` | 0 … 36000   | 0         | With `at`: the change begins there and takes this long                                              |
+| `remove`  | true, false | false     | Take all of it away                                                                                 |
+
+- **By itself.** Rain wets a place in some 3 seconds, puddles take half a minute, snow settles in
+  half a minute. After the rain it dries in 4 minutes, its puddles in 15. What it is like at a frame
+  follows from the frame alone. Rain that begins with the scene has fallen for long before it.
+- **Dry places** are under roofs, awnings and trees, and in rooms. A cave, the sea bed and space get
+  no weather; `set.weather` refuses them.
+- **Keys go with the film**: when `film.pace` or a tighter cut makes a shot longer, they move.
+
+A street that gets wet under the eyes of the audience, and dries:
+
+```json
+[
+  ["set.weather", { "kind": "RAIN", "scene": "3", "amount": 0.9, "from": 412, "to": 530 }],
+  ["world.ground_set", { "scene": "3", "people": 0.8 }]
+]
+```
+
+[What the pictures draw](film-look.md#wet-ground-and-snow) is told with the look.
+
 ## Light
 
 ### Light that comes by itself
@@ -1123,6 +1187,10 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   at most 25 m high, whatever `tree_height` says.
 - Windmill sails, the great lens, boats, fish, jellyfish, rover, rocket and mine cart stand still.
   They are objects of their own: animate them.
+- Snow is a sheet: nobody sinks into it, and the crowns of trees keep their leaves. Snow that lies
+  does not melt by itself; key it with `world.ground_set {at, seconds}`, or take `THAW`.
+- Puddles mirror one level of ground in a picture, the one before the camera; on terraces higher or
+  lower they mirror the sky.
 - To open the curtain of the stage in a shot, make the set with `curtain: 0` and animate the objects
   `Left Curtain` and `Right Curtain`: scale X from 1 to 0.25 while X moves outwards by 0.75 × (half
   the size of the set + 0.3 m), so that the outer edges stay where they hang.

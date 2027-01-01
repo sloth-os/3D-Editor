@@ -1,10 +1,11 @@
 import type { Mat4, Vec3 } from '../../math/types';
 import { invert4 } from '../../math/mat4';
-import type { CameraData, LightData, MaterialData, WorldSettings } from '../../doc/types';
+import type { CameraData, GroundState, LightData, MaterialData, WorldSettings } from '../../doc/types';
 import type { MeshData } from '../../mesh/types';
 import { meshBounds } from '../../mesh/types';
 import type { RenderItem } from '../../eval/renderables';
 import { lampPattern, sunPattern } from '../light-pattern';
+import { groundSeenIn } from '../plain-ground';
 import type { SampledTexture } from '../raster';
 import { undeformedNormals, type MipTexture } from '../textures';
 import type { RenderView } from '../view';
@@ -42,6 +43,8 @@ export interface CompiledScene {
   lightRefs: Int32Array;
   environment: EnvironmentData;
   camera: CameraModel;
+  /** How wet and snowed in everything under the open sky is (render/plain-ground.ts); null: not at all. */
+  ground: GroundState | null;
   /** World bounds of all geometry (min xyz, max xyz), or null when empty. */
   bounds: number[] | null;
   /** Non-fatal problems (undecodable images, degenerate transforms, …). */
@@ -526,6 +529,7 @@ export function compileScene(input: CompileInput): CompiledScene {
     lightRefs: Int32Array.from(refs),
     environment,
     camera: buildCamera(input.view, input.camera, input.width, input.height),
+    ground: groundSeenIn(world.ground) ? world.ground : null,
     bounds,
     warnings,
   };

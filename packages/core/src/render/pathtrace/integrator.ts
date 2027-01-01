@@ -1,3 +1,4 @@
+import type { GroundState } from '../../doc/types';
 import type { Vec3 } from '../../math/types';
 import { bumpNormal } from '../../material/surface';
 import { PrincipledBSDF, thinTransmittance } from './bsdf';
@@ -21,6 +22,7 @@ import {
 import { BLEND_BLEND, ShadingContext, SurfaceShader, type PTMaterial } from './material';
 import { Sampler } from './sampler';
 import { patternAt } from '../light-pattern';
+import { wetPlainly } from '../plain-ground';
 
 /*
  * Unidirectional path tracer with next-event estimation and multiple importance sampling
@@ -407,6 +409,19 @@ export class PathIntegrator {
       if (sl > 0 && Number.isFinite(sl)) return Math.abs(sx * dx + sy * dy + sz * dz) / (sl * dl);
     }
     return Math.abs(wx * dx + wy * dy + wz * dz) / (gl * dl);
+  }
+
+  /** Wets the surface that was hit, or snows it in, when nothing stands between it and the sky. */
+  private weathered(shader: SurfaceShader, g: GroundState): void {
+    const { px, py, pz, gx, gy, gz } = this;
+    const turn = gx * this.sx + gy * this.sy + gz * this.sz < 0 ? -1 : 1;
+    this.shR = this.shG = this.shB = 1;
+    const eps = 2e-3 * (1 + Math.max(Math.abs(px), Math.abs(py), Math.abs(pz)) * 1e-3);
+    if (
+      this.isect.occluded(px + gx * turn * eps, py + gy * turn * eps, pz + gz * turn * eps, 0, 0, 1, Infinity)
+    )
+      return;
+    wetPlainly(shader, g, this.sz, 1);
   }
 
   /** Computes position and normals of the current intersection (`isect.ray` origin + t · direction). */
@@ -1412,6 +1427,7 @@ export class PathIntegrator {
         const pr = Math.max(Math.abs(this.px), Math.abs(this.py), Math.abs(this.pz));
         this.applyBump(inst, tri, flip, Math.max(this.camera.footprint(travelled + hitT), 1e-6 * (1 + pr)));
       }
+      if (this.scene.ground && !shader.transmission) this.weathered(shader, this.scene.ground);
       const wox = -dx;
       const woy = -dy;
       const woz = -dz;

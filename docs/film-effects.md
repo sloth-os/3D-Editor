@@ -112,6 +112,7 @@ AROUND fills the air around whichever camera looks. Sizes are at `scale` 1 and i
 | `direction` | Where it points (thruster, exhaust, sparks, portal, speed_lines), world axes, or the object's when it is attached to one                                                                             |
 | `set`       | Set it belongs to; see [the set of an effect](#the-set-of-an-effect)                                                                                                                                 |
 | `scene`     | Number of the script scene it is seen in alone, or several; see [effects of one scene](#effects-of-one-scene)                                                                                        |
+| `wets`      | rain, downpour, snow, blizzard in a film: what stands under the open sky gets wet, or is snowed in, with the time (default true); see [weather](film-sets.md#weather)                                |
 | `emitters`  | Single settings of its emitters by the emitter's name, over the preset's (fx.describe lists both), e.g. {"Flames": {"size": 0.3}}; null takes back what was changed; a new name adds an emitter      |
 
 It returns the id of the effect, its place, size, first and last frame, the names of its emitters,
@@ -269,6 +270,11 @@ What stands still in the scene keeps the rain out: roofs, awnings, trees, whole 
 way the rain falls, also when wind slants it. Things that move do not (a car that drives through the
 rain is rained into). Splashes and ripples lie on the ground, on the roofs and on the level of a
 moving water; without a ground there are none.
+
+What falls leaves its traces in a film: the street gets wet in seconds, puddles fill in half a
+minute, snow settles, and after the last drop the place dries again. `fx.add` writes this into the
+world of the scene; `wets: false` leaves the place as it is. [Weather](film-sets.md#weather) tells
+what that looks like, and how `set.weather` brings rain with its light and clouds in one call.
 
 ## The set of an effect
 

@@ -690,6 +690,37 @@ export interface WorldSettings {
   clouds?: SkyClouds | null;
   /** What the sun of the world shines through: water above the sea floor, leaves, clouds. Absent: nothing. */
   sun_pattern?: LightPattern | null;
+  /** How wet and how snowed in the places under the open sky are (pictures of the film). Absent: as they were built. */
+  ground?: GroundState | null;
+}
+
+/** What weather has left on a place, each 0 to 1. */
+export interface GroundCover {
+  /** How wet what stands under the open sky is. */
+  wet: number;
+  /** How much of its level places water stands on. */
+  puddles: number;
+  /** How much snow lies. */
+  snow: number;
+}
+
+/** The same at a scene frame. */
+export interface GroundKey extends GroundCover {
+  frame: number;
+}
+
+/** What rain and snow do to a world (eval/ground.ts). */
+export interface GroundState extends GroundCover {
+  /** How it changes, by frame; the values above then count for nothing. Absent: it stays as it is. */
+  keys?: GroundKey[];
+  /** The rain and the snow of the scene wet it and cover it by themselves. */
+  falls?: boolean;
+  /** How wet people are wherever they are: who comes in from the rain. Absent: as the sky over them has it. */
+  people?: number;
+  /** Set when a frame is drawn: how hard it rains and snows then, and the seconds that have gone by. */
+  rain?: number;
+  snowing?: number;
+  time?: number;
 }
 
 export const CLOUD_KINDS = ['FAIR', 'TOWERS', 'BANKS', 'HIGH', 'OVERCAST', 'STORM'] as const;

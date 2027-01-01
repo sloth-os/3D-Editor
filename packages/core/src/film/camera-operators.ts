@@ -117,6 +117,20 @@ function throughMarks(
   };
 }
 
+/** Where the camera of a shot stands at the end that is nearer to another shot of the film. */
+function poseOf(doc: SceneDoc, scene: DeskScene, like: ShotData, s: ShotData): CameraPose {
+  if (like.id === s.id) refuse('`as` names another shot than the one whose camera is placed');
+  const order = getShots(doc).map((x) => x.id);
+  const before = order.indexOf(like.id) < order.indexOf(s.id);
+  const v = like.camera ? scene.camera(like.camera, before ? like.frame_end : like.frame_start) : null;
+  if (!v) return refuse(`Shot ${like.name} has no camera that could be taken`);
+  return {
+    position: [...v.position],
+    target: v.position.map((c, i) => c + 5 * v.forward[i]) as Vec3,
+    lens: v.lens,
+  };
+}
+
 const camera = defineOperator({
   id: 'film.camera',
   label: 'Place the Camera',
@@ -134,6 +148,15 @@ const camera = defineOperator({
   schema: z.object({
     shot: z.string().min(1).max(200).describe('Name or id of the shot'),
     ...cameraPlaceShape,
+    as: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe(
+        'Another shot whose picture this one has: its camera where that one ends (one that comes later: where it ' +
+          'begins), for the same place in another season or at another hour, with a dissolve between them',
+      ),
     marks: z
       .union([z.array(cameraMarkParam).min(2).max(MOST_MARKS), z.literal('AGAIN')])
       .optional()
@@ -183,8 +206,8 @@ const camera = defineOperator({
     if (p.marks) return throughMarks(ctx, s, words, p);
     const scene = new DeskScene(doc);
     const frame = Math.round(s.frame_start + p.when * (s.frame_end - s.frame_start));
-    const places = [p.who, p.spot, p.at].filter((v) => v !== undefined).length;
-    if (places > 1) refuse('Give the camera one place: who, spot or at');
+    const places = [p.who, p.spot, p.at, p.as].filter((v) => v !== undefined).length;
+    if (places > 1) refuse('Give the camera one place: who, spot, at or as');
     if (p.who === undefined)
       for (const k of ['framing', 'distance', 'side_deg', 'height'] as const)
         if (p[k] !== undefined) refuse(`${k} is measured from somebody: give who with it`);
@@ -195,7 +218,13 @@ const camera = defineOperator({
     const given = (v: Readonly<Vec3>): Vec3 =>
       boat ? transformPoint3(movedTo(doc, boat, scene.world(boat, frame)), [...v]) : [...v];
 
-    const spot = p.spot === undefined ? null : words.spot(p.spot, scene, frame);
+    const spot =
+      p.as !== undefined
+        ? { pose: poseOf(doc, scene, shotOf(doc, p.as), s) }
+        : p.spot === undefined
+          ? null
+          : words.spot(p.spot, scene, frame);
+    if (p.as !== undefined && p.move === undefined) p.move = null;
     const now = s.camera ? scene.camera(s.camera, s.frame_start) : null;
     const moves = [p.look, p.x, p.y, p.lens_mm, p.move, p.amount].some((v) => v !== undefined);
     const marked = doc.getShotFilm(s.id).camera_marks;
@@ -207,7 +236,7 @@ const camera = defineOperator({
       );
     const stood = marked && !places && marksStand(doc, s);
     if (!places && !now && (moves || p.focus !== undefined || p.f_stop !== undefined || boat))
-      refuse(`Shot ${s.name} has no camera yet: say where it stands with who, spot or at`);
+      refuse(`Shot ${s.name} has no camera yet: say where it stands with who, spot, at or as`);
 
     const about = p.who === undefined ? null : words.subject(p.who, scene, frame);
     const framing = p.framing ?? (p.distance === undefined && about ? (s.framing ?? 'medium') : null);

@@ -2,6 +2,9 @@ import { z } from 'zod';
 import type { Vec3 } from '../math/types';
 import type { ObjectData, ParticleSystemData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { FALLING } from '../eval/ground';
+import { letFall } from '../sets/weather';
+import { isFilm } from '../sets/space';
 import { SceneEvaluator } from '../eval/evaluate';
 import { ownScenes } from '../eval/shot-scene';
 import { OperatorError, type OperatorContext } from '../operators/context';
@@ -323,6 +326,12 @@ export function registerFxOperators(reg: OperatorRegistry): void {
           .describe('Size: 3 is three times as large and slower, as large things are; 1 as described'),
         set: setField,
         scene: sceneField,
+        wets: z
+          .boolean()
+          .default(true)
+          .describe(
+            'rain, downpour, snow, blizzard in a film: what stands under the open sky gets wet, or is snowed in, with the time (world.ground_set)',
+          ),
         ...optionFields,
       }),
       execute(ctx, p) {
@@ -411,6 +420,7 @@ export function registerFxOperators(reg: OperatorRegistry): void {
         });
         keepToScenes(doc, root, scenes);
         const w = writeEffect(doc, root, { preset: p.preset, options: { ...o }, emitters: changed });
+        if (p.wets && Object.hasOwn(FALLING, p.preset) && isFilm(doc)) letFall(doc, scenes, true);
         setSelection(ctx, [root]);
         warnings.push(...notes(ctx, preset, p.preset, o));
         return report(doc, root, preset, w, warnings);

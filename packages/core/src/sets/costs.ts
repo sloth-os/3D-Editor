@@ -140,6 +140,7 @@ export const SET_COSTS: OperatorCosts = {
     'set.ground': changeEstimate,
     'set.sky': changeEstimate,
     'set.time_of_day': changeEstimate,
+    'set.weather': changeEstimate,
     'light_rig.add': rigEstimate,
     'light_rig.update': rigEstimate,
     'light_rig.auto': autoEstimate,
@@ -147,6 +148,7 @@ export const SET_COSTS: OperatorCosts = {
   unestimated: [
     { match: 'set.describe', reason: 'reads the document and returns a list' },
     { match: 'set.catalog', reason: 'returns the catalogue, which does not depend on the document' },
+    { match: 'world.ground_set', reason: 'writes a few numbers, or two keys, of one world' },
     { match: 'light_rig.remove', reason: 'only removes objects and records' },
     { match: 'light_rig.describe', reason: 'reads the document and returns a list' },
     { match: 'light_rig.shot_light', reason: 'writes a few numbers for lamps that are there' },

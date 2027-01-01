@@ -1,5 +1,5 @@
 import type { Vec3, Vec4 } from '../math/types';
-import type { DeskFraming, FModifierData, Keyframe, WorldSettings } from './types';
+import type { DeskFraming, FModifierData, Keyframe, SkyClouds, WorldSettings } from './types';
 
 /*
  * What a film has besides its scene and its shots (docs/film.md): the script, sounds, the strips of
@@ -626,8 +626,13 @@ export interface ShotMaterial {
 
 /** An hour a scene or shot gives its set, kept to be made again when the set changes (sets/light/hours.ts). */
 export interface SceneHour {
-  /** Id of TIMES_OF_DAY. */
+  /** Id of TIMES_OF_DAY; 'SET': the light of its set, in another season or year. */
   time: string;
+  /** Another season, another year, and the layers of dressing that are there (absent: all); absent: as the set. */
+  season?: string;
+  age?: number;
+  density?: number;
+  dressing?: string[];
   /** The set it was made for. */
   set: string | null;
   /** What else was asked of it. */
@@ -639,6 +644,17 @@ export interface SceneHour {
   params?: Record<string, unknown>;
   /** The objects made for it alone, and the overrides and fields of the world and look it wrote. */
   wrote: { lights: string[]; objects: string[]; materials: string[]; world: string[]; look: string[] };
+}
+
+/** A weather of a script scene (sets/weather.ts), and what it stands in the place of. */
+export interface SceneWeather {
+  kind: string;
+  /** The hour it brought (TIMES_OF_DAY); null: it kept the scene's. */
+  time: string | null;
+  /** What was asked of the hour before (sets/light/hours.ts HourRequest); null: that of the set. */
+  hour: object | null;
+  /** Set when it brought clouds: the scene's own before, or none of its own. */
+  sky?: { clouds?: SkyClouds | null };
 }
 
 /** A line drawn over the picture of a review note. */
@@ -876,6 +892,8 @@ export interface FilmSceneInfo {
   look: Partial<LookSettings> | null;
   /** The hour it plays at when it is not that of its set (set.time_of_day); absent: the set's own. */
   hour?: SceneHour | null;
+  /** The weather set.weather gave it, and the hour and the clouds it had before; absent: none. */
+  weather?: SceneWeather;
   notes: string;
   /** Who stands where when it begins (film.stage); absent: nobody was given a place. */
   staging?: SceneStaging;

@@ -107,6 +107,45 @@ for (const [title, viewport] of [
       expect(errors.filter((e) => /shader|webgl|glsl|worker/i.test(e))).toEqual([]);
     });
 
+    test('snow lies in the viewport, and a scene gets weather and season', async ({ page }) => {
+      test.setTimeout(300_000);
+      const errors: string[] = [];
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await start(page);
+      await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
+      if (narrow(page)) await page.getByTestId('bottom-tab-properties').click();
+      await page.getByTestId('prop-tab-world').click();
+      const snow = page.getByTestId('world-ground-snow');
+      await expect(snow).toHaveText('0');
+      const bare = await viewportShot(page);
+      await run(page, 'world.ground_set', { snow: 1 });
+      await expect(snow).toHaveText('1');
+      await expect
+        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .toBeGreaterThan(0.01);
+      await fits(page, 'prop-content-world');
+      await run(page, 'world.ground_set', { remove: true });
+      await expect
+        .poll(async () => changedFraction(bare, await viewportShot(page), undefined, 20), { timeout: 60_000 })
+        .toBeLessThan(0.005);
+
+      await run(page, 'film.script_set', { text: 'EXT. MEADOW - DAY\n\nThe wind in the grass.\n' });
+      expect((await run(page, 'set.create', { kind: 'MEADOW', name: 'Hill', scene: '1' })).ok).toBe(true);
+      await run(page, 'desk.shot_add', { name: '1-010' });
+      await run(page, 'film.shot', { shot: '1-010', scene: '1' });
+      await open(page, 'Lighting', 'light');
+      await page.getByTestId('light-target').getByText('Scene 1').click();
+      await page.getByTestId('light-weather').selectOption('SNOWED_IN');
+      await expect(page.getByTestId('light-weather')).toHaveValue('SNOWED_IN');
+      await page.getByTestId('light-season').selectOption('WINTER');
+      await expect(page.getByTestId('light-season')).toHaveValue('WINTER', { timeout: 60_000 });
+      await fits(page, 'light-panel');
+      await page.getByTestId('light-weather').selectOption('DRY');
+      await expect(page.getByTestId('light-weather')).toHaveValue('DRY');
+      await expect(page.getByTestId('light-season')).toHaveValue('WINTER');
+      expect(errors.filter((e) => /shader|webgl|glsl|worker/i.test(e))).toEqual([]);
+    });
+
     test('a set, a character on its mark, a face, light and a look', async ({ page }) => {
       test.setTimeout(420_000);
       const errors: string[] = [];

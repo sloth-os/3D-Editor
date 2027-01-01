@@ -481,6 +481,8 @@ function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof fra
   }
   const moved = <T extends { frame: number }>(list: readonly T[]): T[] =>
     list.map((t) => ({ ...t, frame: map.start(t.frame) }));
+  const ground = info.world?.ground;
+  if (ground?.keys) out.world = { ...info.world, ground: { ...ground, keys: moved(ground.keys) } };
   if (acting?.touches || acting?.faults)
     out.acting = {
       ...acting,
@@ -635,7 +637,13 @@ export function rippleFilm(
   const scenes = Object.fromEntries(
     Object.entries(info.scenes).map(([n, s]) => [n, movedScene(s, fps, map)]),
   );
-  if (Object.values(info.scenes).some((s) => s.staging || s.acting)) doc.updateFilm({ scenes });
+  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground?.keys))
+    doc.updateFilm({ scenes });
+  const ground = doc.getWorld().ground;
+  if (ground?.keys)
+    doc.updateWorld({
+      ground: { ...ground, keys: ground.keys.map((k) => ({ ...k, frame: map.start(k.frame) })) },
+    });
 
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);

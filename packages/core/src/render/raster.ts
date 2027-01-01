@@ -1,3 +1,4 @@
+import type { GroundShade } from './film-ground';
 import { blow, type Breeze } from '../instancing/sway';
 import type { Mat4, Vec3 } from '../math/types';
 import { invert4, normalMatrix4 } from '../math/mat4';
@@ -8,7 +9,7 @@ import { drawDepths, LEFT_OUT, ONE_SIDED } from './quick-depths';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
 import { cloudsBefore, evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
-import type { WaterShade } from './water';
+import { mirroredIn, type WaterShade } from './water';
 import {
   envBRDF,
   environmentIrradiance,
@@ -407,6 +408,8 @@ export class Rasterizer {
   private readonly bounceTmp = new Float64Array(3);
   /** How much of the light of the sky arrives (film-sky-shade.ts); null: all of it everywhere. */
   skyShade: SkyShade | null = null;
+  /** What the weather has left on what is drawn (film-ground.ts); null: nothing. */
+  ground: GroundShade | null = null;
   /** Where the shade of the picture being drawn is worked out (null: at every pixel). */
   skyPlaces: SkyPlaces | null = null;
   /** How much of each colour of the light of the sky arrives at the point being shaded. */
@@ -515,6 +518,7 @@ export class Rasterizer {
     texScale: [1, 1],
     texOffset: [0, 0],
   };
+  private readonly groundMaterial: SurfaceMaterial = { ...this.pm };
   private readonly pxv = new Float64Array(4);
   private readonly pc: Vec3 = [0, 0, 0];
   private readonly pcx: Vec3 = [0, 0, 0];
@@ -523,6 +527,7 @@ export class Rasterizer {
   private readonly ppy: Vec3 = [0, 0, 0];
   private readonly pn: Vec3 = [0, 0, 0];
   private readonly skyTmp = new Float64Array(3);
+  private readonly skyTmp3 = new Float64Array(3);
   private readonly skyTmp2 = new Float64Array(3);
   private readonly cloudTmp = new Float64Array(4);
   private readonly brdfTmp = new Float64Array(2);
@@ -1815,7 +1820,16 @@ export class Rasterizer {
             this.strandZ = l0 * T[2] + l1 * T[5] + l2 * T[8];
           }
           if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
-          else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
+          else if (
+            this.ground !== null &&
+            !water &&
+            !this.blendPass &&
+            this.weathered(sm, ux, uy, uz, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb, open)
+          ) {
+            nx = ux;
+            ny = uy;
+            nz = uz;
+          } else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
           if (water) {
             // the way the water lies: what the passes go by, and no corners for ambient occlusion
             nx = ux;
@@ -2329,6 +2343,8 @@ export class Rasterizer {
         );
       else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       if (open < 1) for (let c = 0; c < 3; c++) sp[c] = sp[c] * open + back[c] * (1 - open);
+      if (m === this.groundMaterial && this.ground!.water > 0.05)
+        this.shadePuddle(px, py, rx, ry, rz, rough, sp);
       r += sp[0] * (f0r * ab[0] + ab[1]);
       g += sp[1] * (f0g * ab[0] + ab[1]);
       b += sp[2] * (f0b * ab[0] + ab[1]);
@@ -2602,6 +2618,52 @@ export class Rasterizer {
     this.outB = b;
   }
 
+  /**
+   * `shadeMaterial` of a surface that is wet or snowed in; false, and nothing is shaded, where it is neither.
+   * (ux, uy, uz) is the normal of the thing, (nx, ny, nz) that with the relief of its pictures, `open` what their
+   * hollows let in of the light from all sides.
+   */
+  private weathered(
+    m: SurfaceMaterial,
+    ux: number,
+    uy: number,
+    uz: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    px: number,
+    py: number,
+    pz: number,
+    r: number,
+    g: number,
+    b: number,
+    open: number,
+  ): boolean {
+    const G = this.ground!;
+    // (what glows is no surface to lie on: lit windows, signs, flames)
+    if (m.er + m.eg + m.eb > 0.5) return false;
+    const s = this.filmOf;
+    const leaf = s !== null && s.card && this.leafy;
+    const kind =
+      s === null ? 'PLAIN' : leaf ? 'LEAF' : s.subsurface > 0 ? 'SKIN' : s.strand > 0 ? 'HAIR' : 'PLAIN';
+    const pixel = this.pixelAt(px, py, pz);
+    if (!G.at(px, py, pz, ux, uy, uz, nx, ny, nz, r, g, b, m.roughness, m.metallic, kind, pixel, open))
+      return false;
+    const pm = this.groundMaterial;
+    pm.er = m.er;
+    pm.eg = m.eg;
+    pm.eb = m.eb;
+    pm.transmission = m.transmission;
+    pm.ior = m.ior;
+    pm.alpha = m.alpha;
+    pm.roughness = G.rough;
+    pm.metallic = G.metallic;
+    if (G.snow > 0.5 || G.water > 0.5) this.filmOf = null;
+    this.shadeMaterial(pm, G.nx, G.ny, G.nz, px, py, pz, G.r, G.g, G.b);
+    this.filmOf = s;
+    return true;
+  }
+
   /** Metres a pixel of the picture covers at a place. */
   private pixelAt(px: number, py: number, pz: number): number {
     const v = this.view;
@@ -2700,6 +2762,30 @@ export class Rasterizer {
 
   private readonly waterTmp = new Float64Array(3);
   private readonly mirrorTmp = new Float64Array(4);
+
+  /** Puts what a puddle mirrors in the place of `sp`, as far as the point lies under its water. */
+  private shadePuddle(
+    px: number,
+    py: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    rough: number,
+    sp: Float64Array,
+  ): void {
+    const { water, mirror, level } = this.ground!;
+    if (!mirror) return;
+    const z = Math.max(0.02, rz);
+    const sky = this.skyTmp3;
+    if (this.sky) {
+      sampleSkyModel(this.sky.model, rx, ry, z, false, sky);
+      for (let c = 0; c < 3; c++) sky[c] *= this.sky.scale;
+    } else if (this.env) sampleEnvironmentLighting(this.env, rx, ry, z, rough, sky);
+    else sky.set(this.ambient);
+    const seen = this.mirrorTmp;
+    mirroredIn(mirror, px, py, level, rx, ry, z, rough, seen);
+    for (let c = 0; c < 3; c++) sp[c] += (sky[c] * (1 - seen[3]) + seen[c] - sp[c]) * water;
+  }
 
   /**
    * What a water mirrors, and the light that shines through its crests, into `waterTmp`. (rx, ry, rz) is the

@@ -1116,6 +1116,30 @@ const SETTINGS: readonly (readonly [
     'world.clouds_set',
     { kind: 'TOWERS', amount: 0.6 },
   ],
+  ...(
+    [
+      [
+        'rain_on_place',
+        'RAIN',
+        'It rains on a place: drops, wet streets, puddles that mirror, a grey sky',
+        'rainy',
+      ],
+      [
+        'after_rain',
+        'AFTER_RAIN',
+        'The place after the rain: wet stones and puddles that dry',
+        'puddles wet',
+      ],
+      ['snowfall_on_place', 'SNOW', 'It snows on a place, and the snow settles', 'snowy winter'],
+      ['snowed_in', 'SNOWED_IN', 'A place deep in snow under a clear sky', 'winter snowy white'],
+    ] as const
+  ).map(([id, kind, text, words]): (typeof SETTINGS)[number] => [
+    id,
+    text,
+    `weather street roofs ${words}`,
+    'set.weather',
+    { kind, scene: '<scene>' },
+  ]),
   [
     'light_pattern',
     'Light that falls in spots, stripes or as a picture: through leaves, branches, blinds, bars, a window, a church window, water, clouds, as stars, as the spots of a mirror ball',
