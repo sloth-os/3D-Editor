@@ -180,6 +180,16 @@ describe('film_frames', () => {
     expect(asked[0][2]).toMatchObject({ range: { from: 24, to: 47 }, skip: 0, per_shot: 1 });
   });
 
+  it('shows the notes of a review, of all shots or of some, but picks the frames itself', async () => {
+    answers.look = () => seen;
+    await call('film_frames', { project: 'p1', notes: true, shots: ['1-010'] });
+    expect(asked[0][2]).toMatchObject({ notes: true, shots: ['1-010'] });
+    await call('film_frames', { project: 'p1' });
+    expect(asked[1][2]).not.toHaveProperty('notes');
+    const both = await call('film_frames', { project: 'p1', notes: true, frames: [3] });
+    expect(both.text).toMatch(/notes picks the frames itself/);
+  });
+
   it('says how to go on, what there is not, and what else happened', async () => {
     answers.look = () => ({
       ...seen,

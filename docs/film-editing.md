@@ -860,6 +860,11 @@ to 60 `{color, width, points}`, the points as x, y, x, y … in shares of the pi
 left corner. `film.note_remove {shot, notes?}` deletes the notes named, or without `notes` those
 that are resolved.
 
+`filmNotes(timeline)` gives all of them in the order of the film, the open ones numbered;
+`film.describe` lists these, with where on the picture something was drawn
+(`drawn {lines, box, where}`). `renderFilmFrame` with `notes: true` lays the lines and numbers of
+the open notes over the frame they stand at, and `filmLooks(doc, {notes: true})` picks these frames.
+
 ### Approved shots
 
 A shot that is as it should be is approved, and stays so while the work goes on around it.
@@ -887,8 +892,8 @@ Two things happen then:
 
 What a shot shows is looked at in five moments of it, from its first frame to its last: the camera,
 the look, the sky, every person, every set, every other lamp and thing. Names make no difference,
-nor does what happens in other shots. Sounds, titles and notes are not part of an approval. `remove:
-true` takes it back.
+nor does what happens in other shots. Sounds, titles and notes are not part of an approval.
+`remove: true` takes it back.
 
 ## Checks
 

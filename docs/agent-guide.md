@@ -846,6 +846,22 @@ already. It lists the library, and with `project` what another project offers.
   `film.finding_accept {code, shot, why}`. It is told again only when it says something else. Never
   accept a finding only to make a list shorter.
 
+### Working through a review
+
+A director writes notes on frames of the film and draws on the picture. `film_overview` lists the
+open ones under the table of the shots, and `film_frames {notes: true}` shows each on its frame,
+with the lines drawn for it and its number. Go through them one by one: change what the note is
+about, look at the same frames again, and only then settle it with
+`film.note_set {shot, note, resolved: true}`, `note` being its id. When you cannot do what a note
+asks for, leave it open and say so in a note of your own.
+
+A shot the director has approved (`film.approve`) stays as it is. An operator that would change it
+refuses and says who approved it: work on something else, or ask; do not take an approval back that
+is not yours. When you change a lamp, a set or a character that other shots show too,
+`film_check {continuity: false}` tells which approved shots look different now (`approved_changed`)
+and what changed in them. `film.approve` is for the person who decides, not for you: suggest it when
+a shot is done.
+
 ### Typical mistakes
 
 | What goes wrong                           | Why, and what helps                                                                                                                                                               |

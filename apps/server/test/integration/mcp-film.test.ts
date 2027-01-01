@@ -152,6 +152,41 @@ describe.skipIf(!run)('a film made by an agent', { timeout: 120_000 }, () => {
     expect(wrong).toMatch(/'soon' is no time/);
   });
 
+  it('is reviewed: a note is listed and seen with what was drawn for it, an approved shot stays', async () => {
+    expect(await failing(tool('film_frames', { notes: true }))).toMatch(/no open notes/);
+    const line = { color: '#ff0000', width: 0.03, points: [0.2, 0.5, 0.8, 0.5] };
+    const { note } = await op('film.note_set', {
+      shot: '1-010',
+      author: 'Ana',
+      text: 'Nearer to the door',
+      frame: 2,
+      drawing: [line],
+    });
+    expect((await overview()).text).toContain(
+      `note 1, Ana: "Nearer to the door" (drawn in the middle), id ${note.id}`,
+    );
+    const seen = await tool('film_frames', { notes: true, width: 128 });
+    expect(seen.text).toMatch(/^Picture 1 of 1/);
+    expect(seen.text).toContain('[note 1, Ana: "Nearer to the door"');
+    const plain = await tool('film_frames', { frames: [2], width: 128 });
+    expect(seen.images[0].data).not.toBe(plain.images[0].data);
+    await op('film.note_set', { shot: '1-010', note: note.id, resolved: true });
+    expect((await overview()).text).not.toContain('Nearer to the door');
+
+    await op('film.approve', { shots: ['1-010'], by: 'Ana' });
+    expect((await overview()).text).toMatch(/1-010 .*approved by Ana/);
+    const refused = await failing(op('film.trim', { shot: '1-010', end_by: -2 }));
+    expect(refused).toMatch(/Shot 1-010 is approved by Ana \(\d{4}-\d\d-\d\d\): its frames stay/);
+    await op('object.light_add', { type: 'POINT', location: [0, 0, 2], name: 'Night lamp' });
+    const { findings } = await tool('film_check', { continuity: false });
+    expect(findings.find((f: { code: string }) => f.code === 'approved_changed')).toMatchObject({
+      shot: '1-010',
+      message: expect.stringMatching(/new: Night lamp$/),
+    });
+    await op('object.delete', { objects: ['Night lamp'] });
+    await op('film.approve', { shots: ['1-010'], remove: true });
+  });
+
   it('is listened to, with a sound file to play', async () => {
     const wav = path.join(scratch, 'Bell.wav');
     await writeFile(wav, tone());
