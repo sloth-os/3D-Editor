@@ -18,6 +18,11 @@ import { polygonNormal, vpos } from './util';
 export interface KnifeLine {
   points: Vec3[];
   cyclic?: boolean;
+  /**
+   * Where each point was drawn from, when the view was turned in between: one per point, in place of
+   * `eye` and `direction`. A piece is seen from where its second point was drawn.
+   */
+  eyes?: Vec3[];
 }
 
 export interface KnifeOptions {
@@ -271,12 +276,18 @@ export function traceKnife(mesh: MeshData, lines: readonly KnifeLine[], opts: Kn
   if (opts.direction && !dir) throw new Error('The direction must not be zero');
   const out: KnifeTrace = { cuts: new CutLines(), anchors: [], crossings: [], lost: 0, hidden: 0 };
   lines.forEach((line, l) => {
-    const pts = line.points.filter((p, i) => i === 0 || len(sub(p, line.points[i - 1])) > 1e-9 * s.size);
-    if (line.cyclic && pts.length > 2 && len(sub(pts[0], pts[pts.length - 1])) <= 1e-9 * s.size) pts.pop();
+    const kept = line.points
+      .map((p, i) => i)
+      .filter((i) => i === 0 || len(sub(line.points[i], line.points[i - 1])) > 1e-9 * s.size);
+    const end = () => line.points[kept[kept.length - 1]];
+    if (line.cyclic && kept.length > 2 && len(sub(line.points[kept[0]], end())) <= 1e-9 * s.size) kept.pop();
+    const pts = kept.map((i) => line.points[i]);
+    const eyeOf = (i: number): Vec3 | undefined => line.eyes?.[kept[i]] ?? opts.eye;
     if (pts.length < 2) throw new Error('A cut needs at least two points in different places');
-    const anchors = pts.map((p): KnifeAnchor => {
+    const anchors = pts.map((p, i): KnifeAnchor => {
       let hit: { face: number; co: Vec3 } | null;
-      if (opts.eye) hit = rayHit(s, opts.eye, sub(p, opts.eye));
+      const eye = eyeOf(i);
+      if (eye) hit = rayHit(s, eye, sub(p, eye));
       else if (dir) {
         const back =
           dot(sub(p, [s.centre[0] ?? 0, s.centre[1] ?? 0, s.centre[2] ?? 0]), dir) + 2 * s.size + 1;
@@ -289,8 +300,10 @@ export function traceKnife(mesh: MeshData, lines: readonly KnifeLine[], opts: Kn
     const last = line.cyclic && pts.length > 2 ? pts.length : pts.length - 1;
     for (let i = 0; i < last; i++) {
       const j = (i + 1) % pts.length;
-      if (opts.eye || dir)
-        seenPiece(s, out, `${l}:${i}`, `${l}:${j}`, anchors[i], anchors[j], opts, dir ?? null);
+      // (the piece that closes the line is seen from where the last point was drawn)
+      const eye = eyeOf(Math.max(i, j));
+      if (eye) seenPiece(s, out, `${l}:${i}`, `${l}:${j}`, anchors[i], anchors[j], { ...opts, eye }, null);
+      else if (dir) seenPiece(s, out, `${l}:${i}`, `${l}:${j}`, anchors[i], anchors[j], opts, dir);
       else if (!surfacePiece(s, out, `${l}:${i}`, `${l}:${j}`, anchors[i], anchors[j], opts.faces))
         out.lost++;
     }

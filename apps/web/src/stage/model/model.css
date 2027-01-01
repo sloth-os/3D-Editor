@@ -1,0 +1,78 @@
+/* the bar of a tool of Edit Mode that is guided by hand: one line along the lower edge
+   (with both names: the style sheets of the modes come in no fixed order) */
+.hand-bar.guide-bar {
+  inset: auto 6px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.guide-bar .hand-tools,
+.guide-bar .hand-settings {
+  position: static;
+  box-sizing: border-box;
+}
+.guide-bar .hand-tools {
+  flex-direction: row;
+  align-items: center;
+}
+.guide-bar .hand-tools button {
+  width: auto;
+  gap: 5px;
+  padding: 0 9px;
+  justify-content: flex-start;
+}
+.guide-bar .hand-tools .guide-confirm:not(:disabled) {
+  background: var(--accent);
+}
+.guide-bar .hand-settings {
+  max-width: 100%;
+}
+.guide-name {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.guide-switch {
+  flex: none;
+  white-space: nowrap;
+}
+.guide-switch kbd {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  font: 10px var(--mono);
+  opacity: 0.8;
+}
+.guide-value {
+  width: 172px;
+  flex: none;
+}
+.guide-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+}
+/* no keys where there is no keyboard */
+@media (pointer: coarse), (max-width: 760px) {
+  .guide-switch kbd {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .viewport:has(.guide-bar) .viewport-hud {
+    width: max-content;
+    max-width: calc(100% - 16px);
+    box-sizing: border-box;
+    font-size: 11px;
+  }
+  .hand-bar.guide-bar {
+    inset: auto 4px 4px;
+    flex-direction: column;
+  }
+  .guide-bar .hand-tools button {
+    flex: 1;
+    justify-content: center;
+  }
+}

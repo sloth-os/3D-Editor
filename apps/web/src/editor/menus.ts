@@ -3,10 +3,12 @@ import {
   CONSTRAINT_TYPES,
   HUMANOID_KINDS,
   ROOT_COLLECTION_ID,
+  SIMILAR_TYPES,
+  type SimilarType,
   type ConstraintCategory,
 } from '@3d-editor/core';
 import { session, toast } from '../app/store';
-import { flyModule } from '../stage/hooks';
+import { flyModule, modelModule, type GuidedToolId } from '../stage/hooks';
 import { registry, run, viewport } from './editor';
 import { lastRepeat } from './runner';
 import { readableBones } from '../ui/properties/bones';
@@ -34,6 +36,24 @@ export interface MenuItem {
 }
 
 const sep: MenuItem = { sep: true };
+
+const SIMILAR_NAMES: Record<SimilarType, string> = {
+  NORMAL: 'Normal',
+  FACE: 'Number of Faces Around',
+  EDGE: 'Number of Edges',
+  LENGTH: 'Length',
+  DIR: 'Direction',
+  FACE_ANGLE: 'Angle between Faces',
+  CREASE: 'Crease',
+  SEAM: 'Seam',
+  SHARP: 'Sharpness',
+  MATERIAL: 'Material',
+  AREA: 'Area',
+  SIDES: 'Number of Sides',
+  PERIMETER: 'Perimeter',
+  COPLANAR: 'Same Plane',
+  SMOOTH: 'Shading',
+};
 
 /** A greyed-out placeholder line (e.g. "No collections"). */
 const note = (label: string): MenuItem => ({ label, enabled: () => false });
@@ -376,6 +396,32 @@ export const SELECT_MENU_OBJECT = (): MenuItem[] => [
   },
 ];
 
+/**
+ * An entry for a tool that is guided by hand; where there are none (the embedded desk) its operator runs
+ * with `params`, or the entry is left out.
+ */
+function byHand(
+  label: string,
+  tool: GuidedToolId,
+  op: string | null,
+  shortcut?: string,
+  params: Record<string, unknown> = {},
+): MenuItem {
+  if (modelModule.load)
+    return { label, op: 'view3d.edit_modal', params: { tool, params }, ...(shortcut ? { shortcut } : {}) };
+  return op ? { label, op, params } : { label, op: 'none' };
+}
+
+/** What is like the selected, by what (Shift+G). */
+export const SELECT_SIMILAR_MENU = (): MenuItem[] => [
+  { title: 'Select Similar' },
+  ...SIMILAR_TYPES[session.value?.state.selectMode ?? 'VERT'].map((type) => ({
+    label: SIMILAR_NAMES[type],
+    op: 'mesh.select_similar',
+    params: { type },
+  })),
+];
+
 export const SELECT_MENU_EDIT = (): MenuItem[] => [
   { label: 'All', op: 'mesh.select_all', params: { action: 'SELECT' }, shortcut: 'A' },
   { label: 'None', op: 'mesh.select_all', params: { action: 'DESELECT' }, shortcut: 'Alt A' },
@@ -384,6 +430,23 @@ export const SELECT_MENU_EDIT = (): MenuItem[] => [
   { label: 'More', op: 'mesh.select_more', shortcut: 'Ctrl +' },
   { label: 'Less', op: 'mesh.select_less', shortcut: 'Ctrl -' },
   { label: 'Linked', op: 'mesh.select_linked', shortcut: 'Ctrl L' },
+  { label: 'Linked Flat Faces', op: 'mesh.faces_select_linked_flat' },
+  { label: 'Similar', submenu: () => SELECT_SIMILAR_MENU().slice(1), shortcut: 'Shift G' },
+  { label: 'Shortest Path', op: 'mesh.shortest_path_select' },
+  sep,
+  {
+    label: 'Loops',
+    submenu: [
+      { label: 'Edge Loop', op: 'mesh.loop_select', shortcut: 'Alt click' },
+      { label: 'Edge Ring', op: 'mesh.edgering_select', shortcut: 'Ctrl Alt click' },
+      { label: 'Border of the Faces', op: 'mesh.region_to_loop' },
+      { label: 'Faces inside the Loop', op: 'mesh.loop_to_region' },
+    ],
+  },
+  { label: 'Every Nth', op: 'mesh.select_nth' },
+  { label: 'Sharp Edges', op: 'mesh.edges_select_sharp' },
+  { label: 'Side of an Axis', op: 'mesh.select_axis' },
+  { label: 'Faces by Sides', op: 'mesh.select_face_by_sides' },
   { label: 'Random', op: 'mesh.select_random' },
   { label: 'Non Manifold', op: 'mesh.select_non_manifold' },
   { label: 'Loose Geometry', op: 'mesh.select_loose' },
@@ -701,6 +764,86 @@ export const SNAP_MENU = (): MenuItem[] => [
   { label: 'Cursor to Active', op: 'view3d.snap_cursor_to_active' },
 ];
 
+/** What the tools of LoopTools do with a loop. */
+const LOOP_TOOLS: MenuItem[] = [
+  { label: 'Circle', op: 'mesh.looptools_circle' },
+  { label: 'Flatten', op: 'mesh.looptools_flatten' },
+  { label: 'Relax', op: 'mesh.looptools_relax' },
+  { label: 'Space', op: 'mesh.looptools_space' },
+];
+
+export const EXTRUDE_MENU = (): MenuItem[] => [
+  { title: 'Extrude' },
+  byHand('Extrude along Normals', 'EXTRUDE', 'mesh.extrude_region_shrink_fatten', undefined, {
+    ...(modelModule.load ? {} : { value: 0.5 }),
+  }),
+  { label: 'Extrude Individual Faces', op: 'mesh.extrude_faces_move', params: { value: 0.5 } },
+  { label: 'Extrude Edges', op: 'mesh.extrude_edges_move', params: { value: [0, 0, 0.5] } },
+  { label: 'Extrude Vertices', op: 'mesh.extrude_vertices_move', params: { value: [0, 0, 0.5] } },
+];
+
+/** Ctrl+V: what is done with vertices. */
+export const VERTEX_MENU = (): MenuItem[] => [
+  { title: 'Vertex' },
+  byHand('Slide Vertices', 'VERT_SLIDE', 'transform.vert_slide', 'Shift V'),
+  byHand('Bevel Vertices', 'BEVEL', 'mesh.bevel', 'Shift Ctrl B', { affect: 'VERTICES' }),
+  { label: 'Connect Vertex Path', op: 'mesh.vert_connect_path', shortcut: 'J' },
+  { label: 'Connect Corners of Faces', op: 'mesh.vert_connect' },
+  byHand('Rip Vertices', 'RIP', null, 'V'),
+  sep,
+  { label: 'New Edge/Face from Vertices', op: 'mesh.edge_face_add', shortcut: 'F' },
+  { label: 'Merge Vertices', submenu: () => MERGE_MENU(), shortcut: 'M' },
+  { label: 'Smooth Vertices', op: 'mesh.vertices_smooth' },
+  { label: 'Convex Hull', op: 'mesh.convex_hull' },
+  ...(activeHooks() ? [{ label: 'Hook to New Object', op: 'object.hook_add' }] : []),
+];
+
+/** Ctrl+E: what is done with edges. */
+export const EDGE_MENU = (): MenuItem[] => [
+  { title: 'Edge' },
+  byHand('Edge Slide', 'EDGE_SLIDE', 'transform.edge_slide', 'G G'),
+  byHand('Offset Edge Loops', 'OFFSET_LOOPS', 'mesh.offset_edge_loops_slide'),
+  byHand('Bevel Edges', 'BEVEL', 'mesh.bevel', 'Ctrl B'),
+  byHand('Loop Cut', 'LOOP_CUT', 'mesh.loopcut_pick', 'Ctrl R'),
+  { label: 'Subdivide', op: 'mesh.subdivide' },
+  { label: 'Loop Tools', submenu: LOOP_TOOLS },
+  sep,
+  { label: 'Bridge Edge Loops', op: 'mesh.bridge_edge_loops' },
+  { label: 'Grid Fill', op: 'mesh.fill_grid' },
+  { label: 'New Edge/Face', op: 'mesh.edge_face_add', shortcut: 'F' },
+  byHand('Rip', 'RIP', null, 'V'),
+  { label: 'Edge Split', op: 'mesh.edge_split' },
+  sep,
+  byHand('Edge Crease', 'CREASE', 'transform.edge_crease', 'Shift E'),
+  { label: 'Clear Crease', op: 'transform.edge_crease', params: { value: 0 } },
+  { label: 'Mark Seam', op: 'mesh.mark_seam' },
+  { label: 'Clear Seam', op: 'mesh.mark_seam', params: { clear: true } },
+  { label: 'Mark Sharp', op: 'mesh.mark_sharp' },
+  { label: 'Clear Sharp', op: 'mesh.mark_sharp', params: { clear: true } },
+];
+
+/** Ctrl+F: what is done with faces. */
+export const FACE_MENU = (): MenuItem[] => [
+  { title: 'Face' },
+  ...EXTRUDE_MENU().slice(1, 3),
+  byHand('Inset Faces', 'INSET', 'mesh.inset', 'I'),
+  { label: 'Poke Faces', op: 'mesh.poke' },
+  { label: 'Solidify', op: 'mesh.solidify' },
+  { label: 'Make the Border a Circle', op: 'mesh.looptools_circle' },
+  sep,
+  { label: 'Fill (New Face)', op: 'mesh.edge_face_add', shortcut: 'F' },
+  { label: 'Fill Holes', op: 'mesh.fill' },
+  { label: 'Grid Fill', op: 'mesh.fill_grid' },
+  { label: 'Bridge Faces', op: 'mesh.bridge_edge_loops' },
+  sep,
+  { label: 'Triangulate', op: 'mesh.quads_convert_to_tris', shortcut: 'Ctrl T' },
+  { label: 'Tris to Quads', op: 'mesh.tris_convert_to_quads', shortcut: 'Alt J' },
+  { label: 'Flip', op: 'mesh.flip_normals' },
+];
+
+/** Whether the object in Edit Mode can take a hook: it has vertices to hold. */
+const activeHooks = (): boolean => !!session.value?.state.meshSelection.verts.size;
+
 export const MESH_MENU = (): MenuItem[] => [
   {
     label: 'Transform',
@@ -708,32 +851,38 @@ export const MESH_MENU = (): MenuItem[] => [
       { label: 'Move', op: 'view3d.transform_modal', params: { mode: 'translate' }, shortcut: 'G' },
       { label: 'Rotate', op: 'view3d.transform_modal', params: { mode: 'rotate' }, shortcut: 'R' },
       { label: 'Scale', op: 'view3d.transform_modal', params: { mode: 'resize' }, shortcut: 'S' },
+      sep,
+      byHand('Shrink/Fatten', 'SHRINK_FATTEN', 'transform.shrink_fatten', 'Alt S'),
+      byHand('Push/Pull', 'PUSH_PULL', 'transform.push_pull'),
+      byHand('To Sphere', 'TO_SPHERE', 'transform.tosphere', 'Shift Alt S'),
+      { label: 'Shear', op: 'transform.shear', params: { value: 0.5 } },
+      { label: 'Bend', op: 'transform.bend', params: { angle: 0.8 } },
+      { label: 'Randomize', op: 'transform.vertex_random', params: { offset: 0.05 } },
+      sep,
       { label: 'Smooth Vertices', op: 'mesh.vertices_smooth' },
     ],
   },
   { label: 'Snap', submenu: () => SNAP_MENU() },
   sep,
+  { label: 'Vertex', submenu: () => VERTEX_MENU().slice(1), shortcut: 'Ctrl V' },
+  { label: 'Edge', submenu: () => EDGE_MENU().slice(1), shortcut: 'Ctrl E' },
+  { label: 'Face', submenu: () => FACE_MENU().slice(1), shortcut: 'Ctrl F' },
+  sep,
+  byHand('Knife', 'KNIFE', null, 'K'),
+  byHand('Knife: Selected Faces Only', 'KNIFE', null, 'Shift K', { only_selected: true }),
+  ...knifeProjectItems(),
+  byHand('Bisect', 'BISECT', 'mesh.bisect'),
+  sep,
   { label: 'Duplicate', op: 'mesh.duplicate_move', shortcut: 'Shift D' },
   { label: 'Extrude Region', op: 'mesh.extrude_region_shrink_fatten', params: { value: 0.5 }, shortcut: 'E' },
-  { label: 'Extrude Individual Faces', op: 'mesh.extrude_faces_move', params: { value: 0.5 } },
-  { label: 'Inset Faces', op: 'mesh.inset', shortcut: 'I' },
-  { label: 'Bevel', op: 'mesh.bevel', shortcut: 'Ctrl B' },
-  { label: 'Loop Cut', op: 'mesh.loopcut_pick', shortcut: 'Ctrl R' },
-  { label: 'Subdivide', op: 'mesh.subdivide' },
-  { label: 'Poke Faces', op: 'mesh.poke' },
-  { label: 'Solidify', op: 'mesh.solidify' },
+  { label: 'Extrude', submenu: () => EXTRUDE_MENU().slice(1), shortcut: 'Alt E' },
   { label: 'Spin', op: 'mesh.spin' },
-  { label: 'Bridge Edge Loops', op: 'mesh.bridge_edge_loops' },
   { label: 'Symmetrize', op: 'mesh.symmetrize' },
+  { label: 'Convex Hull', op: 'mesh.convex_hull' },
   sep,
-  { label: 'Fill (New Face/Edge)', op: 'mesh.edge_face_add', shortcut: 'F' },
-  { label: 'Fill Holes', op: 'mesh.fill' },
   { label: 'Merge', submenu: () => MERGE_MENU() },
   { label: 'Split', op: 'mesh.split', shortcut: 'Y' },
   { label: 'Separate', submenu: () => SEPARATE_MENU() },
-  sep,
-  { label: 'Triangulate Faces', op: 'mesh.quads_convert_to_tris', shortcut: 'Ctrl T' },
-  { label: 'Tris to Quads', op: 'mesh.tris_convert_to_quads', shortcut: 'Alt J' },
   {
     label: 'Normals',
     submenu: [
@@ -747,21 +896,27 @@ export const MESH_MENU = (): MenuItem[] => [
       { label: 'Recalculate Inside', op: 'mesh.normals_make_consistent', params: { inside: true } },
     ],
   },
-  {
-    label: 'Edges',
-    submenu: [
-      { label: 'Mark Seam', op: 'mesh.mark_seam' },
-      { label: 'Clear Seam', op: 'mesh.mark_seam', params: { clear: true } },
-      { label: 'Mark Sharp', op: 'mesh.mark_sharp' },
-      { label: 'Clear Sharp', op: 'mesh.mark_sharp', params: { clear: true } },
-      { label: 'Edge Crease 1.0', op: 'transform.edge_crease', params: { value: 1 } },
-      { label: 'Clear Crease', op: 'transform.edge_crease', params: { value: 0 } },
-    ],
-  },
   { label: 'UV', submenu: () => UV_MENU() },
   sep,
   { label: 'Delete', submenu: () => DELETE_MENU() },
 ];
+
+/** Knife Project with the other selected object, seen as the view shows it. */
+function knifeProjectItems(): MenuItem[] {
+  const { others } = selection();
+  const cutter = others[0] && session.value?.doc.getObject(others[0]);
+  if (!cutter) return [];
+  const look = viewport.engine?.rayAt(viewport.engine.width / 2, viewport.engine.height / 2).ray;
+  const ortho = viewport.engine?.shownPose.ortho;
+  const from = look ? (ortho ? { direction: look.direction.toArray() } : { eye: look.origin.toArray() }) : {};
+  return [
+    {
+      label: `Knife Project: ${cutter.name}`,
+      op: 'mesh.knife_project',
+      params: { cutter: cutter.id, ...from },
+    },
+  ];
+}
 
 export const UV_MENU = (): MenuItem[] => [
   { title: 'UV' },
@@ -866,35 +1021,16 @@ export const OBJECT_CONTEXT = (): MenuItem[] => [
   { label: 'Delete', op: 'object.delete' },
 ];
 
+/** The context menu of Edit Mode: the menu of what is chosen, and how to get rid of it. */
 export const MESH_CONTEXT = (): MenuItem[] => {
   const mode = session.value?.state.selectMode;
-  const base: MenuItem[] = [{ title: mode === 'VERT' ? 'Vertex' : mode === 'EDGE' ? 'Edge' : 'Face' }];
-  if (mode === 'FACE')
-    base.push(
-      { label: 'Extrude Faces', op: 'mesh.extrude_region_shrink_fatten', params: { value: 0.5 } },
-      { label: 'Extrude Individual', op: 'mesh.extrude_faces_move', params: { value: 0.5 } },
-      { label: 'Inset Faces', op: 'mesh.inset' },
-      { label: 'Poke Faces', op: 'mesh.poke' },
-      { label: 'Triangulate', op: 'mesh.quads_convert_to_tris' },
-    );
-  else if (mode === 'EDGE')
-    base.push(
-      { label: 'Subdivide', op: 'mesh.subdivide' },
-      { label: 'Bevel Edges', op: 'mesh.bevel' },
-      { label: 'Bridge Edge Loops', op: 'mesh.bridge_edge_loops' },
-      { label: 'Mark Seam', op: 'mesh.mark_seam' },
-      { label: 'Mark Sharp', op: 'mesh.mark_sharp' },
-    );
-  else
-    base.push(
-      { label: 'Extrude Vertices', op: 'mesh.extrude_vertices_move', params: { value: [0, 0, 0.5] } },
-      { label: 'Bevel Vertices', op: 'mesh.bevel', params: { affect: 'VERTICES' } },
-      { label: 'New Edge/Face from Vertices', op: 'mesh.edge_face_add' },
-      { label: 'Merge Vertices', submenu: () => MERGE_MENU() },
-      { label: 'Smooth Vertices', op: 'mesh.vertices_smooth' },
-    );
-  base.push(sep, { label: 'Delete', submenu: () => DELETE_MENU() });
-  return base;
+  const items = mode === 'FACE' ? FACE_MENU() : mode === 'EDGE' ? EDGE_MENU() : VERTEX_MENU();
+  return [
+    ...items,
+    sep,
+    byHand('Knife', 'KNIFE', null, 'K'),
+    { label: 'Delete', submenu: () => DELETE_MENU(), shortcut: 'X' },
+  ];
 };
 
 /** Popup menus opened by name (`wm.call_menu`: Shift+A, Ctrl+P, Shift+Ctrl+C, RMB …). */
@@ -909,6 +1045,16 @@ export function menuByName(name: string): MenuItem[] {
       return DELETE_MENU();
     case 'merge':
       return MERGE_MENU();
+    case 'extrude':
+      return EXTRUDE_MENU();
+    case 'vertex':
+      return VERTEX_MENU();
+    case 'edge':
+      return EDGE_MENU();
+    case 'face':
+      return FACE_MENU();
+    case 'select_similar':
+      return SELECT_SIMILAR_MENU();
     case 'separate':
       return SEPARATE_MENU();
     case 'uv':

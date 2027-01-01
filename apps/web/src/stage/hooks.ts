@@ -126,6 +126,74 @@ export const stageModule: { load: StageLoader | null; drop: ((e: DragEvent) => b
   drop: null,
 };
 
+/** What is held while a guided tool is used. */
+export interface GuideKeys {
+  shift: boolean;
+  ctrl: boolean;
+  /** A finger: no place to hover over, a wider reach. */
+  touch: boolean;
+}
+
+/**
+ * A tool of Edit Mode that is guided by hand until it is finished: the knife, a slide (stage/model/). It
+ * shows what it would make; nothing is stored before it is confirmed.
+ */
+export interface GuidedTool {
+  /** The pointer went down; false: not for the tool. A finger then turns the view, or taps. */
+  press(p: ScreenPoint, keys: GuideKeys): boolean;
+  /** Moved while it is down. */
+  move(p: ScreenPoint, keys: GuideKeys): void;
+  release(cancel: boolean): void;
+  /** A short touch the tool did not take as a press. */
+  tap(p: ScreenPoint, keys: GuideKeys): void;
+  hover(p: ScreenPoint | null, keys: GuideKeys): void;
+  /** The mouse wheel; false: it zooms. */
+  wheel(up: boolean): boolean;
+  key(e: KeyboardEvent): boolean;
+  /** Ends the tool and changes nothing. */
+  cancel(): void;
+  /** Lies over the viewport instead of the toolbar. */
+  readonly Bar: ComponentType;
+}
+
+/** The guided tools by name (stage/model/tools.ts says what each does). */
+export const GUIDED_TOOLS = [
+  'KNIFE',
+  'BISECT',
+  'LOOP_CUT',
+  'EDGE_SLIDE',
+  'VERT_SLIDE',
+  'OFFSET_LOOPS',
+  'EXTRUDE',
+  'INSET',
+  'BEVEL',
+  'RIP',
+  'SHRINK_FATTEN',
+  'PUSH_PULL',
+  'TO_SPHERE',
+  'CREASE',
+] as const;
+export type GuidedToolId = (typeof GUIDED_TOOLS)[number];
+
+/** What a guided tool works with. */
+export interface GuideHost {
+  engine: ViewportEngine;
+  session: ProjectSession;
+  /** Where it may draw over the picture. */
+  layer: HTMLElement;
+  /** Takes the tool off the viewport. */
+  done(): void;
+}
+
+/** The guided tools of Edit Mode, loaded with the first one; none in the embedded desk. */
+export const modelModule: {
+  load:
+    | (() => Promise<{
+        createGuided(host: GuideHost, tool: GuidedToolId, params: Record<string, unknown>): GuidedTool | null;
+      }>)
+    | null;
+} = { load: null };
+
 /** Flying through the scene, loaded when it is first begun; none in the embedded desk. */
 export const flyModule: {
   load: (() => Promise<{ startFlight(engine: ViewportEngine, session: ProjectSession): void }>) | null;

@@ -339,6 +339,12 @@ all. The skeleton is drawn over it, the bone being painted in orange.
   no weights yet.
 - A stroke is one `object.vertex_group_stroke` and one undo step, vertex for vertex what was shown.
 
+## Mesh Edit Mode
+
+Props and sets by hand: knife, bisect, loop cut, slides, inset, bevel, rip and the others follow the
+mouse or a finger and show their result before it is stored. Tools, keys, menus and an example are
+in [modelling.md](modelling.md#by-hand).
+
 ## Armature Edit Mode
 
 Bones by hand, at rest: joints are taken hold of and dragged. Tab begins and ends it for a skeleton,

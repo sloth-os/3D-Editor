@@ -61,6 +61,7 @@ function fakeViewport(): { modals: { kind: string; continues: RepeatAction | nul
   const modals: { kind: string; continues: RepeatAction | null }[] = [];
   viewport.interaction = {
     modal: null,
+    guided: signal(null),
     startModal: (kind: string, continues: RepeatAction | null = null) => modals.push({ kind, continues }),
   } as unknown as ViewportInteraction;
   return { modals };

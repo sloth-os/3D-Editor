@@ -38,6 +38,8 @@ export const READ_ONLY_EXTRA: ReadonlySet<string> = new Set([
   'view3d.transform_modal',
   'object.duplicate_move',
   'mesh.loopcut_pick',
+  'mesh.knife_tool',
+  'view3d.edit_modal',
   'sculpt.commit_stroke',
   'screen.repeat_last',
   'ed.undo',

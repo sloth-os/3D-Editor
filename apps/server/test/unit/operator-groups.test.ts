@@ -309,8 +309,8 @@ describe('the parameters the caveats name', () => {
       }
     }
     // view3d.view_axis, view3d.view_orbit, view3d.toggle_shading, wm.tool_set, view3d.transform_modal,
-    // wm.call_menu, screen.workspace_set
-    expect(required).toBe(7);
+    // wm.call_menu, screen.workspace_set, view3d.edit_modal
+    expect(required).toBe(8);
   });
 
   it('name only parameters the schema has, with its defaults and units', () => {
