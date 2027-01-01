@@ -591,7 +591,7 @@ export function registerUiOperators(reg: OperatorRegistry): void {
       id: 'wm.import',
       label: 'Import…',
       description:
-        'Choose files to bring in: models (glTF/GLB, OBJ, STL, PLY), pictures, sounds, fonts, scripts, subtitles, look-up tables.',
+        'Choose files to bring in: models (glTF/GLB, FBX, OBJ, STL, PLY), pictures, sounds, fonts, scripts, subtitles, look-up tables.',
       category: 'File',
       ...ui,
       schema: z.object({}),

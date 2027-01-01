@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fbxPictures, looksLikeFbx } from '@3d-editor/core';
 import { ToolError } from '../mcp/agent';
 import type { CachedFile, EntryContent } from './cache';
 import { StoreUpstreamError, formatBytes, sniffImage, storeFetchToFile } from './http';
@@ -10,7 +11,7 @@ import { fileZipSource, readZipEntries, readZipEntry, safeArchivePath, ZipError,
 /*
  * Downloads a model's files (a provider's DownloadPlan) into a cache entry's directory: every file
  * streamed to disk with the size cap of the whole model (200 MB), announced sizes and MD5s
- * checked, the main file checked to be what its format says (a GLB header, glTF JSON, OBJ text);
+ * checked, the main file checked to be what its format says (a GLB header, glTF JSON, FBX, OBJ text);
  * for plans that do not list them, the buffers and images a glTF names (or the material libraries
  * and textures of an OBJ) fetched relative to it, from its own server only; and ZIP archives
  * (Sketchfab) unpacked: the main model and the files it names, relative to the main file. Files a
@@ -43,6 +44,8 @@ export function contentTypeFor(file: string): string {
       return 'model/gltf-binary';
     case 'gltf':
       return 'model/gltf+json';
+    case 'fbx':
+      return 'application/x-fbx';
     case 'obj':
       return 'model/obj';
     case 'mtl':
@@ -63,13 +66,13 @@ export function contentTypeFor(file: string): string {
   }
 }
 
-function formatOf(file: string): 'glb' | 'gltf' | 'obj' | null {
+function formatOf(file: string): DownloadPlan['format'] | null {
   const ext = file.toLowerCase().split('.').pop();
-  return ext === 'glb' || ext === 'gltf' || ext === 'obj' ? ext : null;
+  return ext === 'glb' || ext === 'gltf' || ext === 'fbx' || ext === 'obj' ? ext : null;
 }
 
 /** Checks that the main file is a model of `format` (a provider's error page is not). */
-export function checkModelFile(format: 'glb' | 'gltf' | 'obj', data: Uint8Array, what: string): void {
+export function checkModelFile(format: DownloadPlan['format'], data: Uint8Array, what: string): void {
   if (format === 'glb') {
     const magic =
       data.length >= 12 && data[0] === 0x67 && data[1] === 0x6c && data[2] === 0x54 && data[3] === 0x46;
@@ -81,6 +84,10 @@ export function checkModelFile(format: 'glb' | 'gltf' | 'obj', data: Uint8Array,
   if (format === 'gltf') {
     const json = parseGltf(data);
     if (!json) throw new ToolError(`${what}: the file is not glTF JSON`, 'UPSTREAM');
+    return;
+  }
+  if (format === 'fbx') {
+    if (!looksLikeFbx(data)) throw new ToolError(`${what}: the file is not an FBX file`, 'UPSTREAM');
     return;
   }
   // OBJ is text: a NUL byte in its first kilobyte means something else was served
@@ -379,7 +386,7 @@ export async function downloadPlan(
   const files: CachedFile[] = [];
   const main = slots[0];
   const named =
-    main && mainData && plan.format !== 'glb'
+    main && mainData && (plan.format === 'gltf' || plan.format === 'obj')
       ? await namedFiles(plan.format, main.path, mainData, dir)
       : null;
   for (let i = 0; i < slots.length; i++) {
@@ -399,9 +406,9 @@ export async function downloadPlan(
   return { files, meta: { format: plan.format, main: safeArchivePath(plan.main) ?? files[0]?.path } };
 }
 
-/** Picks the main model of an archive: a .gltf, else a .glb, else an .obj (the shallowest first). */
+/** Picks the main model of an archive: a .gltf, else a .glb, else an .fbx, else an .obj (the shallowest first). */
 function mainEntry(entries: ZipEntry[]): ZipEntry | null {
-  for (const ext of ['.gltf', '.glb', '.obj']) {
+  for (const ext of ['.gltf', '.glb', '.fbx', '.obj']) {
     const found = entries
       .filter((e) => safeArchivePath(e.name)?.toLowerCase().endsWith(ext))
       .sort((a, b) => a.name.split('/').length - b.name.split('/').length || a.name.length - b.name.length);
@@ -444,7 +451,10 @@ async function downloadArchive(
       const entries = (await readZipEntries(src)).filter((e) => !e.directory);
       const main = mainEntry(entries);
       if (!main)
-        throw new ToolError(`${ctx.what}: the archive holds no glTF, GLB or OBJ model`, 'NOT_DOWNLOADABLE');
+        throw new ToolError(
+          `${ctx.what}: the archive holds no glTF, GLB or OBJ model, and no FBX file`,
+          'NOT_DOWNLOADABLE',
+        );
       const mainPath = safeArchivePath(main.name)!;
       const root = mainPath.includes('/') ? mainPath.slice(0, mainPath.lastIndexOf('/') + 1) : '';
       const byPath = new Map<string, ZipEntry>();
@@ -480,13 +490,20 @@ async function downloadArchive(
         } catch {}
         const fromDir = from.includes('/') ? from.slice(0, from.lastIndexOf('/') + 1) : '';
         const full = path.posix.normalize(`${root}${fromDir}${decoded.replace(/\\/g, '/')}`);
-        const entry = byPath.get(full.toLowerCase());
+        let entry = byPath.get(full.toLowerCase());
+        // (an FBX file names its pictures where they lay when it was written: any folder of the archive may have them)
+        if (!entry && format === 'fbx') {
+          const name = `/${baseName(full)}`;
+          entry = [...byPath].find(([p]) => `/${p}`.endsWith(name))?.[1];
+          if (entry) return { entry, rel: referencePath(baseName(full)) ?? full };
+        }
         if (!entry) return null;
         const rel = full.startsWith(root) ? safeArchivePath(full.slice(root.length)) : null;
         return { entry, rel: rel ?? referencePath(decoded) ?? full };
       };
       const pending: { ref: string; from: string }[] = [];
       if (format === 'gltf') for (const ref of gltfReferences(mainData)) pending.push({ ref, from: mainRel });
+      if (format === 'fbx') for (const ref of fbxPictures(mainData)) pending.push({ ref, from: mainRel });
       if (format === 'obj') for (const ref of objLibraries(mainData)) pending.push({ ref, from: mainRel });
       while (pending.length) {
         if (files.length >= MAX_MODEL_FILES)

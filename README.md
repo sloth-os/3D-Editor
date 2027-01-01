@@ -17,7 +17,7 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 505 operators, shared by menus, hotkeys, the JavaScript console
+> operator in one registry: about 510 operators, shared by menus, hotkeys, the JavaScript console
 > and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves or
 > armatures in the viewport, bones have XYZ Euler rotations, fire and smoke are sprites, the path
 > tracer runs on CPUs only, and UV unwrapping projects charts instead of computing a conformal
@@ -71,9 +71,10 @@ editor can be improved from real usage.
   camera turntables and visual-transform baking; timeline, dope sheet, graph editor and clips.
 - **Scene tools** – measure, ray cast and scene statistics; align, distribute, set dimensions,
   look at, drop to ground, snap to surface, array placement and scatter on surface.
-- **Files** – import and export glTF 2.0 (`.glb`/`.gltf`), OBJ, STL and PLY. The glTF exporter
-  writes the hierarchy, materials (procedural textures baked to images), cameras, lights,
-  instances and the animation sampled per frame, with skins and morph targets.
+- **Files** – import and export glTF 2.0 (`.glb`/`.gltf`), OBJ, STL and PLY, import FBX with
+  skeletons, blend shapes and takes. The glTF exporter writes the hierarchy, materials (procedural
+  textures baked to images), cameras, lights, instances and the animation sampled per frame, with
+  skins and morph targets.
   <!-- re-check: gltf-export (matched packages/core/src/io/gltf-export.ts on 2026-12-25) -->
 - **Director's desk** – previs for AI video: a set with a sky sun, rigged mannequin actors (people
   and eleven animals) that walk, run, sit, gesture, hold props and ride, physics presets (drop,
@@ -93,10 +94,10 @@ editor can be improved from real usage.
   scenes, roles and lines; storyboards; a camera plan with everybody on their marks; 27 ready
   characters, people and creatures, and any other from a few numbers, with faces, hands, hair and
   clothes; 14 kinds of places in 60 variants with hours, weather and light that sets itself; 87
-  ready movements, motion capture from BVH files, and `film.perform`, which acts what the script
-  says with voices and moving lips; fire, rain, snow, clouds, sea, cloth, ropes, swarms, crowds,
-  lightning and things that break; motion blur, focus, soft shadows, reflections, beams of light,
-  ink lines and 22 finished looks; spoken lines, a score and sound effects made without any
+  ready movements, motion capture from BVH and FBX files, and `film.perform`, which acts what the
+  script says with voices and moving lips; fire, rain, snow, clouds, sea, cloth, ropes, swarms,
+  crowds, lightning and things that break; motion blur, focus, soft shadows, reflections, beams of
+  light, ink lines and 22 finished looks; spoken lines, a score and sound effects made without any
   recording, and a mix at the right loudness; an edit timeline that plays the film with its sound;
   the rhythm of the cut in numbers, and cut lists for other programs; checks that say what is wrong
   and what mends it. See [docs/film.md](docs/film.md).
