@@ -199,6 +199,28 @@ describe('things that came together', () => {
   });
 });
 
+describe('what goes from place to place', () => {
+  it('belongs to no set: people, and a thing the script has in several', () => {
+    const a = filmEditor();
+    a.ok('desk.actor_add', { kind: 'child', name: 'Ida' });
+    box(a, 'Lantern', [1, 0, 0], [0.2, 0.2, 0.3]);
+    box(a, 'Oar', [1, 1, 0], [0.1, 2, 0.1]);
+    const b = filmEditor();
+    b.ok('film.script_set', {
+      text: 'EXT. MEADOW - DAY\n\nIda holds the lantern and an oar.\n\nINT. ROOM - NIGHT\n\nIda puts the LANTERN down.\n',
+    });
+    b.ok('set.create', { kind: 'MEADOW', name: 'Meadow', scene: '1', density: 0 });
+    b.ok('set.create', { kind: 'INTERIOR', name: 'Room', scene: '2', density: 0 });
+    const data = lent(a.doc);
+    const add = (p: object) =>
+      b.ok('library.append', { data, at: [12, 12, 0], ...p }).things.map((t: any) => t.set);
+    expect(add({ things: ['Ida', 'Lantern', 'Oar'] })).toEqual([null, null, 'Meadow']);
+    // (unless it is said)
+    expect(add({ things: ['Ida', 'Lantern'], set: 'Room' })).toEqual(['Room', 'Room']);
+    expect(add({ things: ['Ida'], scene: '2' })).toEqual(['Room']);
+  });
+});
+
 describe('what is asked for and cannot be', () => {
   it('a role is for one character', () => {
     const a = filmEditor();
@@ -212,14 +234,16 @@ describe('what is asked for and cannot be', () => {
     expect(b.doc.listObjects()).toEqual([]);
   });
 
-  it('says whom somebody looked at who stays behind', () => {
+  it('says whom a movement had to do with when they stay behind', () => {
     const a = filmEditor();
     a.ok('desk.actor_add', { kind: 'adult', name: 'Ann' });
     a.ok('desk.actor_add', { kind: 'adult', name: 'Bob', location: [2, 0, 0] });
     a.ok('desk.actor_look_at', { actor: 'Ann', target: 'Bob', frame: 10 });
     const data = lent(a.doc);
     const said = (p: object) => filmEditor().ok('library.append', { data, ...p }).warnings;
-    expect(said({ things: ['Ann'], motion: true })).toEqual([expect.stringMatching(/'Ann' looks at 'Bob'/)]);
+    expect(said({ things: ['Ann'], motion: true })).toEqual([
+      expect.stringMatching(/movement of 'Ann' has to do with 'Bob'/),
+    ]);
     expect(said({ things: ['Ann', 'Bob'], motion: true })).toEqual([]);
     expect(said({ things: ['Ann'] })).toEqual([]);
   });

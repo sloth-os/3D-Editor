@@ -62,12 +62,14 @@ other. A set stays where it stood, since sets lie on top of each other and each 
 A lamp or an effect keeps the height it had when `at` is left out, or with `keep_height`.
 `keep_place` leaves everything where it was in its project.
 
-In a film, a thing belongs to the set it stands in, as effects do
-([film-effects.md](film-effects.md)): `set` names another one, `scene` has it seen in some script
-scenes alone. A new set is entered in the film's sets; with `scene`, the shots of that script scene
-play in it, under its sky. A character that has the name of a role of the cast without an actor is
-cast in it, so that a script can come first and its people afterwards; `role` names another one, for
-one character at a time. A role the film does not know yet is added with its voice.
+In a film, a thing belongs to the set it stands in and is seen with it alone, as effects are
+([film-effects.md](film-effects.md)): `set` names another one (`null`: none, seen everywhere),
+`scene` has it seen in some script scenes alone. People belong to no set, since they go from place
+to place, nor does an object that the script names in scenes of several places: the lantern that
+somebody carries home. A new set is entered in the film's sets; with `scene`, the shots of that
+script scene play in it, under its sky. A character that has the name of a role of the cast without
+an actor is cast in it, so that a script can come first and its people afterwards; `role` names
+another one, for one character at a time. A role the film does not know yet is added with its voice.
 
 What was brought in remembers where it is from: `library` in the custom properties of the object, or
 of the set's root, with the project, the item and which saving of the item it was.

@@ -10,6 +10,7 @@ import {
 } from '../doc/types';
 import { defaultRole, defaultSceneInfo } from '../doc/film-defaults';
 import { collectRecordRefs } from '../desk/units/refs';
+import { filmScenes } from '../film/breakdown';
 import { MAX_ROLES } from '../film/edit';
 import { ownWorld, withSet } from '../film/scene-set';
 import { homeOf, keepToScenes } from '../fx/home';
@@ -356,6 +357,17 @@ interface Homes {
   names: Map<string, string | null>;
 }
 
+/** Whether the script speaks of a thing in scenes that do not all play in one set. */
+function goesAbout(doc: SceneDoc, name: string): boolean {
+  const word = name.replace(/\.\d{3,}$/, '').toLowerCase();
+  const text = doc.getScript();
+  if (!text.toLowerCase().includes(word)) return false;
+  const words = (t: string) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const { scenes } = doc.getFilm();
+  const named = filmScenes(doc).filter((s) => words(text.slice(s.from, s.to)).includes(words(word)));
+  return new Set(named.map((s) => scenes[s.number]?.set ?? null)).size > 1;
+}
+
 /** Which set each thing belongs to. */
 function homes(
   doc: SceneDoc,
@@ -374,7 +386,12 @@ function homes(
     const [root] = rootsOf(h, t);
     if (!root) continue;
     const at = shift ? transformPoint3(shift, root.location) : root.location;
-    const home = homeOf(doc, opts.set, { at, frame, scenes: opts.scenes });
+    // people go from place to place, and so does what the script has in several of them
+    const roams =
+      opts.set === undefined &&
+      !opts.scenes?.length &&
+      (t.kind === 'CHARACTER' || (t.kind === 'OBJECT' && goesAbout(doc, t.name)));
+    const home = homeOf(doc, roams ? null : opts.set, { at, frame, scenes: opts.scenes });
     for (const w of home.warnings) warnings.add(w);
     out.names.set(t.id, home.set);
     if (!home.collection) continue;

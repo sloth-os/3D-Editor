@@ -75,6 +75,8 @@ class Taking {
   /** Single things begin anew: their own way and hour stay behind, unless they come with their movement. */
   readonly fresh = new Set<string>();
   readonly warnings = new Set<string>();
+  /** Whom each thing looked at or moved with, of those that stay behind. */
+  readonly missed = new Map<string, Set<string>>();
   /** The kind every id of the document has. */
   readonly kinds = new Map<string, DatablockKind>();
   private readonly waiting: string[] = [];
@@ -322,6 +324,12 @@ export function takeThings(doc: SceneDoc, things: readonly Thing[], opts: TakeTh
     if (!opts.motion) for (const id of objects) if (isActor(doc, id)) rest(out, idOf(id));
   });
 
+  for (const [who, others] of t.missed) {
+    const names = [...others].map((id) => `'${t.name(id)}'`);
+    t.warnings.add(
+      `The movement of '${t.name(who)}' has to do with ${names.join(', ')}: without ${names.length > 1 ? 'them' : 'it'} its looks and holds there are lost (take both to keep them)`,
+    );
+  }
   return {
     doc: out,
     things: things.map((thing) => ({
@@ -445,22 +453,20 @@ function objectOf(
   return out;
 }
 
-/** Says whom somebody who comes with their acting looked at or was held by, when they stay behind. */
+/** Notes whom somebody who comes with their acting looked at, or moved with, and who stays behind. */
 function lostTies(t: Taking, o: ObjectData): void {
   const ties = [o.constraints, ...Object.values(o.pose?.bones ?? {}).map((b) => b.constraints)];
   for (const c of ties.flatMap((l) => l ?? [])) {
     if (!c.target || t.has(c.target) || !t.h.byId.has(c.target)) continue;
-    // a mark that only says where somebody looked names them
+    // a mark that only says where somebody looked names what it hangs on
     const mark = t.h.byId.get(c.target)!;
-    const on = mark.custom_props[LOOK_POINT_PROP] !== undefined ? (mark.parent ?? null) : c.target;
+    const on = mark.custom_props[LOOK_POINT_PROP] !== undefined ? mark.parent : c.target;
     const top = on && t.h.top(on);
-    if (top && !t.has(top))
-      t.warnings.add(
-        `'${t.name(t.h.top(o.id))}' ${LOOKS.has(c.type) ? 'looks at' : 'is held or carried by'} '${t.name(top)}', which stays behind: that part of the movement is lost (take both to keep it)`,
-      );
+    if (!top || t.has(top)) continue;
+    const who = t.h.top(o.id);
+    t.missed.set(who, (t.missed.get(who) ?? new Set()).add(top));
   }
 }
-const LOOKS: ReadonlySet<string> = new Set(['TRACK_TO', 'DAMPED_TRACK', 'LOCKED_TRACK']);
 
 /** Whether keys move an object itself. */
 const moves = (doc: SceneDoc, id: string): boolean =>
