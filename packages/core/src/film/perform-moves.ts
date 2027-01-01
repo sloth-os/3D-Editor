@@ -45,6 +45,9 @@ const LINGERS_S = 1.2;
 /** So far behind what they follow somebody keeps (shares of their height), looked at anew so often (s). */
 const BEHIND_M = 0.8;
 const FOLLOWS_S = 0.17;
+/** Whoever goes after something this soon after a walk has not stopped in between; and goes on so long after the cut (s). */
+const GOES_ON_S = 0.5;
+const PAST_CUT_S = 0.4;
 /** A way shorter than this is none: they look after it (m). */
 const STEPS_M = 0.5;
 /** Steps in which the way on is looked at (m). */
@@ -226,7 +229,8 @@ export class PerformMoves {
 
   /** What somebody needs to turn into a way before the first step (s). */
   private turnsIn(p: Player, start: Readonly<Vec3>, points: readonly Vec3[]): number {
-    const by = Math.abs(wrap(headingOf(start, points, p.yaw) - p.yaw));
+    const first = points.find((q) => flat(q, start) > 0.05);
+    const by = first ? Math.abs(wrap(yawTo(start, first) - p.yaw)) : 0;
     return firstTurnTime(p.b.person ? 'humanoid' : 'quadruped', p.b.height, by);
   }
 
@@ -272,7 +276,8 @@ export class PerformMoves {
 
   /**
    * Goes after something that goes about by itself, some steps behind it, eyes on it, as long as nothing else needs
-   * them and the picture shows it. What stays near enough they only look at. The answer: why not.
+   * them and the picture shows it, and on past the cut. Who comes to it on foot does not stop before: it is one way.
+   * What stays near enough they only look at. The answer: why not.
    */
   protected follow(
     p: Player,
@@ -286,17 +291,26 @@ export class PerformMoves {
     const { fps } = this.s;
     this.gaze.look(p, this.gaze.thingAt(thing, middle(thing), thing.label), t.from, text);
     if (p.stance !== 'stand') this.rise(p, t.from, text);
-    const until = Math.min(Math.max(t.to, this.needed(who, true)), this.s.lastSeen(who, t.from));
+    const next = this.needed(who, true);
+    const until = Math.min(
+      next > this.o.times.end ? Infinity : Math.max(t.to, next),
+      this.s.lastSeen(who, t.from) + this.frames(PAST_CUT_S),
+    );
+    const before = this.comesFrom(p, t.from, text);
     const start = [...p.at] as Vec3;
     const step = this.frames(FOLLOWS_S);
+    const sets = this.frames(SETS_OFF / 2);
     const points: Vec3[] = [];
-    let [at, length, to] = [start, 0, 0];
-    for (let f = Math.max(t.from, p.free); f + step <= until; f += step) {
+    let [at, length, to, waits] = [start, 0, 0, 0];
+    for (let f = before?.to ?? Math.max(t.from, p.free) + sets; f + step <= until - sets; f += step) {
       const box = thing.moves?.(f + step);
       if (!box) break;
       const aim = middle(box);
       const far = Math.min(flat(aim, at) - BEHIND_M * p.b.height, (HURRIES * v * step) / fps);
-      if (far < 0.04) continue;
+      if (far < 0.04) {
+        waits += step;
+        continue;
+      }
       const next = this.stepTo(p, at, yawTo(at, aim), far);
       if (!next) break;
       length += flat(at, next);
@@ -304,13 +318,46 @@ export class PerformMoves {
       [at, to] = [next, f + step];
     }
     if (length < STEPS_M) return null;
+    to += sets;
+    const last = points.length - 1;
+    const ground = points.filter((_q, i) => i === last || i % 3 === 2);
+    // (as long as it does not stay where they come to it, and has them stand and watch)
+    if (before && waits <= this.frames(GOES_ON_S)) {
+      // nor do they turn to where they would have stood
+      for (const a of this.bodyFrom(who, before)) this.s.acts.splice(this.s.acts.indexOf(a), 1);
+      this.along(p, {
+        from: before.from,
+        to,
+        text,
+        start: before.start,
+        points: [...before.points, ...ground],
+        length: before.length + length,
+        verb,
+        off: (before.to - before.from) / fps - before.length / before.speed,
+      });
+      this.s.enough.set(this.s.acts.at(-1)!, Math.min(to, before.to + this.frames(WAY_S)));
+      return null;
+    }
     // it drifts slower than anybody walks: they watch it go before they go after it
     const least = this.frames(length / (LINGERS * v) + SETS_OFF);
     const from = Math.max(t.from, p.free, to - least);
-    const last = points.length - 1;
-    const ground = points.filter((_q, i) => i === last || i % 3 === 2);
     this.along(p, { from, to, text, start, points: ground, length, verb });
     return null;
+  }
+
+  /** The walk of the same sentence somebody has just ended, with nothing but a turn after it; null without one. */
+  private comesFrom(p: Player, frame: number, text: string): Extract<Act, { type: 'WALK' }> | null {
+    const walk = this.s.acts.findLast((a) => a.who === p.b.who && a.type === 'WALK');
+    if (walk?.type !== 'WALK' || walk.text !== text || walk.backwards) return null;
+    if (this.bodyFrom(p.b.who, walk).some((a) => a !== walk && a.type !== 'TURN')) return null;
+    return frame - p.free <= this.frames(GOES_ON_S) && flat(walk.points.at(-1)!, p.at) < 0.01 ? walk : null;
+  }
+
+  /** What somebody's body does from an act on. */
+  private bodyFrom(who: string, from: Act): Act[] {
+    return this.s.acts
+      .slice(this.s.acts.indexOf(from))
+      .filter((a) => a.who === who && a.type !== 'LOOK' && a.type !== 'CARRY' && a.type !== 'FACE');
   }
 
   /** A step towards a way to face, a little beside it where something is in the way; null when there is none. */

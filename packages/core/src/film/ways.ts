@@ -33,6 +33,8 @@ const STEP_M = 0.32;
 const STEP_COST = 5;
 /** How much more the search trusts the straight line: it finds a way sooner, a little longer at times. */
 const HASTE = 1.25;
+/** How steep ground may be over larger cells than the smallest (rise for run): a hill, not a table in a room. */
+const STEEP = 1.1;
 /** Heights nearer to the straight line than this need no point of their own (m). */
 const FLAT_M = 0.025;
 
@@ -77,6 +79,7 @@ export function findWay(
     near(x, y, from, body.radius) || near(x, y, to, body.radius);
   /** Whoever stands within reach of an end is met there. */
   const stand = others.filter((o) => Math.min(dist(o.at, from), dist(o.at, to)) > o.radius);
+  const rise = Math.max(STEP_M, STEEP * step);
   const cells = new Map<string, Cell>();
   const cellAt = (i: number, j: number, z: number): Cell => {
     const key = `${i},${j}`;
@@ -85,7 +88,7 @@ export function findWay(
     const [x, y] = place(i, j);
     c = { i, j, z, cost: 0 };
     cells.set(key, c);
-    const here = room.stand(x, y, [x, y, z], STEP_M + 0.5 * step);
+    const here = room.stand(x, y, [x, y, z], rise);
     if (here === null) {
       if (i === 0 && j === 0) c.cost = 1;
       else if (i === n && j === 0) Object.assign(c, { z: to[2], cost: 1 });
@@ -103,7 +106,6 @@ export function findWay(
     return c;
   };
 
-  const rise = STEP_M + 0.5 * step;
   const feet = (c: Cell): Vec3 => [...place(c.i, c.j), c.z];
   /** Whether one goes from a cell to the next: no fence between them, no wall. */
   const joined = (a: Cell, b: Cell): boolean =>
@@ -138,7 +140,7 @@ export function findWay(
         if (!next.cost) continue;
         // not through the corner of something
         if (di && dj && !(cellAt(c.i + di, c.j, c.z).cost && cellAt(c.i, c.j + dj, c.z).cost)) continue;
-        const up = Math.abs(next.z - c.z) > 0.5 * STEP_M + 0.5 * step ? STEP_COST : 0;
+        const up = Math.abs(next.z - c.z) > Math.min(0.5 * STEP_M + 0.5 * step, 0.8 * rise) ? STEP_COST : 0;
         const cost = k.cost + (di && dj ? Math.SQRT2 : 1) * ((c.cost + next.cost) / 2) + up;
         const was = known.get(next);
         if ((was && was.cost <= cost + 1e-9) || !joined(c, next)) continue;

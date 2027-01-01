@@ -9,6 +9,7 @@ import {
   trimStripEnd,
   trimStripStart,
   type SceneDoc,
+  type ShotPlan,
 } from '../src';
 import { defaultStrip } from '../src/doc/film-defaults';
 import { filmEditor, undoManager, type FilmEditor } from './film-script-fixture';
@@ -147,6 +148,51 @@ describe('film.shot_split', () => {
     const length = filmTimeline(doc).length;
     ok('film.shot_split', { frame: 40 });
     expect(filmTimeline(doc).length).toBe(length);
+  });
+
+  describe('of what the script has in it', () => {
+    /** Shot B has the sentence and the line of its plan; `at`: the scene frames after which it is parted. */
+    function halves(at: number, line: { frame: number; length: number; text: string }, skip = 0) {
+      const { doc, ok } = cut();
+      const shot = getShots(doc)[1].id;
+      const plan: ShotPlan = {
+        purpose: 'SINGLE',
+        who: ['ANNA'],
+        what: '',
+        text: 'Anna looks up.',
+        lines: [{ line: 2, speaker: 'ANNA', skip, ...line }],
+        beats: [{ beat: 1, text: 'Anna looks up.', frame: 0, length: 20 }],
+        caption: 'Autumn',
+      };
+      doc.updateShotFilm(shot, { plan });
+      ok('film.shot_split', { frame: 48 + at });
+      return [1, 2].map((i) => doc.getShotFilm(getShots(doc)[i].id).plan!);
+    }
+    const said = (p: ShotPlan) => p.lines.map((l) => [l.text, l.frame, l.length, l.skip]);
+
+    it('gives each half the words that are heard in it', () => {
+      const line = { frame: 10, length: 36, text: 'Well, here we are. And now it rains.' };
+      const [a, b] = halves(28, line);
+      expect(said(a)).toEqual([['Well, here we are.', 10, 18, 0]]);
+      expect(said(b)).toEqual([['And now it rains.', 0, 18, 18]]);
+      // one that began in the shot before goes on counting from there
+      expect(said(halves(28, line, 50)[1])[0][3]).toBe(68);
+    });
+
+    it('leaves a line in one half where only its edge is over the cut', () => {
+      const line = { frame: 10, length: 20, text: 'Here we are.' };
+      expect(halves(28, line).map(said)).toEqual([[['Here we are.', 10, 18, 0]], []]);
+      expect(halves(12, line).map(said)).toEqual([[], [['Here we are.', 0, 18, 2]]]);
+      expect(halves(8, line).map(said)).toEqual([[], [['Here we are.', 2, 20, 0]]]);
+    });
+
+    it('has both halves show what goes on over the cut, and the first what is written on it', () => {
+      const line = { frame: 30, length: 10, text: 'Oh.' };
+      const beats = (p: ShotPlan) => p.beats!.map((b) => [b.beat, b.frame, b.length]);
+      expect(halves(12, line).map(beats)).toEqual([[[1, 0, 12]], [[1, 0, 8]]]);
+      expect(halves(24, line).map(beats)).toEqual([[[1, 0, 20]], []]);
+      expect(halves(12, line).map((p) => p.caption)).toEqual(['Autumn', undefined]);
+    });
   });
 });
 

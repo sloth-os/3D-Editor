@@ -18,6 +18,7 @@ import type { ReviewNote } from '../doc/film-types';
 import { ordinaryPicture } from '../paint/assign';
 import { MAX_ANSWERS, MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
+import { lackingScenes } from './script-changes';
 import { noteState } from './notes';
 import {
   asList,
@@ -954,6 +955,14 @@ const shotsOp = defineOperator({
       ctx.report(
         'INFO',
         `Scene ${listed(kept)} ${kept.length > 1 ? 'have' : 'has'} shots already and keeps them (replace: true makes them anew)`,
+      );
+    const scripts = kept.length ? filmBreakdown(ctx.doc).scenes.filter((s) => kept.includes(s.number)) : [];
+    const lacking = lackingScenes(ctx.doc, scripts).map((l) => l.scene.number);
+    if (lacking.length)
+      ctx.report(
+        'WARNING',
+        `Scene ${listed(lacking)} ${lacking.length > 1 ? 'were' : 'was'} rewritten since ${lacking.length > 1 ? 'their' : 'its'} ` +
+          'shots were made: film.conform fits these to the script and keeps what stays',
       );
     for (const s of r.staged)
       for (const x of s.places)

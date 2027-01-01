@@ -14,6 +14,7 @@ import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './call
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { isOnlyHeard } from './scenes';
+import { lackingScenes, rewrittenWords, type ScriptChange } from './script-changes';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import type { FilmHeardCode } from './listen';
@@ -51,6 +52,8 @@ export const FILM_ISSUE_SEVERITY = {
   no_script: 'info',
   no_shots: 'warning',
   scene_without_shots: 'warning',
+  line_without_shot: 'warning',
+  scene_rewritten: 'warning',
   scene_number_twice: 'warning',
   role_not_cast: 'info',
   no_scene: 'info',
@@ -291,6 +294,39 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         {},
         filmCall('film.shots_from_script', {}),
       );
+    for (const { scene, changes, unheard, other } of lackingScenes(doc, script.scenes, all)) {
+      const { number } = scene;
+      const call = filmCall('film.conform', { scene: number, apply: true });
+      /** Where a change is told: at its shot, else at the one of what stands before it in the script. */
+      const where = (p: ScriptChange) => {
+        const i = changes.parts.indexOf(p);
+        const near = changes.parts.findLast((x, k) => k <= i && x.places.length > 0);
+        const id = near?.places[near.places.length - 1].shot;
+        const on =
+          film.shots.find((s) => s.shot.id === id) ?? film.shots.find((s) => s.film.scene === number);
+        return on ? { shot: on.shot.id, frame: on.start } : {};
+      };
+      if (unheard.length)
+        add(
+          'line_without_shot',
+          `Nobody hears ${names(
+            unheard.map((p) => quoted(p.text)),
+            3,
+          )} of scene ${number}: no shot has ${unheard.length > 1 ? 'these lines' : 'this line'}`,
+          `film.conform {"scene": "${number}", "apply": true} gives new lines shots, or room in those there are`,
+          where(unheard[0]),
+          call,
+        );
+      if (other.length)
+        add(
+          'scene_rewritten',
+          `Scene ${number} was rewritten since its shots were made: ${rewrittenWords(other)}`,
+          `film.conform {"scene": "${number}"} tells what it asks of the shots; with "apply": true it does it, and ` +
+            'what stays keeps its camera',
+          where(other[0]),
+          call,
+        );
+    }
     const uncast = script.cast
       .filter(
         (r) =>

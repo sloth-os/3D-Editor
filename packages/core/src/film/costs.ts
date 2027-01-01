@@ -16,6 +16,7 @@ import { setRayBytes } from '../sets/ray-cost';
 import { filmBreakdown } from './breakdown';
 import { FOCUS_STEP } from './camera-place';
 import { COVERAGE_STYLES, planCoverage, type CoverageStyle } from './coverage';
+import { rewrittenScenes } from './script-changes';
 import { sceneCast } from './staging';
 
 /*
@@ -108,6 +109,14 @@ const shotsFromScriptCost: Estimator = (ctx, p) => {
     { objects: shots.length, datablocks: { cameras: shots.length } },
     lower,
   );
+};
+
+/** New shots are of the coverage its scenes have now: at the most all of them. */
+const conformCost: Estimator = (ctx, p) => {
+  if (p.apply !== true) return null;
+  const scene = p.scene ?? rewrittenScenes(ctx.doc, filmBreakdown(ctx.doc).scenes).map((r) => r.scene.number);
+  if (Array.isArray(scene) && !scene.length) return null;
+  return shotsFromScriptCost(ctx, { style: p.style, pace: p.pace, scene });
 };
 
 /** Channels of somebody who acts: the places, turns and scales of the bones and of the root, looks and the face. */
@@ -216,6 +225,7 @@ const READS = 'reads the document, changes nothing';
 export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
+    'film.conform': conformCost,
     'film.stage': stageCost,
     'film.camera': cameraCost,
     'film.perform': performCost,

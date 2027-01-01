@@ -24,6 +24,7 @@ import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
 import { missingHour } from './scene-set';
 import { isOnlyHeard, type ScriptScene } from './scenes';
+import { lackingScenes } from './script-changes';
 import { isCalled } from './stage-marks';
 import { roleActor } from './stage-shots';
 import { standingCalls, standingThings } from './standing';
@@ -190,6 +191,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   const script = o.breakdown ?? filmBreakdown(doc);
   const scenes = script.scenes.filter((s) => s.heading);
   const strips = filmStrips(doc, film);
+  const lacking = lackingScenes(doc, scenes);
   const written = !!doc.getScript().trim();
   const shotsOf = (n: string) => film.shots.filter((s) => s.film.scene === n);
   const out: FilmStep[] = [];
@@ -352,6 +354,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   function shots(): void {
     const missing = scenes.filter((s) => !shotsOf(s.number).length);
     const blind = film.shots.filter((s) => !s.shot.camera || !doc.getObject(s.shot.camera));
+    const other = lacking.map((l) => l.scene.number);
     if (!film.shots.length)
       return add(
         'shots',
@@ -364,12 +367,14 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
     const seconds = (film.length / fps).toFixed(1);
     add(
       'shots',
-      missing.length || blind.length ? 'partly' : 'done',
+      missing.length || blind.length || other.length ? 'partly' : 'done',
       `${count(film.shots.length, 'shot')}, ${seconds} s` +
         `${missing.length ? `; none for scene ${few(missing.map((s) => s.number))}` : ''}` +
+        `${other.length ? `; scene ${few(other)} ${other.length > 1 ? 'were' : 'was'} rewritten since` : ''}` +
         `${blind.length ? `; without a camera: ${few(blind.map((s) => s.shot.name))}` : ''}`,
       [
         ...missing.map((s) => filmCall('film.shots_from_script', { scene: s.number })),
+        ...other.map((scene) => filmCall('film.conform', { scene, apply: true })),
         ...(blind.length
           ? [filmCall('desk.shot_solve', { shots: blind.slice(0, 50).map((s) => s.shot.id) })]
           : []),
@@ -399,7 +404,10 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
       silent.length
         ? `${lines.length - silent.length} of ${count(lines.length, 'line')} can be heard`
         : `${count(lines.length, 'line')} spoken`,
-      silent.length ? [filmCall('sound.speak_script')] : [],
+      // (a line that no shot has is given one first)
+      silent.length > lacking.reduce((n, l) => n + l.unheard.length, 0)
+        ? [filmCall('sound.speak_script')]
+        : [],
     );
   }
 

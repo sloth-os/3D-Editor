@@ -623,7 +623,8 @@ counted from 1, as in `film.shot`. It says where every line landed (`film_frame`
 `frames`) and how far one was moved. At most 400 lines are spoken in one call. The script is timed
 by the same voices, so in shots that `film.shots_from_script` made each line fits as it is; a voice
 changed since can make one longer or shorter. `film.perform` after it moves mouths, hands and eyes
-to the sound.
+to the sound. A line that was written after its scene got shots lies in none of them: the answer
+warns of it, and [`film.conform`](film-editing.md#a-scene-that-is-rewritten) gives it a place.
 
 What stands in brackets round a line says where it comes from, and its strip is heard so:
 

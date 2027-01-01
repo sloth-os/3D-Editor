@@ -85,7 +85,11 @@ export interface PerformedScene {
 }
 
 /** The parts of an earlier performance whose keys nobody has touched since. */
-function untouched(doc: SceneDoc, acting: SceneActing | undefined, span: SceneSpan): Set<string> {
+export function untouchedActing(
+  doc: SceneDoc,
+  acting: SceneActing | undefined,
+  span: SceneSpan,
+): Set<string> {
   const parts = acting?.parts ?? [];
   return new Set(parts.filter((p) => doneInSpan(doc, p.object, span) === p.mark).map((p) => p.object));
 }
@@ -133,7 +137,7 @@ function performOnGround(
     faults: [],
   };
   const info = doc.getFilm().scenes[scene.number];
-  const ours = untouched(doc, info?.acting, span);
+  const ours = untouchedActing(doc, info?.acting, span);
   /** Whether what an object does in the scene may be written anew; else why not. */
   const kept = (id: string): string | null => {
     if (o.replace || ours.has(id) || doneInSpan(doc, id, span) === null) return null;
@@ -262,7 +266,7 @@ export function clearActing(doc: SceneDoc, number: string): string[] {
   const { acting } = doc.getFilm().scenes[number] ?? {};
   const span = acting && sceneSpan(doc, number);
   if (!span) return [];
-  const ours = untouched(doc, acting, span);
+  const ours = untouchedActing(doc, acting, span);
   if (!ours.size) return [];
   doc.transact(() => {
     clearSceneFollow(doc, number);

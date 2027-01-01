@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parseFountain, scriptScenes } from '@3d-editor/core';
+import {
+  createEditorState,
+  createOperatorRegistry,
+  filmBreakdown,
+  parseFountain,
+  rewrittenScenes,
+  SceneDoc,
+  scriptScenes,
+} from '@3d-editor/core';
 import {
   applyEdit,
   enter,
@@ -13,6 +21,7 @@ import {
   type SetKind,
 } from '../src/film/story/script-model';
 import { addPoint, penWidth } from '../src/film/story/drawing';
+import { pageMarks } from '../src/film/story/rewritten';
 import { thinStroke } from '../src/film/review/notes';
 import { dbOf, METER_FLOOR, Needle, placeOfDb } from '../src/film/mixer/meter';
 import { meterLevels } from '../src/playback/sound-engine';
@@ -159,6 +168,55 @@ describe('proposals', () => {
     expect(at(`${text}ANNA (`, 'CHARACTER')).toContain('(V.O.)');
     expect(at('Wind blows', 'ACTION')).toBeNull();
     expect(suggest('EXT. HILL', 3, 'SCENE_HEADING', known)).toBeNull();
+  });
+});
+
+describe('marks beside what the shots do not have yet', () => {
+  /** The lines of a page with a mark, as [line, kind, note], after the script was rewritten behind its shots. */
+  function marked(...edits: [string, string][]): [string, string, string][] {
+    const doc = SceneDoc.create();
+    const run = (id: string, params: object) => {
+      const r = createOperatorRegistry().run(
+        { doc, state: createEditorState(), origin: doc.origin, source: 'test', report: () => undefined },
+        id,
+        params,
+      );
+      if (!r.ok) throw new Error(r.error);
+    };
+    run('film.script_set', { text: SCRIPT });
+    run('film.shots_from_script', { cameras: 'NONE', stage: 'NONE' });
+    const text = edits.reduce((t, [was, now]) => t.replace(was, () => now), SCRIPT);
+    run('film.script_set', { text });
+    const lines = text.split('\n');
+    return [...pageMarks(text, rewrittenScenes(doc, filmBreakdown(doc).scenes))]
+      .sort(([a], [b]) => a - b)
+      .map(([i, m]) => [lines[i], m.kind, m.note]);
+  }
+
+  it('are none while the shots have all of it', () => {
+    expect(marked()).toEqual([]);
+    // how a line is said is no matter of the shots
+    expect(marked(['(calling)', '(whispering)'])).toEqual([]);
+  });
+
+  it('stand at the lines that are new or read otherwise, with the words the shots have', () => {
+    expect(marked(['Not yet.', 'Not yet, wait for the wind.\n\nANNA\nHow long?'])).toEqual([
+      ['Not yet, wait for the wind.', 'other', 'The shots have “Not yet.”'],
+      ['How long?', 'other', 'No shot has this yet'],
+    ]);
+    // a sentence of the action marks the line it stands in
+    expect(marked(['Dust.', 'Dust. A clock ticks.'])).toEqual([
+      ['Dust. A clock ticks.', 'other', 'No shot has this yet'],
+    ]);
+  });
+
+  it('stand where something is gone, at what was before it', () => {
+    expect(marked(['BEN\nNot yet.\n\n', ''])).toEqual([
+      ['Now!', 'gone', 'Gone here, and still in the shots: BEN: “Not yet.”'],
+    ]);
+    expect(marked(['Dust.\n', ''])).toEqual([
+      ['INT. ATTIC - NIGHT', 'gone', 'Gone here, and still in the shots: “Dust.”'],
+    ]);
   });
 });
 

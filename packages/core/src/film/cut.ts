@@ -1,6 +1,7 @@
 import { shotOutputFrames } from '../desk/shots';
-import type { ShotData, ShotFilmData, StripData } from '../doc/types';
+import type { ShotBeat, ShotData, ShotFilmData, ShotLine, StripData } from '../doc/types';
 import { movedMarks } from './camera-mark';
+import { portions } from './coverage';
 import { layFilm, SHOT_SPEEDS, type FilmCut, type FilmShot, type FilmTimeline } from './timeline';
 
 /*
@@ -167,17 +168,45 @@ function parted(film: ShotFilmData, k: number): [ShotFilmData, ShotFilmData] {
   if (film.camera_marks) b.camera_marks = movedMarks(film.camera_marks, (f) => f - k);
   const { plan } = film;
   if (!plan) return [film, { ...b, notes: [] }];
-  const half = <T extends { frame: number }>(list: readonly T[], late: boolean) =>
-    list.filter((x) => x.frame >= k === late).map((x) => (late ? { ...x, frame: x.frame - k } : x));
-  const planOf = (late: boolean) => ({
-    ...plan,
-    lines: half(plan.lines, late),
-    ...(plan.beats ? { beats: half(plan.beats, late) } : {}),
-  });
+  const lines = halves(plan.lines, k, lineOver);
+  const beats = plan.beats && halves(plan.beats, k, beatOver);
+  // what is written on the picture stays where it begins
+  const { caption: _caption, ...rest } = plan;
   return [
-    { ...film, plan: planOf(false) },
-    { ...b, plan: planOf(true), notes: [] },
+    { ...film, plan: { ...plan, lines: lines[0], ...(beats ? { beats: beats[0] } : {}) } },
+    { ...b, plan: { ...rest, lines: lines[1], ...(beats ? { beats: beats[1] } : {}) }, notes: [] },
   ];
+}
+
+/** So few frames of something on one side of a cut are only where the cut was set. */
+const FEW = 3;
+
+/** What happens in a shot, parted at scene frame `k` of it; `over` parts what goes on over the cut, `a` and `b` frames of it. */
+function halves<T extends { frame: number; length: number }>(
+  list: readonly T[],
+  k: number,
+  over: (x: T, a: number, b: number) => [T | null, T | null],
+): [T[], T[]] {
+  const out: [T[], T[]] = [[], []];
+  for (const x of list) {
+    const [a, b] = [k - x.frame, x.frame + x.length - k];
+    const [first, second] = b <= 0 ? [x, null] : a <= 0 ? [null, x] : over(x, a, b);
+    if (first) out[0].push(b > 0 ? { ...first, length: a } : first);
+    if (second)
+      out[1].push(a > 0 ? { ...second, frame: 0, length: b } : { ...second, frame: second.frame - k });
+  }
+  return out;
+}
+
+const beatOver = (x: ShotBeat, a: number, b: number): [ShotBeat | null, ShotBeat | null] => [
+  a < FEW && b >= FEW ? null : x,
+  b < FEW ? null : x,
+];
+
+/** Each side has the words that are heard there. */
+function lineOver(x: ShotLine, a: number, b: number): [ShotLine | null, ShotLine | null] {
+  const [said, rest] = a < FEW ? ['', x.text] : b < FEW ? [x.text, ''] : portions(x.text, [a, b]);
+  return [said ? { ...x, text: said } : null, rest ? { ...x, text: rest, skip: x.skip + a } : null];
 }
 
 /** The film a cut makes once `shots` replace its own. */

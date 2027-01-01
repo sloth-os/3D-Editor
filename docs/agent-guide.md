@@ -715,11 +715,12 @@ costs](film-effects.md#what-it-costs-and-what-to-use-when). Put them into the sc
 scene, `fx.dissolve` lets somebody vanish, and `texture.dress` gives a whole set its boards and
 bricks in one call.
 
-You can go back at any step. When the script of a scene changes,
-`film.shots_from_script {scene, replace: true}` makes its shots anew and leaves the other scenes
-alone; after that `film.perform` and `sound.score` make theirs anew too. What was changed by hand is
-left as it is unless `replace` says otherwise, and `film_check` says when the acting no longer fits
-the shots.
+You can go back at any step. When the script of a scene changes, `film.conform {scene}` tells what
+that asks of its shots, and with `apply: true` does it: shots whose lines stay keep their cameras
+and all that was done to them, new lines get shots, and `finish: true` has them spoken and acted
+too. `film.shots_from_script {scene, replace: true}` forgets the shots of a scene and covers it
+anew. Neither touches the other scenes. What was changed by hand is left as it is unless `replace`
+says otherwise, and `film_check` says when the acting no longer fits the shots.
 
 ### A film in twenty calls
 
@@ -892,7 +893,7 @@ a shot is done.
 | Somebody does not do what the script says | `film.perform` tells it in `not_acted`: the library has no such movement, or the set has no such thing. Use another verb, make the thing, or add the movement with `action.apply` |
 | Rain or fireflies in every scene          | An effect without `scene` belongs to all of them: `fx.update {effect, scene}`                                                                                                     |
 | A thing of one scene stands in another    | `film.scene {number, only: [...]}` keeps it to its scene                                                                                                                          |
-| The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. Without `replace` it keeps what was changed by hand                                                                        |
+| The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. `film.conform` fits a rewritten script into the shots there are                                                            |
 | Faces too dark at night                   | Light them, not the scene: `light_rig.auto` again after a change, or `light_rig.add {rig, subject, shot}` for one person                                                          |
 | The music stops before the film does      | Titles and credits came later: call `sound.score` again, it replaces the old one                                                                                                  |
 | A line cannot be understood               | `film_listen` says how far it stands above the rest; `film.strip_update {gain_db}` of the line, or less music there                                                               |

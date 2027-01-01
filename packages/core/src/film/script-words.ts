@@ -546,6 +546,32 @@ export function verbObject(sentence: string, verb: ScriptVerb): string {
     : text;
 }
 
+/** Words that say that somebody or something is there, and not who or what. */
+const WHOEVER = /^(?:(?:some|any|every|no)(?:thing|body|one)|no one)\b/i;
+/** Where that is, when it can be seen: 'in the yard' is all of the place. */
+const SEEN_THERE =
+  /^(?:at|on|under|beneath|behind|beside|near|by|above|below|against|over|from|through|inside|beyond)$/i;
+
+/**
+ * What a picture can show of something the script does not name: 'Something scratches at the door' the door, 'Someone
+ * laughs outside' nothing (''). Null when the sentence says who or what it is about.
+ */
+export function shownOfWhoever(sentence: string, subject: string): string | null {
+  if (!WHOEVER.test(subject)) return null;
+  const words = scriptWords(sentence);
+  for (let i = 1; i < words.length - 1; i++) {
+    if (
+      !SEEN_THERE.test(words[i].word) ||
+      !/^(?:the|an?|his|her|its|their|our|my|your)$/i.test(words[i + 1].word)
+    )
+      continue;
+    const what = verbObject(sentence, { at: i, base: '', kind: 'STATE' });
+    const noun = headNoun(what).toLowerCase();
+    if (noun && !isSurrounding(noun) && !NO_THING.test(noun)) return what;
+  }
+  return '';
+}
+
 /** What stands or lies where it is, whatever its verb: a road climbs, a tower rises over the roofs. */
 const STANDS =
   /^(?:road|path|track|trail|lane|street|alley|river|stream|valley|staircase|stair|step|wall|fence|hedge|coast|shore|corridor|tunnel|ridge|mountain|hill|cliff|rock|tower|lighthouse|house|building|tree|forest|wood|city|town|village|island|square|room|field|meadow|garden|cave|hall)s?$/;

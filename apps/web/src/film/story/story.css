@@ -82,6 +82,10 @@
   font-size: 11px;
 }
 /* the light of its hour, or the colours it was given */
+.script-scenes em {
+  color: #e8917f;
+  font-style: normal;
+}
 .script-hour {
   display: flex;
   flex: 0 0 5px;
@@ -189,6 +193,22 @@
   color: #8a8478;
   font-style: italic;
 }
+/* what the shots do not have yet, as on a revised page */
+.sl[data-change] {
+  position: relative;
+}
+.sl[data-change]::after {
+  position: absolute;
+  top: 0;
+  right: -5ch;
+  color: #b4321f;
+  font-weight: 700;
+  font-style: normal;
+  content: '*';
+}
+.sl[data-change='gone']::after {
+  content: '–';
+}
 .sl.page-break {
   color: #b3ada0;
 }
@@ -272,6 +292,9 @@
     top: 48px;
     right: 14px;
     left: 14px;
+  }
+  .sl[data-change]::after {
+    right: -11px;
   }
   .sl.character {
     padding-left: 30%;
@@ -565,6 +588,59 @@
   -webkit-line-clamp: 2;
   color: var(--text-dim);
   font-size: 11px;
+}
+.scene-rewritten {
+  margin: 8px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.scene-rewritten button {
+  display: block;
+  width: 100%;
+  padding: 4px 4px 5px 9px;
+  border: 0;
+  border-left: 2px solid #b4563f;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.scene-rewritten button:hover {
+  background: var(--bg-hover);
+}
+.scene-rewritten li + li {
+  margin-top: 4px;
+}
+.scene-rewritten i {
+  display: block;
+  color: #e8917f;
+  font-size: 10.5px;
+  font-style: normal;
+}
+.scene-rewritten b {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.scene-rewritten del,
+.scene-rewritten small {
+  display: block;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.scene-rewritten small.not {
+  color: var(--warn);
+}
+.scene-rewritten [data-is='GONE'] span {
+  text-decoration: line-through;
+}
+.scene-fit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.scene-fit .btn {
+  flex: 1 1 auto;
 }
 .scene-missing {
   display: flex;

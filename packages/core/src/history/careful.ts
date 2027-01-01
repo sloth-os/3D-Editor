@@ -20,6 +20,7 @@ const film = (doc: SceneDoc): boolean => {
 /** By the operator: whether a run of it replaces or deletes much. */
 const MUCH: Readonly<Record<string, (p: Params, doc: SceneDoc, selected: readonly string[]) => boolean>> = {
   'film.shots_from_script': (p) => p.replace === true,
+  'film.conform': (p) => p.apply === true,
   'film.perform': (p) => p.replace !== false && p.apply !== false,
   'film.quickstart': (_p, doc) => film(doc),
   'film.script_breakdown': (p, doc) => p.apply === true && film(doc),

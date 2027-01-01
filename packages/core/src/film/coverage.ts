@@ -65,7 +65,7 @@ export interface CoverageShot {
   beats: PlannedBeat[];
   /** How it begins: only the first shot of a scene has one. */
   transition: { type: TransitionType; seconds: number; color: [number, number, number] } | null;
-  /** A text the script wants on the picture ('SUPER:'). */
+  /** The texts the script wants on the picture ('SUPER:'), one under the other. */
   caption: string;
 }
 
@@ -239,8 +239,8 @@ const LADDER: readonly DeskFraming[] = [
 /** The longest a picture without words stays, however slow the film is (film.check calls more too long). */
 export const LONG_SHOT_S = 12;
 /** Seconds before a line begins in its shot, and after it ends. */
-const HEAD = 0.2;
-const TAIL = 0.3;
+export const LINE_HEAD_S = 0.2;
+export const LINE_TAIL_S = 0.3;
 
 export interface CoverageOptions {
   style?: CoverageStyle;
@@ -303,6 +303,10 @@ const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase()
 const AT_ITS_END: ReadonlySet<ActKind> = new Set(['LOOK', 'FACE', 'HANDLE', 'TOUCH']);
 /** The shortest the way and what is done at its end may be to be two pictures (s). */
 const TWO_PICTURES_S = 1.4;
+/** Texts on one picture, one under the other. */
+const captionLines = (...texts: string[]): string => texts.filter(Boolean).join('\n');
+/** Seconds to find a text on the picture and read it. */
+const captionSeconds = (text: string): number => (text ? 1 + scriptWords(text).length * 0.35 : 0);
 
 /**
  * A sentence with a way and something done at its end ('Mira runs to the window and looks out'), in two: each as a
@@ -538,6 +542,7 @@ class Planner {
         move: this.moveOf(b),
       });
       this.show(d, b);
+      if (b.super) this.write(b.super);
       return 1;
     }
     const d = this.cut({
@@ -677,7 +682,7 @@ class Planner {
   }
 
   private main(d: Draft): string {
-    return (d.purpose === 'OVER_SHOULDER' ? d.who[1] : d.who[0]) ?? '';
+    return mainFigure(d);
   }
 
   /** Whether a shot is over: it has been on long enough. */
@@ -695,7 +700,7 @@ class Planner {
   }
 
   private speak(d: Draft, line: ScriptLine, turn = false): void {
-    const wait = d.lines.length || d.t > 0 ? (turn ? 0.25 : 0.12) : HEAD;
+    const wait = d.lines.length || d.t > 0 ? (turn ? 0.25 : 0.12) : LINE_HEAD_S;
     const at = d.t + (wait + line.pause) / Math.sqrt(this.pace);
     d.lines.push({ ...this.part(line, line.text, 0, line.seconds), at });
     d.t = at + line.seconds;
@@ -715,7 +720,7 @@ class Planner {
 
   /** A long line over several pictures: who speaks, who listens, who speaks. */
   private split(d: Draft, line: ScriptLine, speaker: string, other: string, level: number): void {
-    const parts = sentences(line.text);
+    const parts = lineSentences(line.text);
     const all = parts.reduce((n, p) => n + p.length, 0) || 1;
     const groups: { text: string; seconds: number }[] = [];
     // stretches of at least two seconds that end where a sentence ends
@@ -741,7 +746,7 @@ class Planner {
             })
           : this.single(speaker, Math.min(3, level + 0.8));
       }
-      const at = i ? 0 : HEAD + line.pause;
+      const at = i ? 0 : LINE_HEAD_S + line.pause;
       shot.lines.push({ ...this.part(line, g.text, skip, g.seconds), at });
       shot.t = at + g.seconds;
       skip += g.seconds;
@@ -764,20 +769,22 @@ class Planner {
 
   // -------------------------------------------------------------------------- what is done
 
+  /** A text on the picture there is; one that has its text leaves it to the next. */
+  private write(text: string): void {
+    const cur = this.cur;
+    if (cur && !cur.caption) {
+      cur.caption = text;
+      // it has to be read
+      cur.t = Math.max(cur.t, captionSeconds(text));
+    } else this.caption = captionLines(this.caption, text);
+  }
+
   private act(b: ScriptBeat, next: ScriptBeat | null): void {
     const { style } = this;
     this.now = this.scene.beats.indexOf(b);
     const looked = this.looking;
     this.looking = '';
-    if (b.super) {
-      const cur = this.cur;
-      if (cur && !cur.caption) {
-        cur.caption = b.super;
-        // it has to be read
-        cur.t = Math.max(cur.t, 1 + scriptWords(b.super).length * 0.35);
-      } else this.caption = b.super;
-      if (!b.seconds) return;
-    }
+    if (b.super && !b.seconds) return this.write(b.super);
     if (b.camera?.framing || b.camera?.pov) this.asked(b);
     else if (!b.by) this.happens(b, looked);
     else {
@@ -788,6 +795,7 @@ class Planner {
         if (two.then.kind === 'LOOK') this.looks(two.then, next);
       } else this.does(b);
     }
+    if (b.super) this.write(b.super);
     if (b.by) this.held = b.object;
     if (b.by && b.kinds.includes('LOOK') && b.kind === 'LOOK') this.looks(b, next);
 
@@ -917,7 +925,7 @@ class Planner {
       );
     let framing = needs.framing;
     // the same one again: a different size than before
-    if (cur && this.main(cur) === by && !together && near(cur.framing, framing)) {
+    if (cur && this.main(cur) === by && !together && nearSize(cur.framing, framing)) {
       const [at, step] = [LADDER.indexOf(framing), COVERS[framing] > 1.5 ? 1 : -1];
       framing = [LADDER[at + step], LADDER[at - step]].find((f) => needs.fits.includes(f)) ?? framing;
     }
@@ -1104,7 +1112,7 @@ class Planner {
     const faces = this.shots.filter((d) => d.framing === 'close_up' && d.lines.length && d.t > 2);
     const peak = faces[faces.length - 1];
     if (peak && style.moves.CLOSE && peak !== cur) peak.move = style.moves.CLOSE;
-    if (this.caption && !cur.caption) cur.caption = this.caption;
+    cur.caption = captionLines(cur.caption, this.caption);
   }
 
   /** Neighbours that look alike: they become one, or one of them another size. */
@@ -1121,7 +1129,7 @@ class Planner {
         this.both(a) === this.both(b) &&
         a.purpose !== 'POV' &&
         b.purpose !== 'POV';
-      if (!same || !near(a.framing, b.framing)) continue;
+      if (!same || !nearSize(a.framing, b.framing)) continue;
       const over = a.purpose === 'OVER_SHOULDER' || b.purpose === 'OVER_SHOULDER';
       if (!over && a.t + b.t <= this.style.take && !b.caption) {
         // the same picture twice is one shot
@@ -1134,16 +1142,11 @@ class Planner {
       }
       const turn = b.purpose === 'OVER_SHOULDER' ? a : b;
       if (turn.purpose === 'OVER_SHOULDER') continue;
-      const step = LADDER.indexOf(turn.framing);
       const next = shots[i + 1];
-      const wants = turn.lines.length || turn.purpose === 'REACTION' ? [1, -1, 2] : [-1, 1, -2];
       const other = turn === b ? a : b;
-      const sizes = wants
-        .map((k) => LADDER[step + k])
-        .filter((f) => f && f !== 'extreme_wide' && f !== 'extreme_close_up' && !near(f, other.framing));
       // one that differs from the shot after as well, when there is one
       const after = turn === b && next?.who.length && this.main(next) === this.main(b) ? next : null;
-      const pick = sizes.find((f) => !after || !near(f, after.framing)) ?? sizes[0];
+      const pick = otherSize(turn, other.framing, after?.framing ?? null);
       if (pick) turn.framing = pick;
       else turn.angle = other.angle === 'front' ? 'toward' : 'front';
     }
@@ -1155,13 +1158,13 @@ class Planner {
     const end = Math.max(0, ...d.lines.map((l) => l.at + l.length));
     // a line that goes on in the next shot is not held up by this one's end
     const goesOn = this.shots[this.shots.indexOf(d) + 1]?.lines[0]?.skip;
-    const tail = d.lines.length && !goesOn ? TAIL / slow : 0;
+    const tail = d.lines.length && !goesOn ? LINE_TAIL_S / slow : 0;
     // what somebody sees from afar takes as long as the thing's own picture
     const size = d.purpose === 'POV' && d.what ? this.o.sizeOf?.(d.what) : null;
     const eye = Math.max(READ_SECONDS[d.framing], size ? 0.75 * READ_SECONDS[size] : 0);
     const read = goesOn || d.lines.some((l) => l.skip) ? 0 : eye / slow;
     shot.seconds = Math.max(
-      Math.min(t, LONG_SHOT_S),
+      Math.min(Math.max(t, captionSeconds(d.caption)), LONG_SHOT_S),
       end + tail,
       read * (d.purpose === 'ESTABLISH' ? Math.sqrt(this.style.silent) : 1),
     );
@@ -1200,17 +1203,65 @@ export function giveTime(plan: readonly CoverageShot[], more: ReadonlyMap<number
 }
 
 /** Sizes an eye takes for the same: less than a third apart. */
-function near(a: DeskFraming, b: DeskFraming): boolean {
+export function nearSize(a: DeskFraming, b: DeskFraming): boolean {
   const [x, y] = [COVERS[a], COVERS[b]];
   return Math.min(x, y) / Math.max(x, y) > 0.7;
+}
+
+/** Whom a shot is of: over a shoulder the one who is seen, else the first. */
+export const mainFigure = (d: { purpose: string; who: readonly string[] }): string =>
+  (d.purpose === 'OVER_SHOULDER' ? d.who[1] : d.who[0]) ?? '';
+
+/**
+ * Another size for a picture that looks like the one `beside` it: closer for who speaks or listens, wider for who does
+ * something; where it can be, other than the one `after` it too. Undefined when there is none.
+ */
+export function otherSize(
+  d: Pick<CoverageShot, 'framing' | 'purpose' | 'lines'>,
+  beside: DeskFraming,
+  after: DeskFraming | null,
+): DeskFraming | undefined {
+  const step = LADDER.indexOf(d.framing);
+  const wants = d.lines.length || d.purpose === 'REACTION' ? [1, -1, 2] : [-1, 1, -2];
+  const sizes = wants
+    .map((k) => LADDER[step + k])
+    .filter((f) => f && f !== 'extreme_wide' && f !== 'extreme_close_up' && !nearSize(f, beside));
+  return sizes.find((f) => !after || !nearSize(f, after)) ?? sizes[0];
+}
+
+/** Whether what somebody does can be seen in a picture of a size, or in one a step closer or wider. */
+export function seenInSize(framing: DeskFraming, kinds: readonly ActKind[]): boolean {
+  const at = LADDER.indexOf(framing);
+  return kinds.every((k) =>
+    NEEDS[k].fits.some((f) => f === framing || (at >= 0 && Math.abs(LADDER.indexOf(f) - at) <= 1)),
+  );
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A line's sentences; one long sentence at its commas. */
-function sentences(text: string): string[] {
+export function lineSentences(text: string): string[] {
   const parts = text.split(/(?<=[.!?…]["”'’)]*)\s+/).filter(Boolean);
   return parts.length > 1 ? parts : text.split(/(?<=[,;:–—])\s+/).filter(Boolean);
+}
+
+/** A text over so many pictures, by the share each of them has of it; cut where a sentence ends. */
+export function portions(text: string, shares: readonly number[]): string[] {
+  if (shares.length < 2) return [text];
+  const sentences = lineSentences(text);
+  const units = sentences.length < shares.length ? text.split(/\s+/).filter(Boolean) : sentences;
+  const letters = units.reduce((n, u) => n + u.length, 0) || 1;
+  const all = shares.reduce((a, b) => a + b, 0) || 1;
+  const out = shares.map(() => [] as string[]);
+  let done = 0;
+  for (const u of units) {
+    const middle = (done + u.length / 2) / letters;
+    let k = 0;
+    for (let edge = shares[0] / all; k < shares.length - 1 && middle >= edge;) edge += shares[++k] / all;
+    out[k].push(u);
+    done += u.length;
+  }
+  return out.map((x) => x.join(' '));
 }
 
 /** What a script's transition means for the cut; null for a plain one. */

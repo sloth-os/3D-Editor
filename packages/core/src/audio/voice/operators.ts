@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { SpeechData, StripData, VoiceSettings } from '../../doc/film-types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { filmBreakdown } from '../../film/breakdown';
-import { scriptLinePlaces } from '../../film/script-lines';
+import { scriptLinePlaces, unheardLines } from '../../film/script-lines';
 import { filmStrips, filmTimecode, filmTimeline, stripStart, type FilmTimeline } from '../../film/timeline';
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { suggestNames } from '../../operators/params-check';
@@ -380,6 +380,12 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
   const places = scriptLinePlaces(doc, film, broken.scenes).filter((l) => !wanted || l.scene === wanted);
   const chosen = places.filter((l) => !role || l.speaker === role);
   const warnings: string[] = [];
+  const unheard = unheardLines(
+    places,
+    broken.scenes,
+    film,
+    (scene, speaker) => (!wanted || scene === wanted) && (!role || speaker === role),
+  );
   if (!chosen.length) {
     const lines = broken.scenes.filter((s) => !wanted || s.number === wanted).flatMap((s) => s.lines);
     throw new OperatorError(
@@ -387,10 +393,12 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
         ? 'Nobody says anything there: the script has no lines of dialogue in it.'
         : role && !lines.some((l) => l.speaker === role)
           ? `${role} says nothing there; speakers: ${[...new Set(lines.map((l) => l.speaker))].join(', ')}.`
-          : 'The scenes with these lines have no shots in the film yet: film.shots_from_script makes them.',
+          : (unheard ??
+            'The scenes with these lines have no shots in the film yet: film.shots_from_script makes them.'),
       'NOT_FOUND',
     );
   }
+  if (unheard) warnings.push(unheard);
   if (chosen.length > MAX_SPOKEN_LINES)
     throw new OperatorError(
       `${chosen.length} lines are more than one call speaks (${MAX_SPOKEN_LINES}): do it scene by scene.`,

@@ -363,7 +363,10 @@ missing the operator says which, and `bones` names it. The film's own skeleton i
 the joints of the model, whatever pose it was bound in (arms straight out, arms down), and each bone
 keeps how far its flesh is from there. Bones that only twist a limb go into that limb; bones of
 hair, skirts, ears and tails stay and [swing](#what-swings); others stay under their names. Fingers
-a model does not have are not moved.
+a model does not have are not moved. A figure that is mirrored or stretched in the scene becomes
+what it looks like there, with its left hand on its left; what hangs on no bone in its file goes
+with the bone that is nearest. An animal, or a thing with joints, is no character: it is moved by
+its own clips and by keys on its bones.
 
 **The face.** Blend shapes become the [controls](#controls) of the face. Known are the 52 of ARKit,
 the mouth shapes of speech (Oculus, VRM, VRoid), and the names of Mixamo, Character Creator and
@@ -373,7 +376,9 @@ and lashes that have shapes of their own follow the head. Jaw and eyes move with
 there are some, else with the shapes that do the same; eyes without bones do not follow what a
 character looks at, its head does. Shapes of which nothing is made stay under their names. What a
 face lacks it does not do, and the answer lists it (`lacks`): a figure without any blend shapes and
-without a jaw turns its head and its eyes, and its mouth stays shut when it talks.
+without a jaw turns its head and its eyes, and its mouth stays shut when it talks. An expression of
+which a face shows next to nothing is answered with a warning: let the body say it
+(`character.stance`, a clip).
 
 **Its clips.** Animations that came with the file stay clips of the project and go onto any figure:
 `mocap.retarget {source: "Run", actor: "Ana"}`.

@@ -2,7 +2,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData } from '../doc/types';
 import { getShots } from '../desk/shots';
 import type { ScriptScene } from './scenes';
-import { lineNow } from './script-lines';
+import { partsOfShots } from './script-lines';
 
 /*
  * When in the scene each sentence of the action happens and each line is said, in frames of the scene's
@@ -53,7 +53,8 @@ export function sceneTimes(
   scene: ScriptScene,
   heard?: ReadonlyMap<number, { from: number; to: number }>,
 ): SceneTimes | null {
-  const mine = getShots(doc)
+  const all = getShots(doc);
+  const mine = all
     .filter((s) => s.enabled && doc.getShotFilm(s.id).scene === scene.number)
     .sort((a, b) => a.frame_start - b.frame_start);
   if (!mine.length) return null;
@@ -70,16 +71,15 @@ export function sceneTimes(
     if (was) Object.assign(was, { from: Math.min(was.from, from), to: Math.max(was.to, until) });
     else to.set(at, { from, to: until, planned: true });
   };
+  const now = partsOfShots(doc, scene, all);
   for (const s of mine) {
     const { plan } = doc.getShotFilm(s.id);
-    for (const b of plan?.beats ?? []) {
-      // a sentence that was reworded since is none of the scene's
-      const at =
-        scene.beats[b.beat]?.text === b.text ? b.beat : scene.beats.findIndex((x) => x.text === b.text);
-      if (at >= 0) add(beats, at, s, b.frame, b.length);
+    for (const [i, b] of (plan?.beats ?? []).entries()) {
+      const at = now('BEAT', s.id, i);
+      if (at !== null) add(beats, at, s, b.frame, b.length);
     }
-    for (const l of plan?.lines ?? []) {
-      const at = lineNow(scene, l);
+    for (const [i, l] of (plan?.lines ?? []).entries()) {
+      const at = now('LINE', s.id, i);
       if (at !== null) add(lines, at, s, l.frame, l.length);
     }
   }

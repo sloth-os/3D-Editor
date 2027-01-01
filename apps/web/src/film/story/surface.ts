@@ -1,3 +1,4 @@
+import type { LineMark } from './rewritten';
 import type { LineKind } from './script-model';
 
 /*
@@ -28,6 +29,19 @@ const styleOf = (t: string): string =>
         : t.startsWith('*')
           ? 'italic'
           : 'underline';
+
+const markOf = (el: HTMLElement): LineMark | undefined =>
+  el.dataset.change ? { kind: el.dataset.change as LineMark['kind'], note: el.title } : undefined;
+function mark(el: HTMLElement, m: LineMark | undefined): void {
+  if (el.dataset.change === m?.kind && el.title === (m?.note ?? '')) return;
+  if (m) {
+    el.dataset.change = m.kind;
+    el.title = m.note;
+  } else {
+    delete el.dataset.change;
+    el.removeAttribute('title');
+  }
+}
 
 export class ScriptSurface {
   private lines: { text: string; kind: LineKind | ''; el: HTMLElement }[] = [];
@@ -69,7 +83,10 @@ export class ScriptSurface {
       this.fill(el, t);
       return { text: t, kind: '' as LineKind | '', el };
     });
-    for (const x of old.slice(a, old.length - z)) x.el.remove();
+    const gone = old.slice(a, old.length - z);
+    // a line that is being typed in keeps its mark until the page is marked again
+    if (gone.length === made.length) made.forEach((x, i) => mark(x.el, markOf(gone[i].el)));
+    for (const x of gone) x.el.remove();
     const before = old[old.length - z]?.el ?? null;
     for (const x of made) this.root.insertBefore(x.el, z ? before : null);
     this.lines = [...old.slice(0, a), ...made, ...old.slice(old.length - z)];
@@ -80,6 +97,11 @@ export class ScriptSurface {
       x.el.className = `sl ${kind.toLowerCase().replace('_', '-')}`;
     });
     this.root.classList.toggle('empty', !text.trim());
+  }
+
+  /** Marks lines in the margin, by their number from 0. */
+  mark(marks: ReadonlyMap<number, LineMark>): void {
+    this.lines.forEach(({ el }, i) => mark(el, marks.get(i)));
   }
 
   private fill(el: HTMLElement, text: string): void {

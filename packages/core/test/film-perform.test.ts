@@ -430,6 +430,41 @@ describe('what goes about by itself', () => {
     expect(values(y.doc, [anna], every(frames[0], frames[1], 7))).toEqual(was);
   });
 
+  it.each([
+    ['in one sentence without a stop', 'Anna walks to the middle and follows the firefly.\n', true],
+    ['after another way without a rush', 'Anna walks to the middle.\n\nShe follows the firefly.\n', false],
+  ])('is gone after %s', (_how, says, oneWay) => {
+    const y = yard(`EXT. YARD - NIGHT\n\nANNA stands by the gate.\n\n${says}`);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', { scene: '1' });
+    const [from, to] = span(y.doc, '1');
+    const anna = y.id('Anna');
+    const beats = sceneTimes(y.doc, filmBreakdown(y.doc).scenes[0])!.beats;
+    const goes = beats[beats.length - 1].from;
+    const at = (share: number) => Math.round(goes + share * (to - goes));
+    y.ok('fx.swarm', {
+      count: 1,
+      name: 'Firefly',
+      scene: '1',
+      path: [
+        { frame: from, at: [-1.5, 0.5, 1.5], until: at(0.5) },
+        { frame: to, at: [-7, -2, 1.3] },
+      ],
+    });
+    const [scene] = perform(y).scenes;
+    expect(scene.not_acted).toEqual([]);
+    // from where the picture finds her on her way
+    const [, comes] = getShots(y.doc);
+    const step = 6;
+    const speed = every(comes.frame_start, to - step, step).map(
+      (f) => (apart(spot(y.doc, anna, f), spot(y.doc, anna, f + step)) * 24) / step,
+    );
+    expect(Math.max(...speed)).toBeLessThan(1.8);
+    // the picture is cut while she walks after it
+    expect(speed[speed.length - 1]).toBeGreaterThan(0.8);
+    expect(Math.min(...speed) > 0.5).toBe(oneWay);
+  });
+
   it('is turned after when it passes behind somebody', () => {
     const y = yard(
       'EXT. YARD - NIGHT\n\nANNA stands in the yard.\n\nA FIREFLY drifts past her face. Her eyes follow it.\n',
