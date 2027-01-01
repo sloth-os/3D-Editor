@@ -1,5 +1,7 @@
 import { firstTurnTime } from '../desk/characters/gait';
 import type { Vec3 } from '../math/types';
+import { joinMixes } from '../desk/characters/gait-styles';
+import { paceOfStyles } from './manner';
 import { presenceOf, type ScenePresence } from './going';
 import { PerformGaze, TURNS_FROM } from './perform-gaze';
 import { PerformGoals } from './perform-goals';
@@ -162,6 +164,8 @@ export class PerformMoves {
     const room_ = Math.max(t.to, Math.min(soft, hard)) - t.from - up - down - (t.rest ?? 0);
     let off = SETS_OFF + (goal.backwards ? 0 : this.turnsIn(p, start, points));
     const time = (speed: number, metres = length) => this.frames(metres / speed + off);
+    // somebody slow, by habit or as they feel, takes longer for it
+    v *= p.b.person ? paceOfStyles(joinMixes(p.b.habit, p.feels)) : 1;
     let speed = v;
     // whoever leaves is cut away from on the way
     if (!goal.out) {
@@ -238,6 +242,7 @@ export class PerformMoves {
   ): void {
     const { from, to, start, points } = w;
     const speed = w.length / Math.max(0.05, (to - from) / this.s.fps - (w.off ?? SETS_OFF));
+    const style = p.b.person && !w.backwards ? joinMixes(p.manner, p.feels) : {};
     const act: Act = {
       type: 'WALK',
       who: p.b.who,
@@ -248,7 +253,8 @@ export class PerformMoves {
       points,
       length: w.length,
       speed,
-      gait: speed > RUNS * Math.sqrt(p.b.height / 1.7) ? 'run' : 'walk',
+      gait: !style.skip && speed > RUNS * Math.sqrt(p.b.height / 1.7) ? 'run' : 'walk',
+      ...(Object.keys(style).length ? { style } : {}),
       clip: /^(?:sneak|creep|tiptoe)$/.test(w.verb) ? 'sneak' : '',
       ...(w.backwards ? { backwards: true } : {}),
     };

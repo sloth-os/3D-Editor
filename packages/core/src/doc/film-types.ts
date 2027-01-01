@@ -1,5 +1,5 @@
 import type { Vec3, Vec4 } from '../math/types';
-import type { FModifierData, Keyframe, WorldSettings } from './types';
+import type { DeskFraming, FModifierData, Keyframe, WorldSettings } from './types';
 
 /*
  * What a film has besides its scene and its shots (docs/film.md): the script, sounds, the strips of
@@ -667,6 +667,55 @@ export interface ShotFilmData {
   accepted?: AcceptedFinding[];
   /** Who has approved it, and what of it (absent or null: nobody). */
   approved?: ShotApproval | null;
+  /** The marks its camera goes through (film/camera-marks.ts); absent or null: it has one place and a move. */
+  camera_marks?: CameraMarks | null;
+}
+
+/** What a camera does once it is at a mark. */
+export const MARK_STAYS = ['STAY', 'TURN', 'FOLLOW'] as const;
+export type MarkStays = (typeof MARK_STAYS)[number];
+
+/** The way to a mark: straight, or round whom it is on. */
+export const MARK_PATHS = ['STRAIGHT', 'ARC'] as const;
+export type MarkPath = (typeof MARK_PATHS)[number];
+
+/** Where a shot's camera is for a while, in the words film.camera was given. */
+export interface CameraMarkData {
+  /** Scene frames from the shot's first one: when it sets off for this mark, and when it is there. */
+  from: number;
+  to: number;
+  /** The words of a line or an action it goes by, and whether it is there, not sets off, at them. */
+  on?: string;
+  lands?: boolean;
+  who?: string;
+  framing?: DeskFraming;
+  distance?: number;
+  side_deg?: number;
+  height?: number;
+  spot?: string;
+  at?: Vec3;
+  look?: string | Vec3;
+  x?: number;
+  y?: number;
+  lens_mm?: number;
+  focus?: string | Vec3 | number;
+  path?: MarkPath;
+  then?: MarkStays;
+  /** Whom or what it looks at, by object, and where that was when the marks were laid. */
+  saw?: { object: string; at: Vec3 };
+}
+
+/** The marks of a shot's camera. */
+export interface CameraMarks {
+  marks: CameraMarkData[];
+  /** How much the whole shot breathes (1: the usual); absent: not at all. */
+  handheld?: number;
+  /** What it goes along with, by object; null: nothing, though it may stand on something; absent: as it finds. */
+  aboard?: string | null;
+  /** How long the shot was when they were laid (scene frames). */
+  length: number;
+  /** How the camera stood and moved then (film/camera-mark.ts): while it does, nobody has touched it. */
+  made: string;
 }
 
 /** A finding of film.check that is as somebody wants it, until it says something else (film/accepted.ts). */

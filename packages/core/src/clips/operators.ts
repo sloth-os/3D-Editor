@@ -7,6 +7,7 @@ import { registerNlaOperators } from './nla-operators';
 import { registerPoseLibraryOperators } from './pose-library';
 import { registerPoseOperators } from './pose-operators';
 import { registerReachOperators } from './reach-operators';
+import { registerStanceOperators } from './stance-operators';
 
 /**
  * Registers the operators of animation: keys (anim.*, pose.copy), poses (pose.library*), clips and the motion library
@@ -20,5 +21,6 @@ export function registerClipOperators(reg: OperatorRegistry): void {
   registerPoseLibraryOperators(reg);
   registerLibraryOperators(reg);
   registerReachOperators(reg);
+  registerStanceOperators(reg);
   registerMocapOperators(reg);
 }

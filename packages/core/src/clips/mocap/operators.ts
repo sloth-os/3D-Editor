@@ -1,17 +1,15 @@
 import { z } from 'zod';
-import type { ActionData, ObjectData } from '../../doc/types';
+import type { ObjectData } from '../../doc/types';
 import { defaultBone, defaultPoseBone } from '../../doc/defaults';
-import { OperatorError, type OperatorContext } from '../../operators/context';
+import { OperatorError } from '../../operators/context';
 import { nameList } from '../../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
-import { poseBoneOfPath } from '../../armature/edit';
 import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
 import { findObject, frameNumber, wholeFrame, freeName, objectRef, round3, Warnings } from '../lookup';
 import { placeStrip } from '../place';
-import { libraryClip } from '../library';
 import { BvhError, looksLikeBvh, parseBvh, type Bvh } from './bvh';
 import { FbxError } from '../../io/fbx/container';
-import { armatureSource, clipSource, librarySource, retargetMotion, type MotionSource } from './retarget';
+import { motionSource, retargetMotion } from './retarget';
 import { SLOTS } from './slots';
 import { fbxBytes, recordingOfFbx } from './fbx-take';
 import { takeOfBvh } from './take';
@@ -39,43 +37,6 @@ function checkMap(map: Record<string, string> | undefined, param: string): void 
       `'${param}' knows no part ${nameList(bad, 5)}. Parts are ${nameList(PARTS, 40)}`,
       'INVALID_PARAMS',
     );
-}
-
-/** The motion meant by a name: a clip of the project, an armature, or a clip of the library. */
-function sourceOf(ctx: OperatorContext, ref: string, map?: Record<string, string>): MotionSource {
-  const { doc } = ctx;
-  const all = doc.listActions();
-  const lower = ref.toLowerCase();
-  const a =
-    doc.getAction(ref) ?? all.find((x) => x.name === ref) ?? all.find((x) => x.name.toLowerCase() === lower);
-  if (a) return clipSource(a, a.skeleton ?? skeletonFor(ctx, a), map);
-  const o = doc.resolveObject(ref);
-  if (o) return armatureSource(doc, o, map);
-  const id = lower.trim().replace(/[\s-]+/g, '_');
-  const s = librarySource(libraryClip(id)?.id ?? id, doc.getScene().fps);
-  if (s) return s;
-  const takes = all.filter((x) => x.skeleton).map((x) => x.name);
-  throw new OperatorError(
-    `No clip, armature or library clip '${ref}'${takes.length ? `. Recordings here: ${nameList(takes)}` : ' (mocap.import brings a recording in)'}`,
-    'NOT_FOUND',
-  );
-}
-
-/** The skeleton of a clip that has none of its own: an armature of the scene with its bones. */
-function skeletonFor(ctx: OperatorContext, a: ActionData) {
-  const bones = new Set(a.channels.flatMap((c) => poseBoneOfPath(c.path) ?? []));
-  if (bones.size)
-    for (const o of ctx.doc.listObjects()) {
-      const arm = o.type === 'ARMATURE' && o.data ? ctx.doc.getArmature(o.data) : null;
-      if (!arm) continue;
-      const names = new Set(arm.bones.map((b) => b.name));
-      if ([...bones].every((b) => names.has(b)))
-        return arm.bones.map((b) => ({ ...b, parent: b.parent ?? null }));
-    }
-  throw new OperatorError(
-    `'${a.name}' does not say what skeleton it was made on, and no armature here has its bones${bones.size ? ` (${nameList([...bones], 8)})` : ''}`,
-    'INVALID_PARAMS',
-  );
 }
 
 export function registerMocapOperators(reg: OperatorRegistry): void {
@@ -336,7 +297,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
             `'${target.name}' is no figure: name an actor, a character or an armature`,
             'INVALID_PARAMS',
           );
-        const source = sourceOf(ctx, p.source, p.source_map);
+        const source = motionSource(ctx.doc, p.source, p.source_map);
         if (
           source.kind === 'armature' &&
           ctx.doc.resolveObject(p.source)?.id === target.id &&

@@ -121,8 +121,22 @@ were given (`spec`) and with every open one filled in (`resolved`).
 | `eyes`    | the kind's                  | Colour, size and shape of the eyes, see below                                       |
 | `face`    | the kind's                  | Shape of the head, nose, mouth and brows, see below                                 |
 | `clothes` | T-shirt, trousers, sneakers | What is worn, see [Clothes](#clothes)                                               |
+| `habit`   | by kind and build           | How they walk and stand in every scene, see [Habit](#habit)                         |
 | `detail`  | 1                           | Fineness of the meshes: 0 for crowds, 1, 2 for close-ups                            |
 | `seed`    | 0                           | Seed of what is left to chance: how the locks fall                                  |
+
+### Habit
+
+| Field    | Default           | Meaning                                                                           |
+| -------- | ----------------- | --------------------------------------------------------------------------------- |
+| `walk`   | by kind and build | A [style](film-animation.md#walks-and-stances), or up to three: `["old", "limp"]` |
+| `stance` | as they walk      | The same for standing and sitting                                                 |
+| `amount` | 1                 | 0.5 a hint, 1.5 overdone, 0 like anybody                                          |
+
+Left out, an `elder` walks `old` (0.7), a `child` and a `toddler` walk `child` (0.6), and who is
+very heavy walks `heavy`.
+`character.update {"character": "Grandpa", "habit": {"walk": ["old", "proud"]}}` changes it; walks
+and stances that are made already stay until they are made again.
 
 ### Build
 
@@ -221,6 +235,31 @@ of the table: a coat over a sweater, a cape over the coat.
 Patterns are cut into the cloth as faces of a second material; no textures are needed, and the
 colours are changed like any other.
 
+**A hat comes off in the middle of a scene** with two keys on its mesh, `<name>.Beanie`; glasses, a
+backpack and a scarf too. What is taken off is no thing yet: who holds it in the hand afterwards
+holds a second one.
+
+```json
+{
+  "op": "anim.keyframes_insert_many",
+  "params": {
+    "target_type": "object",
+    "target": "Ann.Beanie",
+    "path": "hide_render",
+    "frames": [1, 40],
+    "values": [0, 1],
+    "interpolation": "CONSTANT"
+  }
+}
+```
+
+Not so a coat or a sweater: what lies under it is cut away and would show a hole. **Other clothes in
+another scene** are a second figure: the same `character.create` under another name with other
+`clothes`, or a copy of the figure and `character.update {clothes}`.
+`film.role {name: "ANNA", actor: "Anna at home"}` before `film.perform {scene}` has that one act the
+scene; each belongs into the collection of its own set, so that it does not stand in the other's
+pictures ([How a character fits the desk](#how-a-character-fits-the-desk), "In one set only").
+
 ### Creatures
 
 `species` makes a creature that stands on two legs on a person's bones: it walks, sits, holds,
@@ -315,6 +354,7 @@ browser the Creator asks the same
 | `face`                   | found by their name | The same for blend shapes: `{"blink.L": "shape_07", "jawOpen": "shape_12"}`              |
 | `location`, `facing_deg` | where it stands     | Where its feet stand, and its heading                                                    |
 | `pose`                   | `stand`             | Pose of the desk to start in                                                             |
+| `habit`                  | by its kind         | How it walks and stands, see [Habit](#habit); `character.update` changes it later        |
 
 **The body.** The figure has to be a person's: hips, head, and on both sides thigh, shin, foot,
 upper arm, forearm and hand. Bones are known by the names of Mixamo, Ready Player Me, VRM and VRoid,

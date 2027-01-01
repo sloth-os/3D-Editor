@@ -354,6 +354,9 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   [library](director-desk.md#camera-moves) are made to be read at a glance. Here a push-in comes
   nearer by a seventh of the way in a shot of up to five seconds and by a third in one of twelve; a
   camera turns, pans, tilts, slides and rises at a pace the eye goes along with.
+- It does not set off with the cut and stop at the next one: in a shot of more than three seconds it
+  rests for half a second before and after a move. A push-in waits for the line it goes in on, the
+  last one of whom the shot is of, and holds once that is said.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
@@ -419,6 +422,38 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `stirs the pot`, `eats the soup`, `reads`, `types`                                                       | Work goes on until they do or say something else                                                                                                                                                                                                                                                                             |
 | `smiles`, `in tears`, `(angry)`                                                                          | An expression, from there until the shot is over or another feeling comes                                                                                                                                                                                                                                                    |
 | `waves`, `laughs`, `points at the tower` …                                                               | The movement of the [motion library](film-animation.md#the-motion-library) for the verb, fitted to how they are held                                                                                                                                                                                                         |
+
+**In what manner.** How they go comes from the verb, from what is said beside it and in brackets
+before a line, from how they feel, and from who they are. The
+[styles](film-animation.md#walks-and-stances) of all of these come together in the walk, and the
+last three in how they stand, sit, talk and wait.
+
+| The script says                                                                     | They go                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------- |
+| `trudges`, `slogs`, `shambles`, `dragging his feet`                                 | tired                                 |
+| `plods`, `lumbers`, `waddles`, `heavily`, `with a heavy bag`                        | heavy                                 |
+| `limps`, `hobbles`, `with a bad leg`, `(limping)`                                   | limping; who hobbles is old too       |
+| `shuffles`, `totters`, `stiffly`, `stooped`, `with a stick`                         | old                                   |
+| `marches`, `like a soldier`                                                         | marching                              |
+| `storms out`, `stomps to the door`                                                  | angry                                 |
+| `strides`, `struts`, `swaggers`, `saunters`, `chin up`, `head held high`            | proud, the last but one only a little |
+| `sneaks`, `creeps`, `prowls`, `slinks`, `tiptoes`, `stealthily`; `quietly` (a hint) | sneaky                                |
+| `skips`, `prances`, `bounces`, `with a spring in her step`                          | skipping; happy                       |
+| `staggers`, `lurches`, `stumbles`, `drunk`, `unsteadily`                            | drunk                                 |
+| `lightly`, `gracefully`, `nimbly`                                                   | light                                 |
+| `shivering`, `freezing`                                                             | cold, standing too after `shivers`    |
+| `flees`, `scurries`; `cowers`, `trembles`                                           | afraid                                |
+| `head down`, `with slumped shoulders`                                               | sad                                   |
+
+- **Feelings** go into the body as they go into the face: sad, angry, proud, tired, afraid, happy.
+  From the word on, over about a second, until another one or the end of the scene.
+- **The scene's mood** (`film.scene {"mood": "sad and quiet"}`) gives everybody in it a little of
+  it.
+- **Habit:** Grandpa walks like Grandpa. By habit and feeling they also go slower or faster than the
+  verb has it, and the scene is given the time.
+- **By hand wins:** a `character.stance` that holds in the scene is kept in place of what the script
+  says of feelings; a walk with a `style` of your own is a change by hand like any other, left alone
+  unless `replace` is true.
 
 **What nobody has to write.** Who speaks looks at whoever they speak to, moves the mouth (by the
 sound of the line when its strip has one, else by its letters) and the hands. Who listens turns to
@@ -522,7 +557,9 @@ It answers what the picture then shows at the first and at the last frame of the
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
 before them (`hidden_by`). A warning says when the camera stands in something, or when something
 right before the lens covers the picture. As much of the move is made as the shot has time and room
-for, unless `amount` says how much.
+for, unless `amount` says how much, with a rest before and after it, as in the shots from the
+script. To hold for longer, or to set off at a certain word, give the camera
+[marks](#several-pictures-in-one-shot).
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a
@@ -531,6 +568,66 @@ place of the set it starts there.
 A camera placed so counts as placed by hand: `film.perform` and `film.shots_from_script` leave it
 where it is, also when people then walk elsewhere. `film.perform {cameras: "AGAIN"}` places all
 cameras of a scene anew.
+
+### Several pictures in one shot
+
+An operator gets marks: hold on the two of them, push in on "You knew?", go to the hand on the
+table, turn with Otto when he walks to the window. `marks` says them, two to twelve, from the
+picture the shot begins with:
+
+```json
+{
+  "op": "film.camera",
+  "params": {
+    "shot": "4-030",
+    "marks": [
+      { "who": "Mila", "framing": "medium", "side_deg": 35, "lens_mm": 40, "focus": "Mila" },
+      { "on": "You knew", "framing": "close_up", "travel": 2.5 },
+      { "on": "lays the key", "look": "Key" },
+      { "time": 9, "look": "Otto", "then": "TURN" },
+      { "time": 12, "lands": true, "who": "Otto", "framing": "medium_close", "side_deg": -40 }
+    ]
+  }
+}
+```
+
+| Field of a mark                                                  | What it is                                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `time`                                                           | When the camera sets off for it: seconds of the film from the beginning of the shot                                        |
+| `on`                                                             | Or the words at which it does: of a line heard in the shot, or of an action in it                                          |
+| `lands`                                                          | `true`: the camera is there at that moment, and sets off before                                                            |
+| `travel`                                                         | Seconds on the way; without it as long as an operator would take for the way, the turn and the zoom                        |
+| `who`, `framing`, `distance`, `side_deg`, `height`, `spot`, `at` | Where the camera is then, as above                                                                                         |
+| `look`, `x`, `y`, `lens_mm`, `focus`                             | What it looks at, where that lies in the picture, the lens, what is sharp, as above                                        |
+| `path`                                                           | `ARC` goes round whom both marks are on, `STRAIGHT` does not; without it whichever is free, round them for more than 25°   |
+| `then`                                                           | Once it is there: `STAY` stands still, `TURN` turns with whom it looks at (so without it), `FOLLOW` goes along beside them |
+
+What a mark does not say stays as it was at the mark before.
+`{"on": "You knew", "framing": "close_up"}` goes closer to the same person from the same side;
+`{"time": 4, "look": "Otto"}` turns where the camera stands; `{"time": 4, "focus": "Otto"}` only
+pulls the focus; `{"time": 4, "lens_mm": 85}` zooms. Once a mark has a focus, the focus goes to whom
+a later mark looks at.
+
+- The camera sets off gently and comes to rest gently, and it waits at a mark until the next one
+  calls. Where the next one calls before it is there, it goes through the mark without stopping.
+- Marks without `time` and `on` are spread over the time between the others, or over the shot, with
+  half a second of rest at both ends when the shot is longer than three seconds.
+- Whom it looks at stays where they are in the picture while it moves: the aim is blended in the
+  picture, not in the room. Small stirs of a body do not move the camera.
+- `move: "handheld"` lets the whole shot breathe, `aboard` ties all of its marks to a boat or a
+  cart, `f_stop` is that of the whole shot. Any other move is a mark of its own.
+
+The answer tells for each mark when the camera sets off and when it is there, whom the picture shows
+then, how large, and what hides them; warnings say where the way goes through a wall or through
+somebody, and where it is faster than anybody can follow. The keys it writes are as few as show the
+same picture, so the curves can be changed by hand in the Graph Editor.
+
+The marks are kept with the shot. Trims, splits and `film.shot_time` move them along. `film.perform`
+lays them anew where the people are now. Where somebody has moved since, or words come at another
+time, `film.check` says `marks_outdated`, and `{shot, marks: "AGAIN"}` lays them by what is there
+now. A camera that somebody has changed by hand is left alone by all of them, until it is asked to
+go through its marks `AGAIN`. One call with a new place, `{shot, who: "Otto"}`, replaces them by a
+camera with one picture.
 
 ### Plants before the lens
 
@@ -980,6 +1077,7 @@ timecode and a line of text, as the operator answers them.
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
+| `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |

@@ -1,5 +1,6 @@
 import { shotOutputFrames } from '../desk/shots';
 import type { ShotData, ShotFilmData, StripData } from '../doc/types';
+import { movedMarks } from './camera-mark';
 import { layFilm, SHOT_SPEEDS, type FilmCut, type FilmShot, type FilmTimeline } from './timeline';
 
 /*
@@ -109,13 +110,18 @@ export function trimShot(cut: Pick<FilmCut, 'shots'>, id: string, trim: ShotTrim
 export const followsAction = (s: Pick<StripData, 'type' | 'bus' | 'loop'>): boolean =>
   s.type === 'SUBTITLE' || (s.type === 'SOUND' && !s.loop && (s.bus === 'DIALOGUE' || s.bus === 'EFFECTS'));
 
-/** What the film knows of a shot with its action `by` scene frames later in it: planned lines and beats. */
+/** What the film knows of a shot with its action `by` scene frames later in it: planned lines and beats, its marks. */
 export function movedPlan(film: ShotFilmData, by: number): Partial<ShotFilmData> {
-  const { plan } = film;
-  if (!by || !plan) return {};
+  const { plan, camera_marks } = film;
+  if (!by) return {};
   const move = <T extends { frame: number }>(list: readonly T[]) =>
     list.map((x) => ({ ...x, frame: x.frame + by }));
-  return { plan: { ...plan, lines: move(plan.lines), ...(plan.beats ? { beats: move(plan.beats) } : {}) } };
+  return {
+    ...(plan && {
+      plan: { ...plan, lines: move(plan.lines), ...(plan.beats ? { beats: move(plan.beats) } : {}) },
+    }),
+    ...(camera_marks && { camera_marks: movedMarks(camera_marks, (f) => f + by) }),
+  };
 }
 
 /** The two halves of a shot cut `at` film frames after its first one, of its length of `length` with its hold. */
@@ -157,6 +163,8 @@ function parted(film: ShotFilmData, k: number): [ShotFilmData, ShotFilmData] {
   const b: ShotFilmData = { ...film, transition: null, gap: 0 };
   // how it ends goes with its end
   if (film.transition_out) film = { ...film, transition_out: null };
+  // both look through the same camera, which goes on through its marks
+  if (film.camera_marks) b.camera_marks = movedMarks(film.camera_marks, (f) => f - k);
   const { plan } = film;
   if (!plan) return [film, { ...b, notes: [] }];
   const half = <T extends { frame: number }>(list: readonly T[], late: boolean) =>

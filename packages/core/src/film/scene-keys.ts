@@ -19,13 +19,15 @@ import { sceneFrames } from './staging';
 export interface SceneSpan {
   from: number;
   to: number;
+  /** The first and the last of them that can be seen: those of its shots, and half a second more at both ends. */
+  seen: [number, number];
   first: boolean;
   last: boolean;
   /** Who comes in later than the scene begins, by their places in it: the frame they are shown from. */
   comes: ReadonlyMap<string, number>;
 }
 
-/** Seconds after the last scene in which its people still move: a film may end on a dissolve or a held shot. */
+/** Seconds beyond its shots in which a scene's people still move: it may come and go by a dissolve, or be held. */
 const AFTER_S = 0.5;
 
 /** The frames a script scene has for itself: from the cut to it up to the cut to the next; null without shots. */
@@ -41,14 +43,20 @@ export function sceneSpan(doc: SceneDoc, number: string): SceneSpan | null {
       p.from > 0 ? [[p.actor, own.start + Math.max(1, Math.round(p.from * fps))] as const] : [],
     ),
   );
+  const more = Math.round(AFTER_S * fps);
+  const seen = (to: number): [number, number] => [
+    Math.max(own.frame, own.rolls - more),
+    Math.min(to, own.end + more),
+  ];
   const next = others.filter((s) => s.frame_start > own.end).sort((a, b) => a.frame_start - b.frame_start)[0];
   if (!next) {
-    return { from: own.frame, to: own.end + Math.round(AFTER_S * fps), first, last: true, comes };
+    const to = own.end + more;
+    return { from: own.frame, to, seen: seen(to), first, last: true, comes };
   }
   const { scene } = doc.getShotFilm(next.id);
   const cut = scene ? sceneFrames(doc, scene)!.frame : 0;
-  const to = cut > own.end ? cut - 1 : next.frame_start - next.pre_roll - 1;
-  return { from: own.frame, to: Math.max(own.end, to), first, last: false, comes };
+  const to = Math.max(own.end, cut > own.end ? cut - 1 : next.frame_start - next.pre_roll - 1);
+  return { from: own.frame, to, seen: seen(to), first, last: false, comes };
 }
 
 /** Whether anything about an object changes between two frames: its place, its light, its colours, or what hangs from it. */

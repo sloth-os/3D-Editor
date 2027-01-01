@@ -113,6 +113,14 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
       })),
     );
   },
+  marks_outdated: (e) => {
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    e.ok('film.camera', {
+      shot: 'A',
+      marks: [{ who: 'Pip', framing: 'full' }, { framing: 'close_up' }],
+    });
+    e.doc.updateObject(e.doc.listObjects().find((o) => o.name === 'Pip')!.id, { location: [2, 1, 0] });
+  },
   acting_outdated: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
     e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });

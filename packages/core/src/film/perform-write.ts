@@ -11,6 +11,9 @@ import { curveValue, cutCurve, withKeysAt } from '../anim/keys';
 import { expressFace, idleFace, lipsyncStrip, lipsyncText, lookFace } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
+import { setStanceEvents, STANCE_LIMIT, stanceEvents, type StanceEvent } from '../clips/act/posture';
+import type { StyleMix } from '../desk/characters/gait-styles';
+import { habitOf } from '../desk/characters/habit';
 import { openDoor } from '../clips/act/door';
 import { actTogether } from '../clips/act/together';
 import type { ReachFor } from '../clips/act/goals';
@@ -36,6 +39,8 @@ import { roleActor } from './stage-shots';
 const IDLE_S = 0.8;
 /** How much heads and backs sway by themselves, while the clip of doing nothing moves the body (1 = alone). */
 const SWAY = 0.3;
+/** So soon after the picture begins a feeling is there from its first frame on (s). */
+const AT_ONCE_S = 0.6;
 /** Frames at 24 fps in which a look has come: one that begins with the picture is there already. */
 const LOOKED = 16;
 /** Seconds in which an arm that goes for something is there (`perform-clips.ts`), and nearer than this it has it (m). */
@@ -85,6 +90,8 @@ class BodyRun {
   /** They are here since a cut: what they do then begins with it. */
   sudden = true;
   round: number;
+  /** They cannot stand still. */
+  readonly restless: boolean;
   /** A pose they were given to begin in lasts until they do something. */
   waits: boolean;
 
@@ -95,6 +102,7 @@ class BodyRun {
   ) {
     this.person = isHumanoidKind(meta.kind);
     this.stance = p.stance;
+    this.restless = (habitOf(meta).stance.child ?? 0) >= 0.5;
     this.seat = p.floor === null || p.stance === 'lie' ? undefined : p.at[2] - p.floor;
     this.free = this.hands = p.frame ?? span.from;
     this.round = seedOf(p.who);
@@ -114,6 +122,9 @@ export class PerformWriter {
     private readonly span: SceneSpan,
     private readonly spoken: SpokenLine,
     private readonly faults: ActingFault[],
+    /** The scene, and what its mood gives every body. */
+    private readonly number: string,
+    private readonly mood: StyleMix = {},
   ) {
     this.k = times.fps / 24;
   }
@@ -149,6 +160,7 @@ export class PerformWriter {
    */
   bodies(cast: readonly { p: Performer; meta: ActorMeta }[], acts: readonly Act[]): void {
     this.acts = acts;
+    for (const { p, meta } of cast) if (isHumanoidKind(meta.kind)) this.carry(p, acts);
     const runs = new Map(cast.map(({ p, meta }) => [p.who, new BodyRun(p, meta, this.span)]));
     for (const run of runs.values()) this.enter(run.p, run.person);
     for (const a of acts) {
@@ -167,6 +179,34 @@ export class PerformWriter {
     }
   }
 
+  /**
+   * How they carry themselves through the scene, as the script says they feel: whatever poses them from here on goes
+   * over it. Who was given a stance by hand that counts in the scene keeps it.
+   */
+  private carry(p: Performer, acts: readonly Act[]): void {
+    const { doc, span, times } = this;
+    const had = stanceEvents(doc.getObject(p.actor));
+    const others = had.filter((e) => e.scene === undefined || e.scene !== this.number);
+    const hand = others.filter((e) => e.scene === undefined && e.frame <= span.to);
+    const holds = hand.some((e) => e.frame >= span.from) || Object.keys(hand.at(-1)?.mix ?? {}).length > 0;
+    const until = span.to + 1;
+    const fresh: StanceEvent[] = [];
+    if (!holds) {
+      const { mood } = this;
+      if (Object.keys(mood).length)
+        fresh.push({ frame: span.from, mix: mood, blend: 0, until, scene: this.number });
+      for (const a of acts) {
+        if (a.type !== 'CARRY' || a.who !== p.who) continue;
+        // what they feel as the picture begins they have felt before
+        const first = a.from <= (p.frame ?? span.from) + AT_ONCE_S * times.fps;
+        const frame = first ? span.from : Math.round(a.from);
+        const blend = first ? 0 : Math.round(times.fps);
+        fresh.push({ frame, mix: a.styles, blend, until, scene: this.number });
+      }
+    }
+    setStanceEvents(doc, p.actor, [...others, ...fresh].slice(-STANCE_LIMIT));
+  }
+
   /** Fills the time up to a frame with breathing and shifting weight. */
   private idle(r: BodyRun, to: number): void {
     const { doc, span, times } = this;
@@ -174,9 +214,11 @@ export class PerformWriter {
     while (r.person && r.shown && to - r.free >= (r.sudden ? 2 : IDLE_S * times.fps)) {
       const clip = idleClip(r.stance, r.round++);
       if (!clip) return;
+      // a child does not stand in one way for long
+      const until = r.restless ? Math.min(to, r.free + Math.round((3 + (r.round % 3)) * times.fps)) : to;
       const { frames } = applyClip(doc, p.actor, clip, {
         frame: r.free,
-        until: to,
+        until,
         face: false,
         ...(r.sudden ? { blend_in: 0 } : {}),
         ...(r.stance === 'sit' && r.seat ? { seat: r.seat } : {}),
@@ -184,7 +226,7 @@ export class PerformWriter {
       if (r.sudden && p.floor !== null && r.free === (p.frame ?? span.from)) this.restAt(p, r.free);
       r.sudden = false;
       // one that does not go round is over sooner
-      r.free = clip.loop ? to : Math.max(r.free + 1, frames[1]);
+      r.free = clip.loop ? until : Math.max(r.free + 1, frames[1]);
     }
   }
 
@@ -209,6 +251,7 @@ export class PerformWriter {
             ),
             gait: person && !a.backwards ? a.gait : 'auto',
             end_pose: 'stand',
+            ...(a.style ? { style: a.style } : {}),
             ...(a.backwards ? { face_path: false } : {}),
           });
           refreshAttached(doc, id);

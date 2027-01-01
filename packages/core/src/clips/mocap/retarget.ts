@@ -136,7 +136,7 @@ export function clipSource(
   };
 }
 
-const skeletonOf = (doc: SceneDoc, o: ObjectData): ClipBone[] => {
+export const skeletonOf = (doc: SceneDoc, o: ObjectData): ClipBone[] => {
   const arm = o.type === 'ARMATURE' && o.data ? doc.getArmature(o.data) : null;
   if (!arm) throw new OperatorError(`'${o.name}' is no armature`, 'INVALID_PARAMS');
   return parentsFirst(
@@ -201,6 +201,42 @@ export function librarySource(id: string, fps: number): MotionSource | null {
   const done = applyClip(doc, actor, clip, { frame: 1, blend_in: 0, blend_out: 0, face: false });
   const s = armatureSource(doc, doc.getObject(requireActor(doc, actor).id)!);
   return { ...s, name: clip.id, kind: 'library', from: done.frames[0], to: done.frames[1] };
+}
+
+/** The motion meant by a name: a clip of the project, an armature, or a clip of the library. */
+export function motionSource(doc: SceneDoc, ref: string, map?: Record<string, string>): MotionSource {
+  const all = doc.listActions();
+  const lower = ref.toLowerCase();
+  const a =
+    doc.getAction(ref) ?? all.find((x) => x.name === ref) ?? all.find((x) => x.name.toLowerCase() === lower);
+  if (a) return clipSource(a, a.skeleton ?? skeletonFor(doc, a), map);
+  const o = doc.resolveObject(ref);
+  if (o) return armatureSource(doc, o, map);
+  const id = lower.trim().replace(/[\s-]+/g, '_');
+  const s = librarySource(libraryClip(id)?.id ?? id, doc.getScene().fps);
+  if (s) return s;
+  const takes = all.filter((x) => x.skeleton).map((x) => x.name);
+  throw new OperatorError(
+    `No clip, armature or library clip '${ref}'${takes.length ? `. Recordings here: ${nameList(takes)}` : ' (mocap.import brings a recording in)'}`,
+    'NOT_FOUND',
+  );
+}
+
+/** The skeleton of a clip that has none of its own: an armature of the scene with its bones. */
+function skeletonFor(doc: SceneDoc, a: ActionData) {
+  const bones = new Set(a.channels.flatMap((c) => poseBoneOfPath(c.path) ?? []));
+  if (bones.size)
+    for (const o of doc.listObjects()) {
+      const arm = o.type === 'ARMATURE' && o.data ? doc.getArmature(o.data) : null;
+      if (!arm) continue;
+      const names = new Set(arm.bones.map((b) => b.name));
+      if ([...bones].every((b) => names.has(b)))
+        return arm.bones.map((b) => ({ ...b, parent: b.parent ?? null }));
+    }
+  throw new OperatorError(
+    `'${a.name}' does not say what skeleton it was made on, and no armature here has its bones${bones.size ? ` (${nameList([...bones], 8)})` : ''}`,
+    'INVALID_PARAMS',
+  );
 }
 
 // ------------------------------------------------------------------ onto a figure

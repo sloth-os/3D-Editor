@@ -99,13 +99,16 @@ Colours default to the cast palette in order (#ff8a3d, #3d8bff, #3dbe6b, #a35bff
   `hold_frames` only adds a key where the hold ends, so key `stand` or `idle` after a gesture to
   end it.
 - **Walking**
-  (`desk.actor_move {actor, points, frame_start, speed_mps? | frame_end?, gait='auto', face_path=true, end_pose?, in_water?}`):
+  (`desk.actor_move {actor, points, frame_start, speed_mps? | frame_end?, gait='auto', face_path=true, end_pose?, style?, style_amount?, in_water?}`):
   the armature object's location and heading are keyed along the path, and a gait is keyed for every
   cycle with the stride matching the speed, so the feet do not slide (planted feet drift 1–2 cm).
   Walk 1.3 m/s and run 3.5 m/s by default; animals walk, trot and gallop. Turns sharper than 135°
   split the path, with a stepped turn on the spot. The result gives the arrival frame and the length
   walked (corners rounded). `in_water: true` marks the frames of the move as a swim or a wade (the
   actor belongs in the water from `frame_start` to its end), `false` marks them as on land again.
+  People take a manner with `style` (`old`, `sad`, `march` …) and `style_amount`, see
+  [walks and stances](film-animation.md#walks-and-stances); mannequins walk plainly without one.
+  `gait` also takes the name of a clip to go by.
 - **Facing and looking**: `desk.actor_face {actor, facing_deg | target, frame, turn_frames=8}` turns
   the body (stepping round on the spot; turning whole off its feet, and over frames a pose keys its
   legs in, such as a rise from a crouch, whose keys steps would overwrite: round 43's C2·S6, Rosie
@@ -286,7 +289,10 @@ default):
 | `rack_focus`                        | depth of field on, focus near → far over the middle third                          |
 
 A camera keeps its roll (a dutch angle) through its moves, and a move on a camera that another
-shot also uses keeps that shot's first and last view.
+shot also uses keeps that shot's first and last view. In a [film](film-editing.md) a move is slower
+and the camera rests before and after it
+([shots from the script](film-editing.md#shots-from-the-script)); `frame_start` and `frame_end` of
+`desk.camera_move` say when it moves in any project, and the camera holds outside of them.
 
 ### Continuity checks
 

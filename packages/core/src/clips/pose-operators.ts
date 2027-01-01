@@ -5,6 +5,8 @@ import type { Vec3 } from '../math/types';
 import { fcurveKey } from '../doc/scene-doc';
 import { heldFrame } from '../eval/frame-state';
 import { insertKeyframe } from '../anim/fcurve';
+import { GAIT_WORDS, styleAmountParam, styleParam } from '../desk/characters/habit';
+import type { Manner } from './act/walks';
 import { driveStretches } from '../anim/drive';
 import { resampleTake, takeKeys, unwrapAngles } from '../anim/record';
 import { poseBonePath } from '../armature/edit';
@@ -18,6 +20,8 @@ import { keyPoseBefore, pasteKeys, warnHidden } from './key-operators';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
 import { actionSource, playingStrips } from './strips';
 import { readChannel } from '../anim/properties';
+import { ACTOR_GAITS } from '../desk/characters/types';
+import { gaitNamed } from './mocap/gait';
 import { actorPosition, isActor, moveAlongPath } from '../desk/characters';
 
 /*
@@ -165,9 +169,11 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
           .max(MAX_TAKE_FRAMES)
           .describe('Places [x, y] in metres, one a frame; the first is where the actor stands'),
         gait: z
-          .enum(['auto', 'walk', 'run', 'trot', 'gallop'])
+          .union([z.enum(ACTOR_GAITS), z.string().min(1).max(200)])
           .default('auto')
-          .describe('auto: by its speed'),
+          .describe(GAIT_WORDS),
+        style: styleParam('How somebody walks or runs, over the habit they have (people only)').optional(),
+        style_amount: styleAmountParam.optional(),
       }),
       execute(ctx, p) {
         const o = findObject(ctx, p.actor);
@@ -176,7 +182,7 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
             `'${o.name}' cannot walk by itself: anim.drive is for characters; anim.record moves other objects`,
             'INVALID_PARAMS',
           );
-        const r = driveActor(ctx.doc, o.id, Math.round(p.from), p.path, p.gait);
+        const r = driveActor(ctx.doc, o.id, Math.round(p.from), p.path, p);
         const w = new Warnings(ctx);
         if (tracksOf(ctx.doc.getObject(o.id)!).length) warnHidden(ctx, w, o.id);
         return { actor: o.id, moves: r.moves, frame_end: r.end, length_m: round3(r.length), ...w.result };
@@ -291,7 +297,7 @@ function driveActor(
   actor: string,
   from: number,
   path: readonly (readonly [number, number])[],
-  gait: string,
+  how: { gait: string } & Manner,
 ): { moves: number; end: number; length: number } {
   const stretches = driveStretches(path, doc.getScene().fps);
   if (!stretches.length)
@@ -299,13 +305,15 @@ function driveActor(
       'The path goes nowhere: it takes at least a third of a second of walking',
       'INVALID_PARAMS',
     );
+  const { style, style_amount } = how;
+  const steps = gaitNamed(doc, actor, how.gait);
   let end = -Infinity;
   let length = 0;
   for (const s of stretches) {
     const start = Math.max(Math.round(from + s.start), end);
     const [, , z] = actorPosition(doc, actor, start);
     const points = s.points.map(([x, y]): Vec3 => [x, y, z]);
-    const o = { frame_start: start, gait };
+    const o = { frame_start: start, ...steps, style, style_amount };
     let r: { frame_end: number; length_m: number };
     try {
       r = moveAlongPath(doc, actor, points, {
