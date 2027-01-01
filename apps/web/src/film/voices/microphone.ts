@@ -70,14 +70,20 @@ export interface Microphone {
   now(): number;
   /** Keeps what it hears from now on. */
   start(): void;
-  /** What it heard since `start`, and when that began. */
-  stop(): { sound: PcmSound; began: number };
-  /** The samples kept so far, for who listens for silence: called with every piece. */
+  /**
+   * What it heard since `start` until now, and when that began. It waits for the last samples: a page that
+   * was busy has not taken in yet what was said meanwhile.
+   */
+  stop(): Promise<{ sound: PcmSound; began: number }>;
+  /** Every piece it hears, for who listens for silence. */
   onPiece: ((piece: Float32Array, at: number) => void) | null;
   close(): void;
 }
 
-/** Passes on what comes in, in pieces of 1024 samples with the time of their first one. */
+/**
+ * Passes on what comes in, in pieces of 1024 samples with the time of their first one. Asked for the end, it
+ * passes on the piece it has begun and then says so.
+ */
 const CAPTURE = `
 registerProcessor('capture', class extends AudioWorkletProcessor {
   constructor() {
@@ -85,6 +91,11 @@ registerProcessor('capture', class extends AudioWorkletProcessor {
     this.piece = new Float32Array(1024);
     this.n = 0;
     this.at = 0;
+    this.port.onmessage = ({ data }) => {
+      if (this.n) this.port.postMessage({ piece: this.piece.slice(0, this.n), at: this.at });
+      this.n = 0;
+      this.port.postMessage({ end: data });
+    };
   }
   process([input]) {
     const x = input[0];
@@ -101,6 +112,9 @@ registerProcessor('capture', class extends AudioWorkletProcessor {
     return true;
   }
 });`;
+
+/** Longest wait for the last samples (ms): a microphone that is gone may not answer. */
+const LAST_MS = 2000;
 
 /** Falls by this much a piece (21 ms): 26 dB a second. */
 const FALL = 10 ** (-0.55 / 20);
@@ -165,8 +179,9 @@ function opened(
   track: MediaStreamTrack,
   drop: () => void,
 ): Microphone {
-  let pieces: Float32Array[] | null = null;
-  let began = 0;
+  let kept: { pieces: Float32Array[]; began: number } | null = null;
+  const ends = new Map<number, () => void>();
+  let asked = 0;
   let top = 0;
   let shown = 0;
   const mic: Microphone = {
@@ -176,31 +191,42 @@ function opened(
     onPiece: null,
     now: () => ctx.currentTime,
     start() {
-      pieces = [];
-      began = ctx.currentTime;
+      kept = { pieces: [], began: ctx.currentTime };
     },
-    stop() {
-      const got = pieces ?? [];
-      pieces = null;
-      const x = new Float32Array(got.reduce((n, p) => n + p.length, 0));
+    async stop() {
+      const mine = kept ?? { pieces: [], began: ctx.currentTime };
+      const id = ++asked;
+      await new Promise<void>((done) => {
+        const late = setTimeout(done, LAST_MS);
+        ends.set(id, () => {
+          clearTimeout(late);
+          done();
+        });
+        node.port.postMessage(id);
+      });
+      ends.delete(id);
+      if (kept === mine) kept = null;
+      const x = new Float32Array(mine.pieces.reduce((n, p) => n + p.length, 0));
       let at = 0;
-      for (const p of got) {
+      for (const p of mine.pieces) {
         x.set(p, at);
         at += p.length;
       }
-      return { sound: { rate: ctx.sampleRate, channels: [x] }, began };
+      return { sound: { rate: ctx.sampleRate, channels: [x] }, began: mine.began };
     },
     close() {
       track.onended = null;
       node.port.onmessage = null;
+      for (const done of ends.values()) done();
       drop();
       void ctx.close().catch(() => undefined);
     },
   };
-  node.port.onmessage = ({ data }: MessageEvent<{ piece: Float32Array; at: number }>) => {
-    if (pieces) {
-      if (!pieces.length) began = data.at;
-      pieces.push(data.piece);
+  node.port.onmessage = ({ data }: MessageEvent<{ piece: Float32Array; at: number } | { end: number }>) => {
+    if ('end' in data) return ends.get(data.end)?.();
+    if (kept) {
+      if (!kept.pieces.length) kept.began = data.at;
+      kept.pieces.push(data.piece);
     }
     let most = 0;
     for (const v of data.piece) most = Math.max(most, Math.abs(v));

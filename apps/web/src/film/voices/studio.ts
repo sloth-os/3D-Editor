@@ -86,6 +86,8 @@ export class Hearing {
   private pieces = 0;
   private loud = 0;
   private last = -Infinity;
+  /** Until when it has listened: later than that a busy page knows nothing yet. */
+  private until = -Infinity;
   /** Whether somebody has spoken since `from`. */
   spoke = false;
 
@@ -96,6 +98,7 @@ export class Hearing {
   }
 
   hear(piece: Float32Array, at: number): void {
+    this.until = at;
     let e = 0;
     for (const v of piece) e += v * v;
     const level = Math.sqrt(e / piece.length);
@@ -112,8 +115,8 @@ export class Hearing {
   }
 
   /** Seconds since the last word; 0 while nobody has spoken yet. */
-  quiet(now: number): number {
-    return this.spoke ? now - this.last : 0;
+  quiet(): number {
+    return this.spoke ? this.until - this.last : 0;
   }
 }
 
@@ -153,6 +156,8 @@ export class Studio {
     restore: () => void;
   } | null = null;
   private turn = 0;
+  /** The recording whose last samples are awaited. */
+  private ending: object | null = null;
 
   constructor(
     readonly s: ProjectSession,
@@ -280,7 +285,7 @@ export class Studio {
         if (!lost) return;
         queueMicrotask(() => {
           stop();
-          this.unplugged();
+          void this.unplugged();
         });
       });
       this.mic.value = mic;
@@ -305,10 +310,13 @@ export class Studio {
     if (this.state.peek() === 'OPENING') this.state.value = 'IDLE';
   }
 
-  private unplugged(): void {
+  private async unplugged(): Promise<void> {
+    const mic = this.mic.peek();
     const recording = this.state.peek() === 'RECORDING';
-    if (recording) this.stop('The microphone was disconnected while it recorded: this is what it had heard.');
+    if (recording)
+      await this.stop('The microphone was disconnected while it recorded: this is what it had heard.');
     else this.cancel();
+    if (this.mic.peek() !== mic) return;
     this.closeMic();
     if (!this.review.peek())
       this.trouble.value = 'The microphone was disconnected. Plug it in and press Record again.';
@@ -381,27 +389,29 @@ export class Studio {
       if (left <= 0 && this.state.peek() === 'COUNT') this.state.value = 'RECORDING';
       if (this.state.peek() !== 'RECORDING') return;
       const { stop } = this.settings.peek();
-      if (stop && take.hearing.quiet(now) > QUIET_S) this.stop();
-      else if (-left > LONGEST_S) this.stop(`A recording has at most ${LONGEST_S} seconds: it was stopped.`);
+      if (stop && take.hearing.quiet() > QUIET_S) void this.stop();
+      else if (-left > LONGEST_S)
+        void this.stop(`A recording has at most ${LONGEST_S} seconds: it was stopped.`);
       else if (stop && !take.hearing.spoke && -left > Math.max(8, 2 * lineSeconds(line, fps) + 5))
-        this.stop();
+        void this.stop();
     };
     this.timer = setInterval(tick, 40);
     tick();
   }
 
-  private end(): { sound: PcmSound; began: number } | null {
+  private end(): Promise<{ sound: PcmSound; began: number }> | null {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     const got = this.take ? (this.mic.peek()?.stop() ?? null) : null;
     this.take?.restore();
+    this.take = null;
     return got;
   }
 
   /** Stops without a take. */
   cancel(why: string | null = null): void {
-    this.end();
-    this.take = null;
+    void this.end();
+    this.ending = null;
     if (this.state.peek() === 'OPENING') this.turn++;
     this.state.value = 'IDLE';
     this.show();
@@ -409,12 +419,16 @@ export class Studio {
   }
 
   /** Ends the recording and makes a take of it; `why`: it was not the person who ended it. */
-  stop(why: string | null = null): void {
+  async stop(why: string | null = null): Promise<void> {
+    if (this.ending) return;
     const { take } = this;
     if (this.state.peek() === 'COUNT' || !take) return this.cancel(why);
     if (this.state.peek() !== 'RECORDING') return;
-    const got = this.end();
-    this.take = null;
+    this.ending = take;
+    const got = await this.end();
+    // (thrown away meanwhile)
+    if (this.ending !== take) return;
+    this.ending = null;
     if (!got) return this.cancel(why);
     const { sound, began } = got;
     const begins = (take.begins ?? began) - began;
@@ -567,7 +581,7 @@ export class Studio {
   hidden(): void {
     if (this.state.peek() === 'COUNT') this.cancel('The page was hidden, so nothing was recorded.');
     else if (this.state.peek() === 'RECORDING')
-      this.stop('The page was hidden while it recorded: this is what was heard until then.');
+      void this.stop('The page was hidden while it recorded: this is what was heard until then.');
   }
 
   /** The page is left: nothing records on, and the microphone's light goes out. */

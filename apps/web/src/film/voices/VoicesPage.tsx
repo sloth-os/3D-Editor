@@ -71,7 +71,7 @@ export function VoicesPage({ s }: PanelProps) {
       if (studio.busy) {
         used();
         if (key === 'Escape') studio.cancel();
-        else if (key === ' ' || key === 'Enter' || key.toLowerCase() === 'r') studio.stop();
+        else if (key === ' ' || key === 'Enter' || key.toLowerCase() === 'r') void studio.stop();
         return;
       }
       if (el?.closest('input, select, textarea, button, [role=slider], [contenteditable]') && key !== 'r')
@@ -454,7 +454,7 @@ function Controls({ s, studio, line }: { s: PanelProps['s']; studio: Studio; lin
             live ? 'Stops the recording (Space); Escape throws it away' : 'Counts three, then records (R)'
           }
           data-testid="voices-record"
-          onClick={() => (live ? studio.stop() : void studio.record())}
+          onClick={() => void (live ? studio.stop() : studio.record())}
         >
           <i />{' '}
           {state === 'OPENING'

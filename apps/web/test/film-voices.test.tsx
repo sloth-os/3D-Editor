@@ -66,7 +66,8 @@ function fakeMic(): Microphone {
     onPiece: null,
     now: () => now,
     start: () => void (began = now),
-    stop: () => ({ sound: voice, began }),
+    // what was said last arrives after it was asked for
+    stop: () => Promise.resolve({ sound: voice, began }),
     close: () => {
       if (open) open.closed = true;
     },
@@ -138,12 +139,17 @@ describe('the microphone', () => {
     feed(0, 1, 0.002);
     feed(1, 1.03, 0.3);
     feed(1.03, 2, 0.002);
-    expect(h.quiet(4)).toBe(0);
+    expect(h.quiet()).toBe(0);
     feed(2, 3, 0.05);
     feed(3, 4, 0.002);
-    expect(h.quiet(4)).toBeCloseTo(1, 1);
+    expect(h.quiet()).toBeCloseTo(1, 1);
+    // a page that was busy has not heard the last words yet: it does not take them for silence
+    feed(4, 4.2, 0.05);
+    expect(h.quiet()).toBe(0);
   });
 });
+
+const reviewed = (studio: Studio) => vi.waitFor(() => expect(studio.state.value).toBe('REVIEW'));
 
 describe('the studio', () => {
   it('counts three, records, stops by itself after the words, and keeps nothing by itself', async () => {
@@ -159,7 +165,7 @@ describe('the studio', () => {
     pass(1);
     expect(studio.state.value).toBe('RECORDING');
     pass(1);
-    expect(studio.state.value).toBe('REVIEW');
+    await reviewed(studio);
     expect(doc.listSounds()).toHaveLength(0);
     const r = studio.review.value!;
     // 4 s of room, of which 3 were counted: the voice came a second after its turn
@@ -179,12 +185,12 @@ describe('the studio', () => {
     const studio = new Studio(s, host);
     await studio.record();
     pass(1);
-    studio.stop();
+    await studio.stop();
     expect(studio.state.value).toBe('IDLE');
     voice = { rate: SOUND_RATE, channels: [new Float32Array(5 * SOUND_RATE)] };
     await studio.record();
     pass(4);
-    studio.stop();
+    await studio.stop();
     expect(studio.state.value).toBe('IDLE');
     expect(studio.review.value).toBeNull();
     expect(studio.trouble.value).toMatch(/nobody|no voice|nothing|silen/i);
@@ -195,14 +201,14 @@ describe('the studio', () => {
     await studio.record();
     pass(4.5, 0.2);
     open!.mic.lost.value = true;
-    await Promise.resolve();
-    expect(studio.state.value).toBe('REVIEW');
+    await reviewed(studio);
     expect(studio.review.value!.notes[0]).toMatch(/disconnected/);
-    expect(open!.closed).toBe(true);
+    await vi.waitFor(() => expect(open!.closed).toBe(true));
     studio.discard();
     await studio.record();
     pass(4.5, 0.2);
     studio.hidden();
+    await reviewed(studio);
     expect(studio.review.value!.notes[0]).toMatch(/hidden/);
     studio.discard();
     expect(studio.review.value).toBeNull();
@@ -213,6 +219,17 @@ describe('the studio', () => {
     studio.hidden();
     expect(studio.state.value).toBe('IDLE');
     expect(studio.trouble.value).toMatch(/nothing was recorded/);
+  });
+
+  it('takes nothing when a recording is thrown away while its last samples come in', async () => {
+    const studio = new Studio(s, host);
+    await studio.record();
+    pass(4.5, 0.2);
+    const stopped = studio.stop();
+    studio.cancel();
+    await stopped;
+    expect(studio.state.value).toBe('IDLE');
+    expect(studio.review.value).toBeNull();
   });
 
   it('says why the microphone does not open, and records when it does the next time', async () => {
@@ -272,7 +289,7 @@ describe('the page', () => {
     expect(screen.getByTestId('voices-count-in').textContent).toBe('3');
     pass(4, 0.2);
     fireEvent.keyDown(document.body, { key: ' ' });
-    expect(screen.getByTestId('voices-review')).toBeTruthy();
+    await screen.findByTestId('voices-review');
     fireEvent.keyDown(screen.getByTestId('voices-review'), { key: 'Enter' });
     expect(screen.getByTestId('voices-take-1').getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByTestId('voices-line').map((l) => l.dataset.voice)).toEqual([
