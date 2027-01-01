@@ -176,6 +176,7 @@ registerPanel({
   slot: 'main',
   workspaces: ['Story'],
   before: 'viewport',
+  viewport: true,
   load: () => import('../film/voices/VoicesPage').then((m) => m.VoicesPage),
 });
 

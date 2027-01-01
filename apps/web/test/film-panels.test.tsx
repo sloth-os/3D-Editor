@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/preact';
+import { act, cleanup, render } from '@testing-library/preact';
 import { session as sessionSignal, workspace } from '../src/app/store';
 import { registry } from '../src/editor/editor';
 import { registerUiOperators } from '../src/editor/ui-operators';
@@ -84,5 +84,19 @@ describe('the workspaces with the panels of the film', () => {
     const open = below.filter((b) => b.className.split(' ').includes('open'));
     expect(open.map((b) => b.textContent)).toEqual([said.below.opens]);
     if (said.below.tabs) expect(below.map((b) => b.textContent).sort()).toEqual([...said.below.tabs].sort());
+  });
+
+  it('lets the viewport rest under a page that covers it, but not under the one that shows its picture', () => {
+    const s = filmSession();
+    sessionSignal.value = s;
+    workspace.value = 'Story';
+    const ui = render(<App />);
+    expect(s.view.behind.value).toBe(true);
+    act(() => ui.getByTestId('main-tab-voices').click());
+    expect(s.view.behind.value).toBe(false);
+    act(() => ui.getByTestId('main-tab-boards').click());
+    expect(s.view.behind.value).toBe(true);
+    act(() => ui.getByTestId('main-tab-viewport').click());
+    expect(s.view.behind.value).toBe(false);
   });
 });

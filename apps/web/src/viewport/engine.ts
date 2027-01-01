@@ -714,6 +714,9 @@ export class ViewportEngine {
         else this.requestRender();
       }),
       effect(() => {
+        if (!v.behind.value) this.requestRender();
+      }),
+      effect(() => {
         void triedLook(v).value;
         if (this.lookShot !== null) this.requestRender();
       }),
@@ -833,7 +836,8 @@ export class ViewportEngine {
         this.session.state.frame = f;
       }
     } else this.lastFrameTime = 0;
-    if (this.covered) return;
+    // (the project's thumbnail is the viewport's picture)
+    if (this.covered || (v.behind.peek() && !this.thumbWanted)) return;
     // an animated view change draws a frame on every animation frame until it ends (framePose)
     if (this.animating) this.dirty = true;
     if (!this.frameDone()) return;

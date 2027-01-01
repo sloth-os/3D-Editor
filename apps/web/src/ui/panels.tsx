@@ -37,6 +37,8 @@ export interface PanelDef {
   before?: string;
   /** Its workspaces open on it, or those named do. */
   opens?: boolean | readonly Workspace[];
+  /** Of a main one: it shows what the viewport draws, which goes on under it (else it rests meanwhile). */
+  viewport?: true;
   /** The least height of the bottom area while it shows, in pixels. */
   minHeight?: number;
   load: () => Promise<ComponentType<PanelProps>>;

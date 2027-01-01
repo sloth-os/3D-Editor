@@ -359,6 +359,23 @@ describe('viewport render entry points', () => {
     expect(() => e.renderPixels({ cameraId: 'Nope' })).toThrow("Camera 'Nope' not found");
   });
 
+  it('draws nothing of its own while a page stands in its place, and the scene as it is afterwards', () => {
+    const s = session();
+    const { e, gl } = engine(s);
+    const turn = (now: number) => (e as unknown as { loop(now: number): void }).loop(now);
+    s.view.behind.value = true;
+    e.requestRender();
+    turn(16);
+    expect(gl.renders).toHaveLength(0);
+    // a picture that is asked for is made all the same
+    e.renderPixels({ frame: 1 });
+    expect(scenePasses(e, gl).length).toBeGreaterThan(0);
+    const before = gl.renders.length;
+    s.view.behind.value = false;
+    turn(32);
+    expect(gl.renders.length).toBeGreaterThan(before);
+  });
+
   it('applies the camera lens shift like the path tracer and the server renderers', () => {
     // regression: rasterized renders ignored shift_x / shift_y
     const s = session();

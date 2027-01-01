@@ -524,6 +524,10 @@ function MainArea({ s, ws }: { s: ProjectSession; ws: Workspace }) {
   const panels = panelsOf(ws, 'main');
   const id = mainShown(ws);
   const def = panels.find((p) => p.id === id);
+  const behind = !!def && !def.viewport;
+  useEffect(() => {
+    s.view.behind.value = behind;
+  }, [s, behind]);
   return (
     <div class="column main-area">
       {panels.length > 0 && (
