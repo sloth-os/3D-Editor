@@ -66,6 +66,39 @@ const build: Estimator = (ctx, p) => {
   };
 };
 
+/** Heap a model takes while it is read, laid straight and written (measured: 1,150 to 1,920 a vertex), and its shapes. */
+const MODEL_PER_VERTEX = 3_000;
+const MODEL_PER_SHAPED_VERTEX = 120;
+/** What the shapes of a face add: fifty at the most, on a mesh that may have had one (bytes a vertex). */
+const MODEL_SHAPES = 50 * 12;
+
+const model: Estimator = (ctx, p) => {
+  const { doc } = ctx;
+  const found = typeof p.model === 'string' ? doc.resolveObject(p.model) : null;
+  const ref = found?.modifiers.find((m) => m.type === 'ARMATURE')?.params.object;
+  const arm = found?.type === 'ARMATURE' || typeof ref !== 'string' ? found?.id : ref;
+  let [vertices, faces, shaped, more] = [0, 0, 0, 0];
+  for (const o of doc.listObjects()) {
+    if (o.type !== 'MESH' || !o.data) continue;
+    if (o.parent !== arm && !o.modifiers.some((m) => m.type === 'ARMATURE' && m.params.object === arm))
+      continue;
+    const n = doc.meshCounts(o.data);
+    if (!n) continue;
+    const shapes = doc.getShapeKeys(o.data).length;
+    vertices += n.vertices;
+    faces += n.faces;
+    shaped += n.vertices * shapes;
+    if (shapes) more += n.vertices * MODEL_SHAPES;
+  }
+  return {
+    bytes: OPERATOR_FIXED_BYTES + vertices * MODEL_PER_VERTEX + shaped * MODEL_PER_SHAPED_VERTEX + 4 * more,
+    faces,
+    addedStoredBytes: more,
+    addedSaveBytes: more,
+    lower: '',
+  };
+};
+
 /** Heap a keyframe takes in the document and while curves are made anew, and in a saved file (bytes). */
 const KEY_STORED = 150;
 const KEY_WORK = 500;
@@ -108,6 +141,7 @@ export const CHARACTER_COSTS: OperatorCosts = {
     'character.random': build,
     'character.dress': build,
     'character.update': build,
+    'character.from_model': model,
     'character.idle': idle,
     'character.lipsync': lipsync,
   },

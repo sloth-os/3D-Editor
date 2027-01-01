@@ -108,7 +108,7 @@ export function importFile(
   opts: ImportOptions = {},
 ): ImportResult {
   // a file name passed as base name ("models/chair.glb") names objects "chair"
-  if (opts.name && /\.(gltf|glb|fbx|obj|stl|ply)$/i.test(opts.name.trim()))
+  if (opts.name && /\.(gltf|glb|vrm|fbx|obj|stl|ply)$/i.test(opts.name.trim()))
     opts = { ...opts, name: baseName(opts.name.trim()) || undefined };
   switch (format) {
     case 'gltf':
@@ -127,9 +127,10 @@ export function importFile(
   }
 }
 
-/** Detects a supported format from a file name (by extension). */
+/** Detects a supported format from a file name (by extension); a VRM figure is a glTF binary. */
 export function detectFormat(filename: string): ImportFormat | null {
   const ext = filename.toLowerCase().split('.').pop();
+  if (ext === 'vrm') return 'glb';
   return ext === 'gltf' || ext === 'glb' || ext === 'fbx' || ext === 'obj' || ext === 'stl' || ext === 'ply'
     ? ext
     : null;

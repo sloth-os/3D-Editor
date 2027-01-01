@@ -6,6 +6,8 @@ import {
   createOperatorRegistry,
   encodeOpenEXR,
   encodeRadiance,
+  exportScene,
+  modelFigures,
   writeWav,
 } from '@3d-editor/core';
 import { session, toasts } from '../src/app/store';
@@ -20,6 +22,7 @@ import { closeOperator, operatorWindow } from '../src/ui/operators/state';
 import { encodePNG } from '../../../packages/core/src/render/png';
 import { tinyFont } from '../../../packages/core/test/font-helpers';
 import { PLAIN_NAMES, fbxCrate, fbxFigure } from '../../../packages/core/test/fbx-fixture';
+import { foreignFigure } from '../../../packages/core/test/model-fixture';
 import { filmSession } from './film-session';
 
 /* Files brought in by hand (io/media.ts) and the panel that shows what a project carries. */
@@ -234,6 +237,22 @@ Frame Time: 0.05
     await importFiles([file('dancer.fbx', figure)]);
     expect(s.doc.listObjects()).toHaveLength(objects + 2);
   });
+
+  it('keeps the skeleton of a figure where films are made, and says who makes an actor of it', async () => {
+    const { doc } = foreignFigure({ preset: 'pip', units: 1, shapes: {} }).there;
+    const ana = file('Ana.vrm', new Uint8Array(exportScene(doc, 'glb').data));
+    // the desk of a host: it stands as it was stored
+    await importFiles([ana]);
+    expect(s.doc.listObjects().length).toBeGreaterThan(0);
+    expect(modelFigures(s.doc)).toHaveLength(0);
+    expect(said().at(-1)).toBe('info: Imported Ana.vrm');
+    mediaImport.load = () => import('../src/io/media');
+    await importFiles([ana]);
+    const [figure] = modelFigures(s.doc);
+    expect(figure.lacks).toEqual([]);
+    expect(said().at(-1)).toBe(`info: Imported Ana.vrm: the Creator makes an actor of '${figure.name}'`);
+    expect(s.undo.undoStack).toHaveLength(2);
+  }, 60_000);
 
   it('goes the way of models where the page has it, and is refused where it has not (the desk)', async () => {
     await importFiles([file('wall.png', png())]);

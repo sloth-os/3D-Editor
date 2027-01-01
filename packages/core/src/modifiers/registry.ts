@@ -40,6 +40,8 @@ export interface ModifierContext {
   getObjectType?(id: string): string | null;
   /** Vertex groups of the owner's mesh; only meaningful while the vertex count is unchanged. */
   vertexGroups?: readonly VertexGroupData[];
+  /** How the mesh was bound to an armature (ModifierData.bind). `evaluateModifierStack` sets it. */
+  bind?: ModifierData['bind'];
   /**
    * The mesh of the stack before anything posed it (Smooth Corrective); null when the vertices are no longer
    * the same. `evaluateModifierStack` sets it.
@@ -348,6 +350,7 @@ export function evaluateModifierStack(
       const next = def.apply(cur, parsed.data, {
         ...ctx,
         restMesh: rest,
+        bind: mod.bind,
         ...(def.history ? { history: historyOf?.(index) } : {}),
       });
       if (POSING.has(mod.type)) posed = true;

@@ -94,7 +94,7 @@ export const MODEL_LEG_OUT = 6 * DEG;
 const fan = (deg: number, palm = 0): Vec3 => normalize3([Math.cos(deg * DEG), Math.sin(deg * DEG), palm]);
 const PALMWARD: Vec3 = [0, 0, 1];
 
-const FIVE: readonly FingerPlan[] = [
+export const FIVE: readonly FingerPlan[] = [
   {
     finger: 'thumb',
     base: [0.12, 0.105, 0.045],

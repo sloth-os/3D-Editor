@@ -4,7 +4,9 @@ import {
   exportScene,
   fbxIsMotion,
   fbxPictures,
+  modelFigures,
   type ExportFormat,
+  type SceneDoc,
 } from '@3d-editor/core';
 import { openDialog, session, toast } from '../app/store';
 import { isProjectFileName, libraryModule } from '../library/hook';
@@ -19,7 +21,7 @@ export async function importFromFilePicker(): Promise<void> {
   const input = document.createElement('input');
   input.type = 'file';
   input.multiple = true;
-  input.accept = ['.glb,.gltf,.fbx,.obj,.stl,.ply', ...mediaImport.accept.map((x) => `.${x}`)].join(',');
+  input.accept = ['.glb,.gltf,.vrm,.fbx,.obj,.stl,.ply', ...mediaImport.accept.map((x) => `.${x}`)].join(',');
   input.onchange = () => {
     void importFiles([...(input.files ?? [])]);
   };
@@ -42,7 +44,7 @@ const IMPORT_OPS: Record<string, string> = {
  * Nothing writes the document past the operator. A file the page refuses is not even read. Models are
  * read here; pictures, sounds and the other kinds a film takes in io/media.ts, where the page has it.
  * An FBX file takes the pictures it names from the files that came with it; one that holds a skeleton's
- * motion and no mesh becomes a clip.
+ * motion and no mesh becomes a clip. Where films are made, the figures of a glTF file keep their skeletons.
  */
 export async function importFiles(files: File[], target?: MediaTarget): Promise<void> {
   // a project file is no part of the open project: the library asks what to do with it
@@ -102,6 +104,7 @@ export async function importFiles(files: File[], target?: MediaTarget): Promise<
           data_base64: base64Encode(bytes),
           name,
           ...(Object.keys(beside).length ? { files: beside } : {}),
+          ...(mediaImport.load && IMPORT_OPS[fmt] === 'import_scene.gltf' ? { rigs: true } : {}),
         },
         'ui',
       );
@@ -109,7 +112,8 @@ export async function importFiles(files: File[], target?: MediaTarget): Promise<
         span.setError(res?.error ?? 'no project open');
         continue;
       }
-      toast(`Imported ${file.name}`);
+      const figure = mediaImport.load && broughtFigure(session.value.doc, res.result);
+      toast(`Imported ${file.name}${figure ? `: the Creator makes an actor of '${figure}'` : ''}`);
       span.setOk();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -119,6 +123,13 @@ export async function importFiles(files: File[], target?: MediaTarget): Promise<
       span.end();
     }
   }
+}
+
+/** The name of a figure with a person's bones among what an import has brought. */
+function broughtFigure(doc: SceneDoc, result: unknown): string | null {
+  const objects = new Set((result as { objects?: string[] }).objects);
+  // most of what a person needs is known by its name: else it may be a crane as well
+  return modelFigures(doc).find((f) => objects.has(f.id) && f.lacks.length < 7)?.name ?? null;
 }
 
 export function downloadBytes(bytes: Uint8Array, filename: string, mime: string): void {

@@ -32,6 +32,7 @@ import {
   groupsOfSkin,
   poseOfJoint,
   rigsOfSkins,
+  skeletonName,
   type GltfRig,
   type SkinnedVertices,
 } from './gltf-skins';
@@ -934,7 +935,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         new Set(channels.filter((c) => c.path !== 'weights').map((c) => c.node)),
         (accessor) => readAccessor(accessor).values,
         warn,
-      )
+      ).map((r, _i, all) => ({ ...r, name: skeletonName(r.name, opts.name, all.length === 1) }))
     : [];
   /** The armature a node is a bone of. */
   const rigOf = new Map(rigs.flatMap((r) => [...r.of.keys()].map((n) => [n, r] as const)));

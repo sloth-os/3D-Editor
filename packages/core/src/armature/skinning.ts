@@ -5,10 +5,11 @@ import type { ArmaturePose, PoseBoneMatrix } from './types';
 
 /*
  * Mesh skinning by an armature pose (Blender's Armature modifier). Positions are deformed in
- * armature space by the bones' deform matrices (posed · rest⁻¹), blended with normalised
- * per-vertex weights: linearly (LBS), or as dual quaternions (DQS, "Preserve Volume"), where
- * the rotation/translation part of each bone is blended as a dual quaternion and any pose scale
- * is blended separately and applied first, about the bone head in rest space.
+ * armature space by the bones' deform matrices (posed · rest⁻¹, or posed · bindRest⁻¹ where the
+ * mesh was bound in another pose), blended with normalised per-vertex weights: linearly (LBS), or
+ * as dual quaternions (DQS, "Preserve Volume"), where the rotation/translation part of each bone is
+ * blended as a dual quaternion and any pose scale is blended separately and applied first, about
+ * the bone head in rest space.
  */
 
 /** Sparse per-vertex weights (CSR): vertex v uses entries offsets[v] .. offsets[v+1]-1. */
@@ -91,17 +92,14 @@ export function envelopeFactor(
   return 1 - (a * a) / (distance * distance);
 }
 
-/** Envelope weight of a posed bone at a rest-space point (falloff × envelope weight). */
+/** Envelope weight of a posed bone at a point of the stored mesh (falloff × envelope weight). */
 export function boneEnvelopeWeight(b: PoseBoneMatrix, p: Readonly<Vec3>): number {
   const e = b.envelope ?? { distance: 0.25, weight: 1, headRadius: 0.1, tailRadius: 0.05 };
-  const head = b.restHead ?? ([b.rest[12], b.rest[13], b.rest[14]] as Vec3);
+  const r = b.bindRest ?? b.rest;
+  const head = (!b.bindRest && b.restHead) || ([r[12], r[13], r[14]] as Vec3);
   const tail =
-    b.restTail ??
-    ([
-      b.rest[12] + b.rest[4] * b.length,
-      b.rest[13] + b.rest[5] * b.length,
-      b.rest[14] + b.rest[6] * b.length,
-    ] as Vec3);
+    (!b.bindRest && b.restTail) ||
+    ([r[12] + r[4] * b.length, r[13] + r[5] * b.length, r[14] + r[6] * b.length] as Vec3);
   const f = envelopeFactor(p, head, tail, e.headRadius, e.tailRadius, e.distance);
   return f > 0 ? f * e.weight : 0;
 }
@@ -129,7 +127,8 @@ function mulQuat(a: Readonly<Quat>, b: Readonly<Quat>): Quat {
 }
 
 function prepareBone(b: PoseBoneMatrix, dqs: boolean): DeformBone {
-  const restInv = invertRigid(b.rest);
+  const rest = b.bindRest ?? b.rest;
+  const restInv = invertRigid(rest);
   const deform = multiply4(b.matrix, restInv);
   if (!dqs) return { deform, q: [0, 0, 0, 1], qd: [0, 0, 0, 0], scale: null };
   // posed = T·R·S (S in bone space); rigid G = (T·R)·rest⁻¹; scale K = rest·S·rest⁻¹
@@ -142,7 +141,7 @@ function prepareBone(b: PoseBoneMatrix, dqs: boolean): DeformBone {
   let scale: Mat4 | null = null;
   for (let i = 0; i < 16; i++) {
     if (Math.abs(s[i] - IDENTITY[i]) > 1e-7) {
-      scale = multiply4(multiply4(b.rest, s), restInv);
+      scale = multiply4(multiply4(rest, s), restInv);
       break;
     }
   }
@@ -272,6 +271,30 @@ export function deformBones(pose: ArmaturePose): PoseBoneMatrix[] {
     if (b && b.deform !== false) out.push(b);
   }
   return out;
+}
+
+/**
+ * The bones as a mesh was bound to them (ModifierData.bind): with `bindRest` where that was not their
+ * rest. A bone that is not listed goes with the nearest one above it that is.
+ */
+export function boundBones(
+  pose: ArmaturePose,
+  bones: PoseBoneMatrix[],
+  bind: Readonly<Record<string, Mat4>> | undefined,
+): PoseBoneMatrix[] {
+  if (!bind) return bones;
+  const of = (b: PoseBoneMatrix): Mat4 | null => {
+    let at: PoseBoneMatrix | undefined = b;
+    for (let i = 0; at && i <= pose.order.length; i++) {
+      if (Object.hasOwn(bind, at.name)) return bind[at.name];
+      at = at.parent === null ? undefined : pose.bones.get(at.parent);
+    }
+    return null;
+  };
+  return bones.map((b) => {
+    const m = of(b);
+    return m ? { ...b, bindRest: multiply4(invertRigid(m), b.rest) } : b;
+  });
 }
 
 /** Matrix mapping a mesh object's local space into its armature's space: armWorld⁻¹ · meshWorld. */

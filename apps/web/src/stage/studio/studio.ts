@@ -1,6 +1,7 @@
 import { DocThread, pageWorker, type Answer, type WorkerLike } from '../../playback/doc-thread';
 import { serveStudio } from './engine';
-import type { StudioPicture, StudioRequest, StudioWish } from './protocol';
+import { figureProject } from './figures';
+import { sceneOf, type StudioPicture, type StudioRequest, type StudioWish } from './protocol';
 
 /*
  * The page's side of the studio (protocol.ts): pictures by wish, each drawn once and kept. What nobody
@@ -30,12 +31,6 @@ const studioWorker = (name: string): WorkerLike<Answer> =>
   typeof Worker === 'function'
     ? new Worker(new URL('./studio.worker.ts', import.meta.url), { type: 'module', name })
     : pageWorker<StudioRequest, Answer>((post) => serveStudio((r) => post(r)));
-
-/** What two wishes must share to be drawn from one scene: a worker keeps the scenes it used last. */
-const sceneOf = (w: StudioWish): string =>
-  w.kind === 'person'
-    ? `person ${JSON.stringify(w.spec)} ${w.rig ? 'lit' : ''}`
-    : `${w.kind} ${JSON.stringify(w.params)}`;
 
 export class Studio {
   private readonly pictures = new Map<string, StudioPicture>();
@@ -119,16 +114,28 @@ export class Studio {
         waiting.find((j) => !taken.has(sceneOf(j.wish))) ??
         waiting[0];
       job.running = mine.busy = true;
-      mine.scene = sceneOf(job.wish);
       const { wish, width, height } = job;
+      const scene = sceneOf(wish);
+      // a worker always has the scene it drew last: a figure need not be sent for each of its pictures
+      const project = mine.scene !== scene && wish.kind === 'person' && 'figure' in wish;
+      mine.scene = scene;
       mine.thread
-        .ask<StudioPicture>({ type: 'studio', wish, width, height })
+        .ask<StudioPicture>({
+          type: 'studio',
+          wish,
+          width,
+          height,
+          ...(project ? { project: figureProject(wish.figure) } : {}),
+        })
         .then(
           (p) => {
             this.keep(job.key, p);
             job.resolve(p);
           },
-          (e: Error) => job.reject(e),
+          (e: Error) => {
+            mine.scene = '';
+            job.reject(e);
+          },
         )
         .finally(() => {
           this.jobs = this.jobs.filter((j) => j !== job);

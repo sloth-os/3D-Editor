@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CHARACTER_FRAME_LIMIT } from './costs';
-import { HUMAN_POSES } from '../desk/characters/types';
+import type { HumanoidKind } from '../desk/characters/mannequin';
+import { HUMAN_POSES, HUMANOID_KINDS } from '../desk/characters/types';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
@@ -11,6 +12,7 @@ import {
   createCharacter,
   dressActor,
   requireCharacter,
+  requireFigure,
   shapeHands,
   updateCharacter,
   type CharacterObjects,
@@ -21,6 +23,9 @@ import { faceEvents } from './face-curves';
 import { registerFaceOperators } from './face-operators';
 import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
+import { characterFromModel, modelFigures } from './model';
+import { faceCan } from './model-face';
+import { readModelRecord } from './model-record';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
@@ -66,17 +71,17 @@ const round = (v: number, digits = 3): number => Math.round(v * 10 ** digits) / 
 
 /** Who a character is, for a caller who does not see it. */
 function facts(doc: SceneDoc, id: string) {
-  const { meta, spec: s } = requireCharacter(doc, id);
-  const d = resolveCharacter(s);
-  const o = doc.getObject(meta.id)!;
+  const { meta, shape } = requireFigure(doc, id);
+  const d = shape.design;
+  const model = readModelRecord(meta.film);
   return {
     character: meta.id,
     name: meta.name,
     kind: d.kind,
     height_m: round(d.height),
-    head_m: round(d.height / d.build.heads),
-    location: o.location.map((x) => round(x)) as Vec3,
-    wears: d.clothes.map((c) => `${c.item} ${c.color}`),
+    head_m: round(shape.skeleton.marks.headH),
+    location: doc.getObject(meta.id)!.location.map((x) => round(x)) as Vec3,
+    ...(model ? { model: model.of } : { wears: d.clothes.map((c) => `${c.item} ${c.color}`) }),
   };
 }
 
@@ -293,7 +298,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       execute(ctx, p) {
         const r = shapeHands(ctx.doc, p.character, p.shape, p);
         for (const w of r.warnings) ctx.report('WARNING', w);
-        const { meta } = requireCharacter(ctx.doc, p.character);
+        const { meta } = requireFigure(ctx.doc, p.character);
         return {
           character: meta.id,
           name: meta.name,
@@ -308,12 +313,94 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
 
   reg.register(
     defineOperator({
+      id: 'character.from_model',
+      label: 'Character from Model',
+      description:
+        'Let a figure modelled and rigged in another program act in the film: an imported armature with its meshes ' +
+        "(import_model with rigs: true, or any FBX) gets the film's skeleton, laid through its own joints, and " +
+        'becomes an actor like every other: it walks, sits, looks, holds, plays clips and the script, smiles and ' +
+        'talks. Its meshes, materials and textures stay. Bones and blend shapes are known by the names of Mixamo, ' +
+        'Ready Player Me, VRM, VRoid, Character Creator, Unreal, Unity, Biped and ARKit; name others with `bones` ' +
+        'and `face`. With `actor` it takes the place of an actor that is blocked already, whose keys and shots ' +
+        'stay. Returns the character, its height, the bones of its own that swing, and what its face can and ' +
+        'cannot do.',
+      category: 'Film',
+      poll: pollObjectMode,
+      redoable: true,
+      schema: z.object({
+        model: z
+          .string()
+          .min(1)
+          .describe('The imported model: its armature, one of its meshes, or the object they hang under'),
+        actor: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'An actor of the scene, mannequin or character, that becomes this model and keeps its keys, walks, ' +
+              'holds and shots (default: a new actor)',
+          ),
+        name: z.string().min(1).max(64).optional().describe("Name of the character (default: the model's)"),
+        kind: z
+          .enum(HUMANOID_KINDS as unknown as [HumanoidKind, ...HumanoidKind[]])
+          .optional()
+          .describe('Whose postures it has (default: by its height)'),
+        height: z
+          .number()
+          .min(0.2)
+          .max(10)
+          .optional()
+          .describe(
+            "Height in metres (default: the model's own, or that of the actor it takes the place of)",
+          ),
+        bones: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe(
+            'Bones whose names say nothing, slot → bone: {"hips": "Root_M", "hand.L": "Wrist_L"}. Slots: hips, ' +
+              'spine, chest, neck, head, and with .L or .R shoulder, upper_arm, forearm, hand, thigh, shin, foot, ' +
+              'toe, and of the fingers thumb.1.L … pinky.3.R',
+          ),
+        face: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe(
+            'The same for blend shapes, control → shape: {"blink.L": "shape_07", "jawOpen": "shape_12"}. ' +
+              "character.describe lists the controls; ARKit's names do as well ('eyeLookUpLeft')",
+          ),
+        location: vec3
+          .optional()
+          .describe('Where the feet stand, in metres (default: where the model stands)'),
+        facing_deg: z
+          .number()
+          .min(-3600)
+          .max(3600)
+          .optional()
+          .describe(
+            'Heading in degrees about +Z: 0 faces the front (−Y), 90 faces +X (default: as the model stands)',
+          ),
+        pose: z.enum(HUMAN_POSES).default('stand').describe('Pose to start in'),
+      }),
+      execute(ctx, p) {
+        const r = characterFromModel(ctx.doc, { ...p, location: p.location as Vec3 | undefined });
+        return {
+          ...made(ctx, r),
+          ...(r.own_bones.length ? { own_bones: r.own_bones } : {}),
+          ...(r.swings.length ? { swings: r.swings } : {}),
+          face: r.face,
+        };
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
       id: 'character.describe',
       label: 'Describe Character',
       description:
         'What a film character is made from (its spec), with every open field filled in, its parts, materials and ' +
-        'bones, what its face does over time, the expressions and the controls of a face. Without a character: the film characters of the scene, the actors that are still mannequins, and ' +
-        'the presets.',
+        'bones, what its face does over time, the expressions and the controls of a face. Without a character: the film characters of the scene, the actors that are still mannequins, the ' +
+        'imported figures that character.from_model can make actors of, and the presets.',
       category: 'Film',
       schema: z.object({
         character: characterField.optional().describe('The character (default: list what there is)'),
@@ -330,6 +417,11 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             mannequins: actors
               .filter((o) => !film.includes(o))
               .map((o) => ({ actor: o.id, name: o.name, kind: String(o.custom_props?.[DESK_PROPS.kind]) })),
+            models: modelFigures(doc).map(({ id, name, lacks }) => ({
+              model: id,
+              name,
+              ...(lacks.length ? { bones_not_found: lacks } : {}),
+            })),
             presets: CHARACTER_PRESET_NAMES.map((n) => ({
               preset: n,
               name: CHARACTER_PRESETS[n].label,
@@ -337,8 +429,8 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             })),
           };
         }
-        const { meta, spec: s } = requireCharacter(doc, p.character);
-        const design = resolveCharacter(s);
+        const { meta, shape } = requireFigure(doc, p.character);
+        const model = readModelRecord(meta.film);
         const events = faceEvents(doc.getObject(meta.id)).sort((a, b) => a.frame - b.frame);
         const materials = new Map<string, string>();
         const parts = [...characterParts(doc, meta.id)].map(([part, id]) => {
@@ -346,18 +438,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
           for (const m of o.material_slots) if (m) materials.set(m, doc.getMaterial(m)?.name ?? '');
           return { part, id, vertices: doc.meshCounts(o.data ?? '')?.vertices ?? 0 };
         });
+        const madeOf = () => {
+          const { spec: s } = requireCharacter(doc, meta.id);
+          const design = resolveCharacter(s);
+          const { build, skin, hair, eyes, face, clothes, detail } = design;
+          return { spec: s, resolved: { build, skin, hair, eyes, face, clothes, detail } };
+        };
         return {
           ...facts(doc, meta.id),
-          spec: s,
-          resolved: {
-            build: design.build,
-            skin: design.skin,
-            hair: design.hair,
-            eyes: design.eyes,
-            face: design.face,
-            clothes: design.clothes,
-            detail: design.detail,
-          },
+          ...(model ? {} : madeOf()),
           parts,
           materials: [...materials].map(([id, name]) => ({ id, name })),
           bones: doc.getArmature(meta.armature)?.bones.map((b) => b.name) ?? [],
@@ -368,6 +457,7 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             ...(events.length > LISTED_EVENTS ? { more_events: events.length - LISTED_EVENTS } : {}),
             expressions: Object.fromEntries(EXPRESSION_NAMES.map((n) => [n, EXPRESSIONS[n].about])),
             controls: Object.fromEntries(FACE_CONTROL_NAMES.map((n) => [n, FACE_CONTROLS[n].about])),
+            ...(model ? { lacks: faceCan(shape.skeleton.face, model.face).lacks } : {}),
           },
         };
       },

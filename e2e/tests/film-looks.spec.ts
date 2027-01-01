@@ -1,10 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SceneDoc, createEditorState, createOperatorRegistry, exportScene } from '@3d-editor/core';
 import { PLAIN, newProject } from './helpers';
 
 /*
  * What a film looks like, made by hand (docs/film-interface.md) in a real browser, on a wide screen and on
  * a phone: a set is built, a character is made and put on one of its marks, its face is pulled into a smile,
  * the shot gets an hour, a rig and a look. The pictures in the panels are drawn by the film's renderer.
+ * And a figure that comes as a file with its skeleton is made an actor.
  */
 
 interface Editor {
@@ -36,6 +38,21 @@ async function open(page: Page, workspace: string, panel: string): Promise<void>
 /** Waits until the picture in an element is one of the wish it shows now. */
 const drawn = (at: Locator) =>
   expect(at.locator('.studio-view.drawn').first()).toBeVisible({ timeout: 90_000 });
+
+/** A rigged figure in a glTF binary, as another program writes it. */
+function figure(): number[] {
+  const doc = SceneDoc.create({ empty: true });
+  const ctx = {
+    doc,
+    state: createEditorState(),
+    origin: doc.origin,
+    source: 'api' as const,
+    report: () => undefined,
+  };
+  const r = createOperatorRegistry().run(ctx, 'character.create', { preset: 'pip', name: 'Nell' });
+  if (!r.ok) throw new Error(r.error);
+  return [...exportScene(doc, 'glb').data];
+}
 
 /** Nothing sticks out of the page, and nothing in the panel out of the panel. */
 async function fits(page: Page, panel: string): Promise<void> {
@@ -121,6 +138,56 @@ for (const [title, viewport] of [
       await page.getByTestId('effect-campfire').click();
       await expect(page.getByText('In the scene (1)')).toBeVisible();
       await fits(page, 'effects-panel');
+      expect(errors).toEqual([]);
+    });
+
+    test('a figure from another program becomes an actor with the face it has', async ({ page }) => {
+      test.setTimeout(240_000);
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await start(page);
+      await page.getByTestId('viewport').evaluate((el, bytes) => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(bytes)], 'Nell.vrm'));
+        const r = el.getBoundingClientRect();
+        for (const type of ['dragover', 'drop'])
+          el.dispatchEvent(
+            new DragEvent(type, {
+              dataTransfer: data,
+              clientX: r.x + r.width / 2,
+              clientY: r.y + r.height / 2,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+      }, figure());
+      await expect(page.getByText('the Creator makes an actor of')).toBeVisible({ timeout: 60_000 });
+
+      // what came in is chosen, and so is its card
+      await open(page, 'Character', 'creator');
+      await drawn(page.getByTestId('creator-preview'));
+      await fits(page, 'creator-panel');
+      await expect(page.getByTestId('figure-make')).toBeEnabled();
+      await page.getByTestId('figure-name').fill('Nell');
+      await page.getByTestId('figure-name').press('Tab');
+      await page.getByTestId('figure-make').scrollIntoViewIfNeeded();
+      await page.getByTestId('figure-make').click();
+      await expect(page.getByTestId('model-about')).toContainText('From another program');
+      await drawn(page.getByTestId('creator-preview'));
+      await fits(page, 'creator-panel');
+
+      // its own face takes an expression
+      await open(page, 'Character', 'face');
+      await drawn(page.getByTestId('face-map'));
+      await expect(page.getByTestId('face-who')).toContainText('Nell');
+      await page.getByTestId('face-expression-joy').click();
+      await expect(page.getByText('What it does (1)')).toBeVisible();
+      await fits(page, 'face-panel');
+
+      // somebody of the film's own may take its place
+      await open(page, 'Character', 'creator');
+      await page.getByTestId('model-recast').click();
+      await expect(page.getByTestId('creator-apply')).toContainText('Play Nell');
       expect(errors).toEqual([]);
     });
   });

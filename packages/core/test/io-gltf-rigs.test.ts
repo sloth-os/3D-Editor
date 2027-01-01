@@ -219,6 +219,28 @@ describe('glTF skins as armatures', () => {
     run(doc, 'import_scene.gltf', { data_base64: base64Encode(file), rigs: true });
   });
 
+  it('are called like their file where their own name says nothing', () => {
+    const called = (own: string, file?: string): string => {
+      const { json, bin } = parseGltf(strip());
+      json.skins[0].name = own;
+      const doc = SceneDoc.create({ empty: true });
+      const data = new TextEncoder().encode(
+        JSON.stringify({
+          ...json,
+          buffers: [
+            { byteLength: bin.length, uri: `data:application/octet-stream;base64,${base64Encode(bin)}` },
+          ],
+        }),
+      );
+      return importFile(doc, 'gltf', data, { rigs: true, name: file }).armatures![0];
+    };
+    expect(called('Armature', 'Ana.vrm')).toBe('Ana');
+    expect(called('mixamorig:Hips', 'Ana')).toBe('Ana');
+    expect(called('skeleton.001', 'Ana')).toBe('Ana');
+    expect(called('Old Joe', 'Ana')).toBe('Old Joe');
+    expect(called('Armature')).toBe('Armature');
+  });
+
   it('come only when asked for', () => {
     const plain = SceneDoc.create({ empty: true });
     const res = importFile(plain, 'gltf', file);
