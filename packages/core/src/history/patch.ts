@@ -97,7 +97,9 @@ export function patchSize(p: DocPatch): { written: number; removed: number } {
     removed += c.clear.length;
   }
   for (const kind of Object.values(p.blocks))
-    for (const c of Object.values(kind)) if (c) written++; else removed++;
+    for (const c of Object.values(kind))
+      if (c) written++;
+      else removed++;
   return { written, removed };
 }
 
@@ -180,4 +182,3 @@ export function readPatch<T = unknown>(bytes: Uint8Array): { patch: DocPatch; to
     throw new Error('This change was written by another version of the editor: load the page again');
   return { patch: decoding.readAny(dec) as unknown as DocPatch, told: decoding.readAny(dec) as T };
 }
-

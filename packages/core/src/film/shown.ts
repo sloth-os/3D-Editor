@@ -77,6 +77,18 @@ const RENDER = [
 const without = (v: object, away: ReadonlySet<string>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(v).filter(([k]) => !away.has(k)));
 
+/** A pose without what its bones are not tied to at that moment: looks and holds of other shots. */
+function heldPose(pose: ObjectData['pose'] | undefined): unknown {
+  if (!pose?.bones) return pose;
+  const bones = Object.entries(pose.bones).map(([name, b]) => {
+    const on = (b.constraints ?? [])
+      .filter((c) => c.influence !== 0 && !c.mute)
+      .map((c) => ({ ...c, id: '', name: '' }));
+    return [name, { ...b, constraints: on }] as const;
+  });
+  return { ...pose, bones: Object.fromEntries(bones) };
+}
+
 const files = new WeakMap<Uint8Array, string>();
 /** A word for the bytes of a mesh or a picture, which never change in place. */
 function bytesWord(v: Uint8Array): string {
@@ -160,7 +172,7 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
     h.text(
       over<ObjectData>('object', o.id, (v) => {
         const now = { ...v, ...movedObject(v, moved) };
-        return without(o.type === 'ARMATURE' ? now : { ...now, pose: null }, AWAY);
+        return without({ ...now, pose: o.type === 'ARMATURE' ? heldPose(now.pose) : null }, AWAY);
       }),
     );
     // (where it is while nobody sees it makes no difference)

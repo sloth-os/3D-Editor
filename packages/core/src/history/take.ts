@@ -1,6 +1,6 @@
+import { curveValue } from '../anim/keys';
 import { moveFaceEvents, LOOK_POINT_PROP } from '../character/face-actions';
 import { faceEvents, madeFaceCurves } from '../character/face-curves';
-import type { FaceEvent } from '../character/face-track';
 import { DESK_PROPS } from '../desk/props';
 import { getShots, setShots } from '../desk/shots';
 import { ApprovedError, approvedMessage, keepApprovedFilm, keepApprovedShots } from '../doc/approved';
@@ -28,7 +28,9 @@ import { findThing, Holdings, listThings } from '../library/things';
 import { OperatorError } from '../operators/context';
 import { SET_PROPS_KEYS } from '../sets/write';
 import { cloneJson } from '../util/json';
+import { uniqueName } from '../util/names';
 import { suggestNames } from '../operators/params-check';
+import { spliceFaceEvents } from './face';
 import { diffDocs, type DocPatch } from './patch';
 import { spliceCurve, targetOfCurve, type Stretch } from './stretch';
 
@@ -59,7 +61,9 @@ const copyOf = (doc: SceneDoc, make: (update: Uint8Array) => SceneDoc): SceneDoc
 /** More names than this are counted. */
 const NAMES = 8;
 const some = (names: readonly string[]): string =>
-  names.length > NAMES ? `${names.slice(0, NAMES).join(', ')} and ${names.length - NAMES} more` : names.join(', ');
+  names.length > NAMES
+    ? `${names.slice(0, NAMES).join(', ')} and ${names.length - NAMES} more`
+    : names.join(', ');
 
 // ---------------------------------------------------------------- all of it
 
@@ -195,7 +199,8 @@ class Bringing {
   curves(id: string): void {
     const had = this.old.listFCurves(id);
     const keys = new Set(had.map(fcurveKey));
-    for (const c of this.doc.listFCurves(id)) if (!keys.has(fcurveKey(c))) this.doc.removeFCurve(fcurveKey(c));
+    for (const c of this.doc.listFCurves(id))
+      if (!keys.has(fcurveKey(c))) this.doc.removeFCurve(fcurveKey(c));
     for (const c of had) if (!sameFields(this.doc.getFCurve(fcurveKey(c)), c)) this.doc.setFCurve(c);
     const drivers = this.old.listDrivers(id);
     const driven = new Set(drivers.map(fcurveKey));
@@ -207,12 +212,21 @@ class Bringing {
 
 // ---------------------------------------------------------------- things
 
-const OBJECT_KINDS: ReadonlySet<string> = new Set(['CHARACTER', 'OBJECT', 'EFFECT', 'LIGHT', 'LIGHT_RIG', 'SET', 'COLLECTION']);
+const OBJECT_KINDS: ReadonlySet<string> = new Set([
+  'CHARACTER',
+  'OBJECT',
+  'EFFECT',
+  'LIGHT',
+  'LIGHT_RIG',
+  'SET',
+  'COLLECTION',
+]);
 
 /** Whose records the objects of `doc` outside of `mine` use: what is stored once for several things. */
 function usedElsewhere(doc: SceneDoc, mine: ReadonlySet<string>): Set<string> {
   const kinds = new Map<string, DatablockKind>();
-  for (const k of BLOCK_KINDS) if (k !== 'objects' && k !== 'collections') for (const id of doc.map(k).keys()) kinds.set(id, k);
+  for (const k of BLOCK_KINDS)
+    if (k !== 'objects' && k !== 'collections') for (const id of doc.map(k).keys()) kinds.set(id, k);
   const out = new Set<string>();
   for (const id of doc.objectIds()) if (!mine.has(id)) idsIn(doc.readRecord('objects', id), kinds, out);
   for (const id of out) idsIn(doc.readRecord(kinds.get(id)!, id), kinds, out);
@@ -225,7 +239,9 @@ function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void {
   const isPlace = (t.kind === 'SET' || t.kind === 'COLLECTION') && !!old.getCollection(t.id);
   const acts = (h: Holdings, o: ObjectData): boolean => {
     const up = h.byId.get(h.top(o.id));
-    return !!up && (up.custom_props[DESK_PROPS.role] === 'actor' || up.custom_props[LOOK_POINT_PROP] !== undefined);
+    return (
+      !!up && (up.custom_props[DESK_PROPS.role] === 'actor' || up.custom_props[LOOK_POINT_PROP] !== undefined)
+    );
   };
   const partsOf = (h: Holdings): ObjectData[] =>
     isPlace ? h.content(t.id).filter((o) => !acts(h, o)) : h.family(t.id);
@@ -270,7 +286,9 @@ function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void {
     b.curves(id);
   }
   if (kept.length)
-    out.left.push(`${some(kept)} ${kept.length > 1 ? 'are' : 'is'} used by others too and ${kept.length > 1 ? 'stay as they are' : 'stays as it is'} now`);
+    out.left.push(
+      `${some(kept)} ${kept.length > 1 ? 'are' : 'is'} used by others too and ${kept.length > 1 ? 'stay as they are' : 'stays as it is'} now`,
+    );
   ties(b, objects);
   inFilm(b, t, isPlace);
   out.taken.push(t.name);
@@ -392,7 +410,8 @@ function inFilm(b: Bringing, t: Thing, isPlace: boolean): void {
 
 // ---------------------------------------------------------------- shots
 
-const sameScene = (a: ShotFilmData, b: ShotFilmData): boolean => a.scene.toUpperCase() === b.scene.toUpperCase();
+const sameScene = (a: ShotFilmData, b: ShotFilmData): boolean =>
+  a.scene.toUpperCase() === b.scene.toUpperCase();
 
 /** The shot of `doc` that stands where `was` stood: itself, or the one that has its name in its scene since. */
 function successor(doc: SceneDoc, old: SceneDoc, was: ShotData): ShotData | null {
@@ -425,10 +444,34 @@ function findShot(old: SceneDoc, ref: string): ShotData {
 
 const frames = (s: ShotData): number => Math.round(s.frame_end) - Math.round(s.frame_start);
 
+/** Whether no other shot shows frames of a stretch, or lies on the wrong side of it. */
+function isFree(shots: readonly ShotData[], index: number, from: number, to: number): boolean {
+  return shots.every((s, i) => (i === index ? true : s.frame_end < from || s.frame_start > to));
+}
+
+/**
+ * Where in the scene's time a shot goes that stands there already: where it was, when nobody else is there, else where
+ * it is. Time is put in only when it was longer than there is room for; frames that are left over are shown by no shot.
+ */
+function placeIn(doc: SceneDoc, was: ShotData, now: ShotData): number {
+  const shots = getShots(doc);
+  const index = shots.findIndex((s) => s.id === now.id);
+  const [from, to] = [Math.round(was.frame_start), Math.round(was.frame_end)];
+  const near = from <= now.frame_end && to >= now.frame_start;
+  if (near && isFree(shots, index, from, to)) return from;
+  const start = Math.round(now.frame_start);
+  const more = frames(was) - frames(now);
+  if (more > 0 && !isFree(shots, index, start, start + frames(was))) {
+    rippleFilm(doc, { after: Math.round(now.frame_end), delta: more });
+  }
+  return start;
+}
+
 /** Makes room in the scene's time for a shot that is gone, after the shot it came after; where it begins. */
 function makeRoom(doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number; index: number } {
   const order = getShots(old);
   const here = getShots(doc);
+  const own = Math.round(was.frame_start);
   const at = order.findIndex((s) => s.id === was.id);
   let index = 0;
   let after: ShotData | null = null;
@@ -436,7 +479,12 @@ function makeRoom(doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number;
     after = successor(doc, old, order[i]!);
     if (after) index = here.findIndex((s) => s.id === after!.id) + 1;
   }
-  let frame = after ? Math.round(after.frame_end) : Math.min(...here.map((s) => Math.round(s.frame_start)), Infinity) - 1;
+  // the frames it had, when they lie behind the shot before it and no other shot shows them
+  if ((!after || after.frame_end < own) && isFree(here, -1, own, Math.round(was.frame_end)))
+    return { frame: own, index };
+  let frame = after
+    ? Math.round(after.frame_end)
+    : Math.min(...here.map((s) => Math.round(s.frame_start)), Infinity) - 1;
   if (!Number.isFinite(frame)) return { frame: Math.round(was.frame_start), index: 0 };
   // not in the middle of another shot that shows the same frames
   for (let moved = true; moved;) {
@@ -451,37 +499,96 @@ function makeRoom(doc: SceneDoc, old: SceneDoc, was: ShotData): { frame: number;
   return { frame: frame + 1, index };
 }
 
-/** An event of a face, `by` frames later. */
-function laterEvent(e: FaceEvent, by: number): FaceEvent {
-  if (!by) return e;
-  const frame = e.frame + by;
-  if (e.type === 'speech')
-    return { ...e, frame, end: e.end + by, cues: e.cues.map(([f, v, s]): [number, number, number] => [f + by, v, s]) };
-  return e.type === 'idle' ? { ...e, frame, end: e.end + by } : { ...e, frame };
-}
-
 const CONSTRAINT = /^(?:pose\.bones\[("(?:[^"\\]|\\.)*")\]\.)?constraints\[("(?:[^"\\]|\\.)*")\]\./;
 
-/** Gives an object the constraint a curve is about, holding nothing but in the frames of the curve. */
-function lendConstraint(b: Bringing, c: FCurve): void {
-  const m = CONSTRAINT.exec(c.path);
-  if (!m || c.target_type !== 'object') return;
-  const bone = m[1] ? (JSON.parse(m[1]) as string) : '';
-  const name = JSON.parse(m[2]!) as string;
-  const [o, was] = [b.doc.getObject(c.target_id), b.old.getObject(c.target_id)];
-  if (!o || !was) return;
-  const listOf = (x: ObjectData) => (bone ? x.pose?.bones?.[bone]?.constraints : x.constraints) ?? [];
-  const had = listOf(was).find((x) => x.name === name);
-  if (!had || listOf(o).some((x) => x.name === name)) return;
-  if (had.target && !b.has(had.target)) b.addMissing(b.withNeeds([had.target]), false);
-  const fresh = { ...had, influence: 0 };
-  if (!bone) b.doc.updateObject(o.id, { constraints: [...o.constraints, fresh] });
-  else {
-    const p = o.pose.bones[bone] ?? was.pose.bones[bone]!;
-    b.doc.updateObject(o.id, {
-      pose: { ...o.pose, bones: { ...o.pose.bones, [bone]: { ...p, constraints: [...listOf(o), fresh] } } },
-    });
+/** Whether two constraints tie to the same thing in the same way, whatever they are called. */
+const sameTie = (a: ConstraintData, b: ConstraintData): boolean =>
+  a.type === b.type && a.target === b.target && a.subtarget === b.subtarget;
+
+const tiesOf = (o: ObjectData | null, bone: string): ConstraintData[] =>
+  (bone ? o?.pose?.bones?.[bone]?.constraints : o?.constraints) ?? [];
+
+/**
+ * The constraints the curves of an older state are about, found in the document: a look or a hold that was made anew
+ * since has the name of another one, and one that is gone is lent again, holding nothing but where it is told to.
+ */
+class Ties {
+  private readonly names = new Map<string, string>();
+
+  constructor(private readonly b: Bringing) {}
+
+  private static split(c: FCurve): { bone: string; name: string; head: string; rest: string } | null {
+    const m = c.target_type === 'object' ? CONSTRAINT.exec(c.path) : null;
+    if (!m) return null;
+    return {
+      bone: m[1] ? (JSON.parse(m[1]) as string) : '',
+      name: JSON.parse(m[2]!) as string,
+      head: m[1] ? `pose.bones[${m[1]}].` : '',
+      rest: c.path.slice(m[0].length),
+    };
   }
+
+  /** Whether what a curve of the document is about was there in the older state under the same name. */
+  known(c: FCurve): boolean {
+    const t = Ties.split(c);
+    if (!t) return true;
+    const now = tiesOf(this.b.doc.getObject(c.target_id), t.bone).find((x) => x.name === t.name);
+    const was = tiesOf(this.b.old.getObject(c.target_id), t.bone).find((x) => x.name === t.name);
+    return !now || (!!was && sameTie(now, was));
+  }
+
+  /** The channel of the document a curve of the older state goes to; null: it held nothing in the stretch. */
+  channel(c: FCurve, s: Stretch): FCurve | null {
+    const t = Ties.split(c);
+    if (!t) return c;
+    const { doc, old } = this.b;
+    const o = doc.getObject(c.target_id);
+    const was = old.getObject(c.target_id);
+    const had = tiesOf(was, t.bone).find((x) => x.name === t.name);
+    if (!o || !was || !had) return c;
+    const list = tiesOf(o, t.bone);
+    const named = (name: string): FCurve => ({
+      ...c,
+      path: `${t.head}constraints[${JSON.stringify(name)}].${t.rest}`,
+    });
+    const same = list.find((x) => x.name === t.name && sameTie(x, had));
+    if (same) return c;
+    const other = list.find((x) => sameTie(x, had));
+    if (other) return named(other.name);
+    if (t.rest === 'influence' && !holds(c, s)) return null;
+    // the same name for all the bones that look there together
+    const key = `${o.id} ${t.name}`;
+    let name = this.names.get(key);
+    if (name === undefined) {
+      const taken = new Set(
+        [o.constraints, ...Object.values(o.pose?.bones ?? {}).map((x) => x.constraints ?? [])]
+          .flat()
+          .map((x) => x.name),
+      );
+      this.names.set(key, (name = uniqueName(t.name, taken)));
+    }
+    if (had.target && !this.b.has(had.target)) this.b.addMissing(this.b.withNeeds([had.target]), true);
+    // before what came after it: limits come last
+    const order = tiesOf(was, t.bone);
+    const later = new Set(order.slice(order.indexOf(had) + 1).map((x) => x.name));
+    const at = list.findIndex((x) => later.has(x.name));
+    const next = [...list];
+    next.splice(at < 0 ? next.length : at, 0, { ...had, name, influence: 0 });
+    if (!t.bone) doc.updateObject(o.id, { constraints: next });
+    else {
+      const p = o.pose.bones[t.bone] ?? was.pose.bones[t.bone]!;
+      doc.updateObject(o.id, {
+        pose: { ...o.pose, bones: { ...o.pose.bones, [t.bone]: { ...p, constraints: next } } },
+      });
+    }
+    return named(name);
+  }
+}
+
+/** Whether a curve is anything but 0 in a stretch of the older state. */
+function holds(c: FCurve, s: Stretch): boolean {
+  for (let f = s.from; f <= s.to; f += 0.5) if (Math.abs(curveValue(c, f) ?? 0) > 1e-6) return true;
+  return false;
 }
 
 /** The clips that play within a stretch. */
@@ -503,13 +610,14 @@ function clips(b: Bringing, id: string, s: Stretch): void {
     if (!t.strips.length) continue;
     const i = tracks.findIndex((x) => x.id === t.id);
     if (i < 0) tracks.push(t);
-    else tracks[i] = { ...tracks[i]!, strips: [...tracks[i]!.strips, ...t.strips].sort((x, y) => x.frame_start - y.frame_start) };
+    else
+      tracks[i] = {
+        ...tracks[i]!,
+        strips: [...tracks[i]!.strips, ...t.strips].sort((x, y) => x.frame_start - y.frame_start),
+      };
   }
   if (sameFields(tracks, now)) return;
-  b.addMissing(
-    b.withNeeds(back.flatMap((t) => t.strips.map((x) => x.action))),
-    false,
-  );
+  b.addMissing(b.withNeeds(back.flatMap((t) => t.strips.map((x) => x.action))), false);
   b.doc.updateObject(id, { nla_tracks: tracks });
 }
 /** A clip of a shot may begin or end this many frames beside it. */
@@ -525,24 +633,27 @@ function takeKeys(b: Bringing, s: Stretch, only: ReadonlySet<string> | null): vo
     if (o.type !== 'ARMATURE' || !mine({ target_id: o.id })) return [];
     const was = old.getObject(o.id);
     if (!was) return [];
-    const inThen = faceEvents(was).filter((e) => e.frame >= s.from && e.frame <= s.to);
-    const have = faceEvents(o);
-    const outside = have.filter((e) => e.frame < s.from + s.by || e.frame > s.to + s.by);
-    const events = [...outside, ...inThen.map((e) => laterEvent(e, s.by))].sort((x, y) => x.frame - y.frame);
-    if (sameFields(events, have)) return [];
+    const events = spliceFaceEvents(faceEvents(o), faceEvents(was), s);
+    if (!events) return [];
     const wasMade = new Set(madeFaceCurves(old, o.id));
     return [{ id: o.id, events, made: madeFaceCurves(doc, o.id).filter((k) => wasMade.has(k)) }];
   });
-  const curves = new Map<string, FCurve>();
-  for (const c of [...doc.listFCurves(), ...old.listFCurves()]) if (mine(c)) curves.set(fcurveKey(c), c);
-  for (const [key, c] of curves) {
-    if (!targetOfCurve(doc, c)) continue;
+  const ties = new Ties(b);
+  const done = new Set<string>();
+  const put = (channel: FCurve, then: FCurve | null, was: Record<string, unknown> | null): void => {
+    done.add(fcurveKey(channel));
+    spliceCurve(doc, channel, then, was, s, film);
+  };
+  for (const c of old.listFCurves()) {
+    if (!mine(c) || !targetOfCurve(doc, c)) continue;
+    const channel = ties.channel(c, s);
+    if (channel) put(channel, c, targetOfCurve(old, c));
+  }
+  for (const c of doc.listFCurves()) {
+    if (!mine(c) || done.has(fcurveKey(c))) continue;
     // somebody who came to the film since did nothing in that state: they stay as they are
     const was = targetOfCurve(old, c);
-    if (!was) continue;
-    const then = old.getFCurve(key);
-    if (then) lendConstraint(b, then);
-    spliceCurve(doc, c, then, was, s, film);
+    if (was) put(c, null, ties.known(c) ? was : null);
   }
   for (const id of doc.objectIds()) if (mine({ target_id: id })) clips(b, id, s);
   for (const f of faces) moveFaceEvents(doc, f.id, f.events, f.made);
@@ -558,11 +669,19 @@ function stripsOf(doc: SceneDoc, film: FilmTimeline, id: string): FilmStrip[] {
   );
 }
 
-function takeStrips(b: Bringing, was: ShotData, had: readonly FilmStrip[], film: FilmTimeline, out: Told): void {
+function takeStrips(
+  b: Bringing,
+  was: ShotData,
+  had: readonly FilmStrip[],
+  film: FilmTimeline,
+  out: Told,
+): void {
   const { doc, old } = b;
   const before = filmTimeline(old);
   const back = stripsOf(old, before, was.id);
-  const by = (film.shots.find((s) => s.shot.id === was.id)?.start ?? 0) - (before.shots.find((s) => s.shot.id === was.id)?.start ?? 0);
+  const by =
+    (film.shots.find((s) => s.shot.id === was.id)?.start ?? 0) -
+    (before.shots.find((s) => s.shot.id === was.id)?.start ?? 0);
   const keep = new Set(back.map((s) => s.strip.id));
   for (const s of had)
     if (!keep.has(s.strip.id) && doc.has('strips', s.strip.id)) {
@@ -657,11 +776,7 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
   let index: number;
   if (now) {
     index = shots.findIndex((s) => s.id === now.id);
-    frame = Math.round(now.frame_start);
-    const more = frames(was) - frames(now);
-    const end = Math.round(now.frame_end);
-    if (more > 0 && shots.some((s) => s.frame_end > end)) rippleFilm(doc, { after: end, delta: more });
-    else if (more < 0) rippleFilm(doc, { cut: [{ from: end + more + 1, to: end }] });
+    frame = placeIn(doc, was, now);
     if (now.id !== was.id) out.removed.push(`shot ${now.name} as it is now`);
   } else ({ frame, index } = makeRoom(doc, old, was));
 
@@ -695,10 +810,13 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
   if (placed) markCamera(doc, entry);
 
   const together = getShots(doc).filter(
-    (s) => s.id !== entry.id && s.enabled && s.frame_start <= entry.frame_end && s.frame_end >= entry.frame_start,
+    (s) =>
+      s.id !== entry.id && s.enabled && s.frame_start <= entry.frame_end && s.frame_end >= entry.frame_start,
   );
   if (together.length)
-    out.left.push(`${some(together.map((s) => s.name))} shows the same frames as ${was.name}: it changed with it`);
+    out.left.push(
+      `${some(together.map((s) => s.name))} shows the same frames as ${was.name}: it changed with it`,
+    );
   out.taken.push(`shot ${was.name}`);
 }
 
@@ -736,7 +854,10 @@ export function takeBack(
 ): { patch: DocPatch; told: Told } {
   const [things, shots] = [what.things ?? [], what.shots ?? []];
   if (!things.length && !shots.length)
-    throw new OperatorError('Say what to take back: `things` (people, sets, props) or `shots`', 'INVALID_PARAMS');
+    throw new OperatorError(
+      'Say what to take back: `things` (people, sets, props) or `shots`',
+      'INVALID_PARAMS',
+    );
   const out = told();
   const doc = copyOf(now, open);
   try {
@@ -769,17 +890,27 @@ export function takeBack(
 function theirPart(b: Bringing, things: readonly Thing[], shots: readonly ShotData[], out: Told): void {
   const ids = new Set<string>();
   for (const t of things) {
-    if (!b.has(t.id)) throw new OperatorError(`'${t.name}' is no longer in the project: take it back first, without \`shots\``, 'NOT_FOUND');
+    if (!b.has(t.id))
+      throw new OperatorError(
+        `'${t.name}' is no longer in the project: take it back first, without \`shots\``,
+        'NOT_FOUND',
+      );
     for (const id of b.withNeeds(b.then.family(t.id).map((o) => o.id))) ids.add(id);
   }
   for (const was of shots) {
     const now = successor(b.doc, b.old, was);
-    if (!now) throw new OperatorError(`The film no longer has shot ${was.name}: take the shot back itself`, 'NOT_FOUND');
+    if (!now)
+      throw new OperatorError(
+        `The film no longer has shot ${was.name}: take the shot back itself`,
+        'NOT_FOUND',
+      );
     const approval = b.doc.approvedShots().get(now.id);
     if (approval?.what === 'ALL')
       throw new ApprovedError(approvedMessage(now.name, approval, 'nothing is taken back into it'));
     if (frames(now) !== frames(was))
-      out.left.push(`${was.name} lasted ${frames(was) + 1} frames and lasts ${frames(now) + 1} now: as much as fits came back`);
+      out.left.push(
+        `${was.name} lasted ${frames(was) + 1} frames and lasts ${frames(now) + 1} now: as much as fits came back`,
+      );
     const from = Math.round(was.frame_start);
     takeKeys(
       b,

@@ -16,6 +16,8 @@ const ALIKE = 1e-6;
 const NEAR = 1e-3;
 /** A curve that goes on in a line, or round and round, is written out this far beyond what is looked at. */
 const BEYOND = 1;
+/** Further than any film goes, for the ranges of modifiers, which are numbers. */
+const FOREVER = 1e7;
 
 const BLOCK_OF: Readonly<Partial<Record<AnimTargetType, DatablockKind>>> = {
   object: 'objects',
@@ -97,11 +99,35 @@ const withoutEchoes = (keys: Keyframe[]): Keyframe[] =>
       Math.abs(k.value - keys[i - 1]!.value) > ALIKE,
   );
 
-/** Modifiers that are of some frames alone: the sway of somebody who stands there. */
-const within = (m: FModifierData, from: number, to: number): boolean =>
-  m.params.use_restricted_range === true &&
-  Number(m.params.frame_start) >= from - 1 &&
-  Number(m.params.frame_end) <= to + 1;
+type Range = [from: number, to: number];
+
+const rangeOf = (m: FModifierData): Range =>
+  m.params.use_restricted_range === true
+    ? [Number(m.params.frame_start), Number(m.params.frame_end)]
+    : [-Infinity, Infinity];
+
+/** A modifier for some of its frames alone; null when it has none of them. Where it is cut it does not fade. */
+function limited(m: FModifierData, from: number, to: number): FModifierData | null {
+  const [a, b] = rangeOf(m);
+  const [start, end] = [Math.max(a, from), Math.min(b, to)];
+  if (start > end) return null;
+  if (start === a && end === b) return m;
+  const fade = (key: 'blend_in' | 'blend_out', cut: boolean) => (cut ? 0 : Number(m.params[key] ?? 0));
+  return {
+    ...m,
+    params: {
+      ...m.params,
+      use_restricted_range: true,
+      frame_start: start,
+      frame_end: end,
+      blend_in: fade('blend_in', start !== a),
+      blend_out: fade('blend_out', end !== b),
+    },
+  };
+}
+
+const limitedAll = (mods: readonly FModifierData[], from: number, to: number): FModifierData[] =>
+  mods.flatMap((m) => limited(m, from, to) ?? []);
 
 /** Frames of the shot in the older state, and where they go in the document. */
 export interface Stretch {
@@ -142,14 +168,12 @@ export function spliceCurve(
   const [stored, storedThen] = [storedAt(target, channel), storedAt(was, channel)];
   const [from, to] = [s.from + s.by, s.to + s.by];
   const mods = have?.modifiers ?? [];
-  const sways = (then?.modifiers ?? [])
-    .filter((m) => within(m, s.from, s.to))
-    .map((m) => (s.by ? mapModifierTime(m, (f) => f + s.by, s.by, s.by) : m));
-  const rest = mods.filter((m) => !within(m, from, to));
-  const sameMods = sameFields(
-    mods.filter((m) => within(m, from, to)),
-    sways,
+  const sways = limitedAll(
+    (then?.modifiers ?? []).map((m) => (s.by ? mapModifierTime(m, (f) => f + s.by, 0, s.by) : m)),
+    from,
+    to,
   );
+  const sameMods = sameFields(limitedAll(mods, from, to), sways);
   const way = sameWay(have, then, stored, storedThen, s);
   if (way && sameMods) return false;
 
@@ -173,7 +197,13 @@ export function spliceCurve(
     const after = between(now, to + 1, Math.max(to + 1, last), stored);
     keyframes = withoutEchoes([...before, ...fresh, ...after]);
   }
-  const modifiers = [...rest, ...sways];
+  const modifiers = sameMods
+    ? mods
+    : [
+        ...mods.flatMap((m) => limited(m, -FOREVER, from - 1) ?? []),
+        ...sways,
+        ...mods.flatMap((m) => limited(m, to + 1, FOREVER) ?? []),
+      ];
   if (
     !modifiers.length &&
     keyframes.every((k) => k.interpolation === 'CONSTANT' && Math.abs(k.value - stored) < ALIKE)

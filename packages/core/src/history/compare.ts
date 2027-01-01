@@ -8,6 +8,8 @@ import { filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../
 import { sameFields } from '../library/records';
 import { Holdings, listThings } from '../library/things';
 import type { ThingKind } from '../library/kinds';
+import { ContentHash } from '../util/content-hash';
+import { stableStringify } from '../util/json';
 import { diffDocs } from './patch';
 
 /*
@@ -57,7 +59,18 @@ const round = (v: number): number => Math.round(v * 100) / 100;
 
 const SEEN_KINDS = ['CHARACTER', 'SET', 'OBJECT', 'EFFECT', 'LIGHT'] as const satisfies readonly ThingKind[];
 /** Kinds whose records make the picture. */
-const PICTURE = ['objects', 'meshes', 'materials', 'lights', 'cameras', 'images', 'collections', 'curves', 'armatures', 'actions'] as const;
+const PICTURE = [
+  'objects',
+  'meshes',
+  'materials',
+  'lights',
+  'cameras',
+  'images',
+  'collections',
+  'curves',
+  'armatures',
+  'actions',
+] as const;
 
 const SETTINGS: Readonly<Record<string, string>> = {
   title: 'the title',
@@ -78,7 +91,8 @@ const SETTINGS: Readonly<Record<string, string>> = {
 function cutWords(a: ShotFilmData, b: ShotFilmData): string[] {
   const out: string[] = [];
   const kind = (t: ShotFilmData['transition'] | undefined) => (t ? t.type.toLowerCase() : 'a cut');
-  if (!sameFields(a.transition, b.transition)) out.push(`begins with ${kind(b.transition)} (it was ${kind(a.transition)})`);
+  if (!sameFields(a.transition, b.transition))
+    out.push(`begins with ${kind(b.transition)} (it was ${kind(a.transition)})`);
   if (!sameFields(a.transition_out ?? null, b.transition_out ?? null)) out.push('ends otherwise');
   if (a.speed !== b.speed) out.push(`speed ${b.speed} (it was ${a.speed})`);
   if (a.hold !== b.hold) out.push(`held for ${b.hold} frames (it was ${a.hold})`);
@@ -106,8 +120,20 @@ function strips(was: SceneDoc, now: SceneDoc, before: FilmTimeline, after: FilmT
     return same;
   };
   const same = (x: FilmStrip, y: FilmStrip): boolean => {
-    const plain = ({ strip: s }: FilmStrip) => ({ ...s, id: '', name: '', channel: 0, lock: false, sound: null, shot: null });
-    return !!x.strip.shot === !!y.strip.shot && soundSame(x.strip.sound, y.strip.sound) && sameFields(plain(x), plain(y));
+    const plain = ({ strip: s }: FilmStrip) => ({
+      ...s,
+      id: '',
+      name: '',
+      channel: 0,
+      lock: false,
+      sound: null,
+      shot: null,
+    });
+    return (
+      !!x.strip.shot === !!y.strip.shot &&
+      soundSame(x.strip.sound, y.strip.sound) &&
+      sameFields(plain(x), plain(y))
+    );
   };
   const left = new Map(b.map((s) => [s.strip.id, s]));
   const out = { added: [] as FilmStrip[], gone: [] as FilmStrip[], changed: [] as [FilmStrip, FilmStrip][] };
@@ -138,7 +164,15 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
   const maps = patch.keys;
   const pictures =
     PICTURE.some((k) => patch.blocks[k]) ||
-    !!(maps.fcurves ?? maps.drivers ?? maps.world ?? maps.render ?? maps.scene ?? maps.shot_film ?? maps.film);
+    !!(
+      maps.fcurves ??
+      maps.drivers ??
+      maps.world ??
+      maps.render ??
+      maps.scene ??
+      maps.shot_film ??
+      maps.film
+    );
 
   const later = new Map(after.shots.map((s) => [s.shot.id, s.shot]));
   const pairs: [ShotData, ShotData][] = [];
@@ -155,20 +189,65 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
     }
   }
   const other = strips(was, now, before, after);
-  const over = (film: FilmTimeline, id: string, list: readonly FilmStrip[]): string[] => {
+  /** What of the strips over a shot is heard or seen in it, by name: a bed that is longer elsewhere is the same here. */
+  const over = (film: FilmTimeline, id: string, list: readonly FilmStrip[]): Map<string, string> => {
     const s = at(film, id);
-    return list.filter((x) => x.start < s.start + s.length && x.start + x.length > s.start).map((x) => x.strip.name);
+    const out = new Map<string, string>();
+    for (const x of list) {
+      const [from, to] = [x.start - s.start, x.start + x.length - s.start];
+      if (from >= s.length || to <= 0) continue;
+      const bed = x.strip.loop || x.strip.bus === 'AMBIENCE' || x.strip.bus === 'MUSIC';
+      const { strip } = x;
+      const at0 = bed ? Math.max(0, Math.round(from)) : Math.round(from);
+      const until = to >= s.length ? 'on' : Math.round(to);
+      const how = bed ? { ...strip, envelope: [], pan_curve: [], offset: 0, fade_in: 0, fade_out: 0 } : strip;
+      const word = stableStringify({
+        ...how,
+        id: '',
+        name: '',
+        channel: 0,
+        lock: false,
+        sound: null,
+        shot: null,
+        frame_start: 0,
+        frame_length: 0,
+      });
+      out.set(`${at0} ${until} ${word} ${soundWord(film, strip.sound)}`, strip.name);
+    }
+    return out;
   };
+  const sounds = new Map<string, string>();
+  const soundWord = (film: FilmTimeline, id: string | null): string => {
+    // (one that is the same in both goes by its id)
+    if (!id || !(id in (patch.blocks.sounds ?? {}))) return id ?? '';
+    const doc = film === before ? was : now;
+    const key = `${film === before ? 'was' : 'now'} ${id}`;
+    let w = sounds.get(key);
+    if (w === undefined) {
+      const { id: _i, name: _n, ...sound } = doc.getSound(id) ?? { id: '', name: '' };
+      const bytes = doc.getSoundBytes(id);
+      w = new ContentHash()
+        .value(sound)
+        .bytes(bytes ?? new Uint8Array())
+        .digest();
+      sounds.set(key, w);
+    }
+    return w;
+  };
+  const [stripsWas, stripsNow] = [filmStrips(was, before), filmStrips(now, after)];
   const changed: ShotCompared[] = [];
   for (const [a, b] of pairs) {
     const films = [was.getShotFilm(a.id), now.getShotFilm(b.id)] as const;
-    const lasts: [number, number] = [at(before, a.id).length / before.fps, at(after, b.id).length / after.fps];
+    const lasts: [number, number] = [
+      at(before, a.id).length / before.fps,
+      at(after, b.id).length / after.fps,
+    ];
     const looks = pictures ? shownChange(shownParts(was, a), shownParts(now, b)) : null;
+    const [x, y] = [over(before, a.id, stripsWas), over(after, b.id, stripsNow)];
     const heard = [
-      ...new Set([
-        ...over(before, a.id, [...other.gone, ...other.changed.map((c) => c[0])]),
-        ...over(after, b.id, [...other.added, ...other.changed.map((c) => c[1])]),
-      ]),
+      ...new Set(
+        [...[...x].filter(([k]) => !y.has(k)), ...[...y].filter(([k]) => !x.has(k))].map(([, n]) => n),
+      ),
     ];
     const cut = cutWords(...films);
     const c: ShotCompared = {
@@ -182,8 +261,11 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
     };
     if (c.looks || c.seconds || c.strips || c.cut) changed.push(c);
   }
-  const order = (film: FilmTimeline, ids: ReadonlySet<string>) => film.shots.map((s) => s.shot.id).filter((id) => ids.has(id));
-  const then = order(before, new Set(pairs.map(([a]) => a.id))).map((id) => pairs.find(([a]) => a.id === id)![1].id);
+  const order = (film: FilmTimeline, ids: ReadonlySet<string>) =>
+    film.shots.map((s) => s.shot.id).filter((id) => ids.has(id));
+  const then = order(before, new Set(pairs.map(([a]) => a.id))).map(
+    (id) => pairs.find(([a]) => a.id === id)![1].id,
+  );
   const today = order(after, new Set(pairs.map(([, b]) => b.id)));
 
   const things = (doc: SceneDoc) => {
@@ -194,7 +276,10 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
         .map((t) => [t.id, t.name]),
     );
   };
-  const [had, have] = patch.blocks.objects || patch.blocks.collections ? [things(was), things(now)] : [new Map<string, string>(), new Map<string, string>()];
+  const [had, have] =
+    patch.blocks.objects || patch.blocks.collections
+      ? [things(was), things(now)]
+      : [new Map<string, string>(), new Map<string, string>()];
   const added = [...have].filter(([id]) => !had.has(id)).map(([, n]) => n);
   const lost = [...had].filter(([id]) => !have.has(id)).map(([, n]) => n);
 
@@ -202,7 +287,9 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
   if (patch.script !== undefined) {
     const scenes = (doc: SceneDoc) => {
       const text = doc.getScript();
-      return new Map(scriptScenes(parseFountain(text)).map((s) => [s.number, text.slice(s.from, s.to).trim()]));
+      return new Map(
+        scriptScenes(parseFountain(text)).map((s) => [s.number, text.slice(s.from, s.to).trim()]),
+      );
     };
     const [a, b] = [scenes(was), scenes(now)];
     for (const [n, text] of b)
@@ -245,7 +332,8 @@ export function compareFilms(was: SceneDoc, now: SceneDoc): FilmCompared {
 /** What is otherwise, a line for each thing. */
 function compareWords(c: FilmCompared): string[] {
   const out: string[] = [];
-  const lasts = c.seconds[0] === c.seconds[1] ? `${c.seconds[1]} s` : `${c.seconds[1]} s (it was ${c.seconds[0]} s)`;
+  const lasts =
+    c.seconds[0] === c.seconds[1] ? `${c.seconds[1]} s` : `${c.seconds[1]} s (it was ${c.seconds[0]} s)`;
   out.push(
     `${c.shots[1]} shots${c.shots[0] === c.shots[1] ? '' : ` (there were ${c.shots[0]})`}, ${lasts}; ${c.same} ${c.same === 1 ? 'is' : 'are'} the same.`,
   );

@@ -49,7 +49,9 @@ const MUCH: Readonly<Record<string, (p: Params, doc: SceneDoc, selected: readonl
 /** Whether a person, or the root of a place, goes with an object. */
 function belongsToMuch(doc: SceneDoc, ref: string): boolean {
   const o = doc.resolveObject(ref);
-  return !!o && (o.type === 'ARMATURE' || Object.keys(o.custom_props ?? {}).some((k) => /^(?:desk_|set_)/.test(k)));
+  return (
+    !!o && (o.type === 'ARMATURE' || Object.keys(o.custom_props ?? {}).some((k) => /^(?:desk_|set_)/.test(k)))
+  );
 }
 
 /** The operators of the list. */
