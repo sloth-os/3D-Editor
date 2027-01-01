@@ -826,6 +826,16 @@ already. It lists the library, and with `project` what another project offers.
 
 [library.md](library.md) says what comes along with each kind of thing.
 
+### When something good was lost
+
+A project remembers what it was: the server keeps a state before your first change, before every
+operator that replaces much, and whenever you ask for it. Keep one under a name before a bold step:
+`project_history {project, do: "save", name: "Before the storm"}`. When shots turn out worse than
+they were, `{do: "compare", state}` says what is otherwise, `film_frames {state}` shows the film as
+it was, and `{do: "take", state, shots: ["2-040"]}` or `things: ["Mila"]` brings that back and
+leaves the rest of your work alone. `{do: "restore"}` goes back to all of it. Do not build again
+from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
+
 ### Looking
 
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
