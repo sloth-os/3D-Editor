@@ -77,3 +77,4 @@ export {
 } from './sketch';
 export { plannedSketch } from './boards';
 export { BOARD_HEIGHT } from './board-operators';
+export * from './swing';

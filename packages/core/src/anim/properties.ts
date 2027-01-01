@@ -1,5 +1,5 @@
 import type { AnimTargetType } from '../doc/types';
-import { getPathValue, parseDataPath, setPathValue } from './path';
+import { getPathValue, parseDataPath, setPathValue, writePathNumber } from './path';
 
 /** Animatable top-level properties per target type, with their vector length (1 for scalars). */
 export const ANIMATABLE: Record<AnimTargetType, Record<string, number>> = {
@@ -121,11 +121,22 @@ export function readChannel(obj: Record<string, unknown>, path: string, index: n
 
 /**
  * Writes a channel into `obj` (the top-level field is replaced by an updated copy; nested
- * containers are copied on write, never mutated). Unresolvable paths are ignored.
+ * containers are copied on write, never mutated). Unresolvable paths are ignored. `own`: what was
+ * copied so far while `obj` is written channel by channel, each container once (writePathNumber).
  */
-export function writeChannel(obj: Record<string, unknown>, path: string, index: number, value: number): void {
+export function writeChannel(
+  obj: Record<string, unknown>,
+  path: string,
+  index: number,
+  value: number,
+  own?: Set<object>,
+): void {
   let cur: unknown;
   try {
+    if (own) {
+      writePathNumber(obj, path, index, value, own);
+      return;
+    }
     cur = getPathValue(obj, path);
     if (Array.isArray(cur)) {
       const copy = cur.slice();

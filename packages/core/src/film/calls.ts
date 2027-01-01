@@ -39,6 +39,10 @@ export function castCalls(cast: readonly RoleBreakdown[], missing: readonly Role
 /** Kinds of places that are indoors, with those of their variants that are. */
 const INDOORS = /^(?:INTERIOR|CAVE|STAGE)\/|^CASTLE\/GREAT_HALL$|^SPACE\/(?:BRIDGE|LABORATORY)$/;
 
+/** Whether a set is one where no wind blows from outside. */
+export const isIndoorSet = (s: { kind: string; variant: string }): boolean =>
+  INDOORS.test(`${s.kind}/${s.variant}`);
+
 /**
  * The call that gives a scene its set: the one another scene of the same place has, one of the kind its heading
  * asks for that is there already, else a new one.

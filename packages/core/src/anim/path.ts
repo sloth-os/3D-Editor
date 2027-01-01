@@ -141,6 +141,51 @@ export function setPathValue<T>(root: T, path: string, value: unknown): T {
   return rec(root, 0) as T;
 }
 
+/**
+ * Writes a number at a path into `root`, a copy the caller owns, copying each nested container once: those in
+ * `own` are copies already and are written in place. For many channels of one object, whose lists of bones would
+ * else be copied for each of them. False when the path does not resolve.
+ */
+export function writePathNumber(
+  root: Record<string, unknown>,
+  path: string,
+  index: number,
+  value: number,
+  own: Set<object>,
+): boolean {
+  const segs = parseDataPath(path);
+  /** The container at a place of another one, as a copy that may be written. */
+  const mine = (holder: Record<string, unknown>, key: string | number): unknown => {
+    const v = (holder as Record<string | number, unknown>)[key];
+    if (v === null || typeof v !== 'object' || own.has(v)) return v;
+    const copy: object = Array.isArray(v) ? v.slice() : { ...v };
+    own.add(copy);
+    (holder as Record<string | number, unknown>)[key] = copy;
+    return copy;
+  };
+  let at: Record<string, unknown> = root;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const last = i === segs.length - 1;
+    const r = step(at, seg);
+    if (!r) {
+      if (!last || seg.kind === 'index' || (!i && seg.kind !== 'prop') || !isRecord(at)) return false;
+      at[seg.kind === 'prop' ? seg.name : seg.key] = value;
+      return true;
+    }
+    if (r.via) at = mine(at, r.via) as Record<string, unknown>;
+    const key = r.key as string;
+    if (!last) {
+      at = mine(at, key) as Record<string, unknown>;
+      continue;
+    }
+    const was = at[key];
+    if (Array.isArray(was)) (mine(at, key) as unknown[])[index] = value;
+    else at[key] = typeof was === 'boolean' ? value >= 0.5 : value;
+  }
+  return true;
+}
+
 /** First property name of a path (the top-level field it lives in). */
 export function pathRoot(path: string): string {
   const s = parseDataPath(path)[0];

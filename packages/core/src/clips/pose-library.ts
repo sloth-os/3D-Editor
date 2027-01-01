@@ -15,8 +15,7 @@ import { bakeAction, plainKey, rigSize } from './action';
 import { mirrorWarning, storeAction } from './action-operators';
 import { keyPoseBefore, pasteKeys, poseValues, warnHidden } from './key-operators';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
-import { chainsOf, FOLLOW_PROP } from './follow';
-import { parseFollow } from './library-operators';
+import { chainsOf, parseFollow, FOLLOW_PROP } from './follow';
 import { slotsOf } from './mocap/slots';
 import { clipPose } from './pose-data';
 

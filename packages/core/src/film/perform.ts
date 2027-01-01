@@ -14,6 +14,7 @@ import { transformPoint3 } from '../math/vec3';
 import { ContentHash } from '../util/content-hash';
 import { Carriers, carriedBy, tieAboard, worldFrom } from './aboard';
 import { filmBreakdown } from './breakdown';
+import { clearSceneFollow } from '../clips/follow-track';
 import { doorPlace } from '../clips/act/door';
 import { togetherPlace } from '../clips/act/together';
 import { clipFor, poseOf, STANCE_OF, talkClip } from './perform-clips';
@@ -73,6 +74,8 @@ export interface PerformedScene {
   needs: Map<number, number>;
   /** By the place of a sentence with a way: the seconds after its beginning at which they are there. */
   arrives: Map<number, number>;
+  /** Who is in the scene, by the script's names, with the objects that play them. */
+  cast: { who: string; actor: string }[];
   /** Who was left as they are, and why. */
   left: { who: string; why: string }[];
   faults: ActingFault[];
@@ -122,6 +125,7 @@ function performOnGround(
     late: [],
     needs: new Map(),
     arrives: new Map(),
+    cast: [],
     left: [],
     faults: [],
   };
@@ -154,6 +158,7 @@ function performOnGround(
     metas.set(who, meta);
     const place = info?.staging?.places.find((p) => p.actor === actor);
     const aboard = place && by ? (by.byMark(place.mark) ?? by.under(place.at)) : null;
+    if (asked) out.cast.push({ who, actor });
     people.push({ ...performerOf(doc, desk, who, meta, times, place), ...(aboard && { aboard }) });
   }
   const plan = planPerformance({
@@ -255,6 +260,7 @@ export function clearActing(doc: SceneDoc, number: string): string[] {
   const ours = untouched(doc, acting, span);
   if (!ours.size) return [];
   doc.transact(() => {
+    clearSceneFollow(doc, number);
     for (const id of ours) clearSpan(doc, id, span);
     for (const id of ours) dropUnused(doc, id);
     const parts = acting.parts.filter((p) => !ours.has(p.object));

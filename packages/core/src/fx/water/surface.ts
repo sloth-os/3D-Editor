@@ -100,7 +100,8 @@ export class OpenWater {
   );
   private readonly back = new Float64Array(FOAM_STEPS);
   private readonly bands = new Map<number, Band>();
-  private readonly tile: RippleTile | null;
+  /** The small ripples, once a pixel asks for them: what floats on the water does not. */
+  private tile: RippleTile | null = null;
   private readonly bed = new Float64Array(2);
   private readonly wake = new Float64Array(3);
   private readonly point = new Float64Array(5);
@@ -139,10 +140,14 @@ export class OpenWater {
         this.turns.cos[i * FOAM_STEPS + q] = Math.cos(w.omega[i] * q * FOAM_STEP);
         this.turns.sin[i * FOAM_STEPS + q] = Math.sin(w.omega[i] * q * FOAM_STEP);
       }
-    this.tile = s.ripples > 0 ? rippleTile(s.seed, s.heading, Math.round(this.t * 1e4) / 1e4) : null;
     // 3.1 deviations: a single crest here and there; 0.9: every third wave
     this.breaks = this.waves.squeeze * (3.3 - 2.3 * Math.pow(Math.min(1, s.foam), 0.8));
     this.foamTile = noiseTiles().lumps;
+  }
+
+  private ripples(): RippleTile | null {
+    const { s } = this;
+    return s.ripples > 0 ? rippleTile(s.seed, s.heading, Math.round(this.t * 1e4) / 1e4) : null;
   }
 
   /** The waves a grid of `cell` metres shows, in steps of a tenth of the size. */
@@ -478,7 +483,8 @@ export class OpenWater {
     nx /= nz;
     ny /= nz;
     // ripples in patches, as gusts brush over the water
-    if (this.tile) {
+    const tile = (this.tile ??= this.ripples());
+    if (tile) {
       let gusts = 0;
       for (const [metres, strong, pace] of PATCHES) {
         const share = carried(metres, along);
@@ -489,14 +495,14 @@ export class OpenWater {
       const wind = Math.max(0.15, 1 + gusts);
       const strength = 0.17 * s.ripples * wind * (0.45 + 0.55 * calm);
       const size = Math.sqrt(along * across);
-      const a = rippleAt(this.tile, X, Y, size);
+      const a = rippleAt(tile, X, Y, size);
       let gx = a[0] * 0.75;
       let gy = a[1] * 0.75;
       let gone = a[2] * 0.56;
       // the same tile, turned and larger: what repeats in one is covered by the other
       const u = (0.8 * X - 0.6 * Y) * 0.43 + 0.31 * RIPPLE_METRES;
       const v = (0.6 * X + 0.8 * Y) * 0.43;
-      const b = rippleAt(this.tile, u, v, size * 0.43);
+      const b = rippleAt(tile, u, v, size * 0.43);
       gx += (0.8 * b[0] + 0.6 * b[1]) * 0.66;
       gy += (-0.6 * b[0] + 0.8 * b[1]) * 0.66;
       gone += b[2] * 0.44;

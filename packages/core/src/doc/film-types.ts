@@ -320,8 +320,33 @@ export interface ActionData {
    * mocap.retarget carries the motion over from it. Absent: the bones of the film's own figures.
    */
   skeleton?: ClipBone[];
+  /** What a clip of hanging hair and cloth was made from: another movement now, and it is out of date. */
+  follow?: FollowSource;
   tags: string[];
   description: string;
+}
+
+/** What a clip of things that swing was made from (clips/follow-track.ts). */
+export interface FollowSource {
+  /** The script scene it is for; absent: the frames somebody asked for. */
+  scene?: string;
+  /** What was asked for: chains by name, or one by its bones, and how they swing. */
+  chains?: string[];
+  bones?: string[];
+  stiffness?: number;
+  damping?: number;
+  gravity: number;
+  /** World, m/s; SCENE: what blows where the figure is. */
+  wind: Vec3 | 'SCENE';
+  /** Most degrees a bone leaves its pose. */
+  limit: number;
+  collide: boolean;
+  /** A mark of the chains and their bones. */
+  rig: string;
+  /** The bones the chains hang on or go by, and where they were at every n-th frame (packed samples). */
+  parents: string[];
+  every: number;
+  at: string;
 }
 
 /** A bone of a clip's own skeleton (see BoneData). */

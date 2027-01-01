@@ -1,3 +1,4 @@
+import { FOLLOW_PROP } from './follow';
 import type { ActionData, FCurve, NlaTrackData, ObjectData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { OperatorContext } from '../operators/context';
@@ -383,12 +384,14 @@ const ground: Estimator = (ctx, p) => {
 };
 
 const follow: Estimator = (ctx, p) => {
-  const [o] = refObjects(ctx, [p.object]);
-  if (!o) return null;
+  // without names: everybody who has something that swings
+  const named = p.object === undefined ? null : refObjects(ctx, [p.object].flat());
+  const list = named ?? ctx.doc.listObjects().filter((o) => typeof o.custom_props[FOLLOW_PROP] === 'string');
+  if (!list.length) return null;
   const frames = rangeFrames(ctx, p);
-  const bones = Object.keys(o.pose?.bones ?? {}).length;
-  const { keys, curves } = keysOf(ctx.doc, [o]);
-  return writes(keys, curves, 'the range (from, to), or name fewer chains', {
+  const bones = list.reduce((n, o) => n + Object.keys(o.pose?.bones ?? {}).length, 0);
+  const { keys, curves } = keysOf(ctx.doc, list);
+  return writes(keys, curves, 'the range (from, to), or name fewer figures or scenes', {
     samples: frames * 3 * bones,
     bytes: frameSamplingBytes(ctx.doc, 2),
   });

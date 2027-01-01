@@ -9,9 +9,10 @@ export { bonesOfPart, POSE_CLIP_TAG, POSE_PARTS, type PosePart } from './pose-li
 export { editKeys, type KeyEdit } from './key-operators';
 export * from './library';
 export * from './follow';
+export * from './follow-sim';
+export * from './follow-track';
 export * from './ground';
 export * from './motion';
-export { parseFollow } from './library-operators';
 export {
   applyClip,
   clipFrames,
