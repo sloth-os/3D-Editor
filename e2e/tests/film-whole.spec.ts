@@ -25,7 +25,8 @@ async function makeShots(page: Page): Promise<void> {
   await page.getByTestId('new-film-make').click();
   await expect(page.getByTestId('background-run')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('background-run')).toHaveCount(0, { timeout: 150_000 });
-  await expect(page.getByTestId('edit-timeline')).toBeVisible();
+  // without a graphics card the first picture of two whole sets holds the page for 15 to 20 s
+  await expect(page.getByTestId('edit-timeline')).toBeVisible({ timeout: 90_000 });
 }
 
 /** A shot goes into black as a circle that closes, chosen on the timeline and set in its panel. */
