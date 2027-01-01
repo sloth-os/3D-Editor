@@ -489,7 +489,7 @@ stage('direct sea', async () => {
     at: [0.45, -1.75, 1.12],
     look: 'Mira',
     lens_mm: 60,
-    x: -0.2,
+    x: 0.14,
     y: 0.2,
     when: 0.6,
     focus: 'Mira',
@@ -553,7 +553,7 @@ stage('direct dawn', async () => {
     when: 0.5,
     move: null,
   });
-  await camera('8-060', { who: 'Grandpa', framing: 'medium_close', side_deg: -44, x: -0.22, move: null });
+  await camera('8-060', { who: 'Grandpa', framing: 'medium_close', side_deg: -44, x: -0.44, move: null });
   // a moment before he finds the word
   await cut('8-060', { start_by: -14 });
   // her smile over the one light in her hands, his sleeve before us

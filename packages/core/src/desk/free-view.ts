@@ -1,6 +1,7 @@
 import type { ShotData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { mergedIn } from './checks';
+import { headAcross, headHalf } from './heads';
 import { projectPoint, viewFromPose, type CameraView, type DeskScene } from './layout';
 import { movePoseAt, shotFitLosses, shotOcclusions, type CameraPose } from './moves';
 import { movingFrames, shotPace, type MovingShot } from './moving';
@@ -54,8 +55,8 @@ const AMOUNTS = [1, 0.75, 0.5, 0.3];
 const FACES: ReadonlySet<string> = new Set(['medium_close', 'close_up', 'extreme_close_up', 'over_shoulder']);
 
 /** The most of a picture that people before its subjects may take, and what is outside of the room. */
-const CROWD_MOST = 0.03;
-const OUTSIDE_MOST = 0.015;
+export const CROWD_MOST = 0.03;
+export const OUTSIDE_MOST = 0.015;
 /** The most a camera turns round somebody alone in its picture, off the way they face (degrees). */
 const FACE_TURN = 80;
 /** Half of how broad a body is, as a share of its height standing. */
@@ -97,8 +98,6 @@ export function outsideIn(scene: DeskScene, v: CameraView, target: Readonly<Vec3
 /** Where a head is looked at: across it, at the height of the eyes and of the mouth (shares of its half). */
 const HEAD_ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
 const HEAD_DOWN = [0, 0.65] as const;
-/** How broad half a head is, as a share of the way from its eyes to its crown. */
-const HEAD_HALF = 0.85;
 
 /**
  * Whether a piece of the set (the post of a window, a rail) stands before a part of somebody's head: the line to
@@ -110,7 +109,7 @@ export function headCrossed(scene: DeskScene, eye: Readonly<Vec3>, id: string, f
   const rays = scene.viewRays(frame);
   const [x, y] = [s.eyes[0] - eye[0], s.eyes[1] - eye[1]];
   const l = Math.hypot(x, y) || 1;
-  const half = Math.hypot(...s.head.map((v, i) => v - s.eyes[i])) * HEAD_HALF;
+  const half = headHalf(s);
   if (hiddenBehind(rays, eye, [s.head])) return true;
   return HEAD_DOWN.some((d) =>
     HEAD_ACROSS.some((k) => {
@@ -261,6 +260,25 @@ export function wayOpen(
 }
 
 /**
+ * Where a camera is at a frame of its shot that starts from a pose: with as much of the move as `amount`, or along
+ * with those it follows.
+ */
+export function wayFrom(
+  scene: DeskScene,
+  shot: MovingShot & Pick<ShotData, 'subjects'>,
+  amount: number,
+): (p: CameraPose, frame: number) => CameraPose {
+  const { frame_start: first, frame_end: last } = shot;
+  const along = followedPose(scene, shot.subjects, shot.move, shot);
+  const [off, there] = movingFrames(scene.doc, shot) ?? [first, last];
+  return (p, f) => {
+    if (f === first) return p;
+    if (along) return { ...p, position: along(p.position, f), target: along(p.target, f) };
+    return movePoseAt(p, shot.move, (f - off) / Math.max(1, there - off), scene.aspect, amount);
+  };
+}
+
+/**
  * Where the camera of a shot sees what it is to show: null when it does from `pose` with all of its move.
  * `blocked`: no view near it does.
  */
@@ -285,13 +303,7 @@ export function freeView(
     return !travels || clearView(scene, at(movePoseAt(p, shot.move, 1, scene.aspect, pace)), last, ids);
   };
   const halfway = Math.round((first + last) / 2);
-  const along = followedPose(scene, shot.subjects, shot.move, shot);
-  const [off, there] = movingFrames(scene.doc, shot) ?? [first, last];
-  const poseAt = (p: CameraPose, f: number): CameraPose => {
-    if (f === first) return p;
-    if (along) return { ...p, position: along(p.position, f), target: along(p.target, f) };
-    return movePoseAt(p, shot.move, (f - off) / Math.max(1, there - off), scene.aspect, pace);
-  };
+  const poseAt = wayFrom(scene, shot, pace);
   const people = spec.framing === 'over_shoulder' ? [] : spec.subjects.filter((id) => scene.isActor(id));
   /**
    * Whether a view shows nothing that does not belong into it, those it shows beside each other, and nothing (a lamp,
@@ -327,12 +339,15 @@ export function freeView(
   const side = line && lineSide(line.a, line.b, pose.position) === line.side ? line.side : null;
   const losses = shotFitLosses(scene, spec, shot, pose);
   const hides = shotOcclusions(scene, spec, shot, pose).length;
-  /** How far out in the picture (its half-width, half-height) the heads and faces of `ids` are. */
+  /** How far out in the picture (its half-width, half-height) the heads of `ids` are, with their sides. */
   const reach = (p: CameraPose, ids: readonly string[]): [number, number] => {
     const view = viewFromPose(p.position, p.target, p.lens, scene.aspect);
     const at = ids.flatMap((id) => {
       const s = scene.subject(id, first);
-      return s && !s.hidden ? [projectPoint(view, s.head), projectPoint(view, s.eyes)] : [];
+      if (!s || s.hidden) return [];
+      const whole = s.actor && !s.animal ? headAcross(view, s) : null;
+      const sides = whole ? [whole.from, whole.to].map((x) => ({ x, y: whole.y })) : [];
+      return [projectPoint(view, s.head), projectPoint(view, s.eyes), ...sides];
     });
     return [Math.max(0, ...at.map((q) => Math.abs(q.x))), Math.max(0, ...at.map((q) => Math.abs(q.y)))];
   };

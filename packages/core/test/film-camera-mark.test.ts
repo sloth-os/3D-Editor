@@ -6,6 +6,7 @@ import {
   filmTimeline,
   getShots,
   projectPoint,
+  setShots,
   type CameraMarkData,
   type Vec3,
 } from '../src';
@@ -174,7 +175,25 @@ describe('a camera that had no marks', () => {
     const went = far(a.position, b.position);
     expect(went).toBeGreaterThan(2);
     change(t, { time: 11, lands: true, from_view: VIEW });
-    expect(words(t)[0].then).toBe('FOLLOW');
+    expect(words(t)[0]).toMatchObject({ then: 'FOLLOW', look: 'Anna' });
+    expect(far(t.at(1).position, t.at(6).position)).toBeCloseTo(went, 0);
+  });
+
+  it('goes on beside them although somebody else stands in the middle of its picture', () => {
+    const t = take();
+    const anna = t.doc.listObjects().find((o) => o.name === 'Anna')!.id;
+    t.ok('desk.actor_move', { actor: 'Anna', points: [[0, 6, 0]], frame_start: 1, frame_end: 200 });
+    const view = { position: [2.5, -8, 1.5] as Vec3, target: [3.3, 0, 1.3] as Vec3, lens_mm: 35 };
+    t.ok('film.camera', { shot: 'Take', at: view.position, look: view.target, lens_mm: 35 });
+    setShots(
+      t.doc,
+      getShots(t.doc).map((s) => ({ ...s, subjects: [anna] })),
+    );
+    t.ok('desk.camera_move', { shot: 'Take', move: 'tracking_follow' });
+    const went = far(t.at(1).position, t.at(6).position);
+    expect(went).toBeGreaterThan(2);
+    change(t, { time: 11, lands: true, from_view: VIEW });
+    expect(words(t)[0]).toMatchObject({ then: 'FOLLOW', look: 'Anna' });
     expect(far(t.at(1).position, t.at(6).position)).toBeCloseTo(went, 0);
   });
 });

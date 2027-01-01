@@ -22,6 +22,7 @@ import { matrixToCompatibleEuler } from '../constraints/math';
 import { decomposeCompatible, trackRotation } from '../generate/layout';
 import { OperatorError } from '../operators/context';
 import { asTied } from './aboard';
+import { HAIR_M, headHalf, headMiddle } from './heads';
 import { DESK_PROPS } from './props';
 import {
   DeskScene,
@@ -40,6 +41,7 @@ import {
   type DeskSubject,
 } from './layout';
 import {
+  type AcrossPoint,
   CRANE_M,
   DESK_SENSOR_WIDTH_MM,
   frameOf,
@@ -48,6 +50,7 @@ import {
   animalFramePoints,
   clearOf,
   effectiveFraming,
+  evenRoom,
   finishCamera,
   followMap,
   inFrameSamples,
@@ -1228,8 +1231,6 @@ const KEEP_HAND: FrameBox = { x: 0.95, lo: -0.95, hi: 0.95 };
  */
 const COMPOSED_HEAD: FrameBox = { x: 0.95, lo: -1, hi: 0.94 };
 const COMPOSED_CLOSE_HEAD: FrameBox = { x: 0.92, lo: -1, hi: 1.08 };
-/** How far over the top of its head a film (SolveSpec.stature) keeps in the frame: hair, a cap, and a little air (m). */
-const HAIR_M = 0.05;
 const COMPOSED_ARM: FrameBox = { x: 0.94, lo: -0.94, hi: 0.94 };
 /** Where a composed camera keeps the feet of a person its framing shows whole (full, wide): over the frame's bottom. */
 const COMPOSED_FEET: FrameBox = { x: 0.95, lo: -0.92, hi: 1 };
@@ -1274,6 +1275,8 @@ interface KeepPoint {
   check: FrameBox | null;
   /** Where a widened camera keeps it. */
   keep: FrameBox;
+  /** How far what it stands for reaches to either side of it (m): half a head. */
+  half?: number;
 }
 
 /**
@@ -1281,7 +1284,7 @@ interface KeepPoint {
  * by design, desk.check's point (an actor's eyes, a prop's middle); for a widened camera also the
  * top of a person's head and where the framing cuts them below (rideo's frame for a person standing
  * there), a small prop whole; and what the framing shows of an animal (all of it from a medium out,
- * its head and chest closer).
+ * its head and chest closer). A film (SolveSpec.stature) keeps the sides of a head too.
  */
 function keepPoints(
   scene: DeskScene,
@@ -1302,8 +1305,8 @@ function keepPoints(
       // one put away at the sample (a hide key) shows nothing to keep in frame (desk.check's subject_hidden)
       const s = scene.subject(id, frame);
       if (!s || s.hidden) continue;
-      const put = (p: Readonly<Vec3>, check: FrameBox | null, keep: FrameBox, checked = false) =>
-        out.push({ subject: id, p: map(p), sample, checked, check, keep });
+      const put = (p: Readonly<Vec3>, check: FrameBox | null, keep: FrameBox, checked = false, half = 0) =>
+        out.push({ subject: id, p: map(p), sample, checked, check, keep, ...(half && { half }) });
       if (!s.actor) {
         put(s.center, CHECK_BOX, KEEP_CHECKED, true);
         if (s.bounds.max[2] - s.bounds.min[2] <= WHOLE_PROP_M) {
@@ -1323,12 +1326,12 @@ function keepPoints(
         for (const p of animalFramePoints(s, framing)) put(p, SHOWN_BOX, KEEP_SHOWN);
         continue;
       }
-      if (framing !== 'extreme_close_up' && framing !== 'insert')
-        put(
-          spec.stature && framing !== 'close_up' ? [s.head[0], s.head[1], s.head[2] + HAIR_M] : s.head,
-          spec.compose ? (framing === 'close_up' ? COMPOSED_CLOSE_HEAD : COMPOSED_HEAD) : null,
-          KEEP_HEAD,
-        );
+      if (framing !== 'extreme_close_up' && framing !== 'insert') {
+        const inside = spec.compose ? (framing === 'close_up' ? COMPOSED_CLOSE_HEAD : COMPOSED_HEAD) : null;
+        const over = spec.stature && framing !== 'close_up';
+        put(over ? [s.head[0], s.head[1], s.head[2] + HAIR_M] : s.head, inside, KEEP_HEAD);
+        if (spec.stature) put(headMiddle(s), inside, KEEP_HEAD, false, headHalf(s));
+      }
       // composed: a framing that shows the whole figure (full, wide) keeps its feet in the frame, over its
       // bottom (the hiking film's round 24: "boots cropped at the bottom border")
       if (below < 0.85)
@@ -1388,11 +1391,15 @@ function handsShown(scene: DeskScene, id: string, frame: number, s: DeskSubject)
   });
 }
 
-/** How far a projected point is outside a box: at most 1 inside it, beyond 1 outside (Infinity behind). */
-function excess(view: CameraView, p: Readonly<Vec3>, box: FrameBox): number {
+/**
+ * How far a projected point, with what reaches `half` a metre to either side of it, is outside a box: at most 1 inside
+ * it, beyond 1 outside (Infinity behind).
+ */
+function excess(view: CameraView, p: Readonly<Vec3>, box: FrameBox, half = 0): number {
   const q = projectPoint(view, p);
   if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) return Infinity;
-  return Math.max(Math.abs(q.x) / box.x, q.y >= 0 ? q.y / box.hi : q.y / box.lo);
+  const x = Math.abs(q.x) + half / (q.depth * view.tanH);
+  return Math.max(x / box.x, q.y >= 0 ? q.y / box.hi : q.y / box.lo);
 }
 
 /** The view of a camera starting at `start` at each sample of a shot, through its move (a following camera: its start). */
@@ -1431,7 +1438,7 @@ interface Kept {
 
 /** Whether every point with a check box is inside it through `views` (the camera kept as it is). */
 const checksHold = (views: readonly CameraView[], points: readonly KeepPoint[]): boolean =>
-  points.every((k) => !k.check || excess(views[k.sample], k.p, k.check) <= 1);
+  points.every((k) => !k.check || excess(views[k.sample], k.p, k.check, k.half) <= 1);
 
 /**
  * Backs a camera off from `pose`, at its height and on its side of the subjects, until `points` are
@@ -1442,13 +1449,14 @@ const checksHold = (views: readonly CameraView[], points: readonly KeepPoint[]):
  * of the pose's first frame) and up the frame at the middle of their heights, backs off until they
  * hold, then tilts for as much room above them as below and closes in as far as that allows. It never
  * stands farther than `cap` from what it aims at: when nothing within that holds the points it takes
- * the distance that holds them best (`holds` false).
+ * the distance that holds them best (`holds` false). For a film (`seen`) the middle across the frame is
+ * the one the lens sees: who stands nearer needs more room (evenRoom).
  */
 function backOff(
   views: Views,
   points: readonly KeepPoint[],
   pose: { position: Vec3; target: Vec3 },
-  o: { cap: number; strict: boolean; recentre: number },
+  o: { cap: number; strict: boolean; recentre: number; seen: boolean },
 ): Kept {
   const used = o.strict ? points : points.filter((k) => k.check);
   if (!used.length) return { position: pose.position, target: pose.target, holds: true };
@@ -1463,27 +1471,29 @@ function backOff(
   let x1 = -Infinity;
   let z0 = Infinity;
   let z1 = -Infinity;
+  const across: AcrossPoint[] = [];
   for (const k of used) {
     const q = v3sub(k.p, travel[k.sample]);
-    const x = v3dot(v3sub(q, pose.target), right);
+    const d = v3sub(q, pose.target);
+    const x = v3dot(d, right);
+    if (o.seen) across.push({ x, near: v3dot(d, back), share: box(k).x, half: k.half ?? 0 });
     x0 = Math.min(x0, x);
     x1 = Math.max(x1, x);
     z0 = Math.min(z0, q[2]);
     z1 = Math.max(z1, q[2]);
   }
-  let target = v3add(v3add(pose.target, v3mul(right, (o.recentre * (x0 + x1)) / 2)), [
-    0,
-    0,
-    (z0 + z1) / 2 - pose.target[2],
-  ]);
+  /** Where it looks: `x` to the right of the pose's own aim. */
+  const aimed = (x: number): Vec3 =>
+    v3add(v3add(pose.target, v3mul(right, o.recentre * x)), [0, 0, (z0 + z1) / 2 - pose.target[2]]);
+  const own = Math.max(0.3, Math.hypot(pose.position[0] - pose.target[0], pose.position[1] - pose.target[1]));
+  let target = aimed(o.seen ? evenRoom(across, own) : (x0 + x1) / 2);
   const at = (a: number): Vec3 => [target[0] + back[0] * a, target[1] + back[1] * a, height];
   const worst = (a: number) => {
     const vs = views(at(a), target);
     let w = 0;
-    for (const k of used) w = Math.max(w, excess(vs[k.sample], k.p, box(k)));
+    for (const k of used) w = Math.max(w, excess(vs[k.sample], k.p, box(k), k.half));
     return w;
   };
-  const own = Math.max(0.3, Math.hypot(pose.position[0] - pose.target[0], pose.position[1] - pose.target[1]));
   // back off (at the camera's height) until everything holds, then close in again as far as that
   // allows; within the cap on the distance to the aim, else the distance that holds it best
   const fit = (): { a: number; w: number } => {
@@ -1507,6 +1517,11 @@ function backOff(
     return best;
   };
   let best = fit();
+  // from farther away the nearer ones need less of the room: aimed anew from where it stands now
+  if (o.seen && best.a > own) {
+    target = aimed(evenRoom(across, best.a));
+    best = fit();
+  }
   for (let i = 0; i < TILT_PASSES; i++) {
     const z = balancedTilt(views, used, box, at(best.a), target, z0, z1);
     if (z === null || Math.abs(z - target[2]) < 1e-6) break;
@@ -1565,7 +1580,8 @@ function balancedTilt(
 
 /**
  * The frames of a shot's camera keeps its subjects in: the shot's samples desk.check judges
- * (inFrameSamples), how a following move maps them, its keep points, and the views from a pose.
+ * (inFrameSamples), how a following move maps them, its keep points, the views from a pose, and
+ * whether they are kept in the middle as the lens sees it (a film's: backOff).
  */
 function shotFrame(scene: DeskScene, spec: SolveSpec, span: ShotSpan) {
   const frames = inFrameSamples({ ...span, move: spec.move });
@@ -1574,7 +1590,7 @@ function shotFrame(scene: DeskScene, spec: SolveSpec, span: ShotSpan) {
   const lens = Math.min(800, Math.max(8, Math.round(spec.lens_mm)));
   const views: Views = (position, target) =>
     sampleViews({ position, target, lens }, spec.move, span, frames, scene.aspect, follow);
-  return { frames, follow, points, views };
+  return { frames, follow, points, views, seen: spec.stature === true };
 }
 
 /** What a shot's fit is solved with: the scene's line, the target with no subjects, the clear view and its turn. */
@@ -1620,7 +1636,7 @@ function keepWithin(
       )
         return { position: pose.position, target: pose.target, held: n };
       for (const strict of [true, false]) {
-        const kept = backOff(f.views, pts, pose, { cap, strict, recentre });
+        const kept = backOff(f.views, pts, pose, { cap, strict, recentre, seen: f.seen });
         if (kept.holds && accept(kept)) return { position: kept.position, target: kept.target, held: n };
       }
     }
@@ -1683,7 +1699,7 @@ export function shotFitReport(
     const far = Math.max(refDist * NEEDED_BACK_OFF, NEEDED_BACK_OFF_M);
     const kept = checksHold(f.views(placed.position, placed.target), f.points)
       ? { ...placed, holds: true }
-      : backOff(f.views, f.points, placed, { cap: far, strict: false, recentre: 1 });
+      : backOff(f.views, f.points, placed, { cap: far, strict: false, recentre: 1, seen: f.seen });
     if (kept.holds) needed = round2(v3len(v3sub(kept.position, kept.target)) / refDist);
   }
   const r = framed ? ratio : 1;
@@ -2022,7 +2038,7 @@ function unblocked(
   if (!best.weight) return pose;
   const misses = (p: { position: Vec3; target: Vec3 }) => {
     const views = f.views(p.position, p.target);
-    return f.points.filter((k) => k.check && excess(views[k.sample], k.p, k.check) > 1).length;
+    return f.points.filter((k) => k.check && excess(views[k.sample], k.p, k.check, k.half) > 1).length;
   };
   const missed = misses(pose);
   const { position: at, target } = pose;

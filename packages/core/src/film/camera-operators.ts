@@ -10,7 +10,7 @@ import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { DESK_MOVES, type DeskMove, type ShotData } from '../doc/types';
 import { invert4, multiply4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
-import { transformPoint3 } from '../math/vec3';
+import { transformDirection3, transformPoint3 } from '../math/vec3';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import type { OperatorContext } from '../operators/context';
 import { cameraRide, Carriers, rideOn } from './aboard';
@@ -24,6 +24,7 @@ import {
   placeRound,
   putCamera,
   seenIn,
+  turnCamera,
   type SeenInShot,
 } from './camera-place';
 import { cameraMark, marksStand } from './camera-mark';
@@ -36,6 +37,7 @@ import {
   ShotWords,
   type CameraMarkWords,
 } from './camera-words';
+import { cutHeadsTold, turnForHeads } from './cut-heads';
 import { changeMark, MARK_CLEAR } from './mark-change';
 import { listed, refuse, shotOf } from './params';
 import { movedTo } from './set-marks';
@@ -295,22 +297,27 @@ const camera = defineOperator({
           : about
             ? { position: back(position, frame), target: back(target, frame), lens }
             : { position, target: back(laid(on(position, frame)), frame), lens };
-      const kept = p.aboard === undefined ? with_ : boat;
-      const ride = back
-        ? null
-        : p.aboard === undefined && places
-          ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
-          : kept && rideOn(scene, kept, position, frame);
-      const amount = putCamera(
-        doc,
-        s,
-        pose,
-        p.amount ?? null,
-        ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
-      );
-      const room = amount / shotPace(scene, s);
-      if (s.move && p.amount === undefined && room < 0.95)
-        ctx.report('INFO', `There is room for ${Math.round(100 * room)} % of the move ${s.move}`);
+      // one that is only turned, or gets another lens, goes the way it went
+      const turns = !places && !back && [p.look, p.move, p.amount, p.aboard].every((v) => v === undefined);
+      const was = turns && (along ? transformDirection3(along, now!.forward) : now!.forward);
+      if (!was || !turnCamera(doc, s, { forward: was, lens: now!.lens }, pose)) {
+        const kept = p.aboard === undefined ? with_ : boat;
+        const ride = back
+          ? null
+          : p.aboard === undefined && places
+            ? cameraRide(scene, s, position, frame, new Carriers(doc, words.said.set).marked)
+            : kept && rideOn(scene, kept, position, frame);
+        const amount = putCamera(
+          doc,
+          s,
+          pose,
+          p.amount ?? null,
+          ride ? { ...ride, at: scene.world(ride.on, frame) } : null,
+        );
+        const room = amount / shotPace(scene, s);
+        if (s.move && p.amount === undefined && room < 0.95)
+          ctx.report('INFO', `There is room for ${Math.round(100 * room)} % of the move ${s.move}`);
+      }
     }
 
     const data = s.camera ? doc.getObject(s.camera)?.data : null;
@@ -358,6 +365,15 @@ const camera = defineOperator({
       ...cameraFaults(after, last, reach(last, shot.frame_end), shot.frame_end),
     ]))
       ctx.report('WARNING', `Shot ${shot.name}: ${why}`);
+    const cut = cutHeadsTold(after, shot);
+    if (cut) {
+      const turn = turnForHeads(after, shot);
+      const call = turn && JSON.stringify({ shot: shot.name, ...turn });
+      ctx.report(
+        'WARNING',
+        `Shot ${shot.name}: ${cut}${call ? `; film.camera ${call} turns it away from that` : ''}`,
+      );
+    }
     const cam = doc.getCamera(doc.getObject(shot.camera!)!.data!)!;
     const carrier = carrierOfCamera(doc, shot.camera);
     return {

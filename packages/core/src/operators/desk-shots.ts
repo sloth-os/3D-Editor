@@ -64,6 +64,7 @@ import {
   type LineOfAction,
 } from '../desk/line';
 import { freeView } from '../desk/free-view';
+import { wholeHeads } from '../desk/whole-heads';
 import { movingFrames, shotPace } from '../desk/moving';
 import {
   addDeskCamera,
@@ -2410,6 +2411,15 @@ function solveCameras(
         nearer: free.nearer,
         move: free.amount,
       };
+    }
+  // nor do the sides of a film's picture cut through the head of who sits beside those it shows
+  if (o.stature)
+    for (const s of order) {
+      const own = { ...specs.get(s.id)!, subjects: [...shots[index(s.id)].subjects] };
+      const whole = wholeHeads(scene, own, shots[index(s.id)], poses.get(s.id)!, roomFor.get(s.id));
+      if (!whole) continue;
+      poses.set(s.id, whole);
+      specs.set(s.id, { ...own, lens_mm: whole.lens });
     }
   for (const s of order) {
     const current = shots[index(s.id)];

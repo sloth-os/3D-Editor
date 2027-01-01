@@ -114,27 +114,29 @@ async function mend(s: PanelProps['s'], { operator, params }: FilmCall): Promise
   if (done) await look(s);
 }
 
+/** Whose film is looked through once more as soon as the look that goes on has ended: something of it was mended. */
+const again = new WeakSet<object>();
+
 async function look(s: PanelProps['s']): Promise<void> {
   const review = reviewOf(s);
-  if (review.checking.peek()) return;
+  if (review.checking.peek()) return void again.add(review);
   const t = transportOf(s);
   review.checking.value = 'Looking through the film…';
   try {
     const revision = revisionOfPictures(s);
     // (the open notes are on the other page of this panel)
     const findings = (await picturesOf(s).pool.checks()).filter((f) => f.code !== 'notes_open');
-    let told = false;
+    review.checked.value = { revision, heard: !t.cut.peek().sounds, findings };
+    // what is found later comes after what shows by then: somebody may have accepted or approved some of it meanwhile,
+    // which is no change of the film (setMeant, approveAgain)
     const tell = (more: readonly FilmFinding[], heard: boolean): void => {
-      findings.push(...more.filter((h) => !findings.some((f) => f.message === h.message)));
-      // (accepting one of them meanwhile is no change of the film: setMeant)
-      const at = told ? (review.checked.peek()?.revision ?? revision) : revision;
-      told = true;
-      review.checked.value = { revision: at, heard, findings: [...findings] };
+      const now = review.checked.peek()!;
+      const news = more.filter((h) => !now.findings.some((f) => f.message === h.message));
+      review.checked.value = { ...now, heard, findings: [...now.findings, ...news] };
     };
-    tell([], !t.cut.peek().sounds);
     review.checking.value = 'Watching everybody move…';
     tell(await picturesOf(s).pool.motion(), !t.cut.peek().sounds);
-    if (!t.cut.peek().sounds) return;
+    if (!t.cut.peek().sounds || again.has(review)) return;
     review.checking.value = 'Listening to it…';
     const heard = await t.listenThrough();
     if (heard) tell(heard, true);
@@ -142,6 +144,7 @@ async function look(s: PanelProps['s']): Promise<void> {
     if (!(e instanceof Dropped)) throw e;
   } finally {
     review.checking.value = null;
+    if (again.delete(review)) void look(s);
   }
 }
 

@@ -261,7 +261,10 @@ In a film (a project with a script, or with sets: `film.sets`) the solver also:
   result says where it went (`freed: {turned_deg, risen_m, nearer, move}`, `move` the part of the
   camera move there is room for) or that no view near its own sees its subjects (`blocked`);
 - frames people as large as they are standing, however they sit or lie (`SolveSpec.stature`): a
-  seated face is as large in a close-up as a standing one.
+  seated face is as large in a close-up as a standing one;
+- keeps heads whole (`desk/heads.ts`: how large a head is with its hair): those the shot is of with
+  as much room at either side, and who sits beside them whole or not there, for which it turns on
+  the spot or takes a little longer a lens (`desk/whole-heads.ts`).
 
 `desk.shot_add` with `from_view: {position, target, lens_mm}` places the camera at a view (the
 viewport's, in the editor) instead of solving it.

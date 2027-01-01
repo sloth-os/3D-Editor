@@ -1145,11 +1145,11 @@ camera, words that stand too short, lines nobody speaks, people out of place. Th
 The time goes there; **Do it** does what helps. Then everybody is watched as they move, frame by
 frame: feet that slide, joints that snap, an arm in a body, people like statues. Last its sound is
 listened through: silence, clipping, voices the music covers. What is found so far stands there
-meanwhile. **As meant…** asks why you want something as it is; from then on nobody who works on the
-film is told of it until it changes. What is meant so stands folded at the end of the list, with its
-reason; **Tell it again** there takes that back. When an approved shot looks different because of
-something else, a lamp or a coat, the list says what it is; **Approve it again** takes the shot as
-it is now.
+meanwhile; who mends something of it before the end has the film looked through once more. **As
+meant…** asks why you want something as it is; from then on nobody who works on the film is told of
+it until it changes. What is meant so stands folded at the end of the list, with its reason; **Tell
+it again** there takes that back. When an approved shot looks different because of something else, a
+lamp or a coat, the list says what it is; **Approve it again** takes the shot as it is now.
 
 ### The overview
 
