@@ -15,6 +15,8 @@ import { transformPoint3 } from '../src/math/vec3';
 import { createMesh } from '../src/mesh/types';
 import { scene } from './character-fixture';
 import { apartOf, foreignFigure, SHAPES, type ForeignOptions } from './model-fixture';
+import { habitOf } from '../src/desk/characters/habit';
+import { requireActor } from '../src/desk/characters/rig';
 
 /*
  * Figures from other programs as characters of the film. What they do is compared with what the figure
@@ -105,8 +107,21 @@ describe('a figure from another program', () => {
     }
   });
 
+  it('has the manner of its kind, or one of its own', () => {
+    const { there, id } = both({ habit: { walk: 'proud', amount: 1.2 } });
+    const habit = () => habitOf(requireActor(there.doc, id));
+    expect(habit().walk).toEqual({ proud: 1.2 });
+    there.run('character.update', { character: id, habit: { walk: ['sad', 'limp'] } });
+    expect(Object.keys(habit().walk).sort()).toEqual(['limp', 'sad']);
+    expect(there.run('character.describe', { character: id }).model).toBe('Figure');
+    expect(() => there.run('character.update', { character: id, habit: { walk: 'old' }, skin: '#aa7755' })).toThrow(); // prettier-ignore
+    const child = both();
+    expect(habitOf(requireActor(child.there.doc, child.id)).walk).toEqual({ child: 0.6 });
+  });
+
   it('walks as that one does', () => {
-    const { apart, run } = both();
+    // (the same name: no two people step quite alike)
+    const { apart, run } = both({ name: 'Own' });
     const from = apart('Sneakers', 1);
     expect(from.most).toBeLessThan(0.002);
     run('desk.actor_move', (actor) => ({

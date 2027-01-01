@@ -1,6 +1,6 @@
 import type { Quat, Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
-import { multiplyQuat, rotateVec3ByQuat } from '../../math/quat';
+import { rotateVec3ByQuat } from '../../math/quat';
 import { add3, sub3 } from '../../math/vec3';
 import { nearestEuler } from '../../anim/nla';
 import { OperatorError } from '../../operators/context';

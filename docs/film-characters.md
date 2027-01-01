@@ -354,6 +354,7 @@ browser the Creator asks the same
 | `face`                   | found by their name | The same for blend shapes: `{"blink.L": "shape_07", "jawOpen": "shape_12"}`              |
 | `location`, `facing_deg` | where it stands     | Where its feet stand, and its heading                                                    |
 | `pose`                   | `stand`             | Pose of the desk to start in                                                             |
+| `habit`                  | by its kind         | How it walks and stands, see [Habit](#habit); `character.update` changes it later        |
 
 **The body.** The figure has to be a person's: hips, head, and on both sides thigh, shin, foot,
 upper arm, forearm and hand. Bones are known by the names of Mixamo, Ready Player Me, VRM and VRoid,

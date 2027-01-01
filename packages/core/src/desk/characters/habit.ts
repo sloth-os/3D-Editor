@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HABIT_STYLES, type CharacterHabit } from '../../character/habit-spec';
-import { readCharacterSpec } from '../../character/spec';
+import { readModelRecord } from '../../character/model-record';
+import { readCharacterSpec, type CharacterSpec } from '../../character/spec';
 import { FILM_CHARACTER_PROP } from '../props';
 import type { ActorMeta } from './rig';
 import {
@@ -61,7 +62,7 @@ const NONE: Habit = { walk: {}, stance: {} };
 const known = new Map<string, Habit>();
 
 /** What age and build alone say of how a film character goes. */
-function byBody(spec: NonNullable<ReturnType<typeof readCharacterSpec>>): StyleMix {
+function byBody(spec: Pick<CharacterSpec, 'species' | 'kind' | 'build'>): StyleMix {
   if (spec.species && spec.species !== 'person') return {};
   const weight = ((spec.build?.weight ?? 0) + (spec.build?.belly ?? 0)) / 2;
   return cleanMix({
@@ -77,8 +78,9 @@ export function habitOf(meta: Pick<ActorMeta, 'film'>): Habit {
   let h = known.get(meta.film);
   if (!h) {
     const spec = readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film });
-    const own: CharacterHabit = spec?.habit ?? {};
-    const body = spec ? byBody(spec) : {};
+    const model = spec ? null : readModelRecord(meta.film);
+    const own: CharacterHabit = (spec ?? model)?.habit ?? {};
+    const body = byBody(spec ?? { kind: model?.body.kind });
     const walk = own.walk || own.amount === 0 ? mixOf(own.walk, own.amount ?? 1) : body;
     h = { walk, stance: own.stance ? mixOf(own.stance, own.amount ?? 1) : walk };
     if (known.size > 256) known.clear();

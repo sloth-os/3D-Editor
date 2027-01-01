@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import type { ActionData, ObjectData } from '../../doc/types';
+import type { ObjectData } from '../../doc/types';
 import { defaultBone, defaultPoseBone } from '../../doc/defaults';
-import { OperatorError, type OperatorContext } from '../../operators/context';
+import { OperatorError } from '../../operators/context';
 import { nameList } from '../../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
-import { poseBoneOfPath } from '../../armature/edit';
 import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
 import { findObject, frameNumber, wholeFrame, freeName, objectRef, round3, Warnings } from '../lookup';
 import { placeStrip } from '../place';
