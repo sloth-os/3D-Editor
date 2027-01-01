@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { carrierOfCamera } from '../desk/aboard';
 import { isActor } from '../desk/characters';
-import { shotPace } from '../desk/free-view';
+import { shotPace } from '../desk/moving';
 import { DeskScene, viewFromPose } from '../desk/layout';
 import type { CameraPose } from '../desk/moves';
 import { getShots } from '../desk/shots';

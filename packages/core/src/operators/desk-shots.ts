@@ -63,7 +63,8 @@ import {
   pairPoints,
   type LineOfAction,
 } from '../desk/line';
-import { freeView, shotPace } from '../desk/free-view';
+import { freeView } from '../desk/free-view';
+import { movingFrames, shotPace } from '../desk/moving';
 import {
   addDeskCamera,
   applyCameraMove,
@@ -331,6 +332,7 @@ function poseShot(
     frame_end: shot.frame_end,
     amount: room?.amount,
     lift: room?.lift,
+    moving: movingFrames(ctx.doc, { ...shot, move }),
     seed: shot.id,
     subjects: shot.subjects,
     start: pose ?? undefined,
@@ -2788,6 +2790,10 @@ function cameraMove(
     frame_start: start,
     frame_end: end,
     amount: p.amount,
+    moving:
+      shot && start === shot.frame_start && end === shot.frame_end
+        ? movingFrames(doc, { ...shot, move: p.move })
+        : undefined,
     seed: shot?.id ?? camera,
     subjects,
     scene: desk,

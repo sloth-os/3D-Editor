@@ -354,6 +354,9 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   [library](director-desk.md#camera-moves) are made to be read at a glance. Here a push-in comes
   nearer by a seventh of the way in a shot of up to five seconds and by a third in one of twelve; a
   camera turns, pans, tilts, slides and rises at a pace the eye goes along with.
+- It does not set off with the cut and stop at the next one: in a shot of more than three seconds it
+  rests for half a second before and after a move. A push-in waits for the line it goes in on, the
+  last one of whom the shot is of, and holds once that is said.
 - Nobody who does not belong into the picture stands right before the lens or with the head cut off
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
@@ -522,7 +525,9 @@ It answers what the picture then shows at the first and at the last frame of the
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
 before them (`hidden_by`). A warning says when the camera stands in something, or when something
 right before the lens covers the picture. As much of the move is made as the shot has time and room
-for, unless `amount` says how much.
+for, unless `amount` says how much, with a rest before and after it, as in the shots from the
+script. To hold for longer, or to set off at a certain word, give the camera
+[marks](#several-pictures-in-one-shot).
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a

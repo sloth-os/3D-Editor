@@ -8,6 +8,7 @@ import { defaultTransition } from '../doc/film-defaults';
 import { lyingInShots, tieCamera } from '../desk/aboard';
 import { jumpCut } from '../desk/checks';
 import { freeAmount, outsideIn } from '../desk/free-view';
+import { movingFrames } from '../desk/moving';
 import {
   boxCenter,
   DeskScene,
@@ -839,6 +840,7 @@ function placeView(
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     amount,
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: s.subjects,
     start: pose,
@@ -971,6 +973,7 @@ function startAt(ctx: OperatorContext, scene: DeskScene, s: ShotData, start: Cam
     frame_start: s.frame_start,
     frame_end: s.frame_end,
     amount: freeAmount(scene, s, start, sees),
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: s.subjects,
     start,
@@ -1064,6 +1067,7 @@ function farView(ctx: OperatorContext, scene: DeskScene, s: ShotData, line: Line
   applyCameraMove(ctx.doc, s.camera!, s.move, {
     frame_start: s.frame_start,
     frame_end: s.frame_end,
+    moving: movingFrames(ctx.doc, s),
     seed: s.id,
     subjects: [],
     start: up ?? outlook(...seen),

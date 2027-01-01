@@ -154,11 +154,11 @@ export function cameraMoveKeys(
   amount = 1,
 ): { keys: number; fcurves: number } {
   const n = Math.max(1, Math.ceil(frames));
-  // the start pose (and the hold at the end) on every channel
-  const base = 2 * 8;
+  // the start pose, the hold at the end, and the one a film's camera sets off from, on every channel
+  const base = 3 * 8;
   switch (move ?? 'locked_off') {
     case 'locked_off':
-      return { keys: base, fcurves: 8 };
+      return { keys: 2 * 8, fcurves: 8 };
     case 'push_in':
     case 'pull_out':
     case 'dolly_left':
@@ -789,6 +789,12 @@ export interface CameraMoveOptions {
   subjects?: string[];
   /** Where the move starts (default: the camera's pose at frame_start, looking at its subjects). */
   start?: CameraPose;
+  /**
+   * The frames the camera is on its way in, from the one it sets off at to the one it arrives at; it rests before and
+   * after them (default: the whole range; free-view.ts movingFrames for a film). Moves that follow somebody, a
+   * handheld camera, a whip and a pull of the focus keep their own times.
+   */
+  moving?: readonly [number, number];
   /** A scene reading to evaluate the camera and subjects with (default: a new one). */
   scene?: DeskScene;
   /**
@@ -835,6 +841,13 @@ export function applyCameraMove(
     return { ...r, end: r.end && poseBy(multiply4(to, invert4(tie.lies)), r.end) };
   });
 }
+
+/** The moves that go from one picture to another, which a camera rests in before and after them. */
+export const RESTING_MOVES: ReadonlySet<DeskMove> = new Set<DeskMove>([
+  ...(['push_in', 'pull_out', 'dolly_left', 'dolly_right', 'crane_up', 'crane_down'] as const),
+  ...(['orbit_left', 'orbit_right', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down'] as const),
+  ...(['dolly_zoom', 'drone_flyover'] as const),
+]);
 
 /** A camera's pose carried along. */
 const poseBy = (by: Mat4, p: CameraPose): CameraPose => ({
@@ -887,6 +900,16 @@ function keyCameraMove(
   writer.lens(fs, start.lens);
   const span = fe - fs;
   const frameAt = (t: number) => fs + t * span;
+  // when it sets off and when it arrives
+  const off = Math.min(fe, Math.max(fs, o.moving?.[0] ?? fs));
+  const there = Math.min(fe, Math.max(off, o.moving?.[1] ?? fe));
+  const wayAt = (t: number) => off + t * (there - off);
+  /** The start pose once more where the camera sets off. */
+  const rest = () => {
+    if (off <= fs + FRAME_EPS) return;
+    writer.pose(off, start!.position, startEuler);
+    writer.lens(off, start!.lens);
+  };
   const fps = Math.max(1, doc.getScene().fps || 24);
   let end: CameraPose | null = null;
   let noise: { seed: string; fps: number; amount: number } | undefined;
@@ -898,11 +921,12 @@ function keyCameraMove(
       const t = n === 1 ? 1 : i / (n - 1);
       const p = at(t);
       prev = writer.look(p.position, p.target, prev);
-      writer.pose(frameAt(t), p.position, prev);
+      writer.pose(wayAt(t), p.position, prev);
     }
     const last = at(1);
     return { ...last, lens: start!.lens };
   };
+  if (there > off && RESTING_MOVES.has(m)) rest();
   switch (m) {
     case 'locked_off':
       break;
@@ -915,11 +939,11 @@ function keyCameraMove(
       if (lift) {
         // tilted up as it goes: its end looks at its end target raised by the lift
         const target: Vec3 = [e.target[0], e.target[1], e.target[2] + lift];
-        writer.pose(fe, e.position, writer.look(e.position, target, startEuler));
+        writer.pose(there, e.position, writer.look(e.position, target, startEuler));
         end = { position: e.position, target, lens: start.lens };
         break;
       }
-      writer.pose(fe, e.position, startEuler, { rotation: false });
+      writer.pose(there, e.position, startEuler, { rotation: false });
       end = { ...e, lens: start.lens };
       break;
     }
@@ -928,14 +952,14 @@ function keyCameraMove(
       const target = start.target;
       const p0 = start.position;
       const p1 = craneEnd(start, m, amount);
-      writer.pose(fe, p1, startEuler, { rotation: false });
+      writer.pose(there, p1, startEuler, { rotation: false });
       // the rotation follows the (eased) rise so the target stays in view
       let prev = startEuler;
       for (let i = 0; i < CRANE_ROTATION_KEYS; i++) {
         const t = i / (CRANE_ROTATION_KEYS - 1);
         const p = lerp3(p0, p1, smooth(t));
         prev = writer.look(p, target, prev);
-        writer.pose(frameAt(t), p, prev, { location: false });
+        writer.pose(wayAt(t), p, prev, { location: false });
       }
       end = { position: p1, target, lens: start.lens };
       break;
@@ -954,7 +978,7 @@ function keyCameraMove(
     case 'pan_right': {
       const d = (m === 'pan_left' ? 1 : -1) * rad(PAN_DEG * amount);
       const e: Vec3 = [startEuler[0], startEuler[1], startEuler[2] + d];
-      writer.pose(fe, start.position, e, { location: false });
+      writer.pose(there, start.position, e, { location: false });
       end = { position: start.position, target: turnTarget(start, 0, d), lens: start.lens };
       break;
     }
@@ -962,7 +986,7 @@ function keyCameraMove(
     case 'tilt_down': {
       const d = (m === 'tilt_up' ? 1 : -1) * rad(TILT_DEG * amount);
       const e: Vec3 = [startEuler[0] + d, startEuler[1], startEuler[2]];
-      writer.pose(fe, start.position, e, { location: false });
+      writer.pose(there, start.position, e, { location: false });
       end = { position: start.position, target: turnTarget(start, d, 0), lens: start.lens };
       break;
     }
@@ -986,8 +1010,8 @@ function keyCameraMove(
     case 'dolly_zoom': {
       // dolly in while the lens widens: the subject keeps its size, the background stretches
       const e = dollyZoomEnd(start, amount);
-      writer.pose(fe, e.position, startEuler, { rotation: false });
-      writer.lens(fe, e.lens);
+      writer.pose(there, e.position, startEuler, { rotation: false });
+      writer.lens(there, e.lens);
       end = e;
       break;
     }

@@ -37,6 +37,7 @@ import {
   type CameraPose,
   type FitReport,
 } from './moves';
+import { movingFrames, shotPace } from './moving';
 
 /*
  * Plan fitting (spec §6; rideo's shotLayout, planAgreement, alignLayoutToPlan and
@@ -772,6 +773,8 @@ export function fitShotToPlan(
   applyCameraMove(doc, shot.camera, shot.move, {
     frame_start: shot.frame_start,
     frame_end: shot.frame_end,
+    amount: shotPace(scene, shot),
+    moving: movingFrames(doc, shot),
     seed: shot.id,
     subjects: fit.spec.subjects,
     start: { position: fit.solved.position, target: fit.solved.target, lens: fit.solved.lens_mm },
