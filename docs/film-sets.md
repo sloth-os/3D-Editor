@@ -53,6 +53,7 @@ and no other set. It is one step for undo.
 | `location`   | x, y, z                                                       | 0, 0, 0                                           | Where its middle lies                                                         |
 | `rotation_z` | radians                                                       | 0                                                 | Turns the set; its sun turns with it                                          |
 | `wind`       | 0 … 1                                                         | 0.3; 0.9 in a storm                               | How strongly grass, flowers and leaves sway                                   |
+| `leaves`     | `PICTURES`, `STROKES`                                         | `PICTURES`; in a drawn look `STROKES`             | How trees, bushes, ivy and ferns are made: see [leaves](#leaves)              |
 | `cameras`    | true, false                                                   | true                                              | Makes a camera at every camera spot                                           |
 | `scene`      | number of a script scene                                      | none                                              | The scene that plays in it                                                    |
 | `world`      | `AUTO`, `PROJECT`, `SCENE`, `NONE`                            | `AUTO`                                            | Who gets its sky, sun and mist: the scene when one is named, else the project |
@@ -75,8 +76,8 @@ own. Without scenes, put them apart with `location`.
 With `scene`, the script lights the place: `EXT. LIGHTHOUSE ISLAND - STORM NIGHT` is a storm,
 `INT. KITCHEN - EVENING` has its lamps lit and dusk in the window. `light` says it otherwise. A
 place that is seen at several hours is made once: its other scenes play in the same set
-(`film.scene {number: "4", set: "Harbour"}`) and get [hours of their
-own](#one-set-at-several-hours).
+(`film.scene {number: "4", set: "Harbour"}`) and get
+[hours of their own](#one-set-at-several-hours).
 
 ## Changing a set
 
@@ -97,6 +98,7 @@ changed. Each is one step for undo.
 | `variant`                                  | of the kind        | as it is    | Another variant; its defaults come with it                                 |
 | `size`, `season`, `density`, `age`, `mist` | as in `set.create` | as they are | What all kinds take                                                        |
 | `palette`, `colors`                        | as in `set.create` | as they are | Another style                                                              |
+| `leaves`                                   | as in `set.create` | as they are | How its plants are made                                                    |
 | `params`                                   | an object          | {}          | The kind's own parameters that change                                      |
 | `wind`                                     | 0 … 1              | as it is    | How strongly plants sway                                                   |
 | `wind_yaw`                                 | radians            | as it is    | Where the wind blows to, from +X towards +Y                                |
@@ -131,26 +133,27 @@ Every run is a layer with a name: the same name lays it anew, `remove` takes it 
 | `size`            | 0.2 … 5                       | 1                       | Size of the things                                         |
 | `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                        |
 
-| Theme        | What it is                                                     | Where                   |
-| ------------ | -------------------------------------------------------------- | ----------------------- |
-| `FLOWERS`    | daisies, bells and poppies in patches                          | `GROUND`, `ALONG`       |
-| `TALL_GRASS` | grass that reaches to the hips                                 | `GROUND`, `ALONG`       |
-| `LEAVES`     | fallen leaves, thicker in hollows and along walls              | `GROUND`, `ALONG`       |
-| `STONES`     | stones of all sizes                                            | `GROUND`, `ALONG`       |
-| `BUSHES`     | bushes and ferns                                               | `GROUND`, `ALONG`       |
-| `TREES`      | broad trees and birches                                        | `GROUND`, `ALONG`       |
-| `PINES`      | firs and pines                                                 | `GROUND`, `ALONG`       |
-| `MUSHROOMS`  | mushrooms in rings and groups                                  | `GROUND`, `ALONG`       |
-| `CARGO`      | crates, barrels and sacks                                      | `GROUND`, `ALONG`       |
-| `TOYS`       | blocks, a teddy bear, a drum of pencils, cushions on the floor | `GROUND`, `ON`          |
-| `TEA`        | a teapot, cups, bread and a vase on a table                    | `ON`                    |
-| `DESK`       | books, papers, pencils, a globe, an open book on a table       | `ON`                    |
-| `CANDLES`    | candles and lanterns                                           | `ON`, `GROUND`, `ALONG` |
-| `FENCE`      | a wooden fence                                                 | `ALONG`                 |
-| `HEDGE`      | a clipped hedge                                                | `ALONG`                 |
-| `WALL`       | a low wall of field stones                                     | `ALONG`                 |
-| `LAMPS`      | street lamps                                                   | `ALONG`                 |
-| `BENCHES`    | benches and tubs of flowers                                    | `ALONG`                 |
+| Theme        | What it is                                                                             | Where                   |
+| ------------ | -------------------------------------------------------------------------------------- | ----------------------- |
+| `FLOWERS`    | daisies, bells and poppies in patches                                                  | `GROUND`, `ALONG`       |
+| `TALL_GRASS` | grass that reaches to the hips                                                         | `GROUND`, `ALONG`       |
+| `LEAVES`     | fallen leaves, thicker in hollows and along walls                                      | `GROUND`, `ALONG`       |
+| `STONES`     | stones of all sizes                                                                    | `GROUND`, `ALONG`       |
+| `BUSHES`     | bushes and ferns                                                                       | `GROUND`, `ALONG`       |
+| `TREES`      | broad trees and birches                                                                | `GROUND`, `ALONG`       |
+| `PINES`      | firs and pines                                                                         | `GROUND`, `ALONG`       |
+| `MUSHROOMS`  | mushrooms in rings and groups                                                          | `GROUND`, `ALONG`       |
+| `CARGO`      | crates, barrels and sacks                                                              | `GROUND`, `ALONG`       |
+| `TOYS`       | blocks, a teddy bear, a drum of pencils, cushions on the floor                         | `GROUND`, `ON`          |
+| `TEA`        | a teapot, cups, bread and a vase on a table                                            | `ON`                    |
+| `DESK`       | books, papers, pencils, a globe, an open book on a table                               | `ON`                    |
+| `CANDLES`    | candles and lanterns                                                                   | `ON`, `GROUND`, `ALONG` |
+| `FENCE`      | a wooden fence                                                                         | `ALONG`                 |
+| `HEDGE`      | a clipped hedge                                                                        | `ALONG`                 |
+| `IVY`        | ivy that climbs a wall: the line runs along the face of the wall, which is on its left | `ALONG`                 |
+| `WALL`       | a low wall of field stones                                                             | `ALONG`                 |
+| `LAMPS`      | street lamps                                                                           | `ALONG`                 |
+| `BENCHES`    | benches and tubs of flowers                                                            | `ALONG`                 |
 
 It returns `placed`, how many things there are, and `things`, the single objects among them with
 their ids.
@@ -995,9 +998,55 @@ height when `location` has only x and y, or with a `spot`. When no wall is near,
 | `rotation_z` | radians                   | 0                                  | Turn; at 0 its front faces −Y                                     |
 | `scale`      | 0.01 … 100                | 1                                  | 1 is the right size                                               |
 | `palette`    | as for sets               | `NATURAL`                          | How its colours are graded, outside a set                         |
+| `leaves`     | `PICTURES`, `STROKES`     | as its set; `PICTURES`             | How a plant is made: see [leaves](#leaves)                        |
 | `light`      | 0 … 100000                | usual for the prop                 | Watts of the lamp of what burns; 0: none                          |
 | `colors`     | `{part: "#rrggbb"}`       | none                               | Colours of single parts; the parts are the catalogue's `slots`    |
 | `name`       | text                      | the prop's                         | Name of the object                                                |
+
+## Leaves
+
+Trees, bushes, hedges, ivy, ferns, palms and reeds bear leaves in one of two ways:
+
+- `PICTURES`: twigs drawn leaf by leaf ([film-textures.md](film-textures.md), "Leaves") on bent
+  cards that grow out of the boughs. Leaves are 6 to 12 cm long, the sky is seen between them, their
+  shadows have holes, and light from behind shines through them. This is the default.
+- `STROKES`: broad strokes of a brush, as in a painted background. This is the default of a film
+  whose look is drawn (`look.set {toon: 2}` and more), and what every set has that was made without
+  `leaves`: such a set changes only when `set.update {set, leaves: "PICTURES"}` says so.
+
+What grows where follows from the plant, its colour and the place: firs in the `conifer`, birch
+twigs on the `birch`, oak, beech and maple in woods and meadows, maple and chestnut in the street,
+olive leaves on trees with flat crowns, blossom on trees in the colour `blossom`. The parameter
+`twigs` of a plant names another: `set.prop {model: "broadleaf", params: {twigs: "WILLOW"}}`. The
+colour is that of the set's token (`leaf`, `leaf_b`, `needle`), so palettes and hours grade leaves
+as they grade everything else.
+
+The season of the set draws them: young and light in spring, turned in autumn, bare twigs with the
+last dry leaves in winter (the beech keeps many), snow along the upper sides of boughs and twigs.
+Evergreens stay as they are.
+
+A tree is built in one of three ways. All of them draw the same leaves, so that one tree does not
+differ in kind from the next:
+
+| `detail` | Where                                                                       | Faces of a tree |
+| -------- | --------------------------------------------------------------------------- | --------------- |
+| 0        | the 8 trees nearest to a camera spot or a mark, up to 15 m away; `set.prop` | up to 20,000    |
+| 1        | all others on the playing area                                              | up to 3,000     |
+| 2        | what the set has in its background                                          | up to 300       |
+
+The set decides this once, by its own camera spots: a tree never changes between two frames or two
+shots. For a camera that goes close to another tree, put one there with `set.prop`: it is always
+built the finest way. Trees under 3 m always have all their boughs.
+
+Grass, flowers and fallen leaves are single blades, petals and leaves in both ways: close to the
+lens they hold better than any picture.
+
+`texture.dress` leaves the pictures of leaves alone and lists them in `had_pictures`.
+
+Ivy on a wall:
+`set.dress {set: "Castle", theme: "IVY", where: "ALONG", points: [[-16.5, -14], [-16.5, 3]]}`. The
+line runs along the face of the wall with the wall on its left. One plant alone is
+`set.prop {model: "creeper", params: {width: 3, height: 2.5}}`.
 
 ## The catalogue
 

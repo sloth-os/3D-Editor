@@ -56,6 +56,26 @@ describe('which slots need the shader', () => {
   });
 });
 
+describe('leaves', () => {
+  it('are lit by the normals of their crown on both sides, other faces as before', () => {
+    const doc = SceneDoc.create({ empty: true });
+    const material = doc.getMaterial(doc.addMaterial({ name: 'Leaves' }))!;
+    const source = (ownNormals: boolean): string => {
+      const mat = buildMaterial(material, 'PBR', doc, new TextureCache(() => {}), { ownNormals });
+      const shader = {
+        uniforms: {},
+        ...THREE.ShaderLib.physical,
+      } as never as THREE.WebGLProgramParametersWithUniforms;
+      mat.onBeforeCompile(shader, null as never);
+      return shader.fragmentShader + mat.customProgramCacheKey();
+    };
+    expect(source(true)).toContain('float faceDirection = 1.0;');
+    expect(source(true)).toContain('own-normals|');
+    expect(source(false)).toContain('#include <normal_fragment_begin>');
+    expect(source(false)).not.toContain('own-normals|');
+  });
+});
+
 describe('the GLSL', () => {
   const run = glslProgram(SLOT_GLSL_LIB);
   it('chooses the sides like the film’s renderer', () => {

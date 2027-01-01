@@ -11,6 +11,7 @@ import type { SetExtras } from './extras';
 import { SET_PROPS, buildProp, propKey } from './props';
 import { SWAY_PROP } from '../instancing/sway';
 import { layMissing } from '../paint/lay';
+import { tokenOf, withLeaves } from './leaves';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
@@ -127,6 +128,15 @@ export function tokenMaterial(prefix: string, token: string, color?: string): Pa
   };
 }
 
+/** The material of an entry of a set: that of a token, with the pictures of its leaves where it has any. */
+export const entryMaterial = (
+  doc: SceneDoc,
+  prefix: string,
+  entry: string,
+  palette: Readonly<Record<string, string>>,
+): Partial<MaterialData> =>
+  withLeaves(doc, entry, tokenMaterial(prefix, tokenOf(entry), palette[tokenOf(entry)]));
+
 export function writeSet(
   doc: SceneDoc,
   plan: SetPlan,
@@ -179,7 +189,8 @@ export function writeSet(
 
   const materials = new Map<string, string>();
   /** The material a set already has for a token, in its colour of now unless somebody gave it another. */
-  const renewed = (token: string, entry: string): string | null => {
+  const renewed = (entry: string): string | null => {
+    const token = tokenOf(entry);
     const id = into?.materials[entry];
     const has = id ? doc.getMaterial(id) : null;
     if (!id || !has) return null;
@@ -196,7 +207,7 @@ export function writeSet(
   const material = (token: string): string => {
     let id = materials.get(token);
     if (!id) {
-      id = renewed(token, token) ?? doc.addMaterial(tokenMaterial(o.name, token, plan.palette[token]));
+      id = renewed(token) ?? doc.addMaterial(entryMaterial(doc, o.name, token, plan.palette));
       materials.set(token, id);
     }
     return id;
@@ -209,7 +220,7 @@ export function writeSet(
       const from = doc.getMaterial(material(token))!;
       const { id: _id, ...fields } = from;
       id =
-        renewed(token, `${token}|front`) ??
+        renewed(`${token}|front`) ??
         doc.addMaterial({ ...fields, name: `${from.name} Front`, use_backface_culling: true });
       oneSided.set(token, id);
       materials.set(`${token}|front`, id);
@@ -541,7 +552,7 @@ export function writeSet(
     ...(o.extras && Object.keys(o.extras).length ? { extras: o.extras } : {}),
     ...(Object.keys(plan.world).length ? { world: plan.world } : {}),
     palette: Object.fromEntries(
-      [...materials.keys()].filter((t) => !t.includes('|')).map((t) => [t, plan.palette[t]]),
+      [...new Set([...materials.keys()].map(tokenOf))].map((t) => [t, plan.palette[t]]),
     ),
   };
   doc.updateObject(root, {

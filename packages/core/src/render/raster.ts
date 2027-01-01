@@ -36,6 +36,8 @@ import { patternAt, type LampPattern } from './light-pattern';
 import { shadowVisibility, type ShadowMap } from './shadows';
 import {
   MapSampler,
+  type MipLevel,
+  type SurfaceMap,
   SRGB_TO_LINEAR,
   paintMaps,
   spreadRoughness,
@@ -204,6 +206,40 @@ export const LIGHT_STRIDE = 13;
  * xyz (BOX projection) and place on the painting uv.
  */
 const VS = 24;
+/** The outline of leaves on a triangle: a picture's share of surface per texel, and its coordinates at the corners. */
+interface LeafCut {
+  /** 0 … 255 per texel, top row first. */
+  holes: Uint8Array;
+  width: number;
+  height: number;
+  u: [number, number, number];
+  /** Downwards from the top of the picture. */
+  v: [number, number, number];
+  /** What counts as surface. */
+  least: number;
+}
+
+const coverages = new WeakMap<MipLevel, Uint8Array>();
+/** The green channel of a level alone: a quarter of the memory to walk over. */
+function coverageOf(level: MipLevel): Uint8Array {
+  let out = coverages.get(level);
+  if (!out) {
+    out = new Uint8Array(level.width * level.height);
+    for (let i = 0; i < out.length; i++) out[i] = level.data[i * 4 + 1];
+    coverages.set(level, out);
+  }
+  return out;
+}
+
+/** The one picture that cuts a material out, where nothing else has a say in it. */
+function leafCut(m: SurfaceMaterial): SurfaceMap | null {
+  const map = m.maps?.alpha;
+  if (!map || map.box || map.strength !== 1 || m.maps!.base?.mip.weighted) return null;
+  return m.tex || m.procedural || m.water || !(m.alpha > 0) ? null : map;
+}
+
+/** Least cosine between the eye and the normal of a leaf: below it the sky would glint on it as on a wet edge. */
+const CARD_FACING = 0.55;
 const GUARD = 64;
 /** Solid depths reach a hair over the edges of a triangle: no gaps along shared ones. */
 const SOLID_EDGE = -1e-7;
@@ -334,6 +370,13 @@ export class Rasterizer {
    * a hair narrower, so that every sample still gets its surface from that second pass.
    */
   depthsFirst = false;
+  /** The mesh being drawn has normals of its own: its cut-outs are leaves (see `cutOf`). */
+  private leafy = false;
+  private readonly cut: LeafCut = {
+    ...{ holes: new Uint8Array(0), width: 0, height: 0, least: 0 },
+    u: [0, 0, 0],
+    v: [0, 0, 0],
+  };
   /**
    * Skip back faces of every material (reflection probes: from a point inside or on a closed
    * object, its far side does not block the view of the surroundings).
@@ -590,6 +633,7 @@ export class Rasterizer {
       const mat = materials[g.materialIndex] ?? fallback;
       // (the holes of a cut-out are only known when it is shaded)
       if (mat.blend === 1 && !this.depthsFirst) return false;
+      if (mat.blend === 1 && rb.ownNormals && leafCut(mat)) return false;
       const none = mat.blend !== 0 || (mat.transmission ?? 0) > 0;
       how.push(none ? LEFT_OUT : (mat.cull && !this.asLight) || this.cullBackFaces ? ONE_SIDED : 0);
     }
@@ -777,6 +821,7 @@ export class Rasterizer {
     const uvs = rb.uvs;
     // (normals a mesh brings along are those of what its cards stand for: no side is the wrong one)
     const turns = !rb.ownNormals;
+    this.leafy = !turns;
     const spots = rb.paintUvs;
     this.paint =
       spots && this.mode === SHADE_MATERIAL && (fallback.painted || materials.some((m) => m?.painted))
@@ -831,7 +876,7 @@ export class Rasterizer {
       // glass and alpha-blended surfaces cast no shadow
       if (this.mode === SHADE_DEPTH && (mat.blend === 2 || (mat.transmission ?? 0) > 0)) continue;
       // (a cut-out's holes are only known when it is shaded)
-      if (this.depthsFirst && mat.blend === 1) continue;
+      if (this.depthsFirst && mat.blend === 1 && !(this.leafy && leafCut(mat))) continue;
       if (this.film || this.shadowMaps !== null || this.skyShade !== null) {
         // the face normal on the viewer's side (shadow lookups: normal offset, receiver plane; the
         // highlights of the film)
@@ -1160,6 +1205,149 @@ export class Rasterizer {
     }
   }
 
+  /**
+   * The outline of the leaves on a triangle: one mip level for all of it, by how many texels a sample covers, so
+   * that the first pass over the depths and the one that shades find the same holes. Null where the surface is cut
+   * out by more than one picture on the UV map.
+   */
+  private cutOf(mat: SurfaceMaterial, oa: number, ob: number, oc: number, area: number): LeafCut | null {
+    const S = this.scr;
+    const map = leafCut(mat);
+    if (!map || (mat.vertexColors && !(S[oa + 13] === 1 && S[ob + 13] === 1 && S[oc + 13] === 1)))
+      return null;
+    const [L, top] = [this.cut, map.mip.levels[0]];
+    for (let k = 0, o = oa; k < 3; k++, o = k === 1 ? ob : oc) {
+      L.u[k] = map.a * S[o + 14] + map.b * S[o + 15] + map.ox;
+      L.v[k] = 1 - (map.c * S[o + 14] + map.d * S[o + 15] + map.oy);
+    }
+    const on = Math.abs((L.u[1] - L.u[0]) * (L.v[2] - L.v[0]) - (L.u[2] - L.u[0]) * (L.v[1] - L.v[0]));
+    const texels = (on * top.width * top.height) / Math.abs(area);
+    const last = map.mip.levels.length - 1;
+    const n = texels > 1 ? Math.min(last, Math.round(0.5 * Math.log2(texels))) : 0;
+    const level = map.mip.levels[n];
+    L.width = level.width;
+    L.height = level.height;
+    L.holes = coverageOf(level);
+    L.least = (mat.threshold / mat.alpha) * 255;
+    return L;
+  }
+
+  /** How much of the surface is there (0 … 255) at perspective-correct weights. */
+  private cutAt(L: LeafCut, l0: number, l1: number, l2: number): number {
+    const { width: w, height: h, holes: D } = L;
+    const x = (l0 * L.u[0] + l1 * L.u[1] + l2 * L.u[2]) * w - 0.5;
+    const y = (l0 * L.v[0] + l1 * L.v[1] + l2 * L.v[2]) * h - 0.5;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const ax = x - x0;
+    const xa = ((x0 % w) + w) % w;
+    const xb = xa + 1 === w ? 0 : xa + 1;
+    const top = (((y0 % h) + h) % h) * w;
+    const low = top + w === w * h ? 0 : top + w;
+    const up = D[top + xa] + (D[top + xb] - D[top + xa]) * ax;
+    const down = D[low + xa] + (D[low + xb] - D[low + xa]) * ax;
+    return up + (down - up) * (y - y0);
+  }
+
+  /**
+   * `fillDepth` for a triangle with holes. Light takes the nearest texel; the first pass before the shading one
+   * leaves out the last hair of every leaf, which the shading pass then adds.
+   */
+  private fillCut(
+    L: LeafCut,
+    oa: number,
+    ob: number,
+    oc: number,
+    inv: number,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+  ): void {
+    const S = this.scr;
+    const X = [S[oa], S[ob], S[oc]];
+    const Y = [S[oa + 1], S[ob + 1], S[oc + 1]];
+    const Q = [S[oa + 3], S[ob + 3], S[oc + 3]];
+    const first = this.depthsFirst;
+    const behind = first ? FIRST_BEHIND : 1;
+    const edge = first ? FIRST_EDGE : SOLID_EDGE;
+    const least = first ? L.least + 1 : L.least;
+    const { width: w, height: h, holes: D } = L;
+    const { depth, zMin, width: W } = this;
+    const ex = [0, 0, 0];
+    const ey = [0, 0, 0];
+    const e = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const i = (k + 1) % 3;
+      const j = (k + 2) % 3;
+      ex[k] = -(Y[j] - Y[i]) * inv;
+      ey[k] = (X[j] - X[i]) * inv;
+      e[k] = ey[k] * (minY + 0.5 - Y[i]) + ex[k] * (minX + 0.5 - X[i]);
+    }
+    const [U, V] = [L.u, L.v];
+    const Z = [S[oa + 2] * behind, S[ob + 2] * behind, S[oc + 2] * behind];
+    let dz = 0;
+    let dq = 0;
+    let du = 0;
+    let dv = 0;
+    for (let k = 0; k < 3; k++) {
+      dz += ex[k] * Z[k];
+      dq += ex[k] * Q[k];
+      du += ex[k] * Q[k] * U[k];
+      dv += ex[k] * Q[k] * V[k];
+    }
+    for (let y = minY; y <= maxY; y++) {
+      const n = y - minY;
+      let from = 0;
+      let to = maxX - minX;
+      let z = 0;
+      let q = 0;
+      let u = 0;
+      let v = 0;
+      for (let k = 0; k < 3; k++) {
+        const g = e[k] + ey[k] * n;
+        z += g * Z[k];
+        q += g * Q[k];
+        u += g * Q[k] * U[k];
+        v += g * Q[k] * V[k];
+        const d = ex[k];
+        if (d > 0) {
+          const x = Math.ceil((edge - g) / d);
+          if (x > from) from = x;
+        } else if (d < 0) {
+          const x = Math.floor((edge - g) / d);
+          if (x < to) to = x;
+        } else if (g < edge) to = -1;
+      }
+      z += dz * from;
+      q += dq * from;
+      u += du * from;
+      v += dv * from;
+      const end = y * W + minX + to;
+      for (let o = y * W + minX + from; o <= end; o++, z += dz, q += dq, u += du, v += dv) {
+        if (!(z > depth[o]) || z < zMin) continue;
+        const tx = (u / q) * w;
+        const ty = (v / q) * h;
+        if (first) {
+          const x0 = Math.floor(tx - 0.5);
+          const y0 = Math.floor(ty - 0.5);
+          const ax = tx - 0.5 - x0;
+          const xa = ((x0 % w) + w) % w;
+          const xb = xa + 1 === w ? 0 : xa + 1;
+          const top = (((y0 % h) + h) % h) * w;
+          const low = top + w === w * h ? 0 : top + w;
+          const up = D[top + xa] + (D[top + xb] - D[top + xa]) * ax;
+          const down = D[low + xa] + (D[low + xb] - D[low + xa]) * ax;
+          if (up + (down - up) * (ty - 0.5 - y0) < least) continue;
+        } else {
+          const xa = ((Math.floor(tx) % w) + w) % w;
+          if (D[(((Math.floor(ty) % h) + h) % h) * w + xa] < least) continue;
+        }
+        depth[o] = z;
+      }
+    }
+  }
+
   /** Rasterizes one screen-space triangle from scratch slots a, b, c. */
   private fill(a: number, b: number, c: number, mat: SurfaceMaterial, back: boolean, wire: number): void {
     const S = this.scr;
@@ -1184,6 +1372,8 @@ export class Rasterizer {
     if ((this.quickDepths || this.depthsFirst) && this.mode === SHADE_DEPTH && mat.blend !== 1)
       return this.fillDepth(oa, ob, oc, 1 / area, minX, maxX, minY, maxY);
     const inv = 1 / area;
+    const cut = this.leafy && mat.blend === 1 ? this.cutOf(mat, oa, ob, oc, area) : null;
+    if (cut && this.mode === SHADE_DEPTH) return this.fillCut(cut, oa, ob, oc, inv, minX, maxX, minY, maxY);
     // normalized barycentric edge functions: w0 = E12 / area, ...
     const a0 = -(y2 - y1) * inv;
     const a1 = -(y0 - y2) * inv;
@@ -1365,7 +1555,8 @@ export class Rasterizer {
             }
             if (needAlpha && (maps.base || maps.alpha)) {
               // (per sample: a cut-out's outline is as smooth as a triangle's)
-              ca *= ms.opacity(l0, l1, l2);
+              if (!cut) ca *= ms.opacity(l0, l1, l2);
+              else if (this.cutAt(cut, l0, l1, l2) < cut.least) continue;
             }
           }
         }
@@ -2008,7 +2199,9 @@ export class Rasterizer {
     const toon = film !== null && film.toon !== null;
     // the light around of a drawn look has less of a direction
     const flat = toon ? TOON_AMBIENT : 1;
-    const ndv = nx * vx + ny * vy + nz * vz;
+    const facing = nx * vx + ny * vy + nz * vz;
+    // (a leaf is never seen along its edge, whatever the normal of its crown says)
+    const ndv = skin !== null && skin.card && this.leafy && facing < CARD_FACING ? CARD_FACING : facing;
     this.outNdv = ndv;
     // mirror direction
     const rx = 2 * ndv * nx - vx;
@@ -2640,8 +2833,69 @@ function lodRenderBuffers(rb: RenderBuffers, cells: number): RenderBuffers {
   let byCells = LOD_CACHE.get(rb);
   if (!byCells) LOD_CACHE.set(rb, (byCells = new Map()));
   let out = byCells.get(cells);
-  if (!out) byCells.set(cells, (out = clusteredRenderBuffers(rb, cells)));
+  if (!out)
+    byCells.set(cells, (out = rb.ownNormals ? thinnedCards(rb, cells) : clusteredRenderBuffers(rb, cells)));
   return out;
+}
+
+/** Triangles of a card at most: what hangs together and has more is wood, and stays as it is. */
+const CARD_TRIANGLES = 8;
+/** One card stands for so many at most: a crown of fewer would have holes of its own. */
+const MOST_CARDS = 6;
+
+/**
+ * A coarse version of a crown of cut-out cards for small images: every so many cards one, as much larger about
+ * its middle as it takes to cover what the others did. (Welding neighbours, as `clusteredRenderBuffers` does,
+ * would mix up which leaves each card shows.) `cells`: as there, for about as many triangles.
+ */
+export function thinnedCards(rb: RenderBuffers, cells: number): RenderBuffers {
+  const I = rb.indices;
+  const each = Math.min(MOST_CARDS, Math.ceil(I.length / 3 / Math.max(300, (cells * cells) / 3)));
+  if (each <= 1) return rb;
+  const grow = Math.sqrt(each);
+  const positions = rb.positions.slice();
+  const indices = new Uint32Array(I.length);
+  const triFace = new Uint32Array(rb.triFace.length);
+  const groups: RenderBuffers['groups'] = [];
+  const mine = new Int32Array(positions.length / 3).fill(-1);
+  let w = 0;
+  let card = 0;
+  for (const g of rb.groups) {
+    const start = w;
+    const end = g.start + g.count;
+    for (let o = g.start; o < end; card++) {
+      // the triangles that follow each other and share corners
+      let to = o;
+      let own = 0;
+      const at = [0, 0, 0];
+      while (to < end && (to === o || [0, 1, 2].some((k) => mine[I[to + k]] === card))) {
+        for (let k = 0; k < 3; k++) {
+          const v = I[to + k];
+          if (mine[v] === card) continue;
+          mine[v] = card;
+          own++;
+          for (let c = 0; c < 3; c++) at[c] += rb.positions[v * 3 + c];
+        }
+        to += 3;
+      }
+      const small = (to - o) / 3 <= CARD_TRIANGLES;
+      if (!small || card % each === 0) {
+        for (let k = o; k < to; k++, w++) {
+          indices[w] = I[k];
+          if (w % 3 === 0) triFace[w / 3] = rb.triFace[k / 3];
+        }
+        if (small)
+          for (const v of new Set(I.subarray(o, to)))
+            for (let c = 0; c < 3; c++) {
+              const mid = at[c] / own;
+              positions[v * 3 + c] = mid + (rb.positions[v * 3 + c] - mid) * grow;
+            }
+      }
+      o = to;
+    }
+    if (w > start) groups.push({ start, count: w - start, materialIndex: g.materialIndex });
+  }
+  return { ...rb, positions, indices: indices.slice(0, w), triFace: triFace.slice(0, w / 3), groups };
 }
 
 /**

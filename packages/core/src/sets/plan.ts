@@ -14,6 +14,7 @@ import { MOUNTAIN_VALLEY } from './kinds/mountain';
 import { VILLAGE_STREET } from './kinds/village';
 import type { SetBasics, SetKindDef } from './kinds/define';
 import { openGround, settleGround } from './ground-stuff';
+import { settleLeaves, type LeafWay } from './leaves';
 import type { SetPlan } from './types';
 
 /*
@@ -50,6 +51,8 @@ export interface SetRequest {
   age?: number;
   mist?: number;
   palette?: string | readonly string[];
+  /** Leaves as pictures of twigs or as brush strokes; default: strokes. */
+  leaves?: LeafWay;
   /** The kind's own parameters. */
   params?: Record<string, unknown>;
 }
@@ -76,5 +79,7 @@ export function planSet(r: SetRequest): SetPlan {
   const plan = kind.plan(basics, own);
   plan.kind = kind.id;
   settleGround(plan, openGround(kind.id, variant, basics.season));
+  if (r.leaves === 'PICTURES') plan.params = { ...plan.params, leaves: r.leaves };
+  settleLeaves(plan);
   return plan;
 }

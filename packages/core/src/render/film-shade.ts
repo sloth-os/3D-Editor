@@ -45,6 +45,8 @@ export interface FilmSurface {
   hg: number;
   hb: number;
   strand: number;
+  /** Leaves cut out of cards: the cards have normals of the crown, which may turn away from the eye. */
+  card: boolean;
 }
 
 const share = (x: number | undefined) => (typeof x === 'number' && x > 0 ? Math.min(1, x) : 0);
@@ -75,6 +77,7 @@ export function filmSurface(m: MaterialData): FilmSurface | null {
     hg: Math.max(0, t[1]),
     hb: Math.max(0, t[2]),
     strand,
+    card: translucency > 0 && !!m.textures?.alpha?.image,
   };
 }
 

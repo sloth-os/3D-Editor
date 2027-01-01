@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Vec3 } from '../../math/types';
 import type { SetToken } from '../palette';
+import { LEAF_SPECIES } from '../../paint/leaves';
 import type { Shape } from '../shape';
 
 /*
@@ -105,6 +106,12 @@ export const choice = <T extends readonly [string, ...string[]]>(values: T, def:
     .describe(text);
 /** Every model with chance in it takes a seed. */
 export const seed = () => z.number().int().min(0).max(1_000_000).default(1).describe('Which of its shapes');
+/** Pictures of leaves on cards in place of strokes; what is left out stays out of what a set stores. */
+export const twigs = () =>
+  z
+    .enum(LEAF_SPECIES)
+    .optional()
+    .describe('Leaves of this species, drawn and cut out, in place of brush strokes; default: strokes');
 export const detail = () =>
   z
     .union([z.literal(0), z.literal(1), z.literal(2)])

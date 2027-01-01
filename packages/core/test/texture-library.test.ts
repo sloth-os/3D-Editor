@@ -226,10 +226,12 @@ describe('texture.dress', () => {
     const { doc, ok, history } = setup();
     ok('set.create', { kind: 'INTERIOR', name: 'Room' });
     const before = new Map(doc.listMaterials().map((m) => [m.id, JSON.stringify(m)]));
+    // (the leaves of its plants)
+    const had = doc.listImages().length;
     const undo = history();
     const r = ok('texture.dress', { on: 'Room', resolution: 256 });
     expect(r.dressed.length).toBeGreaterThan(5);
-    expect(r.images).toBe(doc.listImages().length);
+    expect(r.images).toBe(doc.listImages().length - had);
     const touched = doc.listMaterials().filter((m) => JSON.stringify(m) !== before.get(m.id));
     expect(touched.length).toBe(r.dressed.length);
     // pieces have coordinates of their own
@@ -246,7 +248,7 @@ describe('texture.dress', () => {
     expect(again.every((o) => !!doc.getMesh(o.data!)!.uvs)).toBe(true);
     undo.undo();
     undo.undo();
-    expect(doc.listImages()).toHaveLength(0);
+    expect(doc.listImages()).toHaveLength(had);
     for (const m of doc.listMaterials()) expect(JSON.stringify(m)).toBe(before.get(m.id));
   }, 60_000);
 

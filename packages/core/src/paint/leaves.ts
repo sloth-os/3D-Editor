@@ -204,14 +204,17 @@ function sprig(p: Patch, o: LeafPictureOptions, rng: Rng, g: Sprig): void {
   const bark = apart(o, def.bark ?? BARK, g.dim);
   const seed = () => rng.int(0, 1 << 24);
   const lean = (k = 0.34): [number, number] => [rng.spread(k), rng.spread(k)];
-  const stem = (pts: [number, number][], a: number, b: number) =>
-    layStem(p, pts, a * g.length, b * g.length, bark);
+  // (bare twigs are drawn a little thicker, or they would be lost at some distance)
+  const thick = g.length * (dead && o.species !== 'BEECH' ? 1.5 : 1);
+  const stem = (pts: [number, number][], a: number, b: number) => layStem(p, pts, a * thick, b * thick, bark);
 
   switch (def.habit) {
     case 'LEAVES': {
       stem(path, 0.02, 0.007);
-      const n = Math.round(def.count * (dead ? 0.35 : 1));
-      const shoots = g.plain ? 0 : (def.shoots ?? 0);
+      // (in winter the beech keeps many of its dry leaves, the others a last few on more bare shoots)
+      const holds = !dead ? 1 : o.species === 'BEECH' ? 0.35 : g.plain ? 0 : 0.14;
+      const n = Math.round(def.count * holds);
+      const shoots = g.plain ? 0 : (def.shoots ?? 0) + (dead ? 3 : 0);
       for (let i = 0; i < shoots; i++) {
         const q = 0.08 + (0.52 * (i + rng.next() * 0.5)) / shoots;
         const k = {
@@ -251,7 +254,7 @@ function sprig(p: Patch, o: LeafPictureOptions, rng: Rng, g: Sprig): void {
       stem(path, 0.018, 0.006);
       for (let i = 0; i < n; i++)
         put(0.1 + 0.84 * Math.pow((i + 0.3 + rng.spread(0.3)) / n, 0.85), i % 2 ? -1 : 1, 1, 1);
-      put(0.98, rng.spread(0.2), 1, 1);
+      if (holds > 0.3 || rng.next() < 0.2) put(0.98, rng.spread(0.2), 1, 1);
       break;
     }
     case 'NEEDLES': {
@@ -534,6 +537,13 @@ function finish(o: LeafPictureOptions, cv: LeafCanvas, w: number, h: number, K: 
     }
   const own = o.color ? hexRgb(o.color) : null;
   const values = spread(sum, alpha, w, h);
+  // (without a colour of its own the picture shades another: as light on average as that colour's brush strokes)
+  let [light, weight] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    light += alpha[i]! * (values[i * 6]! * 0.3 + values[i * 6 + 1]! * 0.59 + values[i * 6 + 2]! * 0.11);
+    weight += alpha[i]!;
+  }
+  const gain = own ? 1 : Math.min(1.7, TINT / (light / Math.max(1e-6, weight)));
   const picture = (): PNGImage => ({ width: w, height: h, data: new Uint8ClampedArray(n * 4).fill(255) });
   const [color, mask, normal, packed] = [picture(), picture(), picture(), picture()];
   const mean = [0, 0, 0];
@@ -543,7 +553,7 @@ function finish(o: LeafPictureOptions, cv: LeafCanvas, w: number, h: number, K: 
     const a = alpha[i]!;
     for (let c = 0; c < 3; c++) {
       // (with a colour of its own the picture shows that colour, without one it only shades another)
-      const v = clamp01(values[i * 6 + c]! * (own ? own[c]! : 0.94));
+      const v = clamp01(values[i * 6 + c]! * gain * (own ? own[c]! : 1));
       color.data[i * 4 + c] = Math.round(v * 255);
       mask.data[i * 4 + c] = Math.round(clamp01(a) * 255);
       mean[c]! += v * a;
@@ -570,6 +580,9 @@ function finish(o: LeafPictureOptions, cv: LeafCanvas, w: number, h: number, K: 
     average,
   };
 }
+
+/** Mean lightness (of 1, as displayed) of a picture that only shades another colour. */
+const TINT = 0.95;
 
 /** Values weighed by alpha, carried into the clear parts from the nearest leaves (levels, each half as large). */
 function spread(sum: Float32Array, alpha: Float32Array, w: number, h: number): Float32Array {

@@ -13,8 +13,20 @@ import {
 } from '../../generate/builder';
 import { GradientNoise } from '../../generate/noise';
 import { Rng } from '../../generate/random';
-import { choice, count, detail, metres, prop, seed, share, type SetPropDef } from './define';
+import { choice, count, detail, metres, prop, seed, share, twigs, type SetPropDef } from './define';
 import { Shape } from '../shape';
+import type { LeafSpecies } from '../../paint/leaves';
+import {
+  addCard,
+  addConiferBoughs,
+  addDarkBox,
+  addLeafCrown,
+  addLeafWall,
+  addRibbon,
+  depthIn,
+  type Detail,
+  type Lobe,
+} from './leafage';
 
 /*
  * Plants of the sets. Trees and bushes are built as a painter blocks them in: a dark mass, then a skin
@@ -23,20 +35,9 @@ import { Shape } from '../shape';
  * set, 2 in its far rings.
  */
 
-export type Detail = 0 | 1 | 2;
+export type { Detail, Lobe };
 
 const TAU = Math.PI * 2;
-
-/** A lobe of a crown: an ellipsoid with half axes `r`. */
-export interface Lobe {
-  c: Vec3;
-  r: Vec3;
-}
-
-/** How deep a point lies in a lobe: below 1 inside. */
-function depthIn(l: Lobe, p: Readonly<Vec3>): number {
-  return Math.hypot((p[0] - l.c[0]) / l.r[0], (p[1] - l.c[1]) / l.r[1], (p[2] - l.c[2]) / l.r[2]);
-}
 
 export interface FoliageOptions {
   rng: Rng;
@@ -56,10 +57,22 @@ export interface FoliageOptions {
   core?: number;
   /** How far into the lobe strokes grow, as a share of its radius (default 0: a skin). */
   depth?: number;
+  /** Twigs with pictures of this species in place of strokes. */
+  twigs?: LeafSpecies;
+  detail?: Detail;
+  /** Twigs: how full the crown is (default 1), size of the leaves against their own, most cards. */
+  full?: number;
+  leaf?: number;
+  most?: number;
 }
 
 /** A crown of lobes: masses shaded by depth, and leaf strokes over them. */
 export function addFoliage(b: Shape, lobes: readonly Lobe[], o: FoliageOptions): void {
+  if (o.twigs)
+    return addLeafCrown(b, lobes, {
+      ...{ species: o.twigs, rng: o.rng, detail: o.detail ?? 0, mat: o.mat, snow: o.snow },
+      ...{ full: o.full ?? 1, size: o.leaf, most: o.most },
+    });
   const { rng } = o;
   const noise = new GradientNoise(rng.int(0, 1 << 20));
   let zMin = Infinity;
@@ -151,14 +164,39 @@ export function addFoliage(b: Shape, lobes: readonly Lobe[], o: FoliageOptions):
   b.tint(1);
 }
 
+/** The same of twigs with pictures: they stand up the sides, over a dark core. */
+function addTwigSkin(
+  b: Shape,
+  min: Readonly<Vec3>,
+  max: Readonly<Vec3>,
+  o: { mat: number; twigs: LeafSpecies; detail?: Detail },
+  rng: Rng,
+): void {
+  const depth = Math.min(0.12, (max[1] - min[1]) * 0.2);
+  const [lo, hi] = [add([...min], [depth, depth, 0]), sub([...max], [depth, depth, depth])];
+  const [x, y, z] = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+  addDarkBox(b, lo, hi, o.mat);
+  const side = (at: Vec3, u: Vec3, v: Vec3, out: Vec3) =>
+    addLeafWall(b, {
+      ...{ species: o.twigs, at, u, v, out, layers: 1.7, depth, size: 0.55, up: 1 },
+      ...{ detail: o.detail ?? 0, mat: o.mat, rng },
+    });
+  side(lo, [x, 0, 0], [0, 0, z], [0, -1, 0]);
+  side([hi[0], hi[1], lo[2]], [-x, 0, 0], [0, 0, z], [0, 1, 0]);
+  side([lo[0], hi[1], lo[2]], [0, -y, 0], [0, 0, z], [-1, 0, 0]);
+  side([hi[0], lo[1], lo[2]], [0, y, 0], [0, 0, z], [1, 0, 0]);
+  side([lo[0], lo[1], hi[2]], [x, 0, 0], [0, y, 0], [0, 0, 1]);
+}
+
 /** A box covered with leaves: a clipped hedge, ivy on a wall, a planted trough. */
 export function addLeafSkin(
   b: Shape,
   min: Readonly<Vec3>,
   max: Readonly<Vec3>,
-  o: { mat: number; leaf: number; density: number; seed: number },
+  o: { mat: number; leaf: number; density: number; seed: number; twigs?: LeafSpecies; detail?: Detail },
 ): void {
   const rng = new Rng(o.seed, 0x6c73);
+  if (o.twigs) return addTwigSkin(b, min, max, { ...o, twigs: o.twigs }, rng);
   const inset = o.leaf * 0.35;
   const foot = b.vertexCount;
   b.tint(0.5);
@@ -284,6 +322,7 @@ export interface ConiferOptions {
   age?: number;
   detail: Detail;
   seed: number;
+  twigs?: LeafSpecies;
 }
 
 /** Slots of a conifer: bark, needle, snow. */
@@ -307,6 +346,13 @@ export function buildConifer(o: ConiferOptions): Shape {
     rng,
   });
   const crownH = H - z0;
+  if (o.twigs) {
+    addConiferBoughs(b, {
+      ...{ species: o.twigs, height: H, from: z0, radius: R, age, detail, snow: o.snow ?? 0 },
+      ...{ mat: 1, snowMat: 2, rng: rng.fork(7) },
+    });
+    return b;
+  }
   const tiers = detail === 0 ? Math.round(clampNum(crownH * 1.15, 7, 13)) : detail === 1 ? 7 : 4;
   let heading = rng.range(0, TAU);
   for (let i = 0; i < tiers; i++) {
@@ -395,6 +441,7 @@ export interface BroadleafOptions {
   snow?: number;
   detail: Detail;
   seed: number;
+  twigs?: LeafSpecies;
 }
 
 /** Where the lobes of a crown sit: a big one, a ring round it and smaller ones on top. */
@@ -463,6 +510,9 @@ function crownLobes(o: BroadleafOptions, rng: Rng, top: Readonly<Vec3>): Lobe[] 
   return lobes;
 }
 
+/** How full a crown of twigs is: bare trees keep their twigs, with the last leaves on them. */
+const fullOf = (leaves: number): number => Math.max(0.5, leaves);
+
 /** Slots of a broadleaf tree: bark, leaf, snow. */
 export function buildBroadleaf(o: BroadleafOptions): Shape {
   const rng = new Rng(o.seed, 0x6f61);
@@ -517,7 +567,7 @@ export function buildBroadleaf(o: BroadleafOptions): Shape {
       b.paint(start, () => 0.72);
       if (!bare && detail > 0) return;
       // twigs, seen between the leaves and in winter
-      for (let j = 0; j < (bare ? 5 : 2); j++) {
+      for (let j = 0; j < (o.twigs ? 7 : bare ? 5 : 2); j++) {
         const s = mix(bend, end, limbs.range(0.15, 0.9));
         const u = limbs.unitVector();
         const tip = add(s, [u[0] * l.r[0] * 0.85, u[1] * l.r[1] * 0.85, Math.abs(u[2]) * l.r[2] * 0.8 + 0.1]);
@@ -531,7 +581,7 @@ export function buildBroadleaf(o: BroadleafOptions): Shape {
       }
     });
   }
-  if (o.leaves >= 0.15) {
+  if (o.leaves >= 0.15 || o.twigs) {
     const area = o.radius * (o.height - z0);
     const size = clampNum(o.radius * 0.23, 0.24, 0.85);
     addFoliage(b, lobes, {
@@ -547,6 +597,7 @@ export function buildBroadleaf(o: BroadleafOptions): Shape {
       levels: detail === 2 ? 1 : 2,
       hang: o.habit === 'FLAT' ? 0.15 : 0.45,
       ...(o.snow ? { snow: 2 } : {}),
+      ...{ twigs: o.twigs, detail, full: fullOf(o.leaves) },
     });
   }
   return b;
@@ -559,6 +610,7 @@ export interface BirchOptions {
   leaves: number;
   detail: Detail;
   seed: number;
+  twigs?: LeafSpecies;
 }
 
 /** Slots of a birch: bark, leaf, mark (the dark scars of the bark). */
@@ -664,7 +716,7 @@ export function buildBirch(o: BirchOptions): Shape {
           );
         }
     });
-  if (o.leaves >= 0.15) {
+  if (o.leaves >= 0.15 || o.twigs) {
     const size = detail === 0 ? 0.36 : detail === 1 ? 0.62 : 1.15;
     addFoliage(b, lobes, {
       rng: rng.fork(4),
@@ -675,6 +727,7 @@ export function buildBirch(o: BirchOptions): Shape {
       hang: 1.1,
       core: 0.58,
       depth: 0.36,
+      ...{ twigs: o.twigs, detail, full: fullOf(o.leaves) * 0.8 },
     });
   }
   return b;
@@ -780,7 +833,13 @@ export function addFrond(
 }
 
 /** Slot of a fern: fern. A rosette of arching fronds, `size` across. */
-export function buildFern(o: { size: number; fronds: number; detail: Detail; seed: number }): Shape {
+export function buildFern(o: {
+  size: number;
+  fronds: number;
+  detail: Detail;
+  seed: number;
+  twigs?: LeafSpecies;
+}): Shape {
   const rng = new Rng(o.seed, 0x6665);
   const b = new Shape();
   const n = o.detail === 0 ? o.fronds : Math.max(5, Math.round(o.fronds * 0.7));
@@ -793,6 +852,20 @@ export function buildFern(o: { size: number; fronds: number; detail: Detail; see
     const path = archPath([0, 0, 0.01], a, reach, rise, o.size * 0.16, seg);
     const s = rng.range(0.8, 1);
     const wide = o.size * 0.17;
+    if (o.twigs) {
+      const lead = archPath([0, 0, 0.01], a, reach, rise, o.size * 0.16, o.detail === 0 ? 5 : 2);
+      addRibbon(b, lead, {
+        ...{
+          cell: i % 2 ? 1 : 0,
+          width: o.size * 0.34,
+          fold: 0.22,
+          mat: 0,
+          out: [Math.cos(a), Math.sin(a), 0],
+        },
+        ...{ root: [0.55 * s, 0.6 * s, 0.58 * s], tip: [s, s, 0.94 * s] },
+      });
+      continue;
+    }
     addFrond(
       b,
       path,
@@ -815,6 +888,7 @@ export function buildBush(o: {
   berries?: number;
   snow?: number;
   seed: number;
+  twigs?: LeafSpecies;
 }): Shape {
   const rng = new Rng(o.seed, 0x6275);
   const b = new Shape();
@@ -838,6 +912,7 @@ export function buildBush(o: {
     levels: o.detail === 0 ? 2 : 1,
     hang: 0.1,
     ...(o.snow ? { snow: 2 } : {}),
+    ...{ twigs: o.twigs, detail: o.detail, leaf: 0.55, most: [900, 130, 36][o.detail] },
   });
   for (let i = 0; i < Math.round((o.berries ?? 0) * (o.detail === 0 ? 26 : 8)); i++) {
     const l = rng.pick(lobes);
@@ -1038,6 +1113,7 @@ export function buildPalm(o: {
   lean: number;
   detail: Detail;
   seed: number;
+  twigs?: LeafSpecies;
 }): Shape {
   const rng = new Rng(o.seed, 0x7061);
   const b = new Shape();
@@ -1062,7 +1138,7 @@ export function buildPalm(o: {
   b.paint(start, (_, v) => (Math.floor((v - start) / sides) % 2 ? 1 : 0.68));
   const top = path[path.length - 1];
   const n = o.detail === 0 ? o.fronds : Math.max(6, Math.round(o.fronds * 0.7));
-  const seg = o.detail === 0 ? 13 : o.detail === 1 ? 6 : 3;
+  const seg = o.twigs ? [8, 5, 3][o.detail] : o.detail === 0 ? 13 : o.detail === 1 ? 6 : 3;
   for (let i = 0; i < n; i++) {
     const a = (TAU * (i + rng.spread(0.35))) / n;
     const young = i % 3 === 0;
@@ -1076,6 +1152,19 @@ export function buildPalm(o: {
       seg,
     );
     const s = rng.range(0.82, 1);
+    if (o.twigs) {
+      addRibbon(b, p, {
+        ...{
+          cell: i % 2 ? 1 : 0,
+          width: o.reach * 0.42,
+          fold: 0.75,
+          mat: 1,
+          out: [Math.cos(a), Math.sin(a), 0],
+        },
+        ...{ root: [0.6 * s, 0.66 * s, 0.6 * s], tip: [s, s, 0.9 * s] },
+      });
+      continue;
+    }
     addFrond(b, p, (t) => o.reach * 0.27 * Math.sin(Math.PI * clampNum(0.12 + t * 0.84, 0, 1)), 1, {
       root: [0.5 * s, 0.6 * s, 0.5 * s],
       tip: [s, s, 0.82 * s],
@@ -1102,7 +1191,13 @@ export function buildPalm(o: {
 }
 
 /** Slots of a jungle giant: bark, leaf, snow (unused), vine. A tall trunk on root fins under an umbrella. */
-export function buildGiant(o: { height: number; radius: number; detail: Detail; seed: number }): Shape {
+export function buildGiant(o: {
+  height: number;
+  radius: number;
+  detail: Detail;
+  seed: number;
+  twigs?: LeafSpecies;
+}): Shape {
   const b = buildBroadleaf({
     height: o.height,
     radius: o.radius,
@@ -1112,6 +1207,7 @@ export function buildGiant(o: { height: number; radius: number; detail: Detail; 
     habit: 'FLAT',
     detail: o.detail,
     seed: o.seed,
+    twigs: o.twigs,
   });
   if (o.detail === 2) return b;
   const rng = new Rng(o.seed, 0x6a67);
@@ -1170,6 +1266,14 @@ export function buildGiant(o: { height: number; radius: number; detail: Detail; 
           ((k * 5) / 9) % 1,
         );
         const h = rng.range(0, TAU);
+        if (o.twigs) {
+          addCard(b, {
+            ...{ cell: k % 2 ? 1 : 0, foot: c, dir: [Math.cos(h) * 0.45, Math.sin(h) * 0.45, -0.89], side: [-Math.sin(h), Math.cos(h), 0] }, // prettier-ignore
+            ...{ length: 0.5, width: 0.25, droop: 0, cuts: 1, normal: [Math.cos(h) * 0.9, Math.sin(h) * 0.9, 0.43], mat: 1 }, // prettier-ignore
+            ...{ root: [0.7, 0.72, 0.7], tip: [0.95, 1, 0.9], mirrored: k % 4 > 1 },
+          });
+          continue;
+        }
         const q = 0.2;
         const e: Vec3 = [Math.cos(h) * q, Math.sin(h) * q, -q * 0.5];
         const f: Vec3 = [-Math.sin(h) * q * 0.4, Math.cos(h) * q * 0.4, -q * 0.3];
@@ -1377,6 +1481,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       age: share(0.3, 'How ragged it is'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'needle', 'snow'],
     build: buildConifer,
@@ -1397,6 +1502,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       snow: share(0, 'Share of the leaves that hold snow'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'leaf', 'snow'],
     build: buildBroadleaf,
@@ -1414,6 +1520,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       leaves: share(1, 'How full the crown is; 0: bare branches'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark_b', 'leaf', 'mark'],
     build: buildBirch,
@@ -1431,6 +1538,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       lean: share(0.2, 'How far it leans, as a share of its height'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'broad', 'snow', 'wood_b'],
     build: buildPalm,
@@ -1445,6 +1553,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       radius: metres(1, 16, 5, 'Radius of the crown'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'leaf', 'snow', 'vine'],
     build: buildGiant,
@@ -1462,6 +1571,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       snow: share(0, 'Share of the leaves that hold snow'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['bark', 'leaf_b', 'snow', 'berry'],
     build: buildBush,
@@ -1477,6 +1587,7 @@ export const PLANT_PROPS: readonly SetPropDef[] = [
       fronds: count(4, 24, 11, 'Number of fronds'),
       detail: detail(),
       seed: seed(),
+      twigs: twigs(),
     },
     slots: ['fern'],
     build: buildFern,

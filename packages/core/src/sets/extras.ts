@@ -1,4 +1,5 @@
 import type { CloudKind } from '../doc/types';
+import { settleLeaves } from './leaves';
 import type { Vec2, Vec3 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
 import { GradientNoise } from '../generate/noise';
@@ -110,6 +111,8 @@ export interface DressTheme {
   patchy: number;
   /** Things along a line stand in its direction. */
   aligned?: boolean;
+  /** It grows on what stands there, so nothing but marks is in its way. */
+  climbs?: boolean;
   items: readonly DressItem[];
 }
 
@@ -311,6 +314,17 @@ export const DRESS_THEMES: Readonly<Record<string, DressTheme>> = {
     aligned: true,
     items: several('hedge', 3, (i) => ({ length: 2.05, seed: 1 + i }), { room: 0.3, sink: 0.05 }),
   },
+  IVY: {
+    note: 'ivy that climbs a wall: lay the line along its face, the wall on the left of it',
+    where: ['ALONG'],
+    spacing: 1.9,
+    patchy: 0.15,
+    aligned: true,
+    climbs: true,
+    items: several('creeper', 4, (i) => ({ width: 2.3, height: [2.6, 1.9, 3.2, 2.2][i], seed: 1 + i }), {
+      room: 0.1,
+    }),
+  },
   WALL: {
     note: 'a low wall of field stones',
     where: ['ALONG'],
@@ -455,6 +469,7 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
     const t = TIMES_OF_DAY[extras.hour.time];
     if (t) plan.world = worldAt(plan.world, t, extras.hour, isRoom(plan));
   }
+  settleLeaves(plan);
   return plan;
 }
 
@@ -721,7 +736,7 @@ function dress(plan: SetPlan, d: DressLayer): void {
       const z = ground!.at(x, y);
       if (z === null) continue;
       const q = theme.aligned ? i % theme.items.length : pick();
-      if (!free(x, y, theme.aligned ? 0.05 : theme.items[q].room * d.size)) continue;
+      if (!theme.climbs && !free(x, y, theme.aligned ? 0.05 : theme.items[q].room * d.size)) continue;
       put(q, x, y, z, theme.aligned ? dir : rng.range(-Math.PI, Math.PI));
     }
   } else if (d.where === 'GROUND') {
