@@ -152,10 +152,16 @@ class ShotMarks {
 
   /**
    * A view in the words of a mark: where the camera stands, and whom it looks at, who then keeps that place in the
-   * picture. Of several the largest and nearest to its middle, or the one asked for; with nobody there, the point it
-   * is turned to.
+   * picture. Of several the one asked for, else the largest and nearest to its middle, of `first` if one of them is
+   * there; with nobody there, the point it is turned to.
    */
-  picture(v: CameraView, target: Readonly<Vec3>, at: number, wanted?: CameraMarkData['look']): Picture {
+  picture(
+    v: CameraView,
+    target: Readonly<Vec3>,
+    at: number,
+    wanted?: CameraMarkData['look'],
+    first: readonly string[] = [],
+  ): Picture {
     const { doc, scene, words } = this;
     const { shot: s } = this.film;
     const f = this.frame(at);
@@ -173,9 +179,10 @@ class ShotMarks {
       const look = names.find((n) => words.object(n) === id);
       const p = look === undefined ? null : this.lies(v, look, f);
       if (!p || !inside(p)) return [];
-      return [{ look, ...p, counts: (q?.size ?? THING) / (ASIDE + Math.hypot(p.x, p.y)) }];
+      const counts = (q?.size ?? THING) / (ASIDE + Math.hypot(p.x, p.y));
+      return [{ look, ...p, counts, before: first.includes(id) ? 1 : 0 }];
     });
-    const [main] = seen.sort((a, b) => b.counts - a.counts);
+    const [main] = seen.sort((a, b) => b.before - a.before || b.counts - a.counts);
     if (!main) return { ...place, look: this.kept(target, f) };
     return { ...place, look: main.look, x: main.x, y: main.y };
   }
@@ -227,8 +234,11 @@ class ShotMarks {
     const first = at(0);
     if (!first) return { marks: [], began: null };
     const ahead = (v: CameraView): Vec3 => v.position.map((x, i) => x + 5 * v.forward[i]) as Vec3;
-    const one: CameraMarkData = { from: 0, to: 0, ...this.picture(first, ahead(first), 0) };
-    if (s.move && FOLLOW_MOVES.has(s.move) && typeof one.look === 'string')
+    // one that goes along with somebody looks at them, whoever else stands nearer to the middle of its picture
+    const follows = s.move !== null && FOLLOW_MOVES.has(s.move);
+    const whom = follows ? s.subjects : [];
+    const one: CameraMarkData = { from: 0, to: 0, ...this.picture(first, ahead(first), 0, undefined, whom) };
+    if (follows && typeof one.look === 'string')
       return { marks: [{ ...one, then: 'FOLLOW' }], began: 'WENT' };
     const stands = (f: number, v: CameraView): boolean => {
       const now = at(f)!;
