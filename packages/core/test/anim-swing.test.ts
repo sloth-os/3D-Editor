@@ -101,6 +101,20 @@ describe('film.perform and what swings', () => {
     expect(followStrips(copy)[0].action.channels).not.toEqual(s.action.channels);
   });
 
+  it('is not out of date when a title comes long after the last scene, nor when frames nobody sees are left', () => {
+    const copy = filmEditor(twin(y.doc));
+    const last = Math.max(...getShots(copy.doc).map((s) => s.frame_end));
+    copy.ok('desk.shot_add', {
+      ...{ name: 'Title', frame_start: last + 200, frame_end: last + 260 },
+      from_view: { position: [0, -9, 2], target: [0, 0, 1], lens_mm: 35 },
+    });
+    expect(stale(copy.doc)).toEqual([]);
+    // a longer last shot shows more than it swings for
+    const shot = getShots(copy.doc).find((s) => s.frame_end === last)!;
+    copy.ok('desk.shot_update', { shot: shot.name, frame_end: last + 40 });
+    expect(stale(copy.doc).map((s) => [s.source.scene, s.why])).toEqual([['2', 'TIMED']]);
+  });
+
   it('comes out the same twice, and in the copy an export makes', async () => {
     const copy = twin(y.doc);
     const was = followStrips(copy).map((s) => s.action.channels);

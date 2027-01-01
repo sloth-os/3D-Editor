@@ -35,8 +35,9 @@ import { roleActor } from './stage-shots';
 
 /** The frames of a script scene in the scene's timeline. */
 export interface SceneFrames {
-  /** Its first and last shot frame. */
+  /** Its first and last shot frame; and where its first shot begins with its pre-roll. */
   start: number;
+  rolls: number;
   end: number;
   /** Where its places are keyed: in the middle of the free frames before it, so a dissolve finds everybody there. */
   frame: number;
@@ -60,6 +61,7 @@ export function sceneFrames(doc: SceneDoc, number: string): SceneFrames | null {
     : Math.min(rolls, doc.getScene().frame_start);
   return {
     start,
+    rolls,
     end: Math.max(...mine.map((s) => s.frame_end)),
     frame,
     before: Number.isFinite(before) ? before : null,
