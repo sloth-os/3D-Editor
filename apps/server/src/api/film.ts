@@ -86,7 +86,8 @@ export function registerFilmRoutes(app: FastifyInstance, services: ServerService
 
   app.get('/api/projects/:id/film/sheet', (request, reply) =>
     answer(request, reply, sheetQuery, 'drawing the film', async (p, a, call) => {
-      const seen = await services.film.look(p, { ...lookRequest(p.scene, a), sheet: true }, call);
+      const of = a.state ? { id: p.id, scene: (await services.history.scene(p.id, a.state)).scene } : p;
+      const seen = await services.film.look(of, { ...lookRequest(of.scene, a), sheet: true }, call);
       const [image] = seen.images;
       return reply
         .header('content-type', image.mime)

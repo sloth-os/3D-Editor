@@ -42,6 +42,12 @@
   margin-left: auto;
   background: none;
 }
+.edit-cuts > span {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .edit-volume {
   width: 74px;
   accent-color: #86b4ff;

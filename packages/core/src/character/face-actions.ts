@@ -26,7 +26,7 @@ import {
   type FaceValues,
 } from './face-controls';
 import { EYES_TURN, type FaceMeasures } from './face-measures';
-import { blinkAt, eventEnd, speechFrames, type FaceEvent, type SpeechEvent } from './face-track';
+import { blinkAt, eventEnd, idleRange, speechFrames, type FaceEvent, type SpeechEvent } from './face-track';
 import { faceCan } from './model-face';
 import { speechCues } from './speech-text';
 
@@ -636,7 +636,7 @@ export function idleFace(doc: SceneDoc, character: string, o: IdleOptions) {
           breath: o.breath ?? 1,
         },
       ],
-      (e) => e.type === 'idle' && e.frame < to && eventEnd(e) > from,
+      (e) => e.type === 'idle' && idleRange(e)[0] < to && eventEnd(e) > from,
     );
     const { meta } = r;
     const sway = o.sway ?? 1;

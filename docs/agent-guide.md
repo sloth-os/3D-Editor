@@ -826,6 +826,16 @@ already. It lists the library, and with `project` what another project offers.
 
 [library.md](library.md) says what comes along with each kind of thing.
 
+### When something good was lost
+
+A project remembers what it was: the server keeps a state before your first change, before every
+operator that replaces much, and whenever you ask for it. Keep one under a name before a bold step:
+`project_history {project, do: "save", name: "Before the storm"}`. When shots turn out worse than
+they were, `{do: "compare", state}` says what is otherwise, `film_frames {state}` shows the film as
+it was, and `{do: "take", state, shots: ["2-040"]}` or `things: ["Mila"]` brings that back and
+leaves the rest of your work alone. `{do: "restore"}` goes back to all of it. Do not build again
+from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
+
 ### Looking
 
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
@@ -863,6 +873,10 @@ about, look at the same frames again, and then say what you did with
 (`film_frames {notes: "DONE"}`) and may ask for more. When you do not understand a note, or cannot
 do what it asks for, answer it without `done` and go on with the next. A note `for` somebody else is
 theirs.
+
+To try another order or a shorter version, put the cut aside first: `film.cut_save {name}`, then
+`film.cut_use {name}` and change that one; `film.cut_use {name: "Main"}` brings the first one back
+([film-editing.md](film-editing.md#other-cuts)).
 
 A shot the director has approved (`film.approve`) stays as it is. An operator that would change it
 refuses and says who approved it: work on something else, or ask; do not take an approval back that
