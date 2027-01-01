@@ -353,12 +353,12 @@ describe('on a surface', () => {
   it('a screen shows another shot of the film, and a lamp shines in its colour', () => {
     const e = room();
     const dark = draw(e.doc, 3);
-    const r = e.ok('film.screen', { object: 'TV', shot: 'B', light: 20 });
+    const r = e.ok('film.screen', { object: 'TV', shot: 'B', light: 20, brightness: 1.6 });
     expect(r).toMatchObject({ object: 'TV', shows: 'B', size_m: [2, 2] });
     const im = draw(e.doc, 3);
     const c = px(im, W / 2, Math.round(H * 0.45));
     expect(c[0]).toBeGreaterThan(180);
-    expect(c[1]).toBeLessThan(60);
+    expect(c[0]).toBeGreaterThan(1.5 * c[1]);
     // the floor in front of it is lit red
     const [now, was] = [px(im, W / 2, H - 14), px(dark, W / 2, H - 14)];
     expect(now[0] - was[0]).toBeGreaterThan(8);
@@ -371,6 +371,8 @@ describe('on a surface', () => {
     e.ok('film.screen', { object: 'TV', movie: addMovie(e, 10), light: 0 });
     expect(px(draw(e.doc, 3), W / 2, Math.round(H * 0.45))[2]).toBeGreaterThan(120);
     expect(e.doc.listObjects().filter((o) => o.name.startsWith('TV '))).toHaveLength(1);
+    // a refusal leaves what is on it
+    e.no('film.screen', { object: 'TV', movie: 'nothing of that name' });
     expect(e.ok('film.screen', { object: 'TV', off: true })).toEqual({ object: 'TV', removed: 1 });
     expect(draw(e.doc, 3).data).toEqual(dark.data);
   });

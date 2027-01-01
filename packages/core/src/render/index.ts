@@ -1377,16 +1377,15 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     r.skyShade = skyShade;
     // the light the sky gives back, and the walls that stop all light that comes back: of what stands still
     const before = SKY_PATCHES.get(doc);
-    // (in the order of the marks: things are drawn in another order from another place)
-    const marks = casters.marks.filter((m, i) => m > 0 && !moving.has(draws[i].o)).sort();
-    const same = before?.marks.length === marks.length && before.marks.every((m, i) => m === marks[i]);
+    const what = standingAs(doc, inOrder());
+    const same = before?.what.length === what.length && before.what.every((v, i) => v === what[i]);
     const glowing = skyGlows(parts);
     const around = steadyBounds(bounds);
     const drawn = skyPatches(glowing, view, around, coarse(null, true), same ? before.seen : null);
     const given = drawn
       ? {
           ...drawn,
-          marks,
+          what,
           walls: new Walls(
             drawn.middles,
             glowing.map((g) => g.toLight),
@@ -1921,8 +1920,36 @@ function shadeMarks(mats: readonly (SurfaceMaterial | null)[], fallback: Surface
 /** The light that came back in a document's last picture. */
 const FIELDS = new WeakMap<SceneDoc, BounceField>();
 
-/** What the sky shone on in a document's last picture, by the marks of the things that were there. */
-const SKY_PATCHES = new WeakMap<SceneDoc, SkyReturn & { marks: Float64Array; walls: Walls }>();
+/** What the sky shone on in a document's last picture, and what stood there then (`standingAs`). */
+const SKY_PATCHES = new WeakMap<SceneDoc, SkyReturn & { what: unknown[]; walls: Walls }>();
+
+/**
+ * Everything of the things that stand still which the light they give back depends on: their shapes and places, and
+ * their surfaces too, which the marks of `skyCasters` leave out; also things that throw no shadow.
+ */
+function standingAs(
+  doc: SceneDoc,
+  things: readonly { o: RenderItem; mesh: MeshData; casts: boolean; wet?: unknown }[],
+): unknown[] {
+  const surfaces = new Map<object, unknown[]>();
+  const what: unknown[] = [];
+  for (const { o, mesh, casts, wet } of things) {
+    what.push(o.id, mesh, casts, !!wet, !!o.particle, ...o.worldMatrix);
+    for (const m of o.materials) {
+      if (!m) {
+        what.push(null);
+        continue;
+      }
+      let own = surfaces.get(m);
+      if (!own) {
+        const pictures = Object.values(m.textures ?? {}).map((t) => t?.image && doc.getImageBytes(t.image));
+        surfaces.set(m, (own = [JSON.stringify(m), ...pictures]));
+      }
+      what.push(...own);
+    }
+  }
+  return what;
+}
 
 /** What a thing was when it was drawn last, and the mark it got then. */
 interface Marked {

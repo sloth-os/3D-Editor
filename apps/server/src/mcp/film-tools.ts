@@ -107,7 +107,7 @@ const USES: Readonly<Record<MediaKind, string>> = {
   subtitles: 'They lie over the film now; film.settings {burn_subtitles: true} draws them into the picture',
   motion: 'mocap.retarget {source, actor, frame} has somebody do it',
   movie:
-    'film.strip_add {type: "CLIP", movie, with_sound} lays it over the film, film.shot {"plate": {"movie": …}} makes it the finished picture of a shot, texture.assign {movie} puts it on a surface',
+    'film.strip_add {type: "CLIP", movie, with_sound} lays it over the film, film.shot {"plate": {"movie": …}} makes it the finished picture of a shot, film.screen {object, movie} shows it on a television or a telephone, texture.assign {moving} on any surface',
 };
 
 /** A finding as an agent needs it: where, what, how to mend it, and the call that does. */

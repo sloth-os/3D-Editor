@@ -198,7 +198,7 @@ const screen = defineOperator({
       .number()
       .min(0)
       .max(100)
-      .default(1.6)
+      .default(1)
       .describe('How bright white is on it (1: like a white wall in full light)'),
     light: z
       .number()
@@ -242,8 +242,9 @@ const screen = defineOperator({
       return refuse(
         `'${o.name}' has no screen that can be told: none of its materials is called Screen or Display. Name the one of the glass with material (it has ${listed(materialsOf(doc, o)) || 'none'})`,
       );
-    takeOff(doc, o.id);
+    // (before anything is taken off: a refusal leaves the screen as it is)
     const movie = p.movie === undefined ? null : doc.getMovie(movieOf(doc, p.movie))!;
+    takeOff(doc, o.id);
     const moving: MovingPicture = {
       ...(movie ? { movie: movie.id } : { shot: shot!.id }),
       ...{ end: p.end, start: p.start, offset: p.offset, speed: p.speed },

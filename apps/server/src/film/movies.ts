@@ -35,6 +35,10 @@ import { MovieStore } from './movie-store';
  * answer: the calls that bring them into the project), gives their files out, and deletes those nobody has any more.
  */
 
+/** What a file is called without its ending: `Comp v2.mp4` is the moving picture 'Comp v2'. */
+const movieName = (name: string | undefined): string =>
+  (name ?? '').trim().replace(/\.(mp4|m4v|mov|webm|mkv|gif|webp|png|apng|zip)$/i, '');
+
 /** MOVIE: one moving picture. SHOTS: finished pictures of shots, each put back to its shot by its name. */
 export const MOVIE_USES = ['MOVIE', 'SHOTS'] as const;
 export type MovieUse = (typeof MOVIE_USES)[number];
@@ -191,7 +195,7 @@ export class MovieService {
           'SHOTS takes a ZIP archive with the numbered pictures of shots; give one film to a shot with film.shot {"plate": {"movie": …}}.',
           'INVALID_PARAMS',
         );
-      const name = req.name?.trim() || 'Moving picture';
+      const name = movieName(req.name) || 'Moving picture';
       const made = await this.kept(id, env, (dir, o) =>
         takeFilmApart(file, container, dir, { ...o, fps: req.fps, sound: req.sound !== false }),
       );
@@ -297,7 +301,7 @@ export class MovieService {
           out.notes.push(
             `${r.name} (${r.files.length} ${r.ending}) lies beside it in the archive and was left out`,
           );
-        this.add(out, req.name?.trim() || row.name || 'Moving picture', made, req);
+        this.add(out, movieName(req.name) || row.name || 'Moving picture', made, req);
         return;
       }
       const filled = new Set<string>();
