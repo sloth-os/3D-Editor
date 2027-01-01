@@ -7,6 +7,8 @@ import { LEAF_SLOTS, dressPlant, tokenOf } from '../src/sets/leaves';
 import { PROP_MOST_FACES, SET_MOST } from '../src/sets/costs';
 import { SET_PROPS, buildProp } from '../src/sets/props';
 import { buildRenderBuffers } from '../src/mesh/render-buffers';
+import { createExportRenderDocument, renderShotPicture, shotPictureKey } from '../src';
+import { blow, breezeOf } from '../src/instancing/sway';
 import { thinnedCards } from '../src/render/raster';
 import type { SetPlan } from '../src/sets/types';
 
@@ -243,4 +245,78 @@ describe('crowns from afar', () => {
     expect(area(thin) / area(rb)).toBeGreaterThan(0.75);
     expect(area(thin) / area(rb)).toBeLessThan(1.25);
   });
+});
+
+describe('leaves in the wind', () => {
+  const air = { strength: 0.5, yaw: 0.4, seconds: 1.25 };
+  const points = () => Float64Array.from([5, 7, 1, 5.3, 7.2, 1, 7, 8, 6, 7, 8, 6, 4, 6, 11]);
+  const tips = Float32Array.from([0, 0, 0, 1, 1]);
+
+  it('the foot stands, what is higher goes further, a leaf more than its wood, each moment is its own', () => {
+    const rest = points();
+    const a = points();
+    blow(a, [5, 7, 1], tips, air);
+    const gone = (p: Float64Array, i: number) =>
+      Math.hypot(...[0, 1, 2].map((k) => p[i * 3 + k] - rest[i * 3 + k]));
+    expect(gone(a, 0)).toBe(0);
+    expect(gone(a, 1)).toBeLessThan(1e-3);
+    expect(gone(a, 2)).toBeGreaterThan(0);
+    expect(gone(a, 3)).not.toBeCloseTo(gone(a, 2), 4);
+    for (let i = 0; i < 5; i++) expect(gone(a, i)).toBeLessThan(0.4);
+    const b = points();
+    blow(b, [5, 7, 1], tips, air);
+    expect(b).toEqual(a);
+    const later = points();
+    blow(later, [5, 7, 1], tips, { ...air, seconds: 1.3 });
+    expect(later).not.toEqual(a);
+  });
+
+  it('a shot is another picture at each frame while there is wind, and the same in still air', () => {
+    const { doc, run } = setup();
+    const r = run('set.create', { kind: 'CITY_STREET', density: 0.5, wind: 0.4, leaves: 'PICTURES' });
+    // (neither moving grain nor clouds)
+    run('look.set', { grain: 0 });
+    doc.updateWorld({ clouds: null });
+    const root = doc.getObject(r.root)!;
+    const trees = doc.listObjects().filter((o) => o.custom_props.sway !== undefined && o.parent === root.id);
+    expect(trees.length).toBeGreaterThan(2);
+    const item = (o: (typeof trees)[number]) => ({ mesh: doc.getMesh(o.data!)!, instance: false, data: o });
+    expect(breezeOf(item(trees[0]), root.custom_props, 2)).toMatchObject({ strength: 0.4, seconds: 2 });
+    expect(breezeOf(item(trees[0]), { ...root.custom_props, wind: 0 }, 2)).toBeNull();
+    const camera = r.camera_spots[0].camera;
+    const shot = { id: 's', name: 's', camera, frame_start: 1, frame_end: 9, duration: 9 };
+    const keys = () => {
+      const entry = createExportRenderDocument(doc);
+      return [1, 4].map(
+        (f) => shotPictureKey(entry, shot as never, f, { width: 64, height: 36 } as never).key,
+      );
+    };
+    const [a, b] = keys();
+    expect(a).not.toBe(b);
+    run('set.update', { set: r.collection, wind: 0 });
+    const [c, d] = keys();
+    expect(c).toBe(d);
+  }, 60_000);
+
+  it('a picture after others is the one a fresh start gives: nothing kept of the shade shows', () => {
+    const { doc, run } = setup();
+    const r = run('set.create', { kind: 'MEADOW', density: 0.3, wind: 0.6, leaves: 'PICTURES' });
+    const shot = { id: 's', name: 's', camera: r.camera_spots[1].camera, frame_start: 1, frame_end: 9 };
+    const opts = { width: 96, height: 54, quality: 'draft' };
+    const film = (of: SceneDoc) => {
+      const entry = createExportRenderDocument(of);
+      return (f: number) =>
+        Buffer.from(renderShotPicture(entry, { ...shot, duration: 9 } as never, f, opts as never).data);
+    };
+    const running = film(doc);
+    const first = running(2);
+    const later = running(6);
+    const fresh = film(SceneDoc.fromUpdate(doc.encodeState()))(6);
+    // (swaying grass may round one step of 255 another way, whatever the trees are made of)
+    expect(Math.max(...later.map((v, i) => Math.abs(v - fresh[i])))).toBeLessThanOrEqual(1);
+    expect(later.equals(first)).toBe(false);
+    // and a drawn look draws pictures of leaves too, when it is asked to
+    run('look.set', { toon: 3, outline: 1 });
+    expect(film(doc)(6).equals(later)).toBe(false);
+  }, 120_000);
 });

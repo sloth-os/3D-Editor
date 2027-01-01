@@ -1,3 +1,4 @@
+import { blow, type Breeze } from '../instancing/sway';
 import type { Mat4, Vec3 } from '../math/types';
 import { invert4, normalMatrix4 } from '../math/mat4';
 import type { MeshData } from '../mesh/types';
@@ -232,7 +233,7 @@ function coverageOf(level: MipLevel): Uint8Array {
 }
 
 /** The one picture that cuts a material out, where nothing else has a say in it. */
-function leafCut(m: SurfaceMaterial): SurfaceMap | null {
+export function leafCut(m: SurfaceMaterial): SurfaceMap | null {
   const map = m.maps?.alpha;
   if (!map || map.box || map.strength !== 1 || m.maps!.base?.mip.weighted) return null;
   return m.tex || m.procedural || m.water || !(m.alpha > 0) ? null : map;
@@ -245,6 +246,8 @@ const GUARD = 64;
 const SOLID_EDGE = -1e-7;
 /** The first pass of a picture stays a hair behind and inside of what is shaded after it. */
 const FIRST_BEHIND = 1 - 1e-6;
+/** A depth between this and 1 times that of a sample is the sample's own, from the first pass. */
+const DRAWN_FIRST = 1 - 1.5e-6;
 const FIRST_EDGE = 1e-7;
 /**
  * Cached procedural values per output pixel: base rgb, alpha factor, metallic, roughness, emission
@@ -370,6 +373,10 @@ export class Rasterizer {
    * a hair narrower, so that every sample still gets its surface from that second pass.
    */
   depthsFirst = false;
+  /** That pass has been drawn: it knows which samples lie on a leaf and not in a hole between leaves. */
+  depthsDrawn = false;
+  /** Bends the leaves of the next mesh in the wind (instancing/sway.ts); null: it stands still. */
+  breeze: Breeze | null = null;
   /** The mesh being drawn has normals of its own: its cut-outs are leaves (see `cutOf`). */
   private leafy = false;
   private readonly cut: LeafCut = {
@@ -608,15 +615,28 @@ export class Rasterizer {
   }
 
   /** The triangles of a mesh, or of its stand-in (`lodCells`). */
-  private buffersOf(mesh: MeshData): RenderBuffers {
+  private buffersOf(mesh: MeshData, world: Mat4): RenderBuffers {
     let rb = this.bufferCache?.get(mesh);
     if (!rb) {
       rb = buildRenderBuffers(mesh);
       this.bufferCache?.set(mesh, rb);
     }
     return this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * this.lodLeast
-      ? lodRenderBuffers(rb, this.lodCells)
+      ? lodRenderBuffers(rb, rb.ownNormals ? this.crownCells(mesh, world) : this.lodCells)
       : rb;
+  }
+
+  /** A crown needs no more cells than it has pixels (the far trees of a wood have few on the face of a probe). */
+  private crownCells(mesh: MeshData, M: Mat4): number {
+    const { eye, proj, ortho } = this.view;
+    const box = ortho ? null : meshBounds(mesh);
+    if (!box) return this.lodCells;
+    const c = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
+    const at = [0, 1, 2].map((k) => M[k] * c[0] + M[4 + k] * c[1] + M[8 + k] * c[2] + M[12 + k] - eye[k]);
+    const r = (Math.hypot(M[0], M[1], M[2]) * Math.hypot(...box.max.map((v, k) => v - box.min[k]))) / 2;
+    const far = Math.hypot(at[0], at[1], at[2]) - r;
+    const cells = far > 0 ? (r * proj[5] * this.height) / far : Infinity;
+    return Math.min(this.lodCells, Math.max(8, 2 ** Math.ceil(Math.log2(cells))));
   }
 
   /** Draws the depths of a solid mesh without more (quick-depths.ts); false where that cannot be done. */
@@ -626,8 +646,8 @@ export class Rasterizer {
     materials: SurfaceMaterial[],
     fallback: SurfaceMaterial,
   ): boolean {
-    if (this.wireHalfWidth > 0) return false;
-    const rb = this.buffersOf(mesh);
+    if (this.wireHalfWidth > 0 || this.breeze) return false;
+    const rb = this.buffersOf(mesh, world);
     const how: number[] = [];
     for (const g of rb.groups) {
       const mat = materials[g.materialIndex] ?? fallback;
@@ -694,7 +714,7 @@ export class Rasterizer {
     this.curState = procedural
       ? { invWorld: this.invWorld, texMin: this.texMin, texSize: this.texSize }
       : null;
-    const rb = this.buffersOf(mesh);
+    const rb = this.buffersOf(mesh, world);
     const nv = rb.positions.length / 3;
     const tris = rb.indices.length / 3;
     if (!tris) return;
@@ -713,7 +733,7 @@ export class Rasterizer {
       ws = { mesh, rb, ...worldVertices(rb, M) };
       this.worldCache?.set(world, ws);
     }
-    const wp = ws.wp;
+    const wp = this.breeze ? (ws.blown ??= this.blown(ws, M, materials)) : ws.wp;
     const wn = ws.wn;
     // undeformed object-space position per render vertex (GENERATED procedural coordinates; only
     // material shading reads them), shared by the rasterizers of one render like `ws`
@@ -929,6 +949,24 @@ export class Rasterizer {
           else this.fill(0, j, j + 1, mat, back && turns, 0);
       }
     }
+  }
+
+  /** The places of a tree's vertices as the wind has them now. */
+  private blown(ws: WorldVertices, M: Mat4, materials: readonly SurfaceMaterial[]): Float64Array {
+    const { rb, wp } = ws;
+    const tip = new Float32Array(wp.length / 3);
+    for (const g of rb.groups) {
+      const mat = materials[g.materialIndex];
+      if (!rb.uvs || !mat || !leafCut(mat)) continue;
+      // (the foot of every twig lies at the bottom of its picture)
+      for (let o = g.start; o < g.start + g.count; o++) {
+        const v = rb.indices[o];
+        tip[v] = clamp01(rb.uvs[v * 2 + 1]);
+      }
+    }
+    const out = wp.slice();
+    blow(out, [M[12], M[13], M[14]], tip, this.breeze!);
+    return out;
   }
 
   /** Stores the screen-space triangle in scratch slots a, b, c for the transparent pass. */
@@ -1251,7 +1289,7 @@ export class Rasterizer {
 
   /**
    * `fillDepth` for a triangle with holes. Light takes the nearest texel; the first pass before the shading one
-   * leaves out the last hair of every leaf, which the shading pass then adds.
+   * decides for it where there is leaf and where a hole.
    */
   private fillCut(
     L: LeafCut,
@@ -1271,7 +1309,7 @@ export class Rasterizer {
     const first = this.depthsFirst;
     const behind = first ? FIRST_BEHIND : 1;
     const edge = first ? FIRST_EDGE : SOLID_EDGE;
-    const least = first ? L.least + 1 : L.least;
+    const least = L.least;
     const { width: w, height: h, holes: D } = L;
     const { depth, zMin, width: W } = this;
     const ex = [0, 0, 0];
@@ -1398,6 +1436,7 @@ export class Rasterizer {
     const b1 = (x0 - x2) * inv;
     const b2 = (x1 - x0) * inv;
     this.filmOf = this.film ? (mat.film ?? null) : null;
+    if (this.film) this.film.at.crown = this.leafy;
     if (this.film && this.mode === SHADE_MATERIAL) {
       let turn2 = 0;
       for (let k = 4; k < 7; k++) {
@@ -1458,6 +1497,8 @@ export class Rasterizer {
     const triIndex = this.triIndex;
     const itemIndex = this.itemIndex;
     const shadowed = this.shadowMaps !== null || this.skyShade !== null;
+    /** The first pass has found the samples that lie on this leaf. */
+    const sifted = cut !== null && this.depthsDrawn && !this.blendPass;
     // top-left fill rule: a sample exactly on an edge shared by two triangles belongs to one of
     // them only (blended surfaces must not be drawn twice along their triangulation diagonals)
     const e0 = a0 > 0 || (a0 === 0 && b0 > 0) ? -1e-7 : 1e-7;
@@ -1476,7 +1517,7 @@ export class Rasterizer {
       for (let px = minX; px <= maxX; px++, row++, w0 += a0, w1 += a1, w2 += a2) {
         if (w0 < e0 || w1 < e1 || w2 < e2) continue;
         const z = w0 * z0 + w1 * z1 + w2 * z2;
-        if (z <= depth[row] || z < zMin) continue;
+        if (z <= depth[row] || z < zMin || (sifted && depth[row] < z * DRAWN_FIRST)) continue;
         // output pixel column of this sample
         const slot = blk > 1 ? (px / blk) | 0 : px;
         const hit = msaa && shTri[slot] === shSerial && shRow[slot] === rowBlk;
@@ -1556,7 +1597,7 @@ export class Rasterizer {
             if (needAlpha && (maps.base || maps.alpha)) {
               // (per sample: a cut-out's outline is as smooth as a triangle's)
               if (!cut) ca *= ms.opacity(l0, l1, l2);
-              else if (this.cutAt(cut, l0, l1, l2) < cut.least) continue;
+              else if (!sifted && this.cutAt(cut, l0, l1, l2) < cut.least) continue;
             }
           }
         }
@@ -2233,7 +2274,10 @@ export class Rasterizer {
       const places = this.skyPlaces;
       // (the places lie on the solid surfaces behind what is blended over them)
       const sx = this.blendPass ? -1 : this.shadeX;
-      shade.look(px, py, pz, this.faceNx, this.faceNy, this.faceNz, places, sx, this.shadeY);
+      // (leaves look where their crown looks)
+      if (this.leafy && skin !== null && skin.card)
+        shade.look(px, py, pz, nx, ny, nz, places, sx, this.shadeY, true);
+      else shade.look(px, py, pz, this.faceNx, this.faceNy, this.faceNz, places, sx, this.shadeY);
       const part = this.skyShare;
       shade.light(nx, ny, nz, part);
       if (!sky && !this.env) d.set(amb);
@@ -2842,6 +2886,8 @@ function lodRenderBuffers(rb: RenderBuffers, cells: number): RenderBuffers {
 const CARD_TRIANGLES = 8;
 /** One card stands for so many at most: a crown of fewer would have holes of its own. */
 const MOST_CARDS = 6;
+/** The same for images it is no more than 16 pixels high on. */
+const MOST_CARDS_SMALL = 14;
 
 /**
  * A coarse version of a crown of cut-out cards for small images: every so many cards one, as much larger about
@@ -2850,7 +2896,11 @@ const MOST_CARDS = 6;
  */
 export function thinnedCards(rb: RenderBuffers, cells: number): RenderBuffers {
   const I = rb.indices;
-  const each = Math.min(MOST_CARDS, Math.ceil(I.length / 3 / Math.max(300, (cells * cells) / 3)));
+  const most = cells <= 16 ? MOST_CARDS_SMALL : MOST_CARDS;
+  const each = Math.min(
+    most,
+    Math.ceil(I.length / 3 / Math.max(cells <= 16 ? 100 : 300, (cells * cells) / 3)),
+  );
   if (each <= 1) return rb;
   const grow = Math.sqrt(each);
   const positions = rb.positions.slice();
@@ -3100,6 +3150,8 @@ export interface WorldVertices {
   rb: RenderBuffers;
   wp: Float64Array;
   wn: Float64Array;
+  /** `wp` in the wind (`Rasterizer.breeze`). */
+  blown?: Float64Array;
   /** Directions of the strands of hair (film-shade.ts). */
   strands?: Float64Array | null;
   og?: Float64Array;

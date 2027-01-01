@@ -157,6 +157,10 @@ share of it that is covered. Colours outside the outline are those of the leaves
 no dark or light seam shows; with distance a cut-out keeps the area it covers. Four files: colour,
 outline, bumps, shine; 1024 × 512 pixels at `resolution: 1024`, about 0.4 MB.
 
+In a set they cost little: a picture of a wood takes about a fifth longer than with painted strokes,
+one of a street about a tenth ([film-sets.md](film-sets.md), "Leaves", has the table). The browser's
+viewport shows them with their holes, but without the wind and the light that shines through.
+
 ## Dressing sets and characters
 
 `texture.dress` gives every material of a [film set](film-sets.md), a

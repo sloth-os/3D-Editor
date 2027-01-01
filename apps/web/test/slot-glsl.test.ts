@@ -63,7 +63,6 @@ describe('leaves', () => {
     const source = (ownNormals: boolean): string => {
       const mat = buildMaterial(material, 'PBR', doc, new TextureCache(() => {}), { ownNormals });
       const shader = {
-        uniforms: {},
         ...THREE.ShaderLib.physical,
       } as never as THREE.WebGLProgramParametersWithUniforms;
       mat.onBeforeCompile(shader, null as never);

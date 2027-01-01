@@ -11,7 +11,7 @@ import type { SetExtras } from './extras';
 import { SET_PROPS, buildProp, propKey } from './props';
 import { SWAY_PROP } from '../instancing/sway';
 import { layMissing } from '../paint/lay';
-import { tokenOf, withLeaves } from './leaves';
+import { swayOf, tokenOf, withLeaves } from './leaves';
 import { cameraRotation, titleOf } from './planner';
 import {
   SET_LAYERS,
@@ -352,6 +352,7 @@ export function writeSet(
       if (there) holders.set(p.key, { id: there, piece: p });
       continue;
     }
+    const sway = swayOf(p.model, p.params);
     const holder = p.on === undefined ? undefined : holders.get(p.on);
     const place = holder ? placeUnder(placeOfPiece(p), holder.piece) : placeOfPiece(p);
     const id = hang(
@@ -367,6 +368,7 @@ export function writeSet(
             ...place.rotation_euler,
             ...place.scale,
           ]),
+          ...(sway ? { [SWAY_PROP]: sway } : {}),
         },
       },
       p.key,

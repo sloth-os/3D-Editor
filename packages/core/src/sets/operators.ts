@@ -20,7 +20,8 @@ import { DRESS_THEMES, applyExtras, skyFor, type SetExtras } from './extras';
 import { SET_LIGHTS, isDark, type SetLight } from './kinds/light';
 import { SEASONS, titleOf } from './planner';
 import { LEAF_SEASONS } from '../paint/leaves';
-import { dressPlant, leavesParam, tokenOf, usualLeaves } from './leaves';
+import { SWAY_PROP } from '../instancing/sway';
+import { dressPlant, leavesParam, swayOf, tokenOf, usualLeaves } from './leaves';
 import { SET_KINDS, planSet } from './plan';
 import type { SetKindDef } from './kinds/define';
 import { PROP_CATEGORIES, type SetPropDef } from './props/define';
@@ -558,6 +559,7 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
   const season = LEAF_SEASONS.find((s) => s === set?.info.params.season) ?? 'SUMMER';
   const leafy = way === 'PICTURES' || own.twigs ? dressPlant(def.id, own, undefined, { season }) : null;
   const params = leafy?.params ?? own;
+  const sway = swayOf(def.id, params);
   if (p.spot && !set)
     throw new OperatorError('`spot` needs `set`, the set it is a mark of', 'INVALID_PARAMS');
   const mark = p.spot ? set!.spots.find((s) => s.kind === 'mark' && s.name === p.spot) : undefined;
@@ -632,6 +634,8 @@ function addProp(ctx: OperatorContext, p: z.output<typeof propSchema>) {
     rotation_euler: [0, 0, base.rotation],
     scale: [p.scale, p.scale, p.scale],
     ...(layer ? { collection: layer, parent: set!.root } : {}),
+    // (by itself it stands in a light air)
+    ...(sway ? { custom_props: { [SWAY_PROP]: layer ? sway : 0.3 * sway } } : {}),
   });
   const burns = p.light === 0 ? null : propLight(def.id, params, built, colorOf);
   if (p.light && !burns)

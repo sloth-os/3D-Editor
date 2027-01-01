@@ -384,6 +384,11 @@ A hand lamp at night, with the focus on the face and a slightly longer shutter:
   `render/film-mirror.ts` follows mirror rays through what a reflection probe near the middle of the
   picture sees and how far away that is. None of them uses chance. What stands still while the shot
   runs (`render/movers.ts`) is kept from frame to frame, and the picture is the same without it.
+- Leaves cut out of pictures (meshes with normals of their own) have ways of their own there: a
+  first pass over the samples finds what is leaf and what is a hole, `SkyShade` looks once for a
+  small piece of a crown, the sun's map keeps the trees apart from what moves, and light from behind
+  goes on from leaf to leaf (`CROWN_REACH`). In small maps one larger card stands for several
+  (`thinnedCards`).
 - `render/film-shade.ts` holds what skin, coats, cloth, hair and steps of light add to the plain
   shading of the rasterizer, `render/film-ink.ts` lays the lines over the samples of a picture
   (`drawInk`), `render/film-air.ts` follows rays through the air (`addBeams`) and knows the mist on

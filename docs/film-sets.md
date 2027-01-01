@@ -219,6 +219,11 @@ Grass, flowers, ferns, reeds, bushes, kelp and the leaves of trees lean and sway
 leans follows from its place and the time alone, so any frame can be drawn by itself. The set's root
 carries the strength; `set.update {set, wind: 0}` holds everything still.
 
+Trees with [leaves of pictures](#leaves) that stand by themselves move at three speeds: the crown
+leans with the gusts, the boughs rise and sink, the leaves flutter. In a light air (0.3) that is a
+centimetre or two, in a storm a hand's breadth. It is seen in film pictures; the viewport shows
+these trees still, and their shadows on the ground do not stir.
+
 ### The open sea
 
 `COAST` with the variant `OPEN_SEA` is a fishing boat alone on the water, the lighthouse island
@@ -1040,6 +1045,29 @@ built the finest way. Trees under 3 m always have all their boughs.
 
 Grass, flowers and fallen leaves are single blades, petals and leaves in both ways: close to the
 lens they hold better than any picture.
+
+With the sun behind a tree its rim glows: light goes from leaf to leaf and comes out on this side,
+less the deeper the crown is. What a leaf gets of the sky is that of its piece of the crown, so
+leaves that stir do not flicker.
+
+What leaves of pictures cost, next to strokes, measured at 1280 × 720 in standard quality (the
+processor's time for each further picture of a shot, mean of the spots `wide` and `medium`; it
+differs by a tenth from one measurement to the next):
+
+| Set                      | Faces             | Strokes | Pictures |       |
+| ------------------------ | ----------------- | ------- | -------- | ----- |
+| `FOREST`, summer         | 54,200 → 58,700   | 6.7 s   | 7.7 s    | × 1.2 |
+| `FOREST`, autumn         | 54,200 → 58,700   | 6.9 s   | 9.2 s    | × 1.3 |
+| `FOREST`, winter         | 52,300 → 65,200   | 6.8 s   | 7.2 s    | × 1.1 |
+| `FOREST` `BIRCH`, spring | 87,900 → 78,200   | 7.5 s   | 7.7 s    | × 1.0 |
+| `MEADOW`                 | 40,700 → 45,300   | 5.9 s   | 6.2 s    | × 1.1 |
+| `CITY_STREET`            | 110,000 → 129,900 | 3.9 s   | 4.5 s    | × 1.2 |
+| `VILLAGE_STREET`         | 191,800 → 208,200 | 5.7 s   | 5.9 s    | × 1.0 |
+| `CASTLE`                 | 82,400 → 83,500   | 4.6 s   | 4.7 s    | × 1.0 |
+
+They take up to 130 MB more memory in a picture, and a project grows by up to 2 MB for the pictures.
+The first picture of a shot takes longer than the next ones, up to twice as long as with strokes:
+the shade of all trees is drawn once and then kept.
 
 `texture.dress` leaves the pictures of leaves alone and lists them in `had_pictures`.
 

@@ -49,6 +49,10 @@ export interface FilmSurface {
   card: boolean;
 }
 
+/** How deep light goes into a crown (metres), and how far round its edge. */
+const CROWN_REACH = 0.9;
+const CROWN_WRAP = 0.3;
+
 const share = (x: number | undefined) => (typeof x === 'number' && x > 0 ? Math.min(1, x) : 0);
 
 /** The film camera's part of a material; null when it asks for nothing. */
@@ -206,6 +210,8 @@ export interface ShadePoint {
   pixel: number;
   /** How far the normal turns from a pixel to the next (steps of light only). */
   turn: number;
+  /** On a leaf of a crown whose normals are those of the crown. */
+  crown: boolean;
 }
 
 export class FilmShader {
@@ -236,6 +242,7 @@ export class FilmShader {
     tz: 1,
     pixel: 0,
     turn: 0,
+    crown: false,
   };
   /** Light of all sides on the point (radiance), and what a coat mirrors. */
   readonly around = new Float64Array(3);
@@ -344,11 +351,15 @@ export class FilmShader {
       hy *= hl;
       hz *= hl;
       const ndh = nx * hx + ny * hy + nz * hz;
-      if (thin > 0 && ndl < 0) {
-        // from behind: through a leaf, not through the wood behind it
+      const crown = p.crown && s !== null && s.card;
+      if (thin > 0 && ndl < (crown ? CROWN_WRAP : 0)) {
+        // from behind: through a leaf, not through the wood behind it. In a crown it goes from leaf to leaf, so
+        // that the rim of a tree before the sun glows
         const film = maps?.[i]?.film;
         const t = film ? film.ahead(p.px, p.py, p.pz) : 0;
-        let k = film ? Math.exp(-t / s!.radius) * -ndl * thin * INV_PI : 0;
+        const reach = crown ? Math.max(CROWN_REACH, s!.radius) : s!.radius;
+        const back = crown ? (CROWN_WRAP - ndl) / (1 + CROWN_WRAP) : -ndl;
+        let k = film ? Math.exp(-t / reach) * back * thin * INV_PI : 0;
         if (toon) k = toonLight(toon, k * Math.PI) * thin * INV_PI;
         r += er * k * tr;
         g += eg * k * tg;

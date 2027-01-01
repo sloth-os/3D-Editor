@@ -7,6 +7,7 @@ import { lookMovesWithFilm } from '../look/finish';
 import { finalLook, pictureMoments, shotSpan, type ShotPictureOptions } from '../look/picture';
 import { evaluatedOrco } from '../material/orco';
 import type { MeshData } from '../mesh/types';
+import { breezeOf, parentProps } from '../instancing/sway';
 import { movers } from '../render/movers';
 import { boxProjectionScale } from '../render/textures';
 import { ContentHash } from '../util/content-hash';
@@ -214,6 +215,8 @@ function addScene(
     );
     h.numbers(item.worldMatrix);
     if (item.upright) h.numbers(item.upright);
+    const breeze = breezeOf(item, parentProps(scene, item), scene.frame / scene.scene.fps);
+    if (breeze) h.numbers([breeze.strength, breeze.yaw, breeze.seconds]);
   }
 
   for (const b of scene.sprites)

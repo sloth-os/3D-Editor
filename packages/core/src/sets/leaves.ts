@@ -39,6 +39,16 @@ export const LEAF_SLOTS: Readonly<Record<string, string>> = {
   reeds: 'grass',
 };
 
+/** How much of the wind a plant that stands by itself takes, 0 … 1; undefined: none (it has no leaves of pictures). */
+export const swayOf = (model: string, params: Readonly<Record<string, unknown>>): number | undefined =>
+  !params.twigs || params.detail === 2 || !(model in LEAF_SLOTS)
+    ? undefined
+    : model === 'creeper'
+      ? 0.25
+      : model === 'hedge'
+        ? 0.35
+        : 1;
+
 /** Models whose snow lies on single twigs. */
 const SNOWED: ReadonlySet<string> = new Set(['conifer', 'broadleaf', 'bush']);
 
