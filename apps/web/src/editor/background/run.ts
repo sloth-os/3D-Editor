@@ -19,6 +19,7 @@ import type { OperatorOutcome, OperatorProgress, OperatorRequest } from './proto
 /** Operators that can take longer than a page may stand still. */
 const SLOW: ReadonlySet<string> = new Set([
   'film.quickstart',
+  'film.conform',
   'film.perform',
   'film.shots_from_script',
   'film.check',

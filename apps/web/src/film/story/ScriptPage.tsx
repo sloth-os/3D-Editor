@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { parseFountain, type FountainScript, type ScriptBreakdown } from '@3d-editor/core';
+import { parseFountain, rewrittenScenes, type FountainScript, type ScriptBreakdown } from '@3d-editor/core';
 import { openDialog } from '../../app/store';
 import { run } from '../../editor/editor';
 import { filmRevisionOf } from '../../project/revisions';
@@ -26,6 +26,7 @@ import {
   type SetKind,
 } from './script-model';
 import { openVoices } from '../voices/studio';
+import { pageMarks, type LineMark } from './rewritten';
 import { readTyped, storyOf } from './state';
 import { ScriptSurface } from './surface';
 import './story.css';
@@ -51,6 +52,9 @@ You only have to float once.
 She sets it on the water. The boat turns, and stays.
 `;
 
+/** What the shots do not have yet is looked for when nothing was typed for this long (ms). */
+const REST_MS = 400;
+
 interface Caret {
   at: number;
   kind: LineKind;
@@ -59,9 +63,37 @@ interface Caret {
   y: number;
 }
 
+/** What was written since the shots were made, of the text as it stood when nobody typed. */
+function useRewritten(
+  s: PanelProps['s'],
+  text: string,
+  breakdown: ScriptBreakdown,
+  revision: number,
+): { text: string; marks: ReadonlyMap<number, LineMark>; scenes: ReadonlySet<string> } {
+  const look = () => {
+    const found = rewrittenScenes(s.doc, breakdown.scenes);
+    return {
+      text,
+      marks: pageMarks(text, found),
+      scenes: new Set(found.map((x) => x.scene.number)) as ReadonlySet<string>,
+    };
+  };
+  const [now, setNow] = useState(look);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = setTimeout(() => setNow(look()), REST_MS);
+    return () => clearTimeout(t);
+  }, [s, breakdown, revision]);
+  return now;
+}
+
 export function ScriptPage({ s }: PanelProps) {
   const story = storyOf(s);
-  void filmRevisionOf(s).value;
+  const revision = filmRevisionOf(s).value;
   const stored = s.doc.getScript();
   const pageRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -89,6 +121,8 @@ export function ScriptPage({ s }: PanelProps) {
     return k;
   };
   const kinds = useMemo(() => kindsOf(script), [script, meant.current]);
+
+  const rewritten = useRewritten(s, text, breakdown, revision);
 
   const look = useRef({ text, kinds, breakdown });
   look.current = { text, kinds, breakdown };
@@ -205,6 +239,7 @@ export function ScriptPage({ s }: PanelProps) {
     const el = surface.current;
     if (!el || el.composing) return;
     el.show(text, kinds);
+    if (rewritten.text === text) el.mark(rewritten.marks);
     const go = next.current ?? (places?.length === 2 ? { from: places[0], to: places[1] } : null);
     next.current = null;
     if (go) {
@@ -391,6 +426,7 @@ export function ScriptPage({ s }: PanelProps) {
           breakdown={breakdown}
           chosen={chosen}
           shots={shotsOf}
+          rewritten={rewritten.scenes}
           palette={(n) => s.doc.getFilm().scenes[n]?.palette ?? []}
           onChoose={show}
         />
@@ -469,6 +505,8 @@ function SceneList(p: {
   breakdown: ScriptBreakdown;
   chosen: string | null;
   shots: ReadonlyMap<string, number>;
+  /** Those with words their shots do not have yet. */
+  rewritten: ReadonlySet<string>;
   palette: (scene: string) => readonly string[];
   onChoose: (at: number) => void;
 }) {
@@ -510,6 +548,7 @@ function SceneList(p: {
                     ]
                       .filter(Boolean)
                       .join(' · ')}
+                    {p.rewritten.has(x.number) && <em data-testid="script-rewritten"> · rewritten</em>}
                   </small>
                 </span>
               </button>

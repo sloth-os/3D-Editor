@@ -1,0 +1,506 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  COVERAGE_STYLES,
+  filmBreakdown,
+  filmChecks,
+  filmSteps,
+  filmTimeline,
+  getShots,
+  lackingScenes,
+  rewrittenScenes,
+  rewrittenWords,
+  sceneChanges,
+  scriptLinePlaces,
+  type ConformedPart,
+  type ConformedScene,
+  type SceneDoc,
+  type ShotData,
+} from '../src';
+import { HARBOUR, filmEditor, undoManager, type FilmEditor } from './film-script-fixture';
+
+/*
+ * A scene that is rewritten after its shots were made (docs/film-editing.md, "A scene that is rewritten"): what became
+ * of each line and sentence, and what film.conform makes of it while everything that stays keeps what it has.
+ */
+
+type Edits = readonly (readonly [was: string, now: string])[];
+
+/** The script with some of its words changed. */
+function edited(text: string, edits: Edits): string {
+  return edits.reduce((t, [was, now]) => {
+    if (t.split(was).length !== 2) throw new Error(`not once in the script: ${was}`);
+    return t.replace(was, () => now);
+  }, text);
+}
+
+/** A project with a covered script, without people or cameras. */
+function covered(text: string, more: object = {}): FilmEditor {
+  const e = filmEditor();
+  e.ok('film.script_set', { text });
+  e.ok('film.shots_from_script', { cameras: 'NONE', stage: 'NONE', ...more });
+  e.reports.length = 0;
+  return e;
+}
+
+const shotNamed = (doc: SceneDoc, name: string): ShotData => {
+  const s = getShots(doc).find((x) => x.name === name);
+  if (!s) throw new Error(`no shot ${name}: ${getShots(doc).map((x) => x.name)}`);
+  return s;
+};
+const planOf = (doc: SceneDoc, name: string) => doc.getShotFilm(shotNamed(doc, name).id).plan!;
+const changesOf = (doc: SceneDoc, number = '1') =>
+  sceneChanges(
+    doc,
+    filmBreakdown(doc).scenes.find((s) => s.number === number)!,
+  )!;
+/** What is not as it was: 'NEW LINE The snow is early this year.' */
+const told = (doc: SceneDoc, number = '1') =>
+  changesOf(doc, number)
+    .parts.filter((p) => p.is !== 'KEPT')
+    .map((p) => `${p.is} ${p.what} ${p.text}`);
+const partOf = (s: ConformedScene, words: string): ConformedPart => {
+  const p = s.parts.find((x) => x.text.includes(words));
+  if (!p) throw new Error(`nothing is told of ${words}: ${s.parts.map((x) => x.text)}`);
+  return p;
+};
+const lengths = (doc: SceneDoc) =>
+  new Map(getShots(doc).map((s) => [s.name, s.frame_end - s.frame_start + 1]));
+
+const LAMP = `INT. ATTIC - NIGHT
+
+ANNA (30) opens a box of letters.
+SUPER: Three years later
+
+SUPER: Autumn
+
+BEN (40) sits by the stove.
+
+ANNA
+Did you keep all of it?
+
+BEN
+Only what was yours.
+
+Anna takes a letter out of the box.
+`;
+
+const ASKS: Edits[number] = [
+  'And where is your dad?',
+  'And where is he now, this dad of yours, that he lets you run about here?',
+];
+const SNOW: Edits[number] = [
+  "Out there. He said he'd be back before the snow.\n",
+  "Out there. He said he'd be back before the snow.\n\nOTTO\nThe snow is early this year.\n",
+];
+const ONLY: Edits[number] = ['MILA\n(without looking up)\nIt only has to get to my dad.\n\n', ''];
+
+describe('what was written since the shots were made', () => {
+  it('is nothing right after they were made, however the scenes are covered', () => {
+    const lights = readFileSync(
+      join(import.meta.dirname, '../../../examples/small-lights/script.fountain'),
+      'utf8',
+    );
+    for (const script of [HARBOUR, LAMP, lights])
+      for (const style of COVERAGE_STYLES)
+        for (const pace of style === 'CLASSIC' ? [0.5, 1, 2, 4] : [1]) {
+          const { doc } = covered(script, { style, pace });
+          const { scenes } = filmBreakdown(doc);
+          expect(
+            rewrittenScenes(doc, scenes).map((r) => [r.scene.number, told(doc, r.scene.number)]),
+            `${style} ${pace}`,
+          ).toEqual([]);
+        }
+  });
+
+  it('is found by the words: kept, reworded, new, gone', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const all = changesOf(doc).parts.length;
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW, ONLY]) });
+    expect(told(doc)).toEqual([
+      'GONE LINE It only has to get to my dad.',
+      `REWORDED LINE ${ASKS[1]}`,
+      'NEW LINE The snow is early this year.',
+    ]);
+    const { parts } = changesOf(doc);
+    expect(parts).toHaveLength(all + 1);
+    const asks = parts.find((p) => p.is === 'REWORDED')!;
+    expect(asks).toMatchObject({ was: 'And where is your dad?', speaker: 'OTTO', index: 1 });
+    expect(asks.places.map((p) => p.shot)).toEqual([shotNamed(doc, '1-100').id]);
+    // the other scenes are as they were
+    expect(rewrittenScenes(doc, filmBreakdown(doc).scenes).map((r) => r.scene.number)).toEqual(['1']);
+  });
+
+  it('knows a sentence of the action by what it tells, not by where it stands', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('film.script_set', {
+      text: edited(HARBOUR, [
+        // the same happens in other words
+        [
+          'She kneels at the edge and sets the boat on the water.',
+          'She kneels and sets the boat on the black water.',
+        ],
+        // something else happens
+        ['Neither of them says anything.', 'A dog barks behind the nets.'],
+      ]),
+    });
+    expect(told(doc).sort()).toEqual([
+      'GONE BEAT Neither of them says anything.',
+      'NEW BEAT A dog barks behind the nets.',
+      'REWORDED BEAT She kneels and sets the boat on the black water.',
+    ]);
+  });
+
+  it('tells lines that changed places as moved, and as few as can be', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const come = "OTTO\nCome. I'll show you something.\n\n";
+    ok('film.script_set', {
+      text: edited(HARBOUR, [
+        [come, ''],
+        ['Otto puts down the net.', `${come}Otto puts down the net.`],
+      ]),
+    });
+    expect(told(doc)).toEqual(["MOVED LINE Come. I'll show you something."]);
+    // conforming would not mend it: nothing lacks
+    expect(lackingScenes(doc, filmBreakdown(doc).scenes)).toEqual([]);
+  });
+
+  it('counts the texts on the picture too', () => {
+    const { doc, ok } = covered(LAMP);
+    ok('film.script_set', {
+      text: edited(LAMP, [
+        ['SUPER: Three years later', 'SUPER: Ten years later'],
+        ['SUPER: Autumn\n\n', ''],
+      ]),
+    });
+    expect(told(doc)).toEqual(['REWORDED BEAT SUPER: Ten years later', 'GONE BEAT SUPER: Autumn']);
+    expect(rewrittenWords(changesOf(doc).parts)).toBe('1 title reads otherwise, 1 title is gone');
+  });
+
+  it('is unknown of shots that were made by hand', () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: HARBOUR });
+    e.ok('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 48 });
+    e.ok('film.shot', { shot: 'A', scene: '1' });
+    expect(sceneChanges(e.doc, filmBreakdown(e.doc).scenes[0])).toBeNull();
+    expect(e.no('film.conform', { scene: '1' })).toMatch(/do not know which lines they show/);
+    expect(e.no('film.conform', { scene: '2' })).toMatch(/has no shots yet: film\.shots_from_script/);
+    expect(e.no('film.conform', { scene: '9' })).toMatch(/9/);
+    // told which lines it has, it can be asked
+    e.ok('film.shot', { shot: 'A', lines: [1] });
+    expect(told(e.doc)).toContain('NEW LINE It only has to get to my dad.');
+  });
+});
+
+describe('film.conform', () => {
+  it('only tells, until it is to do it', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW, ONLY]) });
+    const was = JSON.stringify(doc.toSnapshot());
+    const r = ok('film.conform');
+    expect(JSON.stringify(doc.toSnapshot())).toBe(was);
+    expect(r.applied).toBe(false);
+    expect(r.scenes).toHaveLength(1);
+    const [s] = r.scenes;
+    expect(s).toMatchObject({ number: '1', kept: changesOf(doc).parts.length - 3, left_over: ['1-070'] });
+    expect(partOf(s, 'this dad of yours')).toMatchObject({ is: 'REWORDED', shots: ['1-100'] });
+    expect(partOf(s, 'this dad of yours').does).toMatch(/1-100 gets \d\.\d s longer/);
+    expect(partOf(s, 'early this year')).toMatchObject({ is: 'NEW', shots: ['1-135'] });
+    expect(partOf(s, 'get to my dad')).toMatchObject({ is: 'GONE', does: 'nothing is left of 1-070' });
+    // and it does what it told
+    const done = ok('film.conform', { apply: true });
+    const own = (x: ConformedScene) => x.parts.map((p) => [p.is, p.text, p.shots, p.does]);
+    expect(own(done.scenes[0])).toEqual(own(s));
+    expect(Math.abs(done.scenes[0].longer - s.longer)).toBeLessThan(0.1);
+    expect(told(doc)).toEqual([]);
+    expect(ok('film.conform').scenes).toEqual([]);
+  });
+
+  it('puts new lines between their neighbours and gives other words their time', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const was = lengths(doc);
+    const order = getShots(doc).map((s) => s.name);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW, ONLY]) });
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(s.made.map((x: { name: string }) => x.name)).toEqual(['1-135']);
+    expect(getShots(doc).map((x) => x.name)).toEqual([
+      ...order.slice(0, order.indexOf('1-130') + 1),
+      '1-135',
+      ...order.slice(order.indexOf('1-130') + 1),
+    ]);
+    const now = lengths(doc);
+    for (const name of order) {
+      if (name === '1-100') expect(now.get(name)! - was.get(name)!, name).toBeGreaterThan(48);
+      else expect(now.get(name), name).toBe(was.get(name));
+    }
+    expect(planOf(doc, '1-135').lines).toMatchObject([
+      { line: 3, speaker: 'OTTO', text: 'The snow is early this year.' },
+    ]);
+    expect(planOf(doc, '1-070').lines).toEqual([]);
+    // what came after moved along, one shot after the other
+    const shots = getShots(doc).filter((x) => doc.getShotFilm(x.id).scene === '1');
+    shots.forEach((x, i) => i && expect(x.frame_start, x.name).toBe(shots[i - 1].frame_end + 1));
+  });
+
+  it('takes shots nothing is left of out when told to', () => {
+    const { doc, ok, reports } = covered(HARBOUR);
+    ok('film.script_set', { text: edited(HARBOUR, [ONLY]) });
+    const length = filmTimeline(doc).length;
+    const own = lengths(doc).get('1-070')!;
+    ok('film.conform', { apply: true });
+    expect(reports.join()).toContain('nothing is left of 1-070; remove: true takes it out');
+    const { doc: two, ok: run } = covered(HARBOUR);
+    run('film.script_set', { text: edited(HARBOUR, [ONLY]) });
+    const [s] = run('film.conform', { apply: true, remove: true }).scenes;
+    expect(s).toMatchObject({ removed: ['1-070'], left_over: [] });
+    expect(getShots(two).map((x) => x.name)).not.toContain('1-070');
+    expect(filmTimeline(two).length).toBe(length - own);
+  });
+
+  it('lets a picture of both take new lines in', () => {
+    const { doc, ok } = covered(HARBOUR, { style: 'LYRICAL' });
+    expect(planOf(doc, '2-040')).toMatchObject({ purpose: 'TWO_SHOT', who: ['OTTO', 'MILA'] });
+    const [first, second] = planOf(doc, '2-040').lines;
+    const was = lengths(doc).get('2-040')!;
+    ok('film.script_set', {
+      text: edited(HARBOUR, [['(beat)\nIt floats.\n', '\nMILA\nWho was it?\n\nOTTO\nIt floats.\n']]),
+    });
+    expect(told(doc, '2')).toEqual(['NEW LINE Who was it?']);
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(s.made).toEqual([]);
+    const now = planOf(doc, '2-040').lines;
+    expect(now.map((l) => l.text)).toEqual([first.text, 'Who was it?', second.text]);
+    expect(now[0]).toMatchObject({ frame: first.frame, length: first.length });
+    expect(now[1].frame).toBeGreaterThanOrEqual(now[0].frame + now[0].length);
+    expect(now[2].frame).toBeGreaterThanOrEqual(now[1].frame + now[1].length);
+    // it got the time they need, and no more
+    expect(lengths(doc).get('2-040')! - was).toBe(now[2].frame - second.frame);
+  });
+
+  it('gives a silent picture of somebody who listens the line they are given there', () => {
+    const { doc, ok } = covered(HARBOUR);
+    expect(planOf(doc, '1-170')).toMatchObject({ purpose: 'REACTION', who: ['MILA'], lines: [] });
+    const n = getShots(doc).length;
+    ok('film.script_set', {
+      text: edited(HARBOUR, [
+        ["Come. I'll show you something.\n", "Come. I'll show you something.\n\nMILA\nWhat is it?\n"],
+      ]),
+    });
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(partOf(s, 'What is it?').shots).toEqual(['1-170']);
+    expect(getShots(doc)).toHaveLength(n);
+    expect(planOf(doc, '1-170')).toMatchObject({ purpose: 'SINGLE', lines: [{ text: 'What is it?' }] });
+  });
+
+  it('works on all scenes that were rewritten, and leaves the others alone', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const last = getShots(doc).filter((s) => doc.getShotFilm(s.id).scene === '3');
+    ok('film.script_set', {
+      text: edited(HARBOUR, [
+        SNOW,
+        ['Did you make it?', 'Did you make this one all by yourself, with your own hands?'],
+      ]),
+    });
+    const r = ok('film.conform', { apply: true });
+    expect(r.scenes.map((s: ConformedScene) => s.number)).toEqual(['1', '2']);
+    const now = getShots(doc).filter((s) => doc.getShotFilm(s.id).scene === '3');
+    expect(now.map((s) => [s.id, s.frame_end - s.frame_start])).toEqual(
+      last.map((s) => [s.id, s.frame_end - s.frame_start]),
+    );
+    expect(rewrittenScenes(doc, filmBreakdown(doc).scenes)).toEqual([]);
+  });
+
+  it('is one step of the undo', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW, ONLY]) });
+    const was = JSON.stringify(doc.toSnapshot());
+    const undo = undoManager(doc);
+    ok('film.conform', { apply: true, remove: true });
+    expect(undo.undoStack).toHaveLength(1);
+    undo.undo();
+    expect(JSON.stringify(doc.toSnapshot())).toBe(was);
+  });
+
+  it('has the titles of the script follow it', () => {
+    const { doc, ok } = covered(LAMP);
+    const strips = () =>
+      doc
+        .listStrips()
+        .filter((s) => s.type === 'TITLE')
+        .map((s) => s.text);
+    expect(strips()).toEqual(['Three years later', 'Autumn']);
+    ok('film.script_set', {
+      text: edited(LAMP, [
+        ['SUPER: Three years later', 'SUPER: Ten years later'],
+        ['SUPER: Autumn\n\n', ''],
+        ['Only what was yours.\n', 'Only what was yours.\n\nSUPER: That night\n'],
+      ]),
+    });
+    // one that was laid over another picture by hand is known by its words
+    const strip = doc.listStrips().find((s) => s.text === 'Three years later')!;
+    const other = getShots(doc)[2].id;
+    doc.updateStrip(strip.id, { shot: other });
+    ok('film.conform', { apply: true });
+    expect(strips().sort()).toEqual(['Ten years later', 'That night']);
+    expect(doc.getStrip(strip.id)).toMatchObject({ shot: other, text: 'Ten years later' });
+    expect(told(doc)).toEqual([]);
+  });
+
+  it('keeps approved shots as long as they are, and says what it cannot do', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('film.approve', { shots: ['1-100'], what: 'TIMING', by: 'Ada' });
+    const was = lengths(doc);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW]) });
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(partOf(s, 'this dad of yours').not_done).toMatch(/1-100.*Ada/);
+    expect(lengths(doc).get('1-100')).toBe(was.get('1-100'));
+    // the rest is done beside it
+    expect(getShots(doc).map((x) => x.name)).toContain('1-135');
+    expect(told(doc)).toEqual([`REWORDED LINE ${ASKS[1]}`]);
+  });
+
+  it('holds for scripts that are rewritten at random', () => {
+    let seed = 0;
+    const rnd = (n: number): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    const SAYS = ['No.', 'Wait for me!', 'I have been sitting here since the morning, and nobody came by.'];
+    const DOES = ['waits.', 'looks at the door.', 'sits down.', 'runs away as fast as the wind.'];
+    for (let run = 1; run <= 48; run++) {
+      seed = Math.imul(run, 2654435761) >>> 0;
+      const script = [HARBOUR, LAMP][rnd(2)];
+      const style = COVERAGE_STYLES[rnd(COVERAGE_STYLES.length)];
+      const { doc, ok } = covered(script, { style, pace: [1, 1, 0.5, 2][rnd(4)] });
+      const shots = getShots(doc);
+      if (rnd(3) === 0) ok('film.approve', { shots: [shots[rnd(shots.length)].name], what: 'TIMING' });
+      const names = filmBreakdown(doc).cast.map((c) => c.name);
+      const blocks = script.split(/\n\s*\n/);
+      const from = blocks.findIndex((b) => /^(INT|EXT)\./.test(b)) + 1;
+      for (let k = 0; k <= rnd(4); k++) {
+        const at = from + rnd(blocks.length - from);
+        const who = names[rnd(names.length)];
+        const own = !/^(INT|EXT)\.|^[>=]|^(CUT|FADE)/.test(blocks[at]);
+        const what = rnd(5);
+        if (what === 0) blocks.splice(at, 0, `${who}\n${SAYS[rnd(SAYS.length)]}`);
+        else if (what === 1) blocks.splice(at, 0, `${who} ${DOES[rnd(DOES.length)]}`);
+        else if (what === 2) blocks.splice(at, 0, 'SUPER: The next morning');
+        else if (what === 3 && own) blocks.splice(at, 1);
+        else if (own) blocks[at] = blocks[at].replace(/ \w+ \w+([.?!,])/, ' quite another thing$1');
+      }
+      ok('film.script_set', { text: blocks.join('\n\n') });
+      const approved = new Map(
+        [...doc.approvedShots().keys()].map((id) => [
+          id,
+          lengths(doc).get(doc ? getShots(doc).find((s) => s.id === id)!.name : ''),
+        ]),
+      );
+      const r = ok('film.conform', { apply: true });
+      const open = new Set(
+        r.scenes.flatMap((s: ConformedScene) => s.parts.filter((p) => p.not_done).map((p) => p.text)),
+      );
+      const where = `run ${run} ${style}`;
+      for (const { scene, changes } of rewrittenScenes(doc, filmBreakdown(doc).scenes))
+        for (const p of changes.parts)
+          if (p.is !== 'KEPT' && p.is !== 'MOVED')
+            expect(open.has(p.text), `${where}: scene ${scene.number} still has ${p.is} ${p.text}`).toBe(
+              true,
+            );
+      const now = getShots(doc);
+      const all = [...now].sort((a, b) => a.frame_start - b.frame_start);
+      all.forEach(
+        (s, i) => i && expect(s.frame_start, `${where}: ${s.name}`).toBeGreaterThan(all[i - 1].frame_end),
+      );
+      // the old ones are all there, in their order
+      const old = new Set(shots.map((s) => s.id));
+      expect(
+        now.filter((s) => old.has(s.id)).map((s) => s.id),
+        where,
+      ).toEqual(shots.map((s) => s.id));
+      expect(new Set(now.map((s) => s.name)).size, where).toBe(now.length);
+      for (const [id, length] of approved)
+        expect(lengths(doc).get(now.find((s) => s.id === id)!.name), where).toBe(length);
+    }
+  });
+});
+
+describe('what else tells of a rewritten scene', () => {
+  const SAME = { scene: '1', apply: true };
+
+  it('is a finding for what nobody hears, and one for the rest', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const found = () =>
+      filmChecks(doc).filter((f) => f.code === 'line_without_shot' || f.code === 'scene_rewritten');
+    expect(found()).toEqual([]);
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW, ONLY]) });
+    expect(found()).toHaveLength(2);
+    // (they are told in the order of the film)
+    const [other, unheard] = found();
+    expect(unheard).toMatchObject({
+      code: 'line_without_shot',
+      severity: 'warning',
+      message: "Nobody hears 'The snow is early this year.' of scene 1: no shot has this line",
+      shot: shotNamed(doc, '1-130').id,
+      call: { operator: 'film.conform', params: SAME },
+    });
+    expect(other).toMatchObject({
+      code: 'scene_rewritten',
+      message: 'Scene 1 was rewritten since its shots were made: 1 line reads otherwise, 1 line is gone',
+      call: { operator: 'film.conform', params: SAME },
+    });
+    ok('film.conform', SAME);
+    expect(found()).toEqual([]);
+  });
+
+  it('is the next step of the film', () => {
+    const { doc, ok } = covered(HARBOUR);
+    const shots = () => filmSteps(doc).find((s) => s.id === 'shots')!;
+    expect(shots().about).not.toContain('rewritten');
+    ok('film.script_set', { text: edited(HARBOUR, [SNOW]) });
+    expect(shots()).toMatchObject({ state: 'partly' });
+    expect(shots().about).toContain('scene 1 was rewritten since');
+    expect(shots().calls[0]).toMatchObject({ operator: 'film.conform', params: SAME });
+  });
+
+  it('is told by whoever goes by the lines of the film', () => {
+    const { doc, ok, no, reports } = covered(HARBOUR);
+    ok('film.script_set', { text: edited(HARBOUR, [SNOW]) });
+    const tells =
+      /No shot of scene 1 has 'The snow is early this year\.': film\.conform \{"scene": "1", "apply": true\}/;
+    expect(ok('sound.speak_script', { scene: '1' }).warnings.join('\n')).toMatch(tells);
+    ok('film.subtitles', { scene: '1' });
+    expect(reports.join('\n')).toMatch(tells);
+    reports.length = 0;
+    // not of a scene that was not asked for, nor of somebody else's line
+    ok('film.subtitles', { scene: '2' });
+    expect(reports.join('\n')).not.toMatch(/No shot of scene/);
+    const mila = ok('sound.speak_script', { scene: '1', role: 'MILA', again: true }).warnings;
+    expect(mila.join('\n')).not.toMatch(/No shot of scene/);
+    // the coverage that is asked for again keeps the shots there are, and says what fits them
+    ok('film.shots_from_script', { cameras: 'NONE', stage: 'NONE' });
+    expect(reports.join('\n')).toContain(
+      'Scene 1 was rewritten since its shots were made: film.conform fits these',
+    );
+    expect(getShots(doc).map((s) => s.name)).not.toContain('1-135');
+    expect(no('film.conform', { scene: '1', pace: 9 })).toMatch(/pace/);
+  });
+
+  it('leaves the lines that stay with their shots and voices', () => {
+    const { doc, ok } = covered(HARBOUR);
+    ok('sound.speak_script', { scene: '1' });
+    const at = () =>
+      new Map(
+        scriptLinePlaces(doc, filmTimeline(doc))
+          .filter((p) => p.scene === '1')
+          .map((p) => [p.text, p.parts.map((x) => x.shot)]),
+      );
+    const was = at();
+    ok('film.script_set', { text: edited(HARBOUR, [ASKS, SNOW]) });
+    const now = at();
+    // the one that reads otherwise is where it was, the new one nowhere yet
+    expect(now.get(ASKS[1])).toEqual(was.get(ASKS[0]));
+    expect(now.has('The snow is early this year.')).toBe(false);
+    for (const [text, shots] of was) if (text !== ASKS[0]) expect(now.get(text), text).toEqual(shots);
+  });
+});

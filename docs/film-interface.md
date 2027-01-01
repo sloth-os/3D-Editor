@@ -807,6 +807,21 @@ name in the middle, what is said under it, a heading at the edge.
 - **Make the film…** makes everything of it at once ([A new film](#a-new-film)); **Shots from the
   script…** makes the shots of the scene the caret is in.
 
+### What the shots do not have yet
+
+When a scene has shots, the page marks what was written since, as the revised pages of a screenplay
+do: an asterisk in the right margin beside each line and each paragraph that is new, reads otherwise
+or stands elsewhere, and a dash where something is gone. Rest the pointer on a line to read what the
+shots still have. The list of scenes says which ones were rewritten.
+
+The panel **Scene** lists the same changes under **Rewritten since its shots**; a click on one goes
+to its words, or to its shot when it is gone. **What it does to them** tells for each change what
+becomes of the shots, and changes nothing. **Fit the shots** does it
+([A scene that is rewritten](film-editing.md#a-scene-that-is-rewritten)): shots whose lines stay
+keep their camera, light and acting. With **Then speak and act it** the new lines are spoken, the
+scene is acted and its subtitles are laid again, as far as the film has them; with **Take out shots
+nothing is left of** those go too. All of it is one step of the undo.
+
 ### The scene and its cast
 
 The panel **Scene** beside the script says what the chosen scene needs to become film: its set (or
@@ -1348,7 +1363,8 @@ commits it in batches; changes others make to the text meanwhile are merged into
 
 ## Limits
 
-- The script page has no revisions or coloured pages: **Save as file** keeps a draft.
+- The script page marks what its shots do not have yet, but has no revisions or coloured pages of
+  its own: **Save as file** keeps a draft.
 - Boards are drawn on one layer. Cards are dragged with a mouse; on a touch screen the arrows move
   them.
 - The microphone records lines of the script, one microphone at a time. Other sounds are recorded

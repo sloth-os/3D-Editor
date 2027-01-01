@@ -79,6 +79,15 @@ const SCRIPT: OperatorGroup = {
       verb: 'Make shots',
     },
     {
+      id: 'film.conform',
+      title: 'Shots to the new script',
+      hint: 'A rewritten scene keeps its shots: new lines get pictures, other words their time.',
+      only: ['scene', 'style', 'pace', 'finish', 'remove'],
+      labels: { scene: 'Scenes', finish: 'Then speak and act it', remove: 'Take out empty shots' },
+      preset: { apply: true },
+      verb: 'Fit them',
+    },
+    {
       id: 'film.stage',
       title: 'Who stands where',
       only: ['scene', 'mark', 'distance', 'keep', 'places'],

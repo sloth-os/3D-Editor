@@ -511,7 +511,7 @@ export class BeatReader {
       if (s) {
         const said = s[1].replace(/^["“'‘]|["”'’.]*$/g, '').trim();
         const on = out[out.length - 1];
-        if (on) on.super = said;
+        if (on && !on.super) on.super = said;
         else out.push({ ...this.beat('', at), text: line.trim(), seconds: 0, super: said });
         continue;
       }

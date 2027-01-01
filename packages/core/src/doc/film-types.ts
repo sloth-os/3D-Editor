@@ -617,6 +617,8 @@ export interface ShotPlan {
   beats?: ShotBeat[];
   /** What happens in it, in the script's words. */
   text: string;
+  /** What the script writes on its picture ('SUPER: Three years later'); absent: nothing. */
+  caption?: string;
   /** A mark of the camera the program gave it: while it is as it was, it may be placed anew. */
   camera?: string;
 }
@@ -764,6 +766,8 @@ export interface FilmRole {
 export interface FilmSceneInfo {
   /** The set it plays in (a collection of FilmSettings.sets; null: every set is seen). */
   set: string | null;
+  /** How its shots were planned (film.shots_from_script); absent: CLASSIC at a pace of 1, or not at all. */
+  covered?: { style: string; pace: number };
   mood: string;
   /** Its colours, '#rrggbb' (the film's colour script). */
   palette: string[];

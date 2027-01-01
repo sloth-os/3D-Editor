@@ -301,6 +301,7 @@ export function shotsOfPlan(
         frame: Math.round(b.at * fps),
         length: Math.max(1, Math.round(b.length * fps)),
       })),
+      ...(p.caption ? { caption: p.caption } : {}),
     },
     shot: {
       id: s.ids?.[i] ?? newShotId(),

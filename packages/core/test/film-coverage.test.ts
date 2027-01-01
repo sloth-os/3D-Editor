@@ -140,6 +140,49 @@ describe('who comes in, and what goes over', () => {
   });
 });
 
+describe('texts on the picture', () => {
+  const ANNA = 'ANNA (9) walks through the yard.';
+  const BEN = 'BEN (40) sits on the steps and reads.';
+  const captions = (action: string, o?: CoverageOptions) => plan(action, o).map((s) => [s.text, s.caption]);
+
+  it('lie on the picture of what they stand with', () => {
+    for (const style of COVERAGE_STYLES) {
+      expect(of(plan(`${ANNA}\nSUPER: Autumn\n\n${BEN}`, { style }), ANNA).caption, style).toBe('Autumn');
+      expect(of(plan(`${ANNA}\n\n${BEN}\nSUPER: Autumn`, { style }), BEN).caption, style).toBe('Autumn');
+    }
+    // what stands before the first sentence opens the scene
+    expect(captions(`SUPER: Autumn\n\n${ANNA}\n\n${BEN}`)).toEqual([
+      [ANNA, 'Autumn'],
+      [BEN, ''],
+    ]);
+  });
+
+  it('follow each other from picture to picture, and share the last one', () => {
+    const both = [
+      [ANNA, 'London'],
+      [BEN, 'Autumn'],
+    ];
+    expect(captions(`${ANNA}\nSUPER: London\nSUPER: Autumn\n\n${BEN}`)).toEqual(both);
+    expect(captions(`${ANNA}\n\nSUPER: London\n\nSUPER: Autumn\n\n${BEN}`)).toEqual(both);
+    expect(captions('SUPER: London\n\nSUPER: Autumn')).toEqual([['YARD', 'London\nAutumn']]);
+  });
+
+  it('have the time to be read, wherever they come to lie', () => {
+    const long = 'A long time ago, in a town by the sea';
+    for (const style of COVERAGE_STYLES)
+      for (const action of [
+        `SUPER: ${long}\n\nANNA waves.\n\n${BEN}`,
+        `ANNA waves.\nSUPER: ${long}\n\n${BEN}`,
+        // the first one has the picture of the place, this one waits for the next
+        `SUPER: Once\n\nSUPER: ${long}\n\nANNA waves.\n\n${BEN}`,
+      ]) {
+        const shot = plan(action, { style }).find((s) => s.caption === long)!;
+        expect(shot.seconds, `${style}: ${action}`).toBeGreaterThan(4);
+      }
+    expect(plan(`SUPER: Once\n\nSUPER: ${long}`)[0].seconds).toBeGreaterThan(4);
+  });
+});
+
 describe('more time for a sentence', () => {
   const shots = plan(
     'ANNA and BEN stand in the yard.\n\nAnna picks up a stone.\n\nBen laughs.\n\nBEN\nYou and your stones.',

@@ -38,13 +38,19 @@ export function storyOf(s: ProjectSession): StoryState {
 
 /** Opens the script at a scene. */
 export function openScene(s: ProjectSession, number: string): void {
+  const scene = storyOf(s)
+    .told.peek()
+    .breakdown.scenes.find((x) => x.number === number);
+  if (scene) openPlace(s, number, scene.from);
+}
+
+/** Opens the script at a place of a scene. */
+export function openPlace(s: ProjectSession, scene: string, at: number): void {
   const story = storyOf(s);
-  const scene = story.told.peek().breakdown.scenes.find((x) => x.number === number);
-  if (!scene) return;
   workspace.value = 'Story';
   showMain('Story', 'script');
-  story.scene.value = number;
-  story.goal.value = { at: scene.from, serial: (story.goal.peek()?.serial ?? 0) + 1 };
+  story.scene.value = scene;
+  story.goal.value = { at, serial: (story.goal.peek()?.serial ?? 0) + 1 };
 }
 
 /** A script that is being typed: read at once, its lines timed by their words alone. */

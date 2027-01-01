@@ -1,8 +1,9 @@
 import { invert4 } from '../../math/mat4';
 import type { Vec3 } from '../../math/types';
 import { transformPoint3 } from '../../math/vec3';
+import { SAME_KEY_FRAMES } from '../../anim/keys';
 import { fcurveKey, type SceneDoc } from '../../doc/scene-doc';
-import type { ObjectData } from '../../doc/types';
+import type { Keyframe, ObjectData } from '../../doc/types';
 import { FrameState } from '../../eval/frame-state';
 import { COLLAPSED_SCALE_MAX, hiddenScale } from '../hide';
 import { DESK_PROPS } from '../props';
@@ -83,6 +84,20 @@ export function cutActor(doc: SceneDoc, id: string, cut: ActorCut): void {
 }
 
 const CUT_PATH = /^(location|rotation_euler|scale|pose\.bones\[(["']).+\2\]\.(location|rotation_euler))$/;
+
+/** Has what the keys at a cut say hold from an earlier frame on, which lies behind all keys before the cut. */
+export function cutEarlier(doc: SceneDoc, id: string, frame: number, from: number): void {
+  for (const c of doc.listFCurves(id)) {
+    const k =
+      c.target_type === 'object' && CUT_PATH.test(c.path)
+        ? c.keyframes.find((x) => Math.abs(x.frame - frame) < SAME_KEY_FRAMES)
+        : null;
+    if (!k) continue;
+    const held: Keyframe = { frame: from, value: k.value, interpolation: 'CONSTANT' };
+    const others = c.keyframes.filter((x) => Math.abs(x.frame - from) >= SAME_KEY_FRAMES);
+    doc.setFCurve({ ...c, keyframes: [...others, held].sort((a, b) => a.frame - b.frame) });
+  }
+}
 
 /** Takes the keys of a cut out of an actor again; `only`: those of one of its channels. */
 export function uncutActor(doc: SceneDoc, actorId: string, frame: number, only?: 'scale'): number {
