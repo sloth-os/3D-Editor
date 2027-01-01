@@ -5,6 +5,7 @@ import type { FilmShot } from '../../film/timeline';
 import { thingNamed } from '../../film/stage-shots';
 import type { Vec3 } from '../../math/types';
 import { seedOf, type SoundCue, type SoundSource } from './cue';
+import { secondsOf } from './places';
 import type { PictureReader } from './reader';
 import { FAR, saidSounds, type SaidSound } from './said';
 
@@ -46,16 +47,25 @@ export function scriptCues(r: PictureReader, scenes: ReadonlySet<string>): Sound
         .filter((t) => /^(?:tap|rattle)$/.test(t.what))
         .map((t) => t.text),
     );
-    /** Ends a sound in the sentence after the `from`th that stops it. */
-    const cutShort = (until: RegExp, from: number): Pick<SoundCue, 'length' | 'fade_out'> => {
-      const k = scene.beats.findIndex((x, n) => n > from && until.test(x.text));
-      const stop = k < 0 ? undefined : times.beats[k];
+    /** Ends a sound of the `from`th sentence at a frame of the scene. */
+    const cutAt = (from: number, frame: number | undefined): Pick<SoundCue, 'length' | 'fade_out'> => {
       const begin = times.beats[from];
       const [a] = begin ? r.shownAt(begin.from, number) : [];
-      const [z] = stop ? r.shownAt(stop.from + (stop.to - stop.from) * 0.5, number) : [];
+      const [z] = frame === undefined ? [] : r.shownAt(frame, number);
       if (!a || !z) return {};
       const length = z.shot.start + z.at - (a.shot.start + a.at);
       return length > 2 ? { length: Math.round(length), fade_out: 2 } : {};
+    };
+    /** … with the sentence after it that stops it. */
+    const cutShort = (until: RegExp, from: number) => {
+      const stop = times.beats[scene.beats.findIndex((x, n) => n > from && until.test(x.text))];
+      return cutAt(from, stop && stop.from + (stop.to - stop.from) * 0.5);
+    };
+    /** … before the next line: nobody whistles and speaks at once. */
+    const beforeWords = (from: number, seconds: number) => {
+      const begin = times.beats[from]?.from ?? 0;
+      const next = Math.min(...times.lines.flatMap((l) => (l && l.from > begin ? [l.from] : [])));
+      return next < begin + (seconds + 0.3) * r.fps ? cutAt(from, next - 0.3 * r.fps) : {};
     };
     scene.beats.forEach((b, i) => {
       const time = times.beats[i];
@@ -102,6 +112,7 @@ export function scriptCues(r: PictureReader, scenes: ReadonlySet<string>): Sound
               : {}),
           ...(x.lasts ? goesOn(r, x.lasts, shown) : {}),
           ...(x.until ? cutShort(x.until, i) : {}),
+          ...(x.source.generator === 'sfx.whistle' ? beforeWords(i, secondsOf(x.source)) : {}),
           // what the script names is meant to be heard, however far the camera is
           ...(heard
             ? {

@@ -115,7 +115,7 @@ export function placeCues(r: PictureReader, runs: readonly SceneRun[]): SoundCue
 }
 
 /** Seconds a sound lasts. */
-function secondsOf(s: SoundSource): number {
+export function secondsOf(s: SoundSource): number {
   return recipeInfo({ generator: s.generator, params: s.params })?.seconds ?? 0;
 }
 

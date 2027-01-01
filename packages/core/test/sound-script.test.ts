@@ -249,6 +249,21 @@ describe('a film that is only told', () => {
   });
 });
 
+describe('somebody whistles', () => {
+  it('and stops before the next words', () => {
+    const y = yardFilm('EXT. YARD - DAY\n\nAnna whistles a tune.\n\nANNA\nThere you are.\n', ['1']);
+    y.actor('Anna');
+    y.ok('film.shots_from_script', {});
+    y.ok('sound.speak_script', {});
+    y.ok('sound.design', { parts: ['SCRIPT'] });
+    const film = filmTimeline(y.doc);
+    const strip = (re: RegExp) => y.doc.listStrips().find((s) => re.test(s.name))!;
+    const [tune, line] = [strip(/^whistling/), strip(/^ANNA/)];
+    expect(tune.frame_length).toBeGreaterThan(12);
+    expect(stripStart(film, tune)! + tune.frame_length).toBeLessThan(stripStart(film, line)!);
+  });
+});
+
 describe('a scene that tells no mood before one that does', () => {
   it('does not give away what is coming, and has the thunder without rain', () => {
     const y = yardFilm(
