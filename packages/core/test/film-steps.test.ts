@@ -164,6 +164,33 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'done', calls: [] });
   });
 
+  it('go on with what the editor can do before what only a person can', () => {
+    const [a, b] = filmSteps(filmEditor().doc);
+    const calls = [{ operator: 'film.describe', params: {} }];
+    expect(
+      nextFilmStep([
+        { ...a, state: 'open', calls: [] },
+        { ...b, state: 'partly', calls },
+      ])?.id,
+    ).toBe(b.id);
+    expect(nextFilmStep([{ ...a, state: 'open', calls: [] }])?.id).toBe(a.id);
+    expect(nextFilmStep([{ ...a, state: 'optional', calls }])).toBeNull();
+  });
+
+  it('ask no body for who is a voice alone', () => {
+    const e = filmEditor();
+    const script = (cue: string) =>
+      `INT. BRIDGE - NIGHT\n\nZURI (35) stands there.\n\n${cue}\nGood morning.\n\nZURI\nIs anybody there?\n`;
+    const cast = () => filmSteps(e.doc).find((s) => s.id === 'cast')!;
+    e.ok('film.script_set', { text: script('SHIP (V.O.)') });
+    expect(cast().about).toMatch(/ZURI/);
+    expect(cast().about).not.toMatch(/SHIP/);
+    expect(cast().calls).toHaveLength(1);
+    expect(filmChecks(e.doc).find((f) => f.code === 'role_not_cast')?.message).toMatch(/^ZURI has/);
+    e.ok('film.script_set', { text: script('SHIP') });
+    expect(cast().about).toMatch(/SHIP/);
+  });
+
   it('have the music last as long as the film, credits and all', () => {
     const e = filmEditor();
     e.ok('film.settings', { title: 'Night Bus', author: 'Ada' });

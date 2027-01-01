@@ -10,6 +10,7 @@ import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
+import { isOnlyHeard } from './scenes';
 import { scriptLinePlaces } from './script-lines';
 import { actionSeconds, actionVerbs } from './script-words';
 import type { FilmHeardCode } from './listen';
@@ -258,7 +259,13 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         filmCall('film.shots_from_script', {}),
       );
     const uncast = script.cast
-      .filter((r) => !isNarratorName(r.name) && !isGroupName(r.name) && !roleActor(doc, r.name))
+      .filter(
+        (r) =>
+          !isNarratorName(r.name) &&
+          !isGroupName(r.name) &&
+          !isOnlyHeard(script.scenes, r.name) &&
+          !roleActor(doc, r.name),
+      )
       .map((r) => r.name);
     if (uncast.length)
       add(

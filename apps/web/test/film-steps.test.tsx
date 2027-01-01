@@ -4,7 +4,7 @@ import { FILM_STEPS, filmSteps, SceneDoc } from '@3d-editor/core';
 import { session as sessionSignal, workspace } from '../src/app/store';
 import { registry, run } from '../src/editor/editor';
 import { registerUiOperators } from '../src/editor/ui-operators';
-import { nextStep, plainWords, StepsPanel } from '../src/film/story/StepsPanel';
+import { plainWords, StepsPanel } from '../src/film/story/StepsPanel';
 import type { ProjectSession } from '../src/project/session';
 import { closeOperator, operatorWindow } from '../src/ui/operators/state';
 import { askedBottom, chosenSide, mainShown } from '../src/ui/panels';
@@ -82,16 +82,5 @@ describe('the steps of a film', () => {
     const steps = filmSteps(s.doc);
     expect(steps.map((x) => x.id)).toEqual(Object.keys(FILM_STEPS));
     expect(steps.map((x) => plainWords(x.about)).join()).not.toMatch(/[{}]/);
-    expect(nextStep(steps)?.id).toBe('settings');
-    // one only a person can do does not keep the others waiting
-    const [a, b] = steps;
-    const calls = [{ operator: 'film.describe', params: {} }];
-    expect(
-      nextStep([
-        { ...a, state: 'open', calls: [] },
-        { ...b, state: 'partly', calls },
-      ])?.id,
-    ).toBe(b.id);
-    expect(nextStep([{ ...a, state: 'open', calls: [] }])?.id).toBe(a.id);
   });
 });

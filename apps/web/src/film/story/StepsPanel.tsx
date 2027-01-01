@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { filmSteps, type FilmCall, type FilmStep, type FilmStepId } from '@3d-editor/core';
+import { filmSteps, nextFilmStep, type FilmCall, type FilmStep, type FilmStepId } from '@3d-editor/core';
 import { session } from '../../app/store';
 import { backgroundRun, runInBackground } from '../../editor/background/run';
 import { run } from '../../editor/editor';
@@ -50,12 +50,6 @@ const asks = (c: FilmCall): boolean => /"<[^"]*>"/.test(JSON.stringify(c.params)
 export const plainWords = (about: string): string =>
   about.replace(/\s*\([^()]*\{[^()]*\)/g, '').replace(/\.? The calls .*$/, '');
 
-/** The first step something is missing of, before all one that the editor can go on with. */
-export function nextStep(steps: readonly FilmStep[]): FilmStep | undefined {
-  const missing = steps.filter((x) => x.state === 'open' || x.state === 'partly');
-  return missing.find((x) => x.calls.length > 0) ?? missing[0];
-}
-
 function goTo(id: FilmStepId): void {
   const at = PLACES[id];
   if (at.main) showMain(at.in, at.main);
@@ -103,7 +97,7 @@ export function StepsPanel({ s }: PanelProps) {
   }, [!steps]);
   const busy = backgroundRun.value !== null;
   if (!steps) return <p class="steps-wait">Looking through the film …</p>;
-  const next = nextStep(steps);
+  const next = nextFilmStep(steps);
   const ready = steps.some((x) => x.id === 'shots' && x.state === 'done') && !next;
   const row = (id: string, state: string, isNext: boolean, text: ComponentChildren) => (
     <li key={id} class={`${state} ${isNext ? 'next' : ''}`} data-testid={`step-${id}`} data-state={state}>
