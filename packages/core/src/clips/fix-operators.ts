@@ -287,16 +287,14 @@ export function keepFix(
       `The corrections of '${o.name}' would set ${kept} bones, more than the ${MOST_KEPT} that are kept: make keys of the motion instead (nla.bake)`,
       'FAILED',
     );
-  const asked = surfacesAsked(next);
   const meshes = movedMeshes(doc, o.id).flatMap((m) => {
     const now = surfaces[m.id] ?? m.surfaces;
     return now ? [{ m, now }] : [];
   });
   let places = 0;
   for (const { m, now } of meshes)
-    for (const [id, packed] of Object.entries(now)) {
-      if (!asked.has(id)) continue;
-      const n = placesOf({ [id]: packed });
+    for (const id of surfacesAsked(next, now)) {
+      const n = placesOf({ [id]: now[id] });
       if (n > MOST_PLACES)
         throw new OperatorError(
           `'${partName(m)}' has ${n} places that move, more than the ${MOST_PLACES} that are kept: work on less of it, or give it fewer vertices`,
@@ -310,7 +308,7 @@ export function keepFix(
       'FAILED',
     );
   setFixes(doc, o.id, next);
-  for (const { m, now } of meshes) keepSurfaces(doc, m.id, now, asked);
+  for (const { m, now } of meshes) keepSurfaces(doc, m.id, now, next);
   if (isActor(doc, o.id)) refreshAttached(doc, o.id);
 }
 
@@ -522,10 +520,13 @@ export function registerFixOperators(reg: OperatorRegistry): void {
         const o = requireArmature(ctx, p.object);
         const meant = chosen(o, p.fixes);
         const some = p.bones !== undefined || p.parts !== undefined || p.frame !== undefined;
-        const unknown = p.bones?.find((b) => !meant.some((f) => fixedBones(f).includes(b)));
+        const bones = [...new Set(meant.flatMap(fixedBones))];
+        const unknown = p.bones?.find((b) => !bones.includes(b));
         if (unknown !== undefined)
           throw new OperatorError(
-            `None of these corrections is about '${unknown}', but about ${nameList([...new Set(meant.flatMap(fixedBones))], 40)}`,
+            `None of these corrections is about '${unknown}'${
+              bones.length ? `, but about ${nameList(bones, 40)}` : ': they are about surfaces (`parts`)'
+            }`,
             'NOT_FOUND',
           );
         const about = movedMeshes(doc, o.id).filter((m) => meant.some((f) => surfaceSize(f, m)));
@@ -558,9 +559,10 @@ export function registerFixOperators(reg: OperatorRegistry): void {
           return now ?? [];
         });
         setFixes(doc, o.id, left);
-        sweepSurfaces(doc, o.id);
+        gone.push(...sweepSurfaces(doc, o.id));
         if (isActor(doc, o.id)) refreshAttached(doc, o.id);
-        return { object: o.name, removed: gone, left: left.map((f) => toldFix(doc, o, f)) };
+        const still = fixesOf(doc.getObject(o.id));
+        return { object: o.name, removed: gone, left: still.map((f) => toldFix(doc, o, f)) };
       },
     }),
   );

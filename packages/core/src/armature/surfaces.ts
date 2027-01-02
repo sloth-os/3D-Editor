@@ -1,4 +1,5 @@
 import type { ObjectData, PoseFix } from '../doc/types';
+import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { decodeSamples, encodeSamples } from '../anim/nla';
 import { fixShare } from './fixes';
@@ -13,14 +14,17 @@ import { fixShare } from './fixes';
 export interface Surface {
   at: Float32Array;
   by: Float32Array;
+  /** How many vertices the mesh had it was made on. */
+  of?: number;
 }
 
 /** A surface as a mesh stores it: '' for one that does nothing. */
 export function packSurface(s: Surface): string {
   if (!s.at.length) return '';
-  const all = new Float32Array(s.at.length * 2);
+  const all = new Float32Array(s.at.length * 2 + 1);
   all.set(s.at);
   all.set(s.by, s.at.length);
+  all[s.at.length * 2] = s.of ?? 0;
   return encodeSamples(all);
 }
 
@@ -30,14 +34,26 @@ const EMPTY: Surface = { at: new Float32Array(0), by: new Float32Array(0) };
 const read = new Map<string, Surface>();
 const KEEP = 64;
 
+/** What a text says; nothing where it is not whole: a document can come from anywhere. */
+function unpacked(text: string): Surface {
+  let all: Float32Array;
+  try {
+    all = decodeSamples(text);
+  } catch {
+    return EMPTY;
+  }
+  const n = (all.length - 1) / 2;
+  return n >= 3 && n % 3 === 0 && all.every((v) => Number.isFinite(v))
+    ? { at: all.subarray(0, n), by: all.subarray(n, 2 * n), of: all[2 * n] }
+    : EMPTY;
+}
+
 export function readSurface(text: string): Surface {
-  if (!text) return EMPTY;
+  if (!text || typeof text !== 'string') return EMPTY;
   let s = read.get(text);
   if (s) read.delete(text);
   else {
-    const all = decodeSamples(text);
-    const n = Math.floor(all.length / 6) * 3;
-    s = { at: all.subarray(0, n), by: all.subarray(n, 2 * n) };
+    s = unpacked(text);
     if (read.size >= KEEP) read.delete(read.keys().next().value!);
   }
   read.set(text, s);
@@ -55,6 +71,8 @@ const SAME = 2e-6;
 /** Found again on another mesh, a place counts this far round itself: of the mesh's size, and of the way to the next. */
 const REACH = 0.04;
 const APART = 3;
+/** A mesh with as many vertices is the one a surface was made on while so much of its places is still there. */
+const OWN = 0.5;
 
 /** Points in cells of a given size. */
 class Cells {
@@ -137,14 +155,15 @@ export function findSurface(s: Surface, positions: ArrayLike<number>): Laid {
   const met = new Uint8Array(places);
   const near: { p: number; d2: number }[] = [];
   for (let v = 0; v < positions.length; v += 3) {
-    const [x, y, z] = [positions[v], positions[v + 1], positions[v + 2]];
+    const [x, y, z] = [v, v + 1, v + 2].map((i) => Math.fround(positions[i]));
     if (x < a[0] || x > b[0] || y < a[1] || y > b[1] || z < a[2] || z > b[2]) continue;
     near.length = 0;
     let first = -1;
     let d0 = Infinity;
     cells.near(x, y, z, (p, d2) => {
       near.push({ p, d2 });
-      if (d2 < d0) [d0, first] = [d2, p];
+      // (vertices that lie at one and the same place take up what is kept there one after the other)
+      if (d2 < d0 || (d2 <= SAME * SAME && met[first / 3] && !met[p / 3])) [d0, first] = [d2, p];
     });
     if (first < 0) continue;
     const here = d0 <= SAME * SAME;
@@ -166,8 +185,24 @@ export function findSurface(s: Surface, positions: ArrayLike<number>): Laid {
     exact.push(here ? 1 : 0);
     by.push(to[0], to[1], to[2]);
   }
-  // (on its own mesh what lies beside the places was not touched, and stays)
-  const same = met.reduce((n, x) => n + x, 0) >= 0.95 * places;
+  // On its own mesh what lies beside the places was not touched, and stays; but a vertex that somebody moved a little
+  // since keeps what it had: the places nobody lies at any more are given to those next to them.
+  const found = met.reduce((n, x) => n + x, 0);
+  const same = s.of ? s.of === positions.length / 3 && found >= OWN * places : found >= 0.95 * places;
+  if (same && found < places) {
+    const pairs: { i: number; p: number; d2: number }[] = [];
+    index.forEach((v, i) => {
+      if (exact[i]) return;
+      cells.near(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2], (p, d2) => {
+        if (!met[p / 3]) pairs.push({ i, p, d2 });
+      });
+    });
+    for (const { i, p } of pairs.sort((x, y) => x.d2 - y.d2)) {
+      if (exact[i] || met[p / 3]) continue;
+      exact[i] = met[p / 3] = 1;
+      for (let k = 0; k < 3; k++) by[3 * i + k] = s.by[p + k];
+    }
+  }
   const keep = index.flatMap((_, i) =>
     (!same || exact[i]) && Math.hypot(by[3 * i], by[3 * i + 1], by[3 * i + 2]) > 1e-7 ? i : [],
   );
@@ -190,6 +225,24 @@ function laidOn(text: string, positions: ArrayLike<number> & object): Laid {
   }
   return l;
 }
+
+/** Surfaces of a mesh all of whose places were moved in one way, as it is to keep them from then on. */
+export const movedSurfaces = (
+  kept: Readonly<Record<string, string>>,
+  move: (p: Vec3) => Readonly<Vec3>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(kept).map(([id, text]) => {
+      const { at, by, of } = readSurface(text);
+      const s = { at: new Float32Array(at.length), by: new Float32Array(by.length), of };
+      for (let v = 0; v < at.length; v += 3) {
+        const p = move([at[v], at[v + 1], at[v + 2]]);
+        const q = move([at[v] + by[v], at[v + 1] + by[v + 1], at[v + 2] + by[v + 2]]);
+        for (let k = 0; k < 3; k++) [s.at[v + k], s.by[v + k]] = [p[k], q[k] - p[k]];
+      }
+      return [id, packSurface(s)];
+    }),
+  );
 
 /** The armature that moves a mesh: the one its modifier names, else the one it hangs on. */
 export const moverOf = (o: Pick<ObjectData, 'modifiers' | 'parent'>): string | null => {
@@ -236,9 +289,11 @@ export function surfaceAt(keys: readonly { frame: number; id: string }[], frame:
   ].filter((s) => s.share > 0);
 }
 
-/** The ids of all surfaces corrections ask for. */
-export const surfacesAsked = (fixes: readonly Pick<PoseFix, 'keys'>[]): Set<string> =>
-  new Set(fixes.flatMap((f) => f.keys.flatMap((k) => k.surfaces ?? [])));
+/** Of the surfaces a mesh keeps, those that corrections ask for. */
+export const surfacesAsked = (
+  fixes: readonly Pick<PoseFix, 'keys'>[],
+  kept: Readonly<Record<string, string>> | undefined,
+): Set<string> => new Set(fixes.flatMap((f) => surfaceKeys(f, kept).map((k) => k.id)));
 
 /** What the corrections of its armature do to the surface of a mesh at a frame. `held`: as in offsetsAt. */
 export function surfacesAt(

@@ -981,8 +981,11 @@ something comes through round that frame, to the ends of the shot at most.
 The garment starts on the figure as it is made, where nothing comes through, and goes from there
 into the pose in small steps, so that every limb stays on its side of the cloth. It is laid anew
 wherever a bone has turned by eight degrees, and wherever what lies between two such frames would
-let something through. Only the cloth round the places where that happens is moved. The answer says
-at how many frames something came through and how deep, and where some of it still does.
+let something through. Only the cloth round the places where that happens is moved. What is worn
+under it counts only where it lies under it: the hood of a hoodie hangs over a coat. Where laying
+would tear the cloth, as round the thin seat of a stool that cuts through it, or where a leg has
+left a long skirt by the hem, it stays as the motion has it. The answer says at how many frames
+something came through and how deep, and where some of it still does.
 
 **Worked on by hand.** `at` names places, and there the surface is moved, pushed or evened out:
 
@@ -1013,7 +1016,11 @@ at how many frames something came through and how deep, and where some of it sti
   one before. At another frame the surface is set there too, and goes over from one to the other.
 - **`throughout`** with `cover` takes one shape for all of the frames. It suits somebody who sits or
   stands; over legs that run it cannot fit every frame, and says so.
-- **Clothes of a scene.** What is worn in the shot is what is laid, over what is worn there.
+- **Clothes of a scene.** What is worn in the shot is what is laid, over what is worn there. An
+  outfit given later, or called something else, keeps what was corrected. A garment that is taken
+  away takes it along, and the answer names the corrections that went with it.
+- **A mesh changed by hand** keeps its corrections too: a vertex moved or added goes as those beside
+  it do.
 - **What it takes.** A coat of 7,000 points over somebody kneeling down is laid in about ten
   seconds, over somebody who runs for a second in twenty. A push takes a fraction of one. A surface
   holds 12,000 places at most at one frame, those of a figure 120,000 together.

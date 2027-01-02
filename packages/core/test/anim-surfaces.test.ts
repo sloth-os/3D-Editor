@@ -490,7 +490,166 @@ describe('anim.fix_surface', () => {
   });
 });
 
+describe('laying never makes a garment worse', () => {
+  /** How many edges of a part are torn at a frame: much longer than the motion alone has them, and than as made. */
+  const torn = (doc: SceneDoc, name: string, frame: number): number => {
+    const rest = doc.getMesh(part(doc, name).data!)!;
+    const [was, now] = [seen(doc, name, frame, bare(doc)), seen(doc, name, frame)];
+    const far = (a: Readonly<Vec3>, b: Readonly<Vec3>) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const made = (v: number) => rest.positions.slice(3 * v, 3 * v + 3) as Vec3;
+    let n = 0;
+    vertexAdjacency(rest).forEach((beside, v) => {
+      for (const w of beside) {
+        if (w < v) continue;
+        const before = Math.max(far(was[v], was[w]), far(made(v), made(w)));
+        if (far(now[v], now[w]) > Math.max(1.6 * before, before + 0.05)) n++;
+      }
+    });
+    return n;
+  };
+
+  it('leaves the collar of a coat over a shirt alone when the knees are covered', () => {
+    const s = scene();
+    const clothes = ['trousers', 'shirt', 'coat', 'boots'].map((item) => ({ item }));
+    s.run('character.create', { preset: 'walter', name: 'Mira', detail: 0, location: [0, 0, 0], clothes });
+    s.run('desk.actor_pose', { actor: 'Mira', pose: 'sit', frame: 1 });
+    setShots(s.doc, []);
+    const told = s.run('anim.fix_surface', {
+      object: 'Mira',
+      part: 'Coat',
+      frame: 1,
+      cover: true,
+      from: 1,
+      until: 24,
+    });
+    expect(told.came_through.most_m).toBeGreaterThan(0.02);
+    expect(String(told.warnings)).not.toMatch(/still stands/);
+    expect(torn(s.doc, 'Coat', 1)).toBe(0);
+    // (it gives way to the chin it lies under by some centimetres, but is not pulled through the shirt's collar)
+    const neck = headOf(s.doc, 'neck', 1)[2];
+    const collar = moved(s.doc, 'Coat', 1).filter((m) => m.at[2] > neck);
+    expect(collar.length).toBeGreaterThan(50);
+    expect(most(collar)).toBeLessThan(0.035);
+  }, 120_000);
+
+  it('takes a hood that hangs over the coat for no body under it', () => {
+    const s = scene();
+    const clothes = ['trousers', 'hoodie', 'coat'].map((item) => ({ item }));
+    s.run('character.create', { preset: 'ben', name: 'Mira', detail: 0, location: [0, 0, 0], clothes });
+    s.run('desk.actor_pose', { actor: 'Mira', pose: 'sit_ground', frame: 1 });
+    setShots(s.doc, []);
+    s.run('anim.fix_surface', { object: 'Mira', part: 'Coat', frame: 1, cover: true, until: 24 });
+    expect(torn(s.doc, 'Coat', 1)).toBe(0);
+    const chest = headOf(s.doc, 'chest', 1)[2];
+    expect(most(moved(s.doc, 'Coat', 1).filter((m) => m.at[2] > chest))).toBeLessThan(0.03);
+  }, 120_000);
+
+  it('leaves the cloth as it was where a thin plate cuts through it, and says so', () => {
+    const { doc, run } = kneeling();
+    const knee = headOf(doc, 'hips', 1);
+    run('mesh.primitive_cube_add', { size: 1, name: 'Plate', location: [0, 0, knee[2] - 0.12] });
+    run('object.transform_set', { objects: ['Plate'], scale: [1.5, 1.5, 0.02] });
+    const told = run('anim.fix_surface', {
+      object: 'Mira',
+      part: 'Raincoat',
+      frame: 1,
+      cover: true,
+      clear_of: ['Plate'],
+    });
+    expect(told.warnings[0]).toMatch(/something still stands .* out of 'Raincoat'/);
+    expect(torn(doc, 'Raincoat', 1)).toBe(0);
+  }, 120_000);
+});
+
 describe('what becomes of a corrected surface', () => {
+  it('is not torn when its mesh is changed by hand: a vertex beside, one more between two', () => {
+    const at = cloth(20);
+    const s = { ...bump(at), of: at.length / 3 };
+    const v = [...Array(at.length / 3).keys()].reduce((a, b) => (s.by[3 * b + 2] > s.by[3 * a + 2] ? b : a));
+    const nudged = at.slice();
+    nudged[3 * v] += 0.002;
+    const laid = findSurface(s, nudged);
+    const of = (w: number) => laid.by[3 * [...laid.index].indexOf(w) + 2];
+    expect(of(v)).toBeCloseTo(s.by[3 * v + 2], 3);
+    // (one more in the middle of an edge goes as its neighbours do)
+    const more = findSurface(s, [...at, at[3 * v] + 0.025, at[3 * v + 1], 0]);
+    const last = [...more.index].indexOf(at.length / 3);
+    expect(more.by[3 * last + 2]).toBeGreaterThan(0.5 * s.by[3 * v + 2]);
+  });
+
+  it('keeps each of two vertices at one place to its own way', () => {
+    const at = [0, 0, 0, 0, 0, 0, 1, 0, 0];
+    const s: Surface = {
+      at: Float32Array.from(at),
+      by: Float32Array.from([0, 0, 0.1, 0, 0, 0.3, 0, 0, 0]),
+      of: 3,
+    };
+    const laid = findSurface(readSurface(packSurface(s)), at);
+    const up = (v: number) => laid.by[3 * [...laid.index].indexOf(v) + 2];
+    expect([up(0), up(1)].map((x) => Math.round(x * 1000) / 1000)).toEqual([0.1, 0.3]);
+  });
+
+  it('is nothing where what is kept makes no sense, instead of stopping the scene', () => {
+    const { doc, run } = kneeling();
+    run('anim.fix_surface', { object: 'Mira', part: 'Raincoat', at: ['chest'], push: 0.03, name: 'Chest' });
+    const coat = part(doc, 'Raincoat');
+    const id = Object.keys(coat.surfaces!)[0];
+    const as = (text: unknown) => doc.updateObject(coat.id, { surfaces: { [id]: text as string } });
+    const good = coat.surfaces![id];
+    for (const bad of [7, null, 'x', good.slice(0, good.length - 9), packSurface(bump([NaN, 0, 0]))]) {
+      as(bad);
+      expect(Number.isFinite(most(moved(doc, 'Raincoat', 1)))).toBe(true);
+      expect(most(moved(doc, 'Raincoat', 1))).toBe(0);
+    }
+    as(good);
+    expect(most(moved(doc, 'Raincoat', 1))).toBeGreaterThan(0.02);
+    expect(run('anim.fix', { object: 'Mira', turn: { head: [5, 0, 0] }, frame: 1 }).fix).toBeTruthy();
+  });
+
+  it('goes along when the mesh itself is moved into place', () => {
+    const { doc, run } = kneeling();
+    run('anim.fix_surface', { object: 'Mira', part: 'Raincoat', at: ['chest'], push: 0.03, name: 'Chest' });
+    const before = most(moved(doc, 'Raincoat', 1));
+    const coat = part(doc, 'Raincoat');
+    run('object.transform_set', { objects: [coat.name], location: [0, 0.01, 0] });
+    run('object.select', { objects: [coat.name] });
+    run('object.transform_apply', { location: true });
+    expect(most(moved(doc, 'Raincoat', 1))).toBeCloseTo(before, 3);
+  });
+
+  it('goes with its garment, with a word, and leaves no correction that does nothing', () => {
+    const { doc, run } = kneeling();
+    run('anim.fix_surface', { object: 'Mira', part: 'Raincoat', at: ['chest'], push: 0.03, name: 'Chest' });
+    run('anim.fix', { object: 'Mira', turn: { head: [5, 0, 0] }, frame: 1, name: 'Nod' });
+    const clothes = ['trousers', 'sweater', 'boots'].map((item) => ({ item }));
+    const told = run('character.dress', { actor: 'Mira', clothes });
+    expect(told.warnings.join(' ')).toMatch(/'Chest' was about a surface Mira no longer has/);
+    expect(fixes(doc).map((f) => f.name)).toEqual(['Nod']);
+  }, 120_000);
+
+  it('stays on a garment whose outfit is called something else, and on one that splits by outfit', () => {
+    const { doc, run } = kneeling();
+    run('character.outfit', {
+      character: 'Mira',
+      name: 'rain',
+      clothes: [{ item: 'raincoat' }, { item: 'boots' }],
+    });
+    const coatOf = () =>
+      movedMeshes(doc, mira(doc).id).find((o) => /^Raincoat/.test(String(o.custom_props.character_part)))!;
+    run('character.outfit', { character: 'Mira', name: 'rain', show: true });
+    run('anim.fix_surface', {
+      object: 'Mira',
+      part: coatOf().name,
+      at: ['chest'],
+      push: 0.03,
+      name: 'Chest',
+    });
+    const was = Object.values(coatOf().surfaces!);
+    run('character.outfit', { character: 'Mira', name: 'rain', rename: 'storm' });
+    expect(Object.values(coatOf().surfaces ?? {})).toEqual(was);
+    expect(fixes(doc).map((f) => f.name)).toEqual(['Chest']);
+  }, 120_000);
+
   const puffed = (): Stage => {
     const s = kneeling();
     s.run('anim.fix_surface', {

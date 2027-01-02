@@ -14,6 +14,7 @@ import {
   type Vec3,
 } from '@3d-editor/core';
 import { toast } from '../app/store';
+import { backgroundRun } from '../editor/background/run';
 import { viewport } from '../editor/editor';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
@@ -47,7 +48,10 @@ const outermost = (o: ObjectData): number => {
 export function partsSeen(s: ProjectSession, arm: string, frame: number): ObjectData[] {
   const view = shotScene(s.doc, shotShowing(s.doc, frame)?.id);
   return movedMeshes(s.doc, arm)
-    .filter((o) => !(view?.hidden(o) ?? o).hide_render)
+    .filter((o) => {
+      const { hide_render, hide_viewport } = view?.hidden(o) ?? o;
+      return !hide_render && !hide_viewport;
+    })
     .sort((a, b) => outermost(a) - outermost(b));
 }
 
@@ -57,8 +61,9 @@ export function partAtHand(s: ProjectSession, arm: string, frame: number): Objec
   return seen.find((o) => o.id === poseStateOf(s).part.value) ?? seen[0] ?? null;
 }
 
-/** What the strongest push of one stroke does, of the brush's radius. */
+/** What the strongest push of one stroke does, of the brush's radius, and at most (m). */
 const PUSH = 0.4;
+const MOST_PUSH = 1;
 /** Places of a stroke lie this far apart, of the brush's radius; of more than so many every second one goes. */
 const APART = 0.2;
 const MOST = 400;
@@ -169,6 +174,11 @@ export class FixBrush extends SurfaceBrush {
     const arm = this.arm();
     const tool = poseStateOf(s).brush.peek();
     if (!arm || !tool || s.view.playing.peek()) return false;
+    // (what is laid comes back in one piece, and would take the place of what is done to the figure meanwhile)
+    if (backgroundRun.peek()?.operator === 'anim.fix_surface') {
+      toast('A surface is being laid: the brush works again when that is done', 'warning');
+      return false;
+    }
     const ready = this.take();
     if (typeof ready === 'string') {
       toast(ready, 'warning');
@@ -223,7 +233,7 @@ export class FixBrush extends SurfaceBrush {
     const { at, radius, tool, inwards } = stroke;
     if (tool === 'GRAB') return { at, radius, move: stroke.move ?? [0, 0, 0] };
     if (tool === 'SMOOTH') return { at, radius, smooth: much };
-    return { at, radius, push: (inwards ? -1 : 1) * much * PUSH * radius };
+    return { at, radius, push: (inwards ? -1 : 1) * Math.min(MOST_PUSH, much * PUSH * radius) };
   }
 
   private show(): void {
@@ -246,7 +256,8 @@ export class FixBrush extends SurfaceBrush {
     const { part } = stroke.ready;
     // (what was drawn lies on the surface at hand: the next stroke takes it up anew)
     this.ready = null;
-    if (!cancel && stroke.at.length && (stroke.tool !== 'GRAB' || stroke.move)) this.store(stroke);
+    const does = stroke.tool !== 'GRAB' || Math.hypot(...(stroke.move ?? [0, 0, 0])) > 1e-6;
+    if (!cancel && stroke.at.length && does) this.store(stroke);
     this.engine.setMeshOverride(part.id, null);
     this.prepareLater();
   }

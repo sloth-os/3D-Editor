@@ -4,7 +4,7 @@ import { movedMeshes, packSurface, readSurface } from '../armature/surfaces';
 import type { ActorMeta } from '../desk/characters/rig';
 import { bonePath } from '../desk/characters/keys';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { BoneData, FCurve, PoseFix } from '../doc/types';
+import type { BoneData, FCurve, ObjectData, PoseFix } from '../doc/types';
 import { identity4, invert4, multiply4 } from '../math/mat4';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformDirection3, transformPoint3 } from '../math/vec3';
@@ -65,7 +65,16 @@ const BESIDE = 3;
  */
 export function refitSurfaces(doc: SceneDoc, actor: string, was: readonly BoneData[]): void {
   const meshes = movedMeshes(doc, actor).filter((o) => o.surfaces);
-  if (!meshes.length) return;
+  const fit = meshes.length ? surfacesFitted(doc, actor, was) : null;
+  if (fit) for (const o of meshes) doc.updateObject(o.id, { surfaces: fit(o, o.surfaces!) });
+}
+
+/** What fits surfaces that were kept with a mesh of a figure when it had other bones; null: they are the same. */
+export function surfacesFitted(
+  doc: SceneDoc,
+  actor: string,
+  was: readonly BoneData[],
+): ((o: ObjectData, surfaces: Readonly<Record<string, string>>) => Record<string, string>) | null {
   const now = new Map(doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones.map((b) => [b.name, b]));
   const moved: { bone: BoneData; by: Mat4 }[] = [];
   let same = true;
@@ -82,13 +91,13 @@ export function refitSurfaces(doc: SceneDoc, actor: string, was: readonly BoneDa
       (v, i) => Math.abs(v - [...next.head, ...next.tail][i]) < 1e-6,
     );
   }
-  if (same || !moved.length) return;
-  for (const o of meshes) {
+  if (same || !moved.length) return null;
+  return (o, kept) => {
     const to = multiply4(invert4(doc.worldMatrix(actor)) ?? identity4(), doc.worldMatrix(o.id));
     const back = invert4(to) ?? identity4();
-    const surfaces = Object.entries(o.surfaces!).map(([id, text]) => {
-      const { at, by } = readSurface(text);
-      const s = { at: new Float32Array(at.length), by: new Float32Array(by.length) };
+    const surfaces = Object.entries(kept).map(([id, text]) => {
+      const { at, by, of } = readSurface(text);
+      const s = { at: new Float32Array(at.length), by: new Float32Array(by.length), of };
       for (let v = 0; v < at.length; v += 3) {
         const p = transformPoint3(to, [at[v], at[v + 1], at[v + 2]]);
         const d = transformDirection3(to, [by[v], by[v + 1], by[v + 2]]);
@@ -114,8 +123,8 @@ export function refitSurfaces(doc: SceneDoc, actor: string, was: readonly BoneDa
       }
       return [id, packSurface(s)];
     });
-    doc.updateObject(o.id, { surfaces: Object.fromEntries(surfaces) });
-  }
+    return Object.fromEntries(surfaces);
+  };
 }
 
 /** Whether the object itself is carried along (a walk). */

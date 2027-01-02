@@ -80,9 +80,10 @@ export class SurfaceBrush {
     const share = new Float64Array(n);
     const like = Int32Array.from({ length: n }, (_, v) => v);
     for (const p of stroke.at) {
-      const { v: met, far } = this.nearest(p, x);
+      const { v: met } = this.nearest(p, x);
       if (met < 0) continue;
       const first = this.leads[met];
+      const far = length3(sub3(vecAt(x, first), p));
       this.turn++;
       const open = [first];
       this.seen[first] = this.turn;
@@ -110,7 +111,7 @@ export class SurfaceBrush {
     for (let v = 0; v < n; v++) {
       const u = this.leads[v];
       if (u !== v) share[v] = share[u];
-      if (u !== v || this.leads[like[v]] === v) like[v] = u;
+      like[v] = u !== v ? u : this.leads[like[v]];
       if (share[v]) met.push(v);
     }
     return { share, like, met };

@@ -20,8 +20,10 @@ import type { FramePreview } from '../eval/frame-state';
 import { isModifierEnabled, modifierHistory } from '../modifiers';
 import { vertexAdjacency } from '../mesh/sculpt';
 import { OperatorError } from '../operators/context';
+import { nameList } from '../operators/datablocks';
 import { newId } from '../util/id';
-import { fixesOf } from './fixes';
+import { jsonEqual } from '../util/json';
+import { fixesOf, setFixes, tidyFix } from './fixes';
 
 /*
  * The surface of a mesh as its armature moves it at a frame, and the way back from there to its rest, where the
@@ -187,15 +189,22 @@ export class PosedSurface {
   }
 }
 
-/** What moves each vertex of a mesh, as it is kept: the vertices that move, and those next to them, which stay. */
+/**
+ * What moves each vertex of a mesh, as it is kept: the vertices that move, those next to them, which stay, and those
+ * that lie at the very place of one that moves.
+ */
 export function surfaceOf(mesh: MeshData, shifts: Readonly<Float64Array>): Surface {
   const moves = (v: number) => Math.hypot(shifts[3 * v], shifts[3 * v + 1], shifts[3 * v + 2]) > 1e-5;
   const beside = vertexAdjacency(mesh);
-  const kept: number[] = [];
-  for (let v = 0; v < mesh.positions.length / 3; v++) if (moves(v) || beside[v].some(moves)) kept.push(v);
+  const of = mesh.positions.length / 3;
+  const all = Array.from({ length: of }, (_, v) => v);
+  const place = (v: number) => `${Float32Array.from(mesh.positions.slice(3 * v, 3 * v + 3)).join()}`;
+  const places = new Set(all.filter(moves).map(place));
+  const kept = all.filter((v) => moves(v) || beside[v].some(moves) || places.has(place(v)));
   return {
     at: Float32Array.from(kept.flatMap((v) => mesh.positions.slice(3 * v, 3 * v + 3))),
     by: Float32Array.from(kept.flatMap((v) => (moves(v) ? [...shifts.slice(3 * v, 3 * v + 3)] : [0, 0, 0]))),
+    of,
   };
 }
 
@@ -329,23 +338,55 @@ export function keepSurfaces(
   doc: SceneDoc,
   id: string,
   surfaces: Readonly<Record<string, string>> | undefined,
-  asked: ReadonlySet<string>,
+  fixes: readonly PoseFix[],
 ): void {
-  const all = Object.entries(surfaces ?? {});
-  const left = all.filter(([s]) => asked.has(s));
+  const asked = surfacesAsked(fixes, surfaces);
+  const left = Object.fromEntries(Object.entries(surfaces ?? {}).filter(([s]) => asked.has(s)));
   const now = doc.getObject(id)?.surfaces;
-  if (!left.length) {
+  if (!asked.size) {
     if (now) doc.clearFields('objects', id, ['surfaces']);
-  } else if (surfaces !== now || left.length < all.length)
-    doc.updateObject(id, { surfaces: Object.fromEntries(left) });
+  } else if (!jsonEqual(left, now)) doc.updateObject(id, { surfaces: left });
 }
 
-/** Lets go of surfaces no correction of an armature asks for any more. */
-export function sweepSurfaces(doc: SceneDoc, arm: string): void {
-  const meshes = movedMeshes(doc, arm).filter((o) => o.surfaces);
-  if (!meshes.length) return;
-  const asked = surfacesAsked(fixesOf(doc.getObject(arm)));
-  for (const o of meshes) keepSurfaces(doc, o.id, o.surfaces, asked);
+/**
+ * Lets go of surfaces no correction of an armature asks for any more, and of what corrections say of surfaces that are
+ * gone or do nothing. The names of the corrections of which nothing was left.
+ */
+export function sweepSurfaces(doc: SceneDoc, arm: string): string[] {
+  const meshes = movedMeshes(doc, arm);
+  const all = fixesOf(doc.getObject(arm));
+  const gone: string[] = [];
+  const fixes = all.flatMap((f) => {
+    const kept = new Set(
+      meshes.flatMap((o) => {
+        const ids = surfaceKeys(f, o.surfaces).map((k) => k.id);
+        return ids.some((id) => o.surfaces![id]) ? ids : [];
+      }),
+    );
+    if (f.keys.every((k) => k.surfaces?.every((s) => kept.has(s)) ?? true)) return f;
+    const left = tidyFix({
+      ...f,
+      keys: f.keys.map(({ surfaces, ...k }) => {
+        const still = surfaces?.filter((s) => kept.has(s));
+        return still?.length ? { ...k, surfaces: still } : k;
+      }),
+    });
+    if (!left) gone.push(f.name);
+    return left ?? [];
+  });
+  if (fixes.length !== all.length || fixes.some((f, i) => f !== all[i])) setFixes(doc, arm, fixes);
+  for (const o of meshes) if (o.surfaces) keepSurfaces(doc, o.id, o.surfaces, fixes);
+  return gone;
+}
+
+/** What is said when a figure has got other parts, and corrections were only about the surface of what is gone. */
+export function bareNow(doc: SceneDoc, arm: string): string[] {
+  const gone = sweepSurfaces(doc, arm);
+  if (!gone.length) return [];
+  const one = gone.length === 1;
+  return [
+    `${one ? 'The correction' : 'The corrections'} ${nameList(gone)} ${one ? 'was' : 'were'} about a surface ${doc.getObject(arm)?.name ?? 'the figure'} no longer has, and went with it`,
+  ];
 }
 
 /** Bones a surface may be noted by, of those of the body nearest to it. */

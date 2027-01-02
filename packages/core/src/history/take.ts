@@ -1,5 +1,6 @@
 import { curveValue } from '../anim/keys';
-import { movedMeshes, surfacesAsked } from '../armature/surfaces';
+import { movedMeshes } from '../armature/surfaces';
+import { surfacesFitted } from '../character/refit';
 import { moveFaceEvents, LOOK_POINT_PROP } from '../character/face-actions';
 import { faceEvents, madeFaceCurves } from '../character/face-curves';
 import { DESK_PROPS } from '../desk/props';
@@ -741,11 +742,11 @@ function layers(b: Bringing, id: string, s: Stretch): void {
   b.doc.updateObject(id, {
     pose: { ...pose, ...(pins.length ? { pins } : {}), ...(fixes.length ? { fixes } : {}) },
   });
-  // (the surfaces a correction asks for are kept with the meshes)
-  const asked = surfacesAsked(fixes);
+  // (the surfaces a correction asks for are kept with the meshes, and fitted to the body as it is now)
+  const fit = surfacesFitted(b.doc, id, b.old.getArmature(b.old.getObject(id)?.data ?? '')?.bones ?? []);
   for (const o of movedMeshes(b.doc, id)) {
     const then = b.old.getObject(o.id)?.surfaces;
-    keepSurfaces(b.doc, o.id, then ? { ...then, ...o.surfaces } : o.surfaces, asked);
+    keepSurfaces(b.doc, o.id, then ? { ...(fit?.(o, then) ?? then), ...o.surfaces } : o.surfaces, fixes);
   }
 }
 

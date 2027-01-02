@@ -239,13 +239,10 @@ interface Laid {
 }
 
 /** The meshes whose surface a correction changes, by name. */
-function partsOf(s: ProjectSession, arm: ObjectData, fix: PoseFix): string[] {
-  const asked = surfacesAsked([fix]);
-  if (!asked.size) return [];
-  return movedMeshes(s.doc, arm.id)
-    .filter((o) => Object.keys(o.surfaces ?? {}).some((id) => asked.has(id)))
+const partsOf = (s: ProjectSession, arm: ObjectData, fix: PoseFix): string[] =>
+  movedMeshes(s.doc, arm.id)
+    .filter((o) => surfacesAsked([fix], o.surfaces).size)
     .map(partName);
-}
 
 /** One correction in the list: its name, its frames, whether it counts, the cross. */
 function FixItem({ s, bar, frame }: { s: ProjectSession; bar: FixBar; frame: number }) {

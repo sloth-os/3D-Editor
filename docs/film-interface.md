@@ -405,7 +405,8 @@ garment that is worn over the others; choose another part in the list.
 - **Lay over the body** lays it over what comes through it, at all frames round this one where
   something does. **and things beside it** keeps it clear of the things next to the figure too, as
   the stool somebody sits on. It takes a few seconds, and the line at the foot of the window shows
-  how far it is. Pressed again it lays the garment anew, after the motion was changed.
+  how far it is; the brushes wait until it is done. Pressed again it lays the garment anew, after
+  the motion was changed.
 - **Brush** works on it in the viewport, and what you see while drawing is what the film shows:
 
 | Brush                    | Keys | What a stroke does                                                       |

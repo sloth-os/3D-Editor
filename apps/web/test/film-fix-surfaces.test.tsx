@@ -14,7 +14,7 @@ import {
   type Vec3,
 } from '@3d-editor/core';
 import { session as sessionSignal, toasts } from '../src/app/store';
-import { backgroundRun } from '../src/editor/background/run';
+import { backgroundRun, type BackgroundRun } from '../src/editor/background/run';
 import { runResult } from '../src/editor/editor';
 import type { ProjectSession } from '../src/project/session';
 import { FixBrush, partAtHand, partsSeen } from '../src/stage/fix-brush';
@@ -230,6 +230,42 @@ describe('a brush on the surface', () => {
     expect(brush.key('R')).toBe(false);
     brush.dispose();
   });
+
+  it('does nothing when it is let go where it began, and pushes a metre at most in a wide view', () => {
+    const was = coat(24);
+    const { brush, stroke } = atWork();
+    poseStateOf(s).brush.value = 'GRAB';
+    expect(stroke([FRONT])).toBe(true);
+    expect(fixes()).toEqual([]);
+    expect(toasts.value).toEqual([]);
+    poseStateOf(s).brush.value = 'PUSH';
+    poseStateOf(s).brushSize.value = 300;
+    poseStateOf(s).brushStrength.value = 1;
+    expect(stroke([FRONT])).toBe(true);
+    expect(toasts.value).toEqual([]);
+    const most = Math.max(...ways(coat(24), was).map(far));
+    expect(most).toBeGreaterThan(0.9);
+    expect(most).toBeLessThan(1.01);
+    brush.dispose();
+  }, 60_000);
+
+  it('leaves alone what the viewport hides, and waits while a surface is being laid', () => {
+    const { brush, stroke } = atWork();
+    poseStateOf(s).brush.value = 'PUSH';
+    const id = part('Raincoat').id;
+    s.doc.updateObject(id, { hide_viewport: true });
+    expect(partsSeen(s, mira, 24).map((o) => o.id)).not.toContain(id);
+    expect(partAtHand(s, mira, 24)?.id).not.toBe(id);
+    s.doc.updateObject(id, { hide_viewport: false });
+    expect(partAtHand(s, mira, 24)?.id).toBe(id);
+    backgroundRun.value = { operator: 'anim.fix_surface' } as BackgroundRun;
+    expect(stroke([FRONT])).toBe(false);
+    expect(fixes()).toEqual([]);
+    expect(toasts.value.at(-1)?.message).toMatch(/being laid/);
+    backgroundRun.value = null;
+    expect(stroke([FRONT])).toBe(true);
+    brush.dispose();
+  }, 60_000);
 
   it('may hold for a moment only, and is set at a frame of its own like every correction', () => {
     const { brush, stroke } = atWork();

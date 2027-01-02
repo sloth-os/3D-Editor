@@ -57,6 +57,9 @@ const BEYOND = 0.025;
 /** How far a surface is looked for from outside, and from inside. */
 const REACH = 0.02;
 const INSIDE = 0.05;
+/** What hangs over the cloth from outside is no farther from it than this, and a wall that looks away from it than that. */
+const OVER = 0.1;
+const WALL = 0.03;
 /** What lies so deep under a surface as the figure is made belongs there. */
 const MEANT = 0.008;
 /** What stands out of the cloth by less is not told; nor is what few points tell of, in a fold or a seam. */
@@ -94,6 +97,15 @@ const FADES = 0.15;
 const PIECE = 0.03;
 /** So many times the shapes of frames no farther apart than this are made to go over into each other. */
 const GENTLY = 2;
+/** An edge of the cloth so many times as long as it was, and by so much longer, is torn; what is left as it was for that
+ *  comes and goes within so many frames, and is looked for so often. */
+const TORN = 1.6;
+const TORN_BY = 0.034;
+const COMES = 12;
+const MENDS = 3;
+/** And so far round it, and less and less over so much more. */
+const SPARED = 0.02;
+const SPARED_FADES = 0.08;
 const NEIGHBOURS = 3;
 /** What it is to keep clear of counts as having moved as much when it went this far past the figure (share of its height). */
 const PASSES = 0.02;
@@ -126,6 +138,8 @@ export interface Covered {
   /** The frames that were looked at, and where something came through. */
   looked: number[];
   through: Through[];
+  /** Some of the cloth was left as it was, because laying it would have torn it. */
+  spared?: boolean;
 }
 
 /** The garment as it lies at a frame. */
@@ -301,7 +315,7 @@ export class Cover {
     }
 
     // ---- what lies rather over it than under it is worn over it, and hides it
-    this.parts = made.filter((part) => {
+    const inner = made.filter((part) => {
       const shell = new Bvh(part.rest, trianglesOf(part.mesh), 3);
       const hides: number[] = [];
       let [over, beneath] = [0, 0];
@@ -321,6 +335,44 @@ export class Cover {
       for (const v of hides) this.unseen[v] = 1;
       return false;
     });
+
+    // ---- and of what lies under it every face by itself: a hood hangs over the coat it is worn under, a chin over the
+    // collar; and where clothes lie on each other, often only the wall is left that looks away from the cloth
+    /** What of the cloth is met from a place on a way, and whether from its inner side (1) or from outside (-1). */
+    const cloth = (p: Readonly<Vec3>, d: Readonly<Vec3>, far: number): { t: number; side: number } | null => {
+      const hit = itself.raycast(p[0], p[1], p[2], d[0], d[1], d[2], 1e-4 * height, far);
+      if (!hit) return null;
+      let out = 0;
+      for (let k = 0; k < 3; k++) {
+        const v = tris[3 * hit.prim + k];
+        out += outwards[v] * dot3(vecAt(normals, v), d);
+      }
+      return { t: hit.t, side: Math.sign(out) };
+    };
+    this.parts = inner
+      .map((part) => {
+        const { mesh: m, rest: at } = part;
+        const own = new Bvh(at, trianglesOf(m), 3);
+        const under = (f: readonly number[]): boolean => {
+          const middle = scale3(
+            f.reduce<Vec3>((t, v) => add3(t, vecAt(at, v)), [0, 0, 0]),
+            1 / f.length,
+          );
+          const way = normalize3(
+            cross3(sub3(vecAt(at, f[1]), vecAt(at, f[0])), sub3(vecAt(at, f[2]), vecAt(at, f[0]))),
+          );
+          const back = scale3(way, -1);
+          if (cloth(middle, way, OVER * height)?.side === -1) return false;
+          const behindIt = cloth(middle, back, OVER * height);
+          if (!behindIt) return true;
+          if (behindIt.side === -1) return false;
+          if (behindIt.t > WALL * height) return true;
+          const wall = own.raycast(...middle, ...back, 1e-4 * height, behindIt.t);
+          return wall !== null;
+        };
+        return { ...part, mesh: { ...m, faces: m.faces.filter(under) } };
+      })
+      .filter((part) => part.mesh.faces.length);
 
     // ---- the body as the cloth lies over it: a limb in a sleeve of its own, or all that is in one space; round the
     // joint between them what lies directly under it tells
@@ -756,8 +808,56 @@ export class Cover {
           laid.splice(i + 1, 0, more);
       }
     }
-    out.shapes = gently(laid, 3 * this.n);
+    const shapes = gently(laid, 3 * this.n);
+    const whole = this.whole(shapes, things);
+    out.shapes = whole ?? shapes;
+    if (whole) out.spared = true;
     return out;
+  }
+
+  /**
+   * The shapes with the cloth left as its bones have it wherever laying would tear it: round a thin plate that cuts
+   * through it, or where a limb has left it by the hem. That comes and goes within some frames, and along the cloth
+   * over some centimetres. Null: nowhere.
+   */
+  private whole(shapes: Covered['shapes'], things: readonly ObjectData[]): Covered['shapes'] | null {
+    let now = shapes;
+    for (let round = 0; round < MENDS; round++) {
+      const torn = now.map((s) => this.torn(s, things));
+      if (!torn.some((spots) => spots.size)) return round ? now : null;
+      const held = torn.map((spots) => (spots.size ? this.round(spots, SPARED, SPARED_FADES) : null));
+      now = now.map(({ frame, shifts }) => {
+        const free = new Float64Array(this.n).fill(1);
+        held.forEach((by, i) => {
+          const share = by && 1 - Math.abs(now[i].frame - frame) / COMES;
+          if (share && share > 0) for (let v = 0; v < free.length; v++) free[v] *= 1 - share * by[v];
+        });
+        return { frame, shifts: shifts.map((v, i) => v * free[Math.floor(i / 3)]) };
+      });
+    }
+    return now;
+  }
+
+  /** The points of the cloth at which a shape pulls it apart. */
+  private torn({ frame, shifts }: Covered['shapes'][number], things: readonly ObjectData[]): Set<number> {
+    const { edges, long, height } = this;
+    const out = new Set<number>();
+    const seen = this.look(frame, things);
+    const at = this.laidAt(seen, shifts);
+    const was = this.lengths(seen.garment);
+    this.lengths(at).forEach((l, e) => {
+      const before = Math.max(was[e], long[e]);
+      if (l > TORN * before && l - before > TORN_BY * height) out.add(edges[2 * e]).add(edges[2 * e + 1]);
+    });
+    return out;
+  }
+
+  /** Where the cloth lies at a frame when it is moved so at rest. */
+  private laidAt(seen: Seen, shifts: Float64Array): Float64Array {
+    const { garment } = this;
+    const rest = this.posed(garment, seen.pose);
+    const moved = this.posed({ ...garment, rest: garment.rest.map((v, i) => v + shifts[i]) }, seen.pose);
+    return seen.garment.map((v, i) => v + moved[i] - rest[i]);
   }
 
   /** Where something still comes through with the garment laid so; `weight`: how much of that is seen at a frame. */
@@ -781,19 +881,13 @@ export class Cover {
   ): number {
     const seen = this.look(frame, things);
     this.place(seen.parts);
-    const { garment } = this;
     const by = new Float64Array(3 * this.n);
     for (const { id, share } of surfaceAt(
       shapes.map((x, i) => ({ frame: x.frame, id: String(i) })),
       frame,
     ))
       shapes[Number(id)].shifts.forEach((v, i) => (by[i] += v * share * weight));
-    const rest = this.posed(garment, seen.pose);
-    const moved = this.posed({ ...garment, rest: garment.rest.map((v, i) => v + by[i]) }, seen.pose);
-    return this.comesThrough(
-      seen.garment.map((v, i) => v + moved[i] - rest[i]),
-      seen.things,
-    ).deep;
+    return this.comesThrough(this.laidAt(seen, by), seen.things).deep;
   }
 
   /** The garment laid over the figure at a frame, from how it lay before (not at all: as the figure is made). */
@@ -831,12 +925,13 @@ export class Cover {
     return { frame, pose: seen.pose, off, shifts };
   }
 
-  /** How freely each point of the cloth moves (0 … 1) round some of them, by the way along the cloth. */
-  private round(spots: ReadonlySet<number>): Float64Array {
+  /** How freely each point of the cloth moves (0 … 1) round some of them, by the way along the cloth: in all so far
+   *  from them, and less and less over some more. */
+  private round(spots: ReadonlySet<number>, all = ROUND, fades = FADES): Float64Array {
     const { n, height, beside } = this;
     const { rest } = this.garment;
     const way = (a: number, b: number) => length3(sub3(vecAt(rest, a), vecAt(rest, b)));
-    const end = (ROUND + FADES) * height;
+    const end = (all + fades) * height;
     const far = new Float64Array(n).fill(Infinity);
     for (const v of spots) far[v] = 0;
     for (let open = [...spots]; open.length;) {
@@ -865,7 +960,7 @@ export class Cover {
       if (at >= 0) far[v] = far[at] + near;
     }
     return far.map((d) => {
-      const u = Math.min(1, Math.max(0, 1 - (d / height - ROUND) / FADES));
+      const u = Math.min(1, Math.max(0, 1 - (d / height - all) / fades));
       return u * u * (3 - 2 * u);
     });
   }

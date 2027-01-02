@@ -68,6 +68,19 @@ export function setFixes(doc: SceneDoc, arm: string, fixes: readonly PoseFix[]):
   doc.updateObject(arm, { pose: fixes.length ? { ...pose, fixes: [...fixes] } : pose });
 }
 
+/** What was set at two frames that became one: for every bone and every mesh what was set last. */
+function asOne(a: FixKey | undefined, b: FixKey): FixKey {
+  if (!a) return b;
+  const surfaces = [...(b.surfaces ?? []), ...(a.surfaces ?? [])];
+  const over = { ...a.over, ...b.over };
+  return {
+    frame: b.frame,
+    bones: { ...a.bones, ...b.bones },
+    ...(surfaces.length ? { surfaces } : {}),
+    ...(Object.keys(over).length ? { over } : {}),
+  };
+}
+
 /** Corrections whose times went through a change of time; one whose frames are all gone goes too. */
 export function movedFixes(fixes: readonly PoseFix[], move: (frame: number) => number): PoseFix[] {
   return fixes.flatMap((f) => {
@@ -75,7 +88,10 @@ export function movedFixes(fixes: readonly PoseFix[], move: (frame: number) => n
     if (from === f.from && until === f.until && f.keys.every((k) => move(k.frame) === k.frame)) return [f];
     if (until <= from && f.until > f.from) return [];
     const keys = new Map<number, FixKey>();
-    for (const k of f.keys) keys.set(move(k.frame), { ...k, frame: move(k.frame) });
+    for (const k of f.keys) {
+      const frame = move(k.frame);
+      keys.set(frame, asOne(keys.get(frame), { ...k, frame }));
+    }
     return [{ ...f, from, until: Math.max(from, until), keys: [...keys.values()] }];
   });
 }

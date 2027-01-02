@@ -1,4 +1,11 @@
-import type { ArmatureData, ConstraintData, MaterialData, PoseBone, ShapeKeyData } from '../doc/types';
+import type {
+  ArmatureData,
+  ConstraintData,
+  MaterialData,
+  ObjectData,
+  PoseBone,
+  ShapeKeyData,
+} from '../doc/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
@@ -26,6 +33,7 @@ import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { FOLLOW_PROP } from '../clips/follow';
+import { bareNow } from '../clips/surfaces';
 import { skirtHang } from './chains';
 import type { BodyShape } from './shape';
 import { strandLook } from './strand-pictures';
@@ -269,6 +277,7 @@ function writeParts(
   had: string,
 ): CharacterObjects['parts'] {
   const old = characterParts(doc, actor);
+  const kept = new Map([...old].map(([part, id]) => [part, doc.getObject(id)?.surfaces]));
   // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
   const shown = outfitsOf(doc, actor).includes(had) ? had : USUAL_OUTFIT;
   const on = figureHidden(wornParts(doc, actor));
@@ -328,6 +337,7 @@ function writeParts(
         data: mesh,
         parent: actor,
         material_slots: slots,
+        ...surfacesLike(p.name, kept),
         custom_props: withoutGaps({
           [DESK_PROPS.actor]: actor,
           [CHARACTER_PART_PROP]: p.name,
@@ -355,6 +365,17 @@ function writeParts(
   const used = new Set(doc.listObjects().flatMap((o) => o.material_slots ?? []));
   for (const [key, m] of known) if (!ids.has(key) && !used.has(m)) doc.removeMaterial(m);
   return out;
+}
+
+/** What corrections say of the surface of a part, for one made of the same: 'Body (night)' when 'Body' splits. */
+function surfacesLike(
+  part: string,
+  kept: ReadonlyMap<string, ObjectData['surfaces']>,
+): Partial<Pick<ObjectData, 'surfaces'>> {
+  const what = (name: string) => name.replace(/ \([^)]*\)$/, '');
+  const like = [...kept].filter(([name, surfaces]) => surfaces && what(name) === what(part));
+  const surfaces = (like.find(([name]) => name === what(part)) ?? like[0])?.[1];
+  return surfaces ? { surfaces: { ...surfaces } } : {};
 }
 
 export interface CreateCharacterOptions {
@@ -509,6 +530,7 @@ function putOn(
     }),
   });
   const parts = writeParts(doc, meta.id, meta.name, meshes, before, had);
+  warnings.push(...bareNow(doc, meta.id));
   refreshTears(doc, meta.id, sk.face);
   warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));
   return { character: meta.id, name: meta.name, parts, warnings };

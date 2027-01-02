@@ -30,6 +30,7 @@ import type { OperatorContext } from './context';
 import { EDITOR_MODES, OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
 import { armatureOf } from '../armature/rig';
+import { movedSurfaces } from '../armature/surfaces';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   activeObject,
@@ -361,6 +362,12 @@ function moveShapeKeys(ctx: OperatorContext, meshId: string, move: (p: Vec3) => 
       return { ...k, data: encodeFloat32(d) };
     }),
   );
+}
+
+/** What corrections do to the surface of an object goes along when all of its points are moved in one way. */
+function moveSurfaces(ctx: OperatorContext, id: string, move: (p: Vec3) => Vec3): void {
+  const kept = ctx.doc.getObject(id)?.surfaces;
+  if (kept) ctx.doc.updateObject(id, { surfaces: movedSurfaces(kept, move) });
 }
 
 export function registerObjectOperators(reg: OperatorRegistry): void {
@@ -1019,6 +1026,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
             }
             ctx.doc.setMesh(meshId, m);
             moveShapeKeys(ctx, meshId, (q) => transformPoint3(delta, q));
+            moveSurfaces(ctx, o.id, (q) => transformPoint3(delta, q));
           } else if (o.type === 'CURVE' || o.type === 'FONT') {
             // false (with a warning) when its data cannot take the transform: it stays on the object
             if (!applyCurveTransform(ctx, o, delta, p.properties, users)) continue;
@@ -1096,6 +1104,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
             for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) m.positions[i * 3 + k] -= c[k];
             ctx.doc.setMesh(meshId, m);
             moveShapeKeys(ctx, meshId, (q) => [q[0] - c[0], q[1] - c[1], q[2] - c[2]]);
+            moveSurfaces(ctx, o.id, (q) => [q[0] - c[0], q[1] - c[1], q[2] - c[2]]);
           };
           if (p.type === 'GEOMETRY_ORIGIN') {
             shift(centerLocal);
