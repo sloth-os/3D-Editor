@@ -1,6 +1,7 @@
 import { OPERATOR_FIXED_BYTES, type Estimator, type OperatorCosts } from '../operators/memory-base';
 import { CHARACTER_PRESETS, type CharacterPresetName } from './presets';
-import { readCharacterSpec, type CharacterSpec, type ClothesItem } from './spec';
+import type { SceneDoc } from '../doc/scene-doc';
+import { MOST_OUTFITS, readCharacterSpec, type CharacterSpec, type ClothesItem } from './spec';
 
 /*
  * What the operators of film characters cost (operators/memory-base.ts OperatorCosts): the largest
@@ -34,6 +35,62 @@ const SAVED_PER_FACE = 270;
 /** Garbage of the fields and surfaces they are cut from, per face (measured: 2,100 to 3,200). */
 const WORK_PER_FACE = 3500;
 
+/** What somebody wears, as the spec has it or as a caller wrote it. */
+type Worn = readonly { item?: unknown; pattern?: unknown }[];
+
+/** Faces of a figure in these clothes at most, with its beard; without clothes said, with everything there is. */
+function facesIn(detail: 0 | 1 | 2, beard: boolean, clothes: Worn | undefined): number {
+  // without a word about them it wears a shirt, trousers and shoes, or whatever chance gives
+  if (!clothes) return MOST[detail] + LINED;
+  let faces = FIGURE[detail] + (beard ? BEARD[detail] : 0);
+  let patterns = 0;
+  for (const c of clothes.slice(0, 12)) {
+    faces += (LARGE_ITEMS.has(c?.item) ? LARGE : SMALL)[detail];
+    if (c?.pattern && c.pattern !== 'plain') patterns += c.pattern === 'dots' ? DOTTED : LINED;
+  }
+  return Math.min(MOST[detail], faces) + patterns;
+}
+
+/** The clothes of all outfits somebody has beside the usual ones. */
+const outfitsIn = (outfits: unknown): Worn[] =>
+  outfits && typeof outfits === 'object'
+    ? Object.values(outfits)
+        .slice(0, MOST_OUTFITS)
+        .map((o: { clothes?: unknown } | null) => (Array.isArray(o?.clothes) ? (o.clothes as Worn) : []))
+    : [];
+
+/** A figure in several outfits: each is built whole, one after the other, and what differs is stored. */
+function figuresCost(faces: readonly number[], lower: string) {
+  const all = faces.reduce((a, n) => a + n, 0);
+  return {
+    bytes: OPERATOR_FIXED_BYTES + Math.max(0, ...faces) * WORK_PER_FACE + all * STORED_PER_FACE,
+    faces: all,
+    objects: 18 * faces.length,
+    addedStoredBytes: all * STORED_PER_FACE,
+    addedSaveBytes: all * SAVED_PER_FACE,
+    lower,
+  };
+}
+
+const detailOf = (detail: unknown): 0 | 1 | 2 =>
+  (typeof detail === 'number' ? Math.min(2, Math.max(0, Math.round(detail))) : 1) as 0 | 1 | 2;
+
+/** What it costs to give somebody `more` outfits from words: all they have is built anew. */
+export function outfitCost(doc: SceneDoc, refs: readonly unknown[], more: number, lower: string) {
+  const faces: number[] = [];
+  for (const ref of refs.slice(0, 512)) {
+    const spec = typeof ref === 'string' ? readCharacterSpec(doc.resolveObject(ref)?.custom_props) : null;
+    if (!spec) continue;
+    const beard = (spec.hair?.beard ?? 'none') !== 'none';
+    const detail = detailOf(spec.detail);
+    for (const c of [spec.clothes, ...outfitsIn(spec.outfits)]) faces.push(facesIn(detail, beard, c));
+    for (let k = 0; k < more; k++) faces.push(facesIn(detail, beard, undefined));
+  }
+  return figuresCost(faces, lower);
+}
+
+const outfit: Estimator = (ctx, p) => outfitCost(ctx.doc, [p.character], 1, '');
+
 const build: Estimator = (ctx, p) => {
   const preset = CHARACTER_PRESETS[p.preset as CharacterPresetName] as { spec: CharacterSpec } | undefined;
   // an update keeps the clothes it does not name
@@ -42,28 +99,14 @@ const build: Estimator = (ctx, p) => {
       ? readCharacterSpec(ctx.doc.resolveObject(p.character)?.custom_props)
       : null;
   const known = preset?.spec ?? worn;
-  const fine = p.detail ?? worn?.detail;
-  const detail = typeof fine === 'number' ? Math.min(2, Math.max(0, Math.round(fine))) : 1;
-  const beard = (p.hair as CharacterSpec['hair'])?.beard ?? known?.hair?.beard ?? 'none';
-  const clothes = Array.isArray(p.clothes)
-    ? (p.clothes as { item?: unknown; pattern?: unknown }[])
-    : known?.clothes;
-  let faces = FIGURE[detail] + (beard === 'none' ? 0 : BEARD[detail]);
-  let patterns = 0;
-  for (const c of clothes?.slice(0, 12) ?? []) {
-    faces += (LARGE_ITEMS.has(c?.item) ? LARGE : SMALL)[detail];
-    if (c?.pattern && c.pattern !== 'plain') patterns += c.pattern === 'dots' ? DOTTED : LINED;
-  }
-  // without a word about them it wears a shirt, trousers and shoes, or whatever chance gives
-  faces = clothes ? Math.min(MOST[detail], faces) + patterns : MOST[detail] + LINED;
-  return {
-    bytes: OPERATOR_FIXED_BYTES + faces * (WORK_PER_FACE + STORED_PER_FACE),
-    faces,
-    objects: 18,
-    addedStoredBytes: faces * STORED_PER_FACE,
-    addedSaveBytes: faces * SAVED_PER_FACE,
-    lower: 'detail',
-  };
+  const detail = detailOf(p.detail ?? worn?.detail);
+  const beard = ((p.hair as CharacterSpec['hair'])?.beard ?? known?.hair?.beard ?? 'none') !== 'none';
+  const clothes = Array.isArray(p.clothes) ? (p.clothes as Worn) : known?.clothes;
+  const all = [clothes, ...outfitsIn(p.outfits ?? known?.outfits)];
+  return figuresCost(
+    all.map((c) => facesIn(detail, beard, c)),
+    'detail',
+  );
 };
 
 /** Heap a model takes while it is read, laid straight and written (measured: 1,150 to 1,920 a vertex). */
@@ -142,6 +185,7 @@ export const CHARACTER_COSTS: OperatorCosts = {
     'character.random': build,
     'character.dress': build,
     'character.update': build,
+    'character.outfit': outfit,
     'character.from_model': model,
     'character.idle': idle,
     'character.lipsync': lipsync,

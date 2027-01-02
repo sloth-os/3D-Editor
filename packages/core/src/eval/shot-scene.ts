@@ -12,6 +12,8 @@ import type {
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
+import { USUAL_OUTFIT, wornWith } from '../character/worn';
+import { DESK_PROPS } from '../desk/props';
 import { getShots } from '../desk/shots';
 import { stackCorrections } from '../look/stack-corrections';
 import { frameInput } from './frame-input';
@@ -20,9 +22,9 @@ import { frameInput } from './frame-input';
  * What a shot of the film shows of the scene, beyond its camera and frames: only the sets it plays in and
  * what is not kept to other scenes, its own world (time of day, sky, mist), its lights switched, dimmed or
  * coloured, single objects shown, hidden or in other materials (what a set has at that hour, the lamps of a
- * rig), and its look. Each comes from the film, then the shot's script scene (FilmSceneInfo), then the shot
- * (ShotFilmData): the last one that says something wins, field by field. The document itself is not
- * changed: an evaluation asked for a shot (EvaluateOptions.shot) sees it this way.
+ * rig), what its people wear, and its look. Each comes from the film, then the shot's script scene
+ * (FilmSceneInfo), then the shot (ShotFilmData): the last one that says something wins, field by field. The
+ * document itself is not changed: an evaluation asked for a shot (EvaluateOptions.shot) sees it this way.
  */
 export interface ShotScene {
   /** Whether an object is left out: it is in a set this shot does not play in, kept to other scenes, or not here. */
@@ -33,11 +35,48 @@ export interface ShotScene {
   /** The light of a lamp in this shot, null when the shot switches it off. */
   light(objectId: string, l: LightData): LightData | null;
   /** Whether it shows (false) or hides (true) an object whatever the document says; null: as the document has it. */
-  hidden(o: Pick<ObjectData, 'id' | 'parent'>): boolean | null;
+  hidden(o: Ruled): boolean | null;
   /** The materials of an object's slots in this shot. */
   slots(o: Pick<ObjectData, 'id' | 'parent' | 'material_slots'>): readonly (string | null)[];
   /** A material as this shot shows it. */
   material(m: MaterialData): MaterialData;
+}
+
+/** What of an object says whether a shot shows it. */
+type Ruled = Pick<ObjectData, 'id' | 'parent' | 'custom_props'>;
+
+/** The outfits of everybody who has several, by the ids of the characters, for each state of the document. */
+const wearers = new WeakMap<readonly unknown[], ReadonlyMap<string, ReadonlySet<string>>>();
+
+function wearersOf(doc: SceneDoc): ReadonlyMap<string, ReadonlySet<string>> {
+  const { raw } = frameInput(doc);
+  const known = wearers.get(raw);
+  if (known) return known;
+  const out = new Map<string, Set<string>>();
+  for (const o of raw) {
+    const names = wornWith(o.custom_props);
+    if (!names) continue;
+    const actor = String(o.custom_props[DESK_PROPS.actor]);
+    let all = out.get(actor);
+    if (!all) out.set(actor, (all = new Set()));
+    for (const n of names) all.add(n);
+  }
+  wearers.set(raw, out);
+  return out;
+}
+
+/**
+ * What those who have several outfits wear in a shot, by the ids of the characters: what it says itself, else what its
+ * script scene says, else the usual clothes, whichever they have on in the document.
+ */
+export function wornIn(doc: SceneDoc, film: FilmSettings, shot: ShotFilmData): Record<string, string> {
+  const in_scene = film.scenes[shot.scene]?.wears;
+  return Object.fromEntries(
+    [...wearersOf(doc)].map(([actor, has]) => {
+      const name = shot.wears?.[actor] ?? in_scene?.[actor] ?? USUAL_OUTFIT;
+      return [actor, has.has(name) ? name : USUAL_OUTFIT];
+    }),
+  );
 }
 
 /**
@@ -141,9 +180,11 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
   const lights = both<ShotLight>(scene?.lights, shot.lights) ?? {};
   const objects = both<ShotObject>(scene?.objects, shot.objects);
   const materials = both<ShotMaterial>(scene?.materials, shot.materials);
+  const wears = wornIn(doc, film, shot);
   const elsewhere = elsewhereIn(doc, film, shotId, shot);
   const some = away.size > 0 || elsewhere.size > 0;
-  if (!some && !world && !Object.keys(lights).length && !objects && !materials) return null;
+  const dressed = Object.keys(wears).length > 0;
+  if (!some && !world && !Object.keys(lights).length && !objects && !materials && !dressed) return null;
   const known = new Map<string, boolean>();
   /** Whether a collection is one of the sets left out, or inside one. */
   const inAway = (id: string): boolean => {
@@ -163,7 +204,7 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     return hit;
   };
   return {
-    hidden: ruleOf(doc, objects),
+    hidden: ruleOf(doc, objects, wears),
     slots: (o) => objects?.[o.id]?.materials ?? o.material_slots,
     material: (m) => shotMaterial(materials?.[m.id], m),
     hides: (o) => elsewhere.has(o.id) || (away.size > 0 && inAway(o.collection)),
@@ -189,20 +230,31 @@ function stoodFor(doc: SceneDoc, objects: Readonly<Record<string, ShotObject>> |
   return out;
 }
 
+/** Whether a part of a character is off (true) or on (false) in the outfit that is worn; null: it is as it always is. */
+function outfitRule(o: Ruled, wears: Readonly<Record<string, string>>): boolean | null {
+  const name = wears[String(o.custom_props[DESK_PROPS.actor])];
+  const parts = name === undefined ? null : wornWith(o.custom_props);
+  return parts && !parts.includes(name);
+}
+
 /** What the records say of an object: its own, or that of the nearest it hangs from; null: nothing. */
 function ruleOf(
   doc: SceneDoc,
   objects: Readonly<Record<string, ShotObject>> | null,
-): (o: Pick<ObjectData, 'id' | 'parent'>) => boolean | null {
+  wears: Readonly<Record<string, string>>,
+): (o: Ruled) => boolean | null {
   const ruled = new Map<string, boolean | null>();
   const there = stoodFor(doc, objects);
-  const rule = (o: Pick<ObjectData, 'id' | 'parent'>): boolean | null => {
-    if (!objects) return null;
+  const dressed = Object.keys(wears).length > 0;
+  if (!objects) return dressed ? (o) => outfitRule(o, wears) : () => null;
+  const rule = (o: Ruled): boolean | null => {
     let hit = ruled.get(o.id);
     if (hit !== undefined) return hit;
     ruled.set(o.id, null);
     const parent = o.parent ? doc.getObject(o.parent) : null;
-    hit = objects[o.id]?.hide ?? (parent && !there.has(parent.id) ? rule(parent) : null);
+    const above = parent && !there.has(parent.id) ? rule(parent) : null;
+    // (clothes that are off are off with whoever is shown, and who is not there has none on)
+    hit = objects[o.id]?.hide ?? (above || !dressed ? above : (outfitRule(o, wears) ?? above));
     ruled.set(o.id, hit);
     return hit;
   };
@@ -222,8 +274,10 @@ export function takenOut(doc: SceneDoc, shotId: string): TakenOut {
   const shot = doc.getShotFilm(shotId);
   const gone = elsewhereIn(doc, film, shotId, shot);
   const objects = both<ShotObject>(film.scenes[shot.scene]?.objects, shot.objects);
-  if (!objects || !Object.values(objects).some((o) => o.hide)) return { gone, hidden: gone };
-  const rule = ruleOf(doc, objects);
+  const wears = wornIn(doc, film, shot);
+  if (!Object.keys(wears).length && !Object.values(objects ?? {}).some((o) => o.hide))
+    return { gone, hidden: gone };
+  const rule = ruleOf(doc, objects, wears);
   const hidden = new Set(gone);
   // (a part of a set another one stands for is there, in another dress)
   const there = stoodFor(doc, objects);

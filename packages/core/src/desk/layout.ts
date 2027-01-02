@@ -6,9 +6,10 @@ import { compose4, identity4, invert4, multiply4 } from '../math/mat4';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { writeChannel } from '../anim/properties';
 import { FrameState } from '../eval/frame-state';
-import { shotSets, takenOut, type TakenOut } from '../eval/shot-scene';
+import { shotSets, takenOut, wornIn, type TakenOut } from '../eval/shot-scene';
 import { isTrimmable } from '../eval/trimmed';
 import { liesAlways, liesAt, lyingThings, type LyingThings } from '../eval/still';
+import { USUAL_OUTFIT, wornWith } from '../character/worn';
 import { SceneRaycaster, type RaycastTarget } from '../generate/spatial';
 import { collectionAncestry } from '../instancing/collections';
 import { cameraFovY, orthoHalfExtents } from '../eval/camera';
@@ -443,12 +444,18 @@ export class DeskScene {
   /** The film's set each collection belongs to, null for none. */
   private readonly setOf = new Map<string, string | null>();
   /**
-   * The film's sets, and the frames of the shots with the sets each shows (null: all), what it leaves out, and whether
-   * it looks through plants.
+   * The film's sets, and the frames of the shots with the sets each shows (null: all), what it leaves out, what its
+   * people wear, and whether it looks through plants.
    */
   private setShots: {
     all: string[];
-    shots: ({ from: number; to: number; sets: string[] | null; through: boolean } & TakenOut)[];
+    shots: ({
+      from: number;
+      to: number;
+      sets: string[] | null;
+      through: boolean;
+      wears: Record<string, string>;
+    } & TakenOut)[];
   } | null = null;
   /** Datablocks' own F-curves (`type:id`; null: a driver writes the datablock too). */
   private readonly curveLists = new Map<string, SortedCurve[] | null>();
@@ -936,7 +943,7 @@ export class DeskScene {
       if (!root) {
         if (o.type === 'CAMERA' || o.type === 'LIGHT') return;
         const role = deskProp(o, DESK_PROPS.role);
-        if (role === 'actor' || role === 'string' || role === 'camera') return;
+        if (role === 'actor' || role === 'string' || role === 'camera' || this.takenOff(o, frame)) return;
       }
       const local = this.localBox(oid);
       if (local)
@@ -1421,6 +1428,18 @@ export class DeskScene {
       : new Set([...on[0][what]].filter((id) => on.every((s) => s[what].has(id))));
   }
 
+  /** Whether an object is clothes of a character (character/worn.ts) that it does not wear in any shot at `frame`. */
+  private takenOff(o: ObjectData, frame: number): boolean {
+    const parts = wornWith(o.custom_props);
+    if (!parts) return false;
+    this.setShots ??= this.readSetShots();
+    const actor = deskProp(o, DESK_PROPS.actor);
+    const worn = this.setShots.shots
+      .filter((s) => s.from <= frame && frame <= s.to)
+      .map((s) => s.wears[String(actor)] ?? USUAL_OUTFIT);
+    return !(worn.length ? worn : [USUAL_OUTFIT]).some((name) => parts.includes(name));
+  }
+
   /**
    * Whether somebody is at another place of the film than the shots at `frame` show: in a set they do not show, or
    * left behind where the scene plays. Somebody put away by a hide key is not elsewhere.
@@ -1445,7 +1464,8 @@ export class DeskScene {
 
   private readSetShots(): NonNullable<DeskScene['setShots']> {
     const all = filmSetIds(this.doc).sort();
-    if (!all.length) return { all, shots: [] };
+    const dressed = [...this.objects.values()].some((o) => wornWith(o.custom_props));
+    if (!all.length && !dressed) return { all, shots: [] };
     const film = this.doc.getFilm();
     const shots = getShots(this.doc)
       .filter((s) => s.enabled)
@@ -1454,6 +1474,7 @@ export class DeskScene {
         to: s.frame_end,
         sets: shotSets(film, this.doc.getShotFilm(s.id)),
         through: !!this.doc.getShotFilm(s.id).through_plants,
+        wears: wornIn(this.doc, film, this.doc.getShotFilm(s.id)),
         ...takenOut(this.doc, s.id),
       }));
     return { all, shots };

@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import { readCharacterSpec, renderItems, SceneEvaluator, type SceneDoc } from '../src';
+import { characterParts } from '../src/character/parts';
+import { meantToWear } from '../src/character/outfits';
+import { outfitInWords } from '../src/character/outfit-words';
+import { withoutCostume } from '../src/character/ready-outfits';
+import { wardrobeMeshes } from '../src/character/wardrobe';
+import { shownOutfit, WORN_PROP, wornWith } from '../src/character/worn';
+import { DeskScene } from '../src/desk/layout';
+import { getShots } from '../src/desk/shots';
+import { scene } from './character-fixture';
+
+const KID = {
+  kind: 'child',
+  clothes: [{ item: 'tshirt', color: '#f2c14e' }, { item: 'shorts' }, { item: 'sneakers' }],
+};
+const NIGHT = {
+  clothes: [{ item: 'longsleeve', color: '#9ccbb0', pattern: 'stripes' }, { item: 'trousers' }],
+};
+const WINTER = {
+  clothes: [{ item: 'coat', color: '#c8322d' }, { item: 'trousers' }, { item: 'boots' }, { item: 'beanie' }],
+};
+
+/** A girl with pyjamas and winter clothes, and two shots of two scenes. */
+function wardrobe() {
+  const s = scene();
+  const { character: kid } = s.create({ name: 'Mila', ...KID });
+  s.run('character.outfit', { character: 'Mila', name: 'night', ...NIGHT });
+  s.run('character.outfit', { character: 'Mila', name: 'winter', ...WINTER });
+  for (const [name, from] of [
+    ['A', 1],
+    ['B', 21],
+    ['C', 41],
+  ] as const)
+    s.run('desk.shot_add', {
+      name,
+      frame_start: from,
+      frame_end: from + 9,
+      from_view: { position: [0, -4, 1], target: [0, 0, 0.7], lens_mm: 35 },
+    });
+  s.run('film.shot', { shot: 'A', scene: '1' });
+  s.run('film.shot', { shot: ['B', 'C'], scene: '2' });
+  return { ...s, kid: kid as string };
+}
+
+const shot = (doc: SceneDoc, name: string) => getShots(doc).find((s) => s.name === name)!;
+/** Parts of somebody that a shot shows, or the scene itself, by their names. */
+function seen(doc: SceneDoc, kid: string, name: string | null): string[] {
+  const at = name === null ? null : shot(doc, name);
+  const e = new SceneEvaluator(doc).evaluate(at?.frame_start ?? 1, {
+    forRender: true,
+    ...(at && { shot: at.id }),
+  });
+  const names = new Map([...characterParts(doc, kid)].map(([n, id]) => [id, n]));
+  return renderItems(e, { forRender: true })
+    .flatMap((i) => names.get(i.object.id) ?? [])
+    .sort();
+}
+
+describe('a character with several outfits', () => {
+  it('has on what the scene says, what the shot says, and its usual clothes where nobody says anything', () => {
+    const { doc, run, kid } = wardrobe();
+    const usual = seen(doc, kid, null);
+    expect(usual).toContain('Head');
+    expect(usual.some((n) => /\((night|winter)\)/.test(n))).toBe(false);
+    expect(seen(doc, kid, 'A')).toEqual(usual);
+
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'night' });
+    expect(seen(doc, kid, 'A')).toEqual(usual);
+    const night = seen(doc, kid, 'B');
+    expect(night).toContain('Head');
+    expect(night.filter((n) => n.endsWith('(night)')).length).toBeGreaterThan(1);
+    expect(night.some((n) => n.endsWith('(winter)'))).toBe(false);
+    expect(night).not.toContain('Sneakers');
+
+    run('film.costume', { shots: 'C', who: 'Mila', wears: 'winter' });
+    expect(seen(doc, kid, 'B')).toEqual(night);
+    expect(seen(doc, kid, 'C').filter((n) => n.endsWith('(winter)')).length).toBeGreaterThan(1);
+    expect(seen(doc, kid, 'C').some((n) => n.endsWith('(night)'))).toBe(false);
+
+    // nothing said any more: the shot is as its scene, the scene as always
+    run('film.costume', { shots: 'C', who: 'Mila', wears: null });
+    expect(seen(doc, kid, 'C')).toEqual(night);
+    run('film.costume', { scene: '2', who: 'Mila', wears: null });
+    expect(seen(doc, kid, 'C')).toEqual(usual);
+  });
+
+  it('shows an outfit in the scene itself without a word to the film', () => {
+    const { doc, run, kid } = wardrobe();
+    const usual = seen(doc, kid, 'A');
+    expect(shownOutfit(doc, kid)).toBe('usual');
+    run('character.outfit', { character: 'Mila', name: 'winter', show: true });
+    expect(shownOutfit(doc, kid)).toBe('winter');
+    expect(seen(doc, kid, null).some((n) => n.endsWith('(winter)'))).toBe(true);
+    expect(seen(doc, kid, 'A')).toEqual(usual);
+    // a change of the person leaves it on
+    run('character.update', { character: 'Mila', skin: '#8d5a3c' });
+    expect(shownOutfit(doc, kid)).toBe('winter');
+    run('character.outfit', { character: 'Mila', name: 'usual', show: true });
+    expect(seen(doc, kid, null)).toEqual(usual);
+  });
+
+  it('is one person in all of them: one face with its keys, one skeleton, one walk', () => {
+    const { doc, run, kid } = wardrobe();
+    const heads = [...characterParts(doc, kid).keys()].filter((n) => /^Head/.test(n));
+    expect(heads).toEqual(['Head']);
+    run('character.expression', { character: 'Mila', expression: 'joy', frame: 25 });
+    run('desk.actor_move', { actor: 'Mila', points: [[1, 0, 0]], frame_start: 21, frame_end: 40 });
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'night' });
+    const e = new SceneEvaluator(doc).evaluate(38, { forRender: true, shot: shot(doc, 'B').id });
+    const at = (part: string): number => {
+      const o = e.byId.get(part)!;
+      const xs = o.mesh!.positions.filter((_, i) => i % 3 === 0);
+      return o.worldMatrix[12] + (Math.min(...xs) + Math.max(...xs)) / 2;
+    };
+    const top = [...characterParts(doc, kid)].find(([n]) => n.endsWith('(night)'))![1];
+    const head = characterParts(doc, kid).get('Head')!;
+    expect(at(head)).toBeGreaterThan(0.5);
+    expect(Math.abs(at(top) - at(head))).toBeLessThan(0.2);
+    // (and what is off has no shape in the picture)
+    const shirt = [...characterParts(doc, kid)].find(
+      ([, id]) => doc.getObject(id)!.custom_props[WORN_PROP] === 'usual',
+    )![1];
+    expect(e.byId.get(shirt)?.mesh).toBeUndefined();
+  });
+
+  it('is for cameras and the staging what it has on, not all it owns', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'winter' });
+    const desk = new DeskScene(doc);
+    const owned = [...characterParts(doc, kid).values()].map((id) =>
+      wornWith(doc.getObject(id)!.custom_props),
+    );
+    const of = (name: string) => owned.filter((w) => !w || w.includes(name)).length;
+    expect(of('winter')).not.toBe(of('usual'));
+    expect(desk.bodyBoxes(kid, 1)).toHaveLength(of('usual'));
+    expect(desk.bodyBoxes(kid, 21)).toHaveLength(of('winter'));
+  });
+
+  it('shares between outfits what comes out the same', () => {
+    const one = wardrobeMeshes({ ...KID, detail: 0 } as never);
+    const two = wardrobeMeshes({
+      ...KID,
+      detail: 0,
+      outfits: { jacket: { clothes: [...KID.clothes, { item: 'scarf' }] } },
+    } as never);
+    const worn = (n: string) => two.parts.find((p) => p.name === n)?.worn;
+    expect(worn('Head')).toBeUndefined();
+    expect(worn('Sneakers')).toBeUndefined();
+    expect(two.parts.length).toBeLessThan(one.parts.length * 2);
+    expect(two.parts.some((p) => p.worn?.join() === 'jacket')).toBe(true);
+  });
+});
+
+describe('character.outfit', () => {
+  it('makes, changes, renames and takes away an outfit, and the film follows', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'night' });
+    const list = (r: any) => r.outfits.map((o: any) => o.outfit);
+    expect(list(run('character.outfit', { character: 'Mila' }))).toEqual(['usual', 'night', 'winter']);
+    expect(run('character.outfit', { character: 'Mila' }).outfits[1].in_scenes).toEqual(['2']);
+
+    run('character.outfit', { character: 'Mila', name: 'Night', words: 'a red nightgown' });
+    const spec = () => readCharacterSpec(doc.getObject(kid)!.custom_props)!;
+    expect(spec().outfits!.night.clothes.map((c) => c.item)).toEqual(['dress']);
+
+    const r = run('character.outfit', { character: 'Mila', name: 'night', rename: 'in bed' });
+    expect(list(r)).toEqual(['usual', 'in bed', 'winter']);
+    expect(doc.getFilm().scenes['2'].wears).toEqual({ [kid]: 'in bed' });
+    expect(seen(doc, kid, 'B').some((n) => n.endsWith('(in bed)'))).toBe(true);
+
+    run('character.outfit', { character: 'Mila', name: 'in bed', remove: true });
+    expect(doc.getFilm().scenes['2'].wears).toEqual({});
+    expect(seen(doc, kid, 'B')).toEqual(seen(doc, kid, 'A'));
+  });
+
+  it('lays single garments over what is worn and takes some off', () => {
+    const { doc, run, kid } = wardrobe();
+    const items = (r: any, name: string) =>
+      r.outfits.find((o: any) => o.outfit === name).wears.map((w: string) => w.split(' ')[0]);
+    const r = run('character.outfit', { character: 'Mila', words: 'a red coat and boots', over: 'night' });
+    expect(r.outfit).toBe('night, red coat and boots');
+    expect(items(r, r.outfit).sort()).toEqual(['boots', 'coat', 'longsleeve', 'trousers']);
+    const bare = run('character.outfit', { character: 'Mila', words: 'without her shoes' });
+    expect(items(bare, bare.outfit).sort()).toEqual(['shorts', 'tshirt']);
+    // the same clothes by other words are the same outfit
+    expect(run('character.outfit', { character: 'Mila', words: 'barefoot' }).outfit).toBe(bare.outfit);
+    expect(Object.keys(readCharacterSpec(doc.getObject(kid)!.custom_props)!.outfits!)).toHaveLength(4);
+  });
+
+  it('refuses what it cannot do before it writes anything', () => {
+    const { doc, ctx, reports, kid } = wardrobe();
+    const reg = scene(doc);
+    const before = doc.getObject(kid)!.custom_props;
+    const no = (p: object): string => {
+      try {
+        reg.run('character.outfit', { character: 'Mila', ...p });
+      } catch (e) {
+        return String(e);
+      }
+      return 'done';
+    };
+    expect(no({ name: 'usual', words: 'a coat' })).toMatch(/character.update/);
+    expect(no({ name: 'beach', remove: true })).toMatch(/no outfit 'beach'; it has night, winter/);
+    expect(no({ words: 'the storm' })).toMatch(/nothing 'Mila' could put on/);
+    expect(no({ name: 'x', clothes: [{ item: 'coat' }, { item: 'raincoat' }] })).toMatch(
+      /both 'coat' and 'raincoat'/,
+    );
+    expect(no({ name: 'x', words: 'a coat', clothes: [{ item: 'coat' }] })).toMatch(/words or clothes/);
+    expect(no({ name: 'night', rename: 'winter' })).toMatch(/winter/);
+    expect(no({ clothes: [{ item: 'coat' }] })).toMatch(/name/);
+    expect(doc.getObject(kid)!.custom_props).toEqual(before);
+    expect(ctx.doc).toBe(doc);
+    expect(reports.filter((r) => r.startsWith('ERROR'))).toEqual([]);
+  });
+
+  it('comes back whole with undo', () => {
+    const { doc, run, undo, kid } = wardrobe();
+    const was = seen(doc, kid, null);
+    const u = undo();
+    run('character.outfit', { character: 'Mila', words: 'a yellow raincoat' });
+    u.undo();
+    expect(Object.keys(readCharacterSpec(doc.getObject(kid)!.custom_props)!.outfits!)).toEqual([
+      'night',
+      'winter',
+    ]);
+    expect(seen(doc, kid, null)).toEqual(was);
+  });
+});
+
+describe('words for what somebody wears', () => {
+  const person = { kind: 'child', clothes: KID.clothes } as never;
+  const items = (words: string) =>
+    outfitInWords(words, person, 'Mila')
+      ?.clothes.map((c) => c.item)
+      .sort() ?? null;
+  it.each([
+    ['striped pyjamas', ['longsleeve', 'trousers']],
+    ['her nightgown', ['dress']],
+    ['a red coat', ['coat', 'shorts', 'sneakers', 'tshirt']],
+    ['winter clothes', ['beanie', 'boots', 'coat', 'gloves', 'scarf', 'sweater', 'trousers']],
+    ['without her shoes', ['shorts', 'tshirt']],
+    ['barefoot', ['shorts', 'tshirt']],
+    ['the storm', null],
+  ])('%s', (words, clothes) => expect(items(words)).toEqual(clothes));
+
+  it('keeps the colour and the cloth that are said', () => {
+    const [top] = outfitInWords('blue striped pyjamas', person, 'Mila')!.clothes;
+    expect(top.pattern).toBe('stripes');
+    expect(parseInt(top.color!.slice(5, 7), 16)).toBeGreaterThan(parseInt(top.color!.slice(1, 3), 16));
+  });
+
+  it("takes 'usual' and the names of outfits as they are, and tells what the wardrobe lacks", () => {
+    const spec = { ...(person as object), outfits: { 'In Bed': NIGHT } } as never;
+    expect(meantToWear(spec, 'Mila', 'her usual clothes').name).toBe('usual');
+    expect(meantToWear(spec, 'Mila', 'in bed')).toEqual({ name: 'In Bed', make: null, lacks: [] });
+    expect(meantToWear(spec, 'Mila', 'a party dress and a crown').lacks).toEqual(['crown']);
+    // over the usual clothes, whatever is on
+    const over = meantToWear(spec, 'Mila', 'usual, red coat', 'In Bed').make!;
+    expect(over.clothes.map((c) => c.item).sort()).toEqual(['coat', 'shorts', 'sneakers', 'tshirt']);
+  });
+
+  it('leaves what is worn for one scene out of what a person looks like', () => {
+    expect(withoutCostume('8, in her nightgown')).toBe('8');
+    expect(withoutCostume('a knight in armour')).toBe('a knight in armour');
+    expect(withoutCostume('40, in a yellow raincoat')).toBe('40, in a yellow raincoat');
+  });
+});

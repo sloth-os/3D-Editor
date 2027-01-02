@@ -8,7 +8,8 @@ import { computeVertexNormals } from '../../mesh/normals';
 import { decodeFloat32 } from '../../mesh/shape-keys';
 import { collapseDecimate } from '../../modifiers/decimate';
 import { createCharacter } from '../../character/character';
-import type { CharacterSpec } from '../../character/spec';
+import { specInOutfit, type CharacterSpec } from '../../character/spec';
+import { USUAL_OUTFIT } from '../../character/worn';
 import { applyClip } from '../../clips/act/apply';
 import { applyAnimalClip } from '../../clips/act/animals';
 import { animalClip, libraryClip } from '../../clips/library';
@@ -440,7 +441,9 @@ const made = new Map<string, MadeBody>();
 const KEPT = 24;
 
 /** Makes the body of `spec` with its loops. */
-export function crowdBody(spec: CharacterSpec, loops: readonly LoopWish[], detail: number): MadeBody {
+export function crowdBody(person: CharacterSpec, loops: readonly LoopWish[], detail: number): MadeBody {
+  // (in the clothes it always wears)
+  const spec = specInOutfit(person, USUAL_OUTFIT);
   const key = stableStringify([spec, loops, detail]);
   const known = made.get(key);
   if (known) return known;

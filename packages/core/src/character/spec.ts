@@ -9,6 +9,7 @@ import {
 import { FILM_CHARACTER_PROP } from '../desk/props';
 import { COATS, SPECIES, SPECIES_FORMS, formOf, type CoatPattern, type Species } from './species';
 import { OperatorError } from '../operators/context';
+import { USUAL_OUTFIT } from './worn';
 
 /*
  * What a film character is made from (docs/film-characters.md): a kind of the desk's people, which
@@ -195,6 +196,49 @@ export const characterEyesSchema = z.object({
 });
 export type CharacterEyes = z.infer<typeof characterEyesSchema>;
 
+export const characterHairSchema = z.object({
+  style: z
+    .enum(HAIR_STYLES)
+    .optional()
+    .describe(`Hair: ${HAIR_STYLES.join(', ')}`),
+  color: colour('Hair and brows').optional(),
+  length: dial(
+    'Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)',
+  ),
+  volume: dial('−1 lying close … 1 full'),
+  beard: z
+    .enum(BEARDS)
+    .optional()
+    .describe(`Beard: ${BEARDS.join(', ')}`),
+  beard_color: colour('Beard (default: the hair)').optional(),
+  tie: colour('Bands that hold a ponytail, a bun or braids').optional(),
+});
+
+/** Most outfits of a character beside its usual clothes. */
+export const MOST_OUTFITS = 12;
+
+/** Another outfit of the same person: the clothes, and the hair where it is done otherwise for them. */
+export const characterOutfitSchema = z.object({
+  clothes: z
+    .array(characterClothesSchema)
+    .max(12)
+    .describe(
+      'What is worn with this outfit, one item for each part of the body; the usual clothes come off',
+    ),
+  hair: characterHairSchema
+    .omit({ beard: true, beard_color: true })
+    .optional()
+    .describe('The hair for it where it is done otherwise: {style: "braids"} for the night'),
+});
+export type CharacterOutfit = z.infer<typeof characterOutfitSchema>;
+/** The name of an outfit, as scenes call it. */
+export const outfitNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .regex(/^[^|]+$/, "a name without '|'");
+
 /** The fields a character is described with, every one optional (docs/film-characters.md). */
 export const characterSpecSchema = z.object({
   species: z
@@ -235,26 +279,7 @@ export const characterSpecSchema = z.object({
     .describe('Height in metres to the top of the head without hair (default: the kind’s, adult 1.7)'),
   build: characterBuildSchema.optional().describe('Proportions of the body'),
   skin: colour('Skin colour, or the main colour of a creature').optional(),
-  hair: z
-    .object({
-      style: z
-        .enum(HAIR_STYLES)
-        .optional()
-        .describe(`Hair: ${HAIR_STYLES.join(', ')}`),
-      color: colour('Hair and brows').optional(),
-      length: dial(
-        'Length within the style: −1 shorter … 1 longer (bob, long, ponytail, braids, curls, afro, …)',
-      ),
-      volume: dial('−1 lying close … 1 full'),
-      beard: z
-        .enum(BEARDS)
-        .optional()
-        .describe(`Beard: ${BEARDS.join(', ')}`),
-      beard_color: colour('Beard (default: the hair)').optional(),
-      tie: colour('Bands that hold a ponytail, a bun or braids').optional(),
-    })
-    .optional()
-    .describe('Hair'),
+  hair: characterHairSchema.optional().describe('Hair'),
   face: characterFaceSchema.optional().describe('Shape and features of the face'),
   eyes: characterEyesSchema.optional().describe('Eyes'),
   clothes: z
@@ -264,6 +289,10 @@ export const characterSpecSchema = z.object({
     .describe(
       'What the character wears, one item for each part of the body (an empty list: nothing, barefoot)',
     ),
+  outfits: z
+    .record(outfitNameSchema, characterOutfitSchema)
+    .optional()
+    .describe('Its other outfits by their names (character.outfit); scenes say where which is worn'),
   habit: habitSchema.optional(),
   detail: z
     .number()
@@ -602,18 +631,61 @@ export function mergeCharacterSpec(base: CharacterSpec, changes: CharacterSpec):
   return merged;
 }
 
+/** How a character is in one of its outfits: the same person in other clothes, and with other hair if it has any. */
+export function specInOutfit(spec: CharacterSpec, name: string): CharacterSpec {
+  const { outfits, ...person } = spec;
+  const o = outfits?.[name];
+  if (!o) return person;
+  return mergeCharacterSpec({ ...person, clothes: o.clothes }, { hair: o.hair });
+}
+
+/** A name of an outfit as bones bear it: letters and digits, the same for 'Night clothes' and 'night clothes'. */
+export function outfitKey(name: string): string {
+  const plain = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  // (names in other scripts have none of these letters: their code points stand for them)
+  return plain || [...name].map((c) => c.codePointAt(0)!.toString(36)).join('');
+}
+
 /** Problems of a spec the schema cannot see, as an INVALID_PARAMS error. */
 export function checkCharacterSpec(spec: CharacterSpec): void {
-  const worn = new Map<string, ClothesItem>();
-  for (const { item } of spec.clothes ?? []) {
-    const slot = CLOTHES_SLOT[item];
-    const other = worn.get(slot);
+  const outfits = Object.entries(spec.outfits ?? {});
+  for (const [name, clothes] of [
+    [null, spec.clothes ?? []] as const,
+    ...outfits.map(([n, o]) => [n, o.clothes] as const),
+  ]) {
+    const worn = new Map<string, ClothesItem>();
+    for (const { item } of clothes) {
+      const slot = CLOTHES_SLOT[item];
+      const other = worn.get(slot);
+      if (other)
+        throw new OperatorError(
+          `${name === null ? 'clothes hold' : `the outfit '${name}' holds`} both '${other}' and '${item}', which ` +
+            'cover the same part of the body: keep one of them',
+          'INVALID_PARAMS',
+        );
+      worn.set(slot, item);
+    }
+  }
+  if (outfits.length > MOST_OUTFITS)
+    throw new OperatorError(
+      `a character has at most ${MOST_OUTFITS} outfits beside its usual clothes`,
+      'INVALID_PARAMS',
+    );
+  const keys = new Map<string, string>([[USUAL_OUTFIT, `the usual clothes ('${USUAL_OUTFIT}')`]]);
+  for (const [name] of outfits) {
+    const key = outfitKey(name);
+    const other = keys.get(key);
     if (other)
       throw new OperatorError(
-        `clothes hold both '${other}' and '${item}', which cover the same part of the body: keep one of them`,
+        `'${name}' is the same name as that of ${other}: give the outfit another one`,
         'INVALID_PARAMS',
       );
-    worn.set(slot, item);
+    keys.set(key, `the outfit '${name}'`);
   }
 }
 

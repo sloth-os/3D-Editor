@@ -5,6 +5,7 @@ import { transformPoint3 } from '../../math/vec3';
 import type { ModifierData, ObjectData } from '../../doc/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { characterParts } from '../../character/parts';
+import { USUAL_OUTFIT, wornWith } from '../../character/worn';
 import type { MeshData } from '../../mesh/types';
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { setSelection, vec3 } from '../../operators/helpers';
@@ -462,7 +463,11 @@ export function registerClothOperators(reg: OperatorRegistry): void {
             );
           const known = characterParts(doc, actor.id);
           const skinned = known.size
-            ? [...known].filter(([k]) => !/^(Hair|Eyes|Head|Sneakers|Shoes|Boots)/i.test(k)).map(([, v]) => v)
+            ? [...known]
+                .filter(([k]) => !/^(Hair|Eyes|Head|Sneakers|Shoes|Boots)/i.test(k))
+                .map(([, v]) => v)
+                // (what it has on as a rule, not what it owns besides)
+                .filter((v) => wornWith(doc.getObject(v)?.custom_props)?.includes(USUAL_OUTFIT) ?? true)
             : doc
                 .listObjects()
                 .filter((o) => o.modifiers.some((m) => m.type === 'ARMATURE' && m.params.object === actor.id))
