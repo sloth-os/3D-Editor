@@ -6,7 +6,8 @@ import { lookWords } from '../look/words';
 import { completeLook, isNeutralLook } from '../look/settings';
 import { approvalTold } from './approve';
 import { filmBreakdown, tellsLine } from './breakdown';
-import { marksStand } from './camera-mark';
+import { marksSeen, marksStand } from './camera-mark';
+import { wholeMark } from './camera-marks';
 import { filmChecks } from './checks';
 import { filmNotes, noteDrawn, noteState, noteWords } from './notes';
 import { roleActor } from './stage-shots';
@@ -24,11 +25,11 @@ const round = (v: number): number => Math.round(v * 100) / 100;
 function marksTold(s: FilmShot, fps: number) {
   const { marks } = s.film.camera_marks!;
   const seconds = (f: number): number => round(f / fps / s.speed);
-  return marks.map(({ from, to, saw: _, ...words }) => ({
-    leaves_s: seconds(from),
-    there_s: seconds(to),
-    ...words,
-  }));
+  return marksSeen(s).map(({ mark, index, from, to, own }) => {
+    // (those before the shot are not told: the first one says all it has from them)
+    const { from: _from, to: _to, saw: _, ...words } = mark === 1 && index ? wholeMark(marks, index) : own;
+    return { leaves_s: seconds(from), there_s: seconds(to), ...words };
+  });
 }
 
 /** The film as data (scenes, shots with their film time, strips, sounds, what is missing) and as text. */

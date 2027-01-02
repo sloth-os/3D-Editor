@@ -1,5 +1,5 @@
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { CameraMarks } from '../doc/types';
+import type { CameraMarkData, CameraMarks, ShotData, ShotFilmData } from '../doc/types';
 import { ContentHash } from '../util/content-hash';
 
 /*
@@ -46,6 +46,59 @@ export function placedByProgram(doc: SceneDoc, shot: { id: string; camera: strin
 export function marksStand(doc: SceneDoc, shot: { id: string; camera: string | null }): boolean {
   const made = doc.getShotFilm(shot.id).camera_marks?.made;
   return !!made && cameraMark(doc, shot.camera) === made;
+}
+
+/**
+ * Which marks of a camera a shot shows that lasts so many scene frames after its first one: from the one the camera is
+ * at, or comes from, as the shot begins, up to the last one it sets off for. A trim or a cut can leave others outside;
+ * they stay on record for a trim that brings them back.
+ */
+export function marksInSight(marks: readonly CameraMarkData[], length: number): [first: number, end: number] {
+  let first = 0;
+  while (first + 1 < marks.length && marks[first + 1].to <= 0) first++;
+  let end = marks.length;
+  while (end > first + 1 && marks[end - 1].from > length) end--;
+  return [first, end];
+}
+
+/** A mark a shot shows. */
+export interface SeenMark {
+  /** Its number, from 1: the picture the shot begins with. */
+  mark: number;
+  /** Its place among all marks on record. */
+  index: number;
+  /** When the camera sets off for it and when it is there, scene frames from the shot's first one. */
+  from: number;
+  to: number;
+  /** From when until when the camera is at it in the shot; null: the shot begins or ends on the way. */
+  rests: [number, number] | null;
+  /** What it says itself, but for words that are not in the shot, and the way to the one it begins with. */
+  own: CameraMarkData;
+}
+
+/** The marks a shot shows, by their numbers. */
+export function marksSeen(x: {
+  shot: Pick<ShotData, 'frame_start' | 'frame_end'>;
+  film: Pick<ShotFilmData, 'camera_marks'>;
+}): SeenMark[] {
+  const marks = x.film.camera_marks?.marks ?? [];
+  const length = x.shot.frame_end - x.shot.frame_start;
+  const [first, end] = marksInSight(marks, length);
+  return marks.slice(first, end).map((all, k) => {
+    const { on, lands, path, ...own } = all;
+    const cue = lands ? all.to : all.from;
+    if (k && on !== undefined && cue >= 0 && cue <= length) Object.assign(own, { on });
+    if (k && lands) Object.assign(own, { lands });
+    if (k && path) Object.assign(own, { path });
+    const next = marks.at(first + k + 1);
+    // however long the camera has been at the first one: there the shot begins
+    const waits = !k && !(next && next.from < 0);
+    const [from, to] = waits ? [0, 0] : [Math.round(own.from), Math.round(own.to)];
+    const until = next ? Math.min(length, Math.round(next.from)) : length;
+    const rests: SeenMark['rests'] =
+      to > length || until < 0 ? null : [Math.max(0, to), Math.max(0, to, until)];
+    return { mark: k + 1, index: first + k, from, to, rests, own };
+  });
 }
 
 /** The marks of a camera in time that changed: `move` says where a scene frame of the shot, counted from its first, is. */

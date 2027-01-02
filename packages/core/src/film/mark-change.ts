@@ -8,6 +8,7 @@ import { invert4, multiply4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import { OperatorError } from '../operators/context';
+import { marksInSight, marksSeen } from './camera-mark';
 import { aimAside, aimOf, seenIn } from './camera-place';
 import {
   asBuilt,
@@ -366,6 +367,48 @@ class ShotMarks {
     return out;
   }
 
+  /**
+   * The marks the shot shows, the first of which says all of the picture it begins with. `among`: these, changed or
+   * not, and those a trim has left outside, which a trim may bring back.
+   */
+  inSight(all: readonly CameraMarkData[]): {
+    marks: CameraMarkData[];
+    among: (now: readonly CameraMarkData[]) => CameraMarkData[];
+  } {
+    const { frame_start, frame_end } = this.film.shot;
+    const [first, end] = marksInSight(all, frame_end - frame_start);
+    const list = all.slice(first, end);
+    if (first) list[0] = asFirst(list[0], all[first + 1]?.from < 0 ? list[0].to : 0);
+    const marks = first
+      ? this.settled(
+          all,
+          list,
+          list.map((_m, k) => first + k),
+          true,
+        )
+      : list;
+    const among = (now: readonly CameraMarkData[]): CameraMarkData[] => {
+      const before = all.slice(0, first);
+      const [one, ...rest] = now;
+      // what is said outside the shot goes on to none of these
+      const own = first
+        ? this.settled(
+            now,
+            [...before, { ...one, from: Math.min(all[first].from, one.to) }, ...rest],
+            [...before.map(() => null), ...now.keys()],
+            true,
+          )
+        : [...now];
+      const after = all.slice(end).map((m): CameraMarkData => {
+        const from = Math.max(m.from, now[now.length - 1].to);
+        return { ...m, from, to: Math.max(m.to, from + 1) };
+      });
+      const was = [...own.map(() => null), ...after.map((_m, k) => end + k)];
+      return after.length ? this.settled(all, [...own, ...after], was, false) : own;
+    };
+    return { marks, among };
+  }
+
   /** Frames an operator takes for the way to a mark of a list. */
   needs(list: readonly CameraMarkData[], i: number): number {
     return this.measure(list.slice(0, i + 1))[i].needs;
@@ -423,9 +466,12 @@ export function changeMark(doc: SceneDoc, s: ShotData, c: MarkChange): ChangedMa
         (has || !now
           ? null
           : (rideFrom(doc, moving, s, now.position, s.subjects[0] ?? null, s.framing)?.on ?? null)));
-  const made = besideIt(doc, moving, s, on, (scene) =>
-    changed(doc, film, c, has?.marks ?? null, new ShotMarks(doc, scene, film, on), moving),
-  );
+  const made = besideIt(doc, moving, s, on, (scene) => {
+    const desk = new ShotMarks(doc, scene, film, on);
+    const sight = has && desk.inSight(has.marks.map(({ saw: _, ...m }) => m));
+    const now = changed(doc, film, c, sight?.marks ?? null, desk, moving);
+    return { ...now, marks: sight?.among(now.marks) ?? now.marks };
+  });
   const handheld = has ? (has.handheld ?? null) : s.move === 'handheld' ? 1 : null;
   const aboard = on && made.marks.some(hasPoint) ? on : has?.aboard;
   return { ...layMarksAt(doc, film, made.marks, { handheld, aboard, f_stop: null }), ...made.about };
@@ -444,9 +490,7 @@ function changed(
   const { words, view } = c;
   const perSecond = doc.getScene().fps * film.speed;
   const seconds = (frames: number): number => fine(frames / perSecond, 2);
-  const { marks: old, began } = has
-    ? { marks: has.map(({ saw: _, ...m }): CameraMarkData => m), began: null }
-    : desk.begins();
+  const { marks: old, began } = has ? { marks: has, began: null } : desk.begins();
   const answer = (marks: CameraMarkData[], mark: number | null) => ({ marks, about: { mark, began } });
 
   // when
@@ -618,14 +662,14 @@ export interface MarkRow {
   all: CameraMarkData;
 }
 
-/** The marks a shot's camera goes through. */
+/** The marks a shot's camera goes through in it. */
 export function cameraMarkRows(doc: SceneDoc, film: FilmShot): MarkRow[] {
   const marks = film.film.camera_marks?.marks ?? [];
   const perSecond = doc.getScene().fps * film.speed;
   let lens: number | undefined = film.shot.lens_mm ?? undefined;
   let focus: CameraMarkData['focus'];
   let was: CameraMarkData['look'];
-  return marks.map((own, i) => {
+  const whole = marks.map((own, i): CameraMarkData => {
     const all = wholeMark(marks, i);
     lens = own.lens_mm ?? lens;
     // once one has a focus it goes to whom a later one looks at
@@ -634,17 +678,16 @@ export function cameraMarkRows(doc: SceneDoc, film: FilmShot): MarkRow[] {
     else if (focus !== undefined && (own.look !== undefined || sees !== was)) focus = sees ?? focus;
     was = sees;
     return {
-      mark: i + 1,
-      leaves_s: fine(own.from / perSecond, 2),
-      there_s: fine(own.to / perSecond, 2),
-      own,
-      all: {
-        ...all,
-        from: own.from,
-        to: own.to,
-        ...(lens === undefined ? {} : { lens_mm: lens }),
-        ...(focus === undefined ? {} : { focus }),
-      },
+      ...all,
+      ...(lens === undefined ? {} : { lens_mm: lens }),
+      ...(focus === undefined ? {} : { focus }),
     };
   });
+  return marksSeen(film).map(({ mark, index, from, to, own }) => ({
+    mark,
+    leaves_s: fine(from / perSecond, 2),
+    there_s: fine(to / perSecond, 2),
+    own,
+    all: { ...whole[index], from, to },
+  }));
 }

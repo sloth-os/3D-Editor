@@ -216,6 +216,35 @@ describe('a mark on the edit timeline', () => {
     expect(marks()[1]).toMatchObject({ from: 40, to: 72, on: 'You knew', lands: true });
   });
 
+  it('is one of those a half of the shot shows after a cut, by its number there', async () => {
+    three();
+    t.ok('film.shot_split', { frame: 130, name: 'Rest' });
+    s.undo.clear();
+    const [half, rest] = [0, 1].map((i) => () => markPlaces(filmTimeline(t.doc).shots[i]));
+    const first = [
+      { mark: 1, leaves: 0, there: 0 },
+      { mark: 2, leaves: 72, there: 120 },
+    ];
+    expect(half()).toEqual(first);
+    expect(rest()).toEqual([
+      { mark: 1, leaves: 130, there: 130 },
+      { mark: 2, leaves: 156, there: 204 },
+    ]);
+    const el = timeline();
+    await click(el, [204, Y.marks]);
+    const { id } = filmTimeline(t.doc).shots[1].shot;
+    expect(chosen()).toMatchObject({ shots: new Set([id]), mark: 2 });
+    await drag(el, [204, Y.marks], [220, Y.marks]);
+    expect(rest()[1]).toEqual({ mark: 2, leaves: 172, there: 220 });
+    expect(half()).toEqual(first);
+    await key(el, 'x');
+    expect(rest()).toEqual([{ mark: 1, leaves: 130, there: 130 }]);
+    // (the one it begins at is not to be taken out with a key: there is nothing chosen then)
+    await key(el, 'x');
+    expect(rest()).toHaveLength(1);
+    expect(half()).toEqual(first);
+  });
+
   it('stays where it was when the drag is given up', async () => {
     three();
     const el = timeline();
@@ -327,6 +356,21 @@ describe('the camera in the panel Clip', () => {
     await act(() => transportOf(s).seek(80));
     expect(row(2).getAttribute('aria-current')).toBe('true');
     expect(row(3).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('has rows for those alone that the half of a cut shot shows', async () => {
+    three();
+    t.ok('film.shot_split', { frame: 130, name: 'Rest' });
+    const r = render(<ClipInspector s={s} />);
+    const { id } = filmTimeline(t.doc).shots[1].shot;
+    await act(() => {
+      editStateOf(s).chosen.value = { ...chooseShots([id]), mark: null };
+    });
+    const rows = [...r.getByTestId('camera-marks').children].map((x) => x.textContent);
+    expect(rows).toEqual([
+      '1beginsAnna, close up, from the front, their left, 40 mm',
+      '21.1 → 3.1 s “never said”looks at Ben',
+    ]);
   });
 
   it('changes one of them: its time, its words, what it shows', async () => {

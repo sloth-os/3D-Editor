@@ -1,5 +1,6 @@
 import {
   getShots,
+  marksSeen,
   TITLE_PRESETS,
   TRANSITION_TYPES,
   type FilmStrip,
@@ -85,7 +86,7 @@ export function remove(s: ProjectSession): void {
   } else if (c.mark !== null) {
     // never the shot, also when somebody else took the mark out meanwhile
     const shot = film.shots.find((x) => c.shots.has(x.shot.id));
-    if (shot?.film.camera_marks?.marks[c.mark - 1]) takeMarkOut(s, shot, c.mark);
+    if (shot && marksSeen(shot)[c.mark - 1]) takeMarkOut(s, shot, c.mark);
     else chosen.value = chooseShots(c.shots);
   } else if (c.shots.size) {
     const shots = film.shots.filter((x) => c.shots.has(x.shot.id)).map((x) => x.shot.id);

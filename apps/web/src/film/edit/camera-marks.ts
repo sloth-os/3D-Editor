@@ -1,11 +1,13 @@
 import {
   filmShotAt,
+  marksSeen,
   saidOf,
   thingIn,
   type CameraMarkData,
   type FilmShot,
   type MarkRow,
   type SceneDoc,
+  type SeenMark,
   type Vec3,
 } from '@3d-editor/core';
 import { toast } from '../../app/store';
@@ -131,8 +133,8 @@ function change(s: ProjectSession, shot: FilmShot, params: Record<string, unknow
   return true;
 }
 
-const markNow = (s: ProjectSession, shot: FilmShot, mark: number): CameraMarkData | undefined =>
-  s.doc.getShotFilm(shot.shot.id).camera_marks?.marks[mark - 1];
+const markNow = (s: ProjectSession, shot: FilmShot, mark: number): SeenMark | undefined =>
+  marksSeen({ shot: shot.shot, film: s.doc.getShotFilm(shot.shot.id) })[mark - 1];
 
 /** The frame of the film at which the camera is at a mark. */
 export function frameAtMark(s: ProjectSession, shot: FilmShot, mark: number): number {
@@ -174,7 +176,7 @@ export function leaveAt(s: ProjectSession, shot: FilmShot, mark: number, from: n
   const k = perSecond(s, shot);
   return setMark(s, shot, mark, {
     travel: Math.max(SHORTEST_WAY, (m.to - from) / k),
-    ...(m.lands ? {} : { time: from / k }),
+    ...(m.own.lands ? {} : { time: from / k }),
   });
 }
 
@@ -185,7 +187,7 @@ export function arriveAt(s: ProjectSession, shot: FilmShot, mark: number, to: nu
   const k = perSecond(s, shot);
   return setMark(s, shot, mark, {
     travel: Math.max(SHORTEST_WAY, (to - m.from) / k),
-    ...(m.lands ? { time: to / k } : {}),
+    ...(m.own.lands ? { time: to / k } : {}),
   });
 }
 

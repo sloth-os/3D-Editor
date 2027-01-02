@@ -1,6 +1,7 @@
 import {
   anchorAt,
   layCut,
+  marksSeen,
   stripsAfterTrim,
   trimShot,
   trimStripEnd,
@@ -161,9 +162,9 @@ export interface MovedMark {
 
 /** Where the marks of a shot's camera are in the film. */
 export const markPlaces = (shot: FilmShot, moved?: MovedMark): MarkPlace[] =>
-  (shot.film.camera_marks?.marks ?? []).map((m, i) => {
-    const { from, to } = moved?.shot === shot.shot.id && moved.mark === i + 1 ? moved : m;
-    return { mark: i + 1, leaves: shot.start + from / shot.speed, there: shot.start + to / shot.speed };
+  marksSeen(shot).map((m) => {
+    const { from, to } = moved?.shot === shot.shot.id && moved.mark === m.mark ? moved : m;
+    return { mark: m.mark, leaves: shot.start + from / shot.speed, there: shot.start + to / shot.speed };
   });
 
 /** The last frame of a shot's scene, counted from its first one. */
@@ -171,7 +172,7 @@ export const lastFrame = (shot: FilmShot): number => shot.shot.frame_end - shot.
 
 /** Scene frames in which the moment of a mark can lie, between those beside it (film.camera_mark). */
 export function markRoom(shot: FilmShot, mark: number): [number, number] {
-  const marks = shot.film.camera_marks?.marks ?? [];
+  const marks = marksSeen(shot);
   const next = marks[mark];
   return [(marks[mark - 2]?.from ?? -1) + 1, Math.min(lastFrame(shot), next ? next.to - 3 : Infinity)];
 }

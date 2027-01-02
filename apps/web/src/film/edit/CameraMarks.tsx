@@ -4,6 +4,7 @@ import { useComputed } from '@preact/signals';
 import {
   cameraMarkRows,
   DESK_FRAMINGS,
+  marksSeen,
   marksStand,
   MARK_CLEAR,
   saidOf,
@@ -72,7 +73,7 @@ export function CameraMarks({ s, shot }: { s: ProjectSession; shot: FilmShot }) 
     const x = cutOf(s).value.film.shots.find((k) => k.shot.id === id);
     const at = x ? framesIn(s, x) : null;
     if (!x || at === null) return 0;
-    return (x.film.camera_marks?.marks ?? []).filter((m, i) => !i || m.from <= at).length;
+    return marksSeen(x).filter((m, i) => !i || m.from <= at).length;
   });
   /** Its moment for a picture, past what the shots before and after it share with this one. */
   const picture = (r: MarkRow) => {

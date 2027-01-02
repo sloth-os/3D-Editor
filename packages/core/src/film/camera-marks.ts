@@ -8,15 +8,16 @@ import type { CameraMarkData, CameraMarks, DeskFraming, MarkPath, MarkStays, Sho
 import { whileStill } from '../eval/still';
 import { invert4 } from '../math/mat4';
 import type { Vec3 } from '../math/types';
-import { transformPoint3 } from '../math/vec3';
+import { lerp3, transformPoint3 } from '../math/vec3';
 import { cameraRide, Carriers, rideOn, type CameraRide } from './aboard';
-import { cameraMark, marksStand } from './camera-mark';
+import { cameraMark, marksInSight, marksSeen, marksStand, type SeenMark } from './camera-mark';
 import {
   aimAside,
   aimOf,
   cameraFaults,
   framingFrom,
   framingShown,
+  insideOf,
   ownCamera,
   placeRound,
   seenIn,
@@ -66,14 +67,16 @@ const REST_S = 0.5;
 const LONG_S = 3;
 /** The camera goes round somebody from so many degrees on. */
 const ROUND_DEG = 25;
-/** It comes no nearer to anybody on its way (m). */
-const BODY_M = 0.35;
 /** Faster than this nobody follows: degrees and metres a second. */
 const FAST_DEG = 110;
 const FAST_MPS = 3.5;
 /** Who is this far from where a mark saw them stands elsewhere (m); words that moved by so much come at another time (s). */
 const ELSEWHERE_M = 0.25;
 const LATER_S = 0.25;
+/** Nothing nearer to the lens than this (m) is brought into focus. */
+const NO_FOCUS_M = 0.05;
+/** The camera's way is looked at in steps of this (m), so that it goes through no door without its being told. */
+const THIN_M = 0.04;
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 const deg = (r: number): number => (r * 180) / Math.PI;
@@ -322,16 +325,20 @@ export function layMarksAgain(
   const film = filmTimeline(doc).shots.find((x) => x.shot.id === s.id);
   if (!film) return refuse(`Shot ${s.name} is switched off: it has no time in the film`, 'FAILED');
   const strips = filmStrips(doc);
+  const length = s.frame_end - s.frame_start;
   let before = -Infinity;
   const wishes = has.marks.map((m): CameraMarkData => {
-    const now = m.on === undefined || !words ? null : cueInShot(doc, film, m.on, strips);
-    const by = now === null ? 0 : now - (m.lands ? m.to : m.from);
+    const was = m.lands ? m.to : m.from;
+    // (the words of a mark outside the shot are not said in it)
+    const said = m.on !== undefined && words && was >= 0 && was <= length;
+    const now = said ? cueInShot(doc, film, m.on!, strips) : null;
+    const by = now === null ? 0 : now - was;
     const from = Math.max(before, m.from + by);
     // (as short as it was, at the shortest)
     const to = Math.max(from + Math.min(2, m.to - m.from), m.to + by);
     before = to;
-    const { saw: _, ...said } = m;
-    return { ...said, from, to };
+    const { saw: _, ...kept } = m;
+    return { ...kept, from, to };
   });
   return layMarksAt(doc, film, wishes, { handheld: has.handheld ?? null, aboard: has.aboard, f_stop });
 }
@@ -397,30 +404,33 @@ export function marksOutdated(
   if (!has || !marksStand(doc, s)) return null;
   const { fps } = doc.getScene();
   const length = s.frame_end - s.frame_start;
-  for (const [i, m] of has.marks.entries()) {
-    if (m.to < 0 || m.from > length) continue;
-    const frame = s.frame_start + Math.min(length, m.to);
-    if (m.on !== undefined) {
+  const [first, end] = marksInSight(has.marks, length);
+  for (const [k, m] of has.marks.slice(first, end).entries()) {
+    const n = k + 1;
+    // (the camera can have been there before the shot began)
+    const there = s.frame_start + Math.min(length, m.to);
+    const frame = Math.max(s.frame_start, there);
+    const was = m.lands ? m.to : m.from;
+    if (m.on !== undefined && was >= 0 && was <= length) {
       const now = cueInShot(doc, film, m.on, strips);
-      const was = m.lands ? m.to : m.from;
-      if (now === null && was >= 0 && was <= length)
-        return { text: `nobody says or does '${m.on}' any more (mark ${i + 1})`, frame, gone: true };
-      if (now !== null && Math.abs(now - was) > LATER_S * fps)
+      if (now === null)
+        return { text: `nobody says or does '${m.on}' any more (mark ${n})`, frame, gone: true };
+      if (Math.abs(now - was) > LATER_S * fps)
         return {
-          text: `'${m.on}' comes ${now > was ? 'later' : 'earlier'} now (mark ${i + 1})`,
+          text: `'${m.on}' comes ${now > was ? 'later' : 'earlier'} now (mark ${n})`,
           frame,
         };
     }
     if (!m.saw || !doc.has('objects', m.saw.object)) continue;
-    const at = bodyAt(scene, s, m.saw.object)(frame);
+    const at = bodyAt(scene, s, m.saw.object)(there);
     if (at && far(at, m.saw.at) > ELSEWHERE_M)
       return {
-        text: `${doc.getObject(m.saw.object)!.name} is elsewhere now at mark ${i + 1}`,
+        text: `${doc.getObject(m.saw.object)!.name} is elsewhere now at mark ${n}`,
         frame,
       };
   }
-  const end = has.marks[has.marks.length - 1];
-  const moves = end.then !== 'STAY' && !!end.saw;
+  const last = has.marks[has.marks.length - 1];
+  const moves = last.then !== 'STAY' && !!last.saw;
   if (moves && length > has.length + LATER_S * fps)
     return { text: 'it goes on for longer now than they follow', frame: s.frame_start + has.length };
   return null;
@@ -520,9 +530,20 @@ function lay(
 }
 
 /** One camera's marks over the frames of its shot. */
+/** The camera at a frame. */
+interface Aimed {
+  position: Vec3;
+  yaw: number;
+  pitch: number;
+  lens: number;
+}
+
 class Layer {
   private readonly start: number;
   private readonly end: number;
+  /** The frames its way is laid over: those of the shot, and where marks lie that a trim has left outside. */
+  private from: number;
+  private until: number;
   private readonly fps: number;
   private readonly speed: number;
   private readonly aspect: number;
@@ -546,8 +567,8 @@ class Layer {
     private readonly words: ShotWords,
     private readonly boat: string | null,
   ) {
-    this.start = s.frame_start;
-    this.end = s.frame_end;
+    this.start = this.from = s.frame_start;
+    this.end = this.until = s.frame_end;
     this.fps = doc.getScene().fps || 24;
     this.speed = film.speed;
     this.aspect = scene.aspect;
@@ -563,7 +584,7 @@ class Layer {
   private track(id: string, read: (f: number) => Vec3 | null, part = ''): Followed | null {
     let f = this.bodies.get(id + part);
     if (f === undefined) {
-      f = followed(read, this.start, this.end, { stirs: STIRS_M, sigma: EVEN_S * this.fps });
+      f = followed(read, this.from, this.until, { stirs: STIRS_M, sigma: EVEN_S * this.fps });
       this.bodies.set(id + part, f);
     }
     return f;
@@ -587,7 +608,10 @@ class Layer {
     let f = this.eyes.get(id);
     if (f === undefined) {
       const place = this.words.place(id);
-      f = followed((x) => place(x, this.scene), this.start, this.end, { stirs: 0, sigma: EYES_S * this.fps });
+      f = followed((x) => place(x, this.scene), this.from, this.until, {
+        stirs: 0,
+        sigma: EYES_S * this.fps,
+      });
       this.eyes.set(id, f);
     }
     return f;
@@ -596,6 +620,11 @@ class Layer {
   // ---------------------------------------------------------------- one picture
 
   /** The frame something of a mark is measured at. */
+  private within(frame: number): number {
+    return Math.round(Math.min(this.until, Math.max(this.from, frame)));
+  }
+
+  /** The frame of the shot a mark is seen at. */
   private inShot(frame: number): number {
     return Math.round(Math.min(this.end, Math.max(this.start, frame)));
   }
@@ -603,7 +632,7 @@ class Layer {
   /** A mark as it is at a frame, with what it does not say from the one before. */
   station(m: CameraMarkData, before: Station | null, at: number, was?: CameraMarkData): Station {
     const { scene, words, aspect } = this;
-    const frame = this.inShot(at);
+    const frame = this.within(at);
     const given = (v: Readonly<Vec3>): Vec3 =>
       this.boat
         ? transformPoint3(movedTo(this.doc, this.boat, scene.world(this.boat, frame)), [...v])
@@ -761,6 +790,16 @@ class Layer {
     const length = end - start;
     const n = wishes.length;
     this.focused = wishes.some((w) => w.words.focus !== undefined);
+    const fixed = wishes.filter((w) => w.fixed).map((w) => Math.round(w.words.to));
+    const [from_, until] = [
+      start + Math.min(0, ...fixed),
+      end + Math.max(0, ...fixed.map((f) => f - length)),
+    ];
+    if (from_ !== this.from || until !== this.until) {
+      [this.from, this.until] = [from_, until];
+      this.bodies.clear();
+      this.eyes.clear();
+    }
     const from = wishes.map((w) => w.words.from);
     const to = wishes.map((w) => w.words.to);
     const measured = (): Station[] => {
@@ -799,14 +838,23 @@ class Layer {
           const lands = !!w.words.lands;
           const travel = w.travel ?? this.needs(at[i - 1], here(lands ? w.cue : w.cue + guess), w.words);
           const before = { from: from[i - 1], to: to[i - 1], lands: wishes[i - 1].words.lands };
-          const way = wayAt(w.cue, lands, travel, before, until);
+          // those after it that have no time share with it what there is
+          const more = (next < 0 ? n : next) - i - 1;
+          const all = more && next < 0 ? length - rest : until;
+          const by = !more
+            ? until
+            : w.travel === null
+              ? w.cue + (all - w.cue) / (more + 1)
+              : until - 2 * more;
+          const way = wayAt(w.cue, lands, travel, before, by);
           [from[i], to[i]] = [way.from, way.to];
           to[i - 1] = Math.min(to[i - 1], from[i]);
         }
         at.push(here(to[i]));
       }
       for (let i = 0; i < n; i++) {
-        from[i] = Math.round(from[i]);
+        // (however close their times are, each is there at a frame of its own)
+        from[i] = Math.max(i > 1 ? from[i - 1] + 1 : 0, Math.round(from[i]));
         to[i] = Math.max(i ? from[i] + 1 : 0, Math.round(to[i]));
         if (i) to[i - 1] = Math.min(to[i - 1], from[i]);
       }
@@ -891,7 +939,7 @@ class Layer {
     const f = this.marks[i].to;
     const c = on && this.body(on)?.at(f);
     if (!c) return 1;
-    const front = this.scene.subject(on, this.inShot(f))?.facing ?? [0, -1, 0];
+    const front = this.scene.subject(on, this.within(f))?.facing ?? [0, -1, 0];
     const [a, b] = [this.marks[i - 1].at, this.marks[i].at].map((x) => {
       const d = sub(this.placeOf(x, f), c);
       return turned(Math.atan2(d[1], d[0]) - Math.atan2(front[1], front[0]));
@@ -916,19 +964,25 @@ class Layer {
   /** What is in the way to a mark, and at which frame. */
   private inTheWay(i: number): { text: string; frame: number } | null {
     const { from, to } = this.marks[i];
-    const actors = this.scene.actorIds();
-    for (let f = Math.max(this.start, from); f <= Math.min(this.end, to); f += 2) {
-      const { position: p } = this.at(f);
-      const solid = this.scene.viewSpace(f)?.cameraIn(p, this.scene.trims(f));
-      if (solid) return { text: `through '${solid.label}'`, frame: f };
-      for (const id of actors) {
-        const x = this.scene.subject(id, f);
-        if (!x || x.hidden || p[2] < x.feet[2] || p[2] > x.head[2] + 0.2) continue;
-        if (Math.hypot(p[0] - x.chest[0], p[1] - x.chest[1]) < BODY_M)
-          return { text: `through ${x.name}`, frame: f };
-      }
-    }
+    for (const { what, frame } of this.passes(Math.max(this.start, from), Math.min(this.end, to)))
+      return { text: `through ${what}`, frame };
     return null;
+  }
+
+  /** Whom or what the camera is in from one frame to another, also where it goes through between two of them. */
+  private *passes(a: number, b: number): Generator<{ what: string; frame: number }> {
+    let last: Vec3 | null = null;
+    for (let f = a; f <= b; f++) {
+      const p = this.at(f).position;
+      const steps = last ? Math.ceil(far(last, p) / THIN_M) : 1;
+      // (a camera that hardly moves is looked at every other frame)
+      if (steps < 2 && (f - a) % 2) continue;
+      for (let k = 1; k <= Math.max(1, steps); k++) {
+        const what = insideOf(this.scene, last ? lerp3(last, p, k / Math.max(1, steps)) : p, f);
+        if (what) yield { what, frame: f };
+      }
+      last = p;
+    }
   }
 
   /** Both ends of a way round somebody at a frame, round where they are then: angle, distance, height. */
@@ -975,7 +1029,7 @@ class Layer {
   }
 
   /** The camera at a frame. */
-  at(f: number): { position: Vec3; yaw: number; pitch: number; lens: number; focus: number } {
+  at(f: number): Aimed & { focus: number } {
     const { marks } = this;
     let k = 0;
     while (k + 1 < marks.length && f >= marks[k + 1].to) k++;
@@ -1028,7 +1082,8 @@ class Layer {
     const near = (x: Station): number => (x === before?.at || x === marks[k].at ? first : second);
     const yaw = blend((x) => near(x) + turned(way(x)[0] - near(x)));
     const pitch = blend((x) => way(x)[1]);
-    const focus = 1 / blend((x) => 1 / this.sharpAt(x, f, position, yaw, pitch));
+    // (how far off each of them is once it is in the picture: till then they can be beside the lens, or behind it)
+    const focus = 1 / blend((x) => 1 / this.sharpAt(x, f, position, ...way(x)));
     return { position, yaw, pitch, lens, focus };
   }
 
@@ -1045,7 +1100,9 @@ class Layer {
     const at = focus.along ? focus.along.at(f) : focus.at;
     const ahead: Vec3 = [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)];
     const d = sub(at, position);
-    return Math.max(0.05, d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2]);
+    const depth = d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2];
+    // who is not before the lens cannot be sharp: then what it looks at is
+    return depth > NO_FOCUS_M ? depth : Math.max(NO_FOCUS_M, far(this.aimOf(x, f), position));
   }
 
   // ---------------------------------------------------------------- writing
@@ -1055,35 +1112,41 @@ class Layer {
     tie: ReturnType<typeof tieTo> | null,
     on: string | undefined,
   ): { shown: () => LaidMarks } {
-    const { doc, s, start, end, marks } = this;
-    const frames = Array.from({ length: end - start + 1 }, (_, i) => this.at(start + i));
+    const { doc, s, start, end, from, until, marks } = this;
+    const frames = Array.from({ length: until - from + 1 }, (_, i) => this.at(from + i));
     for (let i = 1; i < frames.length; i++)
       frames[i].yaw = frames[i - 1].yaw + turned(frames[i].yaw - frames[i - 1].yaw);
-    const warnings = [...new Set([...marks.keys()].slice(1).flatMap((i) => this.faultsTo(i, frames)))];
+    const first = frames[start - from];
+    const seen = this.seen();
+    const warnings = [
+      ...new Set(
+        seen.flatMap((m) => [...(m.mark > 1 ? this.faultsTo(m, frames) : []), ...this.faultsAt(m, frames)]),
+      ),
+    ];
 
-    const inside = (f: number): boolean => f > start && f < end;
+    const inside = (f: number): boolean => f > from && f < until;
     const knots = marks.flatMap((m, i) => (i ? [m.from, m.to] : [])).filter(inside);
     const width = (i: number): number => (frames[i].lens / 36) * 1920;
     const aims = frames.map((x, i) =>
-      Math.max(0.3, far(x.position, this.aimOf(this.stationAt(start + i), start + i))),
+      Math.max(0.3, far(x.position, this.aimOf(this.stationAt(from + i), from + i))),
     );
-    const at = knots.map((k) => k - start);
+    const at = knots.map((k) => k - from);
     const way: CameraWay = {
       location: wayKeys(
         frames.map((x) => x.position),
-        start,
+        from,
         at,
         (i, d) => (Math.hypot(...d) / aims[i]) * width(i),
       ),
       rotation_euler: wayKeys(
         frames.map((x) => [Math.PI / 2 + x.pitch, 0, x.yaw - Math.PI / 2]),
-        start,
+        from,
         at,
         (i, d) => Math.hypot(...d) * width(i),
       ),
       lens: wayKeys(
         frames.map((x) => [x.lens]),
-        start,
+        from,
         at,
         (i, d) => (Math.abs(d[0]) / frames[i].lens) * 960,
       )[0],
@@ -1093,14 +1156,14 @@ class Layer {
     const shot: ShotData = {
       ...s,
       move: o.handheld === null ? null : 'handheld',
-      lens_mm: Math.round(frames[0].lens * 10) / 10,
-      framing: marks[0].at.framing ?? s.framing,
+      lens_mm: Math.round(first.lens * 10) / 10,
+      framing: marks[seen[0].index].at.framing ?? s.framing,
       angle: null,
       height: null,
       layout: [],
       subjects: this.shown(frames),
     };
-    shot.camera = ownCamera(doc, shot, frames[0].lens);
+    shot.camera = ownCamera(doc, shot, first.lens);
     setShots(
       doc,
       getShots(doc).map((x) => (x.id === s.id ? shot : x)),
@@ -1109,7 +1172,7 @@ class Layer {
     if (this.focused || o.f_stop !== null || data.dof_use)
       way.focus = wayKeys(
         frames.map((x) => [x.focus]),
-        start,
+        from,
         at,
         (i, d) => Math.abs(d[0]) / frames[i].focus / 0.01,
       )[0];
@@ -1118,7 +1181,7 @@ class Layer {
       doc,
       shot.camera,
       way,
-      o.handheld === null ? null : { seed: s.id, fps: this.fps, amount: o.handheld, from: start, to: end },
+      o.handheld === null ? null : { seed: s.id, fps: this.fps, amount: o.handheld, from, to: until },
     );
     if (o.f_stop !== null) doc.updateCamera(data.id, { dof_use: true, dof_aperture_fstop: o.f_stop });
     return {
@@ -1128,7 +1191,7 @@ class Layer {
         const kept: CameraMarks = {
           marks: marks.map((m) => {
             const id = m.at.looks ?? m.at.about;
-            const saw = id ? bodyAt(after, s, id)(this.inShot(m.to)) : null;
+            const saw = id ? bodyAt(after, s, id)(this.within(m.to)) : null;
             return {
               ...defined(m.words),
               ...(id && saw ? { saw: { object: id, at: rounded(saw, 3) } } : {}),
@@ -1158,13 +1221,20 @@ class Layer {
     return this.marks[k].at;
   }
 
+  /** The marks the shot shows. */
+  private seen(): SeenMark[] {
+    const marks = this.marks.map((m) => m.words);
+    return marksSeen({ shot: this.s, film: { camera_marks: { marks, length: 0, made: '' } } });
+  }
+
   /** Whom the shot is of: those its marks are on, then who else is seen at them, the largest first. */
-  private shown(frames: readonly { position: Vec3; yaw: number; pitch: number; lens: number }[]): string[] {
-    const own = this.marks.flatMap(({ at }) => [at.about, at.looks].filter((id) => id !== null));
+  private shown(frames: readonly Aimed[]): string[] {
+    const marks = this.seen().map((m) => this.marks[m.index]);
+    const own = marks.flatMap(({ at }) => [at.about, at.looks].filter((id) => id !== null));
     const seen = new Map<string, number>();
-    for (const m of this.marks) {
+    for (const m of marks) {
       const f = this.inShot(m.to);
-      const x = frames[f - this.start];
+      const x = frames[f - this.from];
       const ahead = [
         Math.cos(x.pitch) * Math.cos(x.yaw),
         Math.cos(x.pitch) * Math.sin(x.yaw),
@@ -1180,61 +1250,98 @@ class Layer {
     return [...new Set([...own, ...others])].slice(0, 16);
   }
 
+  /** What is wrong while the camera is at a mark, where it turns to somebody or goes along with them, in words. */
+  private faultsAt({ mark, index, rests }: SeenMark, frames: readonly Aimed[]): string[] {
+    if (!rests) return [];
+    const [a, b] = rests.map((f) => this.start + f);
+    const goes = !!this.marks[index].at.along || this.boat !== null;
+    // (what it is in from the start is told of the mark)
+    const told = new Set([insideOf(this.scene, this.at(a).position, a)]);
+    const out: string[] = [];
+    for (const { what, frame } of this.passes(a, b)) {
+      if (told.has(what)) continue;
+      told.add(what);
+      out.push(
+        goes
+          ? `at mark ${mark} the camera goes through ${what} (scene frame ${frame})`
+          : `${what} goes through the camera while it is at mark ${mark} (scene frame ${frame})`,
+      );
+    }
+    const { at, words } = this.marks[index];
+    if (typeof words.focus === 'string' && typeof at.focus !== 'number') {
+      const p = this.at(a);
+      const d = sub(at.focus.along ? at.focus.along.at(a) : at.focus.at, p.position);
+      const ahead = d[0] * Math.cos(p.yaw) + d[1] * Math.sin(p.yaw);
+      if (ahead * Math.cos(p.pitch) + d[2] * Math.sin(p.pitch) <= NO_FOCUS_M)
+        out.push(`at mark ${mark} ${words.focus} is not before the lens: what it looks at is sharp instead`);
+    }
+    const { turns, frame } = this.haste(frames, a, b);
+    if (turns > FAST_DEG)
+      out.push(
+        `at mark ${mark} it turns by ${Math.round(turns)}° a second (scene frame ${frame}): nobody sees what is there; let it stand farther off`,
+      );
+    return out;
+  }
+
+  /** How fast the camera turns (degrees a second, and at which frame) and goes (m a second) at most between two frames. */
+  private haste(frames: readonly Aimed[], from: number, to: number) {
+    const rate = this.fps * this.speed;
+    const most = { turns: 0, goes: 0, frame: from };
+    for (let f = Math.max(this.start, from) + 1; f <= Math.min(this.end, to); f++) {
+      const [a, b] = [frames[f - 1 - this.from], frames[f - this.from]];
+      const across = (b.yaw - a.yaw) * Math.cos((a.pitch + b.pitch) / 2);
+      const turns = deg(Math.hypot(across, b.pitch - a.pitch)) * rate;
+      if (turns > most.turns) Object.assign(most, { turns, frame: f });
+      most.goes = Math.max(most.goes, far(a.position, b.position) * rate);
+    }
+    return most;
+  }
+
   /** What is wrong on the way to a mark, in words. */
-  private faultsTo(i: number, frames: readonly { position: Vec3; yaw: number; pitch: number }[]): string[] {
+  private faultsTo({ mark, index: i }: SeenMark, frames: readonly Aimed[]): string[] {
     const { from, to } = this.marks[i];
     const out: string[] = [];
     const way = this.inTheWay(i);
-    if (way) out.push(`on its way to mark ${i + 1} the camera goes ${way.text} (scene frame ${way.frame})`);
-    let [turns, goes] = [0, 0];
-    for (let f = Math.max(this.start + 1, from + 1); f <= Math.min(this.end, to); f++) {
-      const [a, b] = [frames[f - 1 - this.start], frames[f - this.start]];
-      const across = (b.yaw - a.yaw) * Math.cos((a.pitch + b.pitch) / 2);
-      turns = Math.max(turns, Math.hypot(across, b.pitch - a.pitch));
-      goes = Math.max(goes, far(a.position, b.position));
-    }
-    const rate = this.fps * this.speed;
+    if (way) out.push(`on its way to mark ${mark} the camera goes ${way.text} (scene frame ${way.frame})`);
+    const { turns, goes } = this.haste(frames, from, to);
     const near = this.marks[i].at;
     const wide = Math.max(1, far(near.position, near.aim) / NEAR_M);
-    if (deg(turns) * rate > FAST_DEG)
+    if (turns > FAST_DEG)
       out.push(
-        `it turns by ${Math.round(deg(turns) * rate)}° a second on its way to mark ${i + 1}: nobody sees what is there; give it more travel`,
+        `it turns by ${Math.round(turns)}° a second on its way to mark ${mark}: nobody sees what is there; give it more travel`,
       );
-    if (goes * rate > FAST_MPS * wide)
+    if (goes > FAST_MPS * wide)
       out.push(
-        `it goes ${Math.round(goes * rate * 10) / 10} m a second on its way to mark ${i + 1}: give it more travel`,
+        `it goes ${Math.round(goes * 10) / 10} m a second on its way to mark ${mark}: give it more travel`,
       );
     return out;
   }
 
   /** What the picture shows at each mark, read from the camera as it is now. */
   private pictures(after: DeskScene, shot: ShotData, warnings: string[]): MarkShown[] {
-    return this.marks.map((m, i) => {
-      const f = this.inShot(m.to);
+    return this.seen().map(({ mark, index, from, to, rests }) => {
+      const m = this.marks[index];
+      const f = this.inShot(this.start + to);
       const view = after.camera(shot.camera!, f)!;
       const main = m.at.looks ?? m.at.about;
       const chest = main ? after.subject(main, f)?.chest : null;
       const reach = chest ? far(chest, view.position) : 1;
-      for (const why of cameraFaults(
-        after,
-        view,
-        add(view.position, view.forward.map((v) => reach * v) as Vec3),
-        f,
-      ))
-        warnings.push(`at mark ${i + 1} ${why}`);
-      const leaves = this.marks[i + 1] ? this.inShot(this.marks[i + 1].from) : this.end;
-      const rest = { ...shot, frame_start: f, frame_end: Math.max(f, leaves), framing: m.at.framing };
-      const cut = cutHeadsTold(after, rest);
-      if (cut) warnings.push(`at mark ${i + 1} ${cut}`);
+      if (rests) {
+        const target = add(view.position, view.forward.map((v) => reach * v) as Vec3);
+        for (const why of cameraFaults(after, view, target, f)) warnings.push(`at mark ${mark} ${why}`);
+        const [frame_start, frame_end] = rests.map((r) => this.start + r);
+        const cut = cutHeadsTold(after, { ...shot, frame_start, frame_end, framing: m.at.framing });
+        if (cut) warnings.push(`at mark ${mark} ${cut}`);
+      }
       return {
-        mark: i + 1,
-        leaves_s: this.seconds(m.words.from),
-        there_s: this.seconds(m.words.to),
+        mark,
+        leaves_s: this.seconds(from),
+        there_s: this.seconds(to),
         frame: f,
-        ...(m.words.on === undefined ? {} : { on: m.words.on }),
+        ...(m.words.on === undefined || (mark === 1 && index) ? {} : { on: m.words.on }),
         at: rounded(view.position, 2),
         lens_mm: Math.round(view.lens * 10) / 10,
-        ...(i ? { path: this.paths[i] } : {}),
+        ...(mark > 1 ? { path: this.paths[index] } : {}),
         shows: after.actorIds().flatMap((id) => seenIn(after, view, id, f) ?? []),
       };
     });

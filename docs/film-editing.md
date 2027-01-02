@@ -185,8 +185,9 @@ the cameras.
   the script says something else. `MORNING` after any other hour is the next day.
 
 [The steps](#what-to-do-next) `cast` and `shots` have the calls for what the film does not show yet,
-`film.quickstart` makes them, and `film.check` says `costume_missing`. Once somebody has said what
-is worn in a scene or a shot, `usual` too, that counts. The clothes an introduction tells of
+`film.quickstart` makes them, and `film.check` says `costume_missing`. It says so too where somebody
+is to wear an outfit they no longer have, and is seen in the usual clothes. Once somebody has said
+what is worn in a scene or a shot, `usual` too, that counts. The clothes an introduction tells of
 (`OTTO (70), a sailor in a blue sweater,`) are the usual ones, but for those of the night, the beach
 or the snow, which belong to the scene that speaks of them.
 
@@ -822,6 +823,9 @@ elsewhere.
   calls. Where the next one calls before it is there, it goes through the mark without stopping.
 - Marks without `time` and `on` are spread over the time between the others, or over the shot, with
   half a second of rest at both ends when the shot is longer than three seconds.
+- The focus goes from one to the other as evenly as the camera does, also when the first is out of
+  the picture by then. Whoever is not before the lens cannot be sharp: what the camera looks at is
+  sharp instead, and a warning says so.
 - Whom it looks at stays where they are in the picture while it moves: the aim is blended in the
   picture, not in the room. Small stirs of a body do not move the camera.
 - `move: "handheld"` lets the whole shot breathe, `aboard` ties all of its marks to a boat or a
@@ -829,15 +833,18 @@ elsewhere.
 
 The answer tells for each mark when the camera sets off and when it is there, whom the picture shows
 then, how large, and what hides them; warnings say where the way goes through a wall or through
-somebody, and where it is faster than anybody can follow. The keys it writes are as few as show the
-same picture, so the curves can be changed by hand in the Graph Editor.
+somebody, where somebody walks through the camera while it stands, and where it goes or turns faster
+than anybody can follow. The keys it writes are as few as show the same picture, so the curves can
+be changed by hand in the Graph Editor.
 
-The marks are kept with the shot. Trims, splits and `film.shot_time` move them along. `film.perform`
-lays them anew where the people are now. Where somebody has moved since, or words come at another
-time, `film.check` says `marks_outdated`, and `{shot, marks: "AGAIN"}` lays them by what is there
-now. A camera that somebody has changed by hand is left alone by all of them, until it is asked to
-go through its marks `AGAIN`. One call with a new place, `{shot, who: "Otto"}`, replaces them by a
-camera with one picture.
+The marks are kept with the shot. Trims, splits and `film.shot_time` move them along. A shot has
+those its part of the way shows, and they are counted from there: the second half of a split begins
+with the mark the camera is at or comes from, and that is its mark 1. What a trim cuts off comes
+back with a trim that lets it out again. `film.perform` lays them anew where the people are now.
+Where somebody has moved since, or words come at another time, `film.check` says `marks_outdated`,
+and `{shot, marks: "AGAIN"}` lays them by what is there now. A camera that somebody has changed by
+hand is left alone by all of them, until it is asked to go through its marks `AGAIN`. One call with
+a new place, `{shot, who: "Otto"}`, replaces them by a camera with one picture.
 
 ### One mark at a time
 

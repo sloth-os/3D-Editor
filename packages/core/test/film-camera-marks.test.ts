@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeskScene, getShots, projectPoint, type Vec3 } from '../src';
+import { DeskScene, FrameState, getShots, projectPoint, type ShotData, type Vec3 } from '../src';
 import { cameraMark, marksStand } from '../src/film/camera-mark';
 import { between, followed, passing, wayKeys } from '../src/film/camera-way';
 import { evaluateFCurve } from '../src/anim/fcurve';
@@ -491,5 +491,249 @@ describe('marks when the film changes', () => {
     expect(r.scenes[0].cameras_placed).toEqual(['Take']);
     expect(t.kept().made).not.toBe(made);
     expect(outdated(t)).toEqual([]);
+  });
+});
+
+/** What the film check says of the camera of any shot, in the order of the film. */
+const told = (t: Take): string[] =>
+  (t.ok('film.check', {}).findings as FilmFinding[])
+    .filter((f) => /^(subject|occluded|marks|camera)_/.test(f.code))
+    .map((f) => f.message);
+const warned = (t: Take): string[] =>
+  t.reports
+    .splice(0)
+    .filter((r) => r.startsWith('WARNING'))
+    .map((r) => r.replace(/^WARNING: Shot [^:]+: /, ''));
+
+describe('the marks that are seen in a part of a shot', () => {
+  const ways = [
+    { who: 'Anna', framing: 'close_up' },
+    { time: 2, who: 'Ben', framing: 'close_up', travel: 2 },
+    { time: 9, framing: 'full' },
+  ];
+  const named = (t: Take, name: string): ShotData => getShots(t.doc).find((s) => s.name === name)!;
+  const views = (t: Take, name: string) => {
+    const s = named(t, name);
+    const scene = new DeskScene(t.doc);
+    return Array.from({ length: s.frame_end - s.frame_start + 1 }, (_, i) =>
+      scene.camera(s.camera!, s.frame_start + i)!,
+    );
+  };
+  const apart = (a: ReturnType<typeof views>, b: ReturnType<typeof views>): number => {
+    expect(a).toHaveLength(b.length);
+    return Math.max(
+      ...a.map((v, i) => Math.max(far(v.position, b[i].position), far(v.forward, b[i].forward))),
+    );
+  };
+
+  it('are judged, numbered and changed as each half of it shows them', () => {
+    const t = take();
+    t.marks(ways);
+    expect(told(t)).toEqual([]);
+    t.ok('film.shot_split', { frame: 6 * FPS, name: 'Rest' });
+    // (Anna is in one half, Ben in the other)
+    expect(told(t)).toEqual([]);
+    const was = { take: views(t, 'Take'), rest: views(t, 'Rest') };
+
+    // the second half begins at Ben, and that is its first mark
+    const changed = t.ok('film.camera_mark', { shot: 'Rest', mark: 2, framing: 'medium' });
+    const rows = changed.marks as MarkShown[];
+    expect(rows.map((m) => m.mark)).toEqual([1, 2]);
+    expect(rows.map((m) => m.leaves_s)).toEqual([0, 3]);
+    expect(seen(rows[0], 'Ben')!.size).toBeGreaterThan(2);
+    const now = views(t, 'Rest');
+    expect(apart(was.rest.slice(0, 2 * FPS), now.slice(0, 2 * FPS))).toBeLessThan(0.002);
+    expect(far(was.rest.at(-1)!.position, now.at(-1)!.position)).toBeGreaterThan(0.5);
+    // the other half keeps its own, though both looked through one camera
+    expect(apart(was.take, views(t, 'Take'))).toBe(0);
+    expect(t.no('film.camera_mark', { shot: 'Take', mark: 3, framing: 'medium' })).toMatch(
+      /shot Take has no mark 3/,
+    );
+    expect(told(t)).toEqual([]);
+
+    t.ok('film.camera_mark', { shot: 'Rest', mark: 1, framing: 'full', side_deg: 60 });
+    expect(far(views(t, 'Rest')[0].position, now[0].position)).toBeGreaterThan(0.5);
+  });
+
+  it('are named by these numbers when somebody stands elsewhere, the one it begins at too', () => {
+    const t = take();
+    t.marks([...ways, { time: 9.5, who: 'Anna', framing: 'full' }]);
+    t.ok('film.shot_split', { frame: 6 * FPS, name: 'Rest' });
+    t.ok('film.stage', {
+      scene: '1',
+      places: [
+        { who: 'Anna', at: [0, 0, 0], facing: 0 },
+        { who: 'Ben', at: [4, 1.5, 0], facing: 0 },
+      ],
+    });
+    const old = () => told(t).filter((m) => /before something changed/.test(m));
+    expect(old().map((m) => m.replace(/^.*changed: /, ''))).toEqual([
+      'Ben is elsewhere now at mark 2',
+      'Ben is elsewhere now at mark 1',
+    ]);
+    for (const shot of ['Take', 'Rest']) t.ok('film.camera', { shot, marks: 'AGAIN' });
+    expect(told(t)).toEqual([]);
+  });
+
+  it('come back with a trim that lets go of what it had cut off', () => {
+    const t = take();
+    t.marks(ways);
+    const was = views(t, 'Take');
+    t.ok('film.trim', { shot: 'Take', start_by: 6 * FPS });
+    expect(told(t)).toEqual([]);
+    expect(apart(was.slice(6 * FPS), views(t, 'Take'))).toBeLessThan(0.002);
+    t.ok('film.trim', { shot: 'Take', start_by: -6 * FPS });
+    expect(t.kept().marks.map((m) => m.to)).toEqual([0, 96, t.kept().marks[2].to]);
+    expect(apart(was, views(t, 'Take'))).toBeLessThan(0.002);
+    t.ok('film.trim', { shot: 'Take', end_by: -11 * FPS });
+    expect(told(t)).toEqual([]);
+  });
+});
+
+describe('what a camera comes past', () => {
+  it('is told when it goes through a wall, however thin it is and however fast it goes', () => {
+    for (const [thick, travel] of [
+      [0.2, 1.2],
+      [0.06, 0.8],
+      [0.04, 0.6],
+    ]) {
+      const t = take();
+      t.box('Wall', [2, 0, 1.5], [thick, 12, 3]);
+      t.reports.length = 0;
+      const beside = { framing: 'medium', side_deg: 0 };
+      t.marks([
+        { who: 'Anna', ...beside },
+        { time: 2, who: 'Ben', ...beside, travel },
+      ]);
+      expect(warned(t).join()).toMatch(
+        /on its way to mark 2 the camera goes through 'Wall' \(scene frame \d+\)/,
+      );
+    }
+  });
+
+  it('is told when somebody walks through it, or when it goes along through somebody or something', () => {
+    const t = take();
+    const places = [
+      { who: 'Anna', at: [-3, 0, 0], facing: 90 },
+      { who: 'Ben', at: [4, -2.24, 0], facing: 0 },
+    ];
+    t.ok('film.stage', { scene: '1', places });
+    t.ok('desk.actor_move', { actor: 'Anna', points: [[3, 0, 0]], frame_start: 48, frame_end: 168 });
+    t.reports.length = 0;
+    t.marks([
+      { at: [0, -0.3, 1.5], look: 'Anna', then: 'TURN' },
+      { time: 10, lens_mm: 50 },
+    ]);
+    const [through, turns] = warned(t);
+    expect(through).toMatch(/^Anna goes through the camera while it is at mark 1 \(scene frame 1\d\d\)$/);
+    // she passes so close that it whirls round after her
+    expect(turns).toMatch(
+      /^at mark 1 it turns by \d{3}° a second \(scene frame 1\d\d\): .* stand farther off$/,
+    );
+
+    const w = take();
+    w.ok('film.stage', { scene: '1', places: [{ who: 'Anna', at: [0, 0, 0], facing: 0 }, places[1]] });
+    w.ok('desk.actor_move', { actor: 'Anna', points: [[8, 0, 0]], frame_start: 60, frame_end: 200 });
+    w.box('Post', [6, -2.24, 1.5], [0.3, 0.3, 3]);
+    w.reports.length = 0;
+    w.marks([
+      { at: [0, -2.24, 1.5], look: 'Anna', then: 'FOLLOW' },
+      { time: 10, lens_mm: 60 },
+    ]);
+    expect(warned(w)).toEqual([
+      expect.stringMatching(/^at mark 1 the camera goes through Ben \(/),
+      expect.stringMatching(/^at mark 1 the camera goes through 'Post' \(/),
+    ]);
+  });
+
+  it('is no word about where it stays clear of everybody', () => {
+    const t = take();
+    t.box('Wall', [2, 3, 1.5], [0.1, 2, 3]);
+    t.reports.length = 0;
+    t.marks([
+      { who: 'Anna', framing: 'medium' },
+      { time: 3, who: 'Ben', framing: 'medium', travel: 4 },
+    ]);
+    expect(warned(t)).toEqual([]);
+  });
+});
+
+describe('the focus of a camera with marks', () => {
+  const sharpAt = (t: Take, seconds: number): number => {
+    const s = t.shot();
+    const frame = s.frame_start + Math.round(seconds * FPS);
+    return new FrameState(t.doc, frame).get<{ dof_focus_distance: number }>(
+      'camera',
+      t.doc.getObject(s.camera!)!.data!,
+    )!.dof_focus_distance;
+  };
+  const deep = (t: Take, who: string, seconds: number): number => {
+    const s = t.shot();
+    const p = new DeskScene(t.doc).subject(t.id(who), s.frame_start + Math.round(seconds * FPS))!;
+    return projectPoint(t.at(seconds), p.eyes).depth;
+  };
+
+  it('goes evenly from one to the other while it turns away from the first', () => {
+    const t = take();
+    t.marks([
+      { who: 'Anna', framing: 'medium', side_deg: 40, focus: 'Anna' },
+      { time: 3, look: 'Ben' },
+    ]);
+    const [a, b] = [deep(t, 'Anna', 1), deep(t, 'Ben', 11)];
+    expect(b - a).toBeGreaterThan(0.5);
+    const went = Array.from({ length: 49 }, (_, i) => sharpAt(t, i / 4));
+    expect(went[0]).toBeCloseTo(a, 1);
+    expect(went.at(-1)).toBeCloseTo(b, 1);
+    // (Anna comes to be behind the lens on the way: it never follows her there)
+    for (let i = 1; i < went.length; i++) expect(went[i]).toBeGreaterThan(went[i - 1] - 0.02);
+    expect(deep(t, 'Anna', 11)).toBeLessThan(0);
+  });
+
+  it('is on what it looks at when whom it is given is not before the lens, and that is told', () => {
+    const t = take();
+    t.reports.length = 0;
+    t.marks([
+      { who: 'Anna', framing: 'medium', focus: 'Anna' },
+      { time: 4, who: 'Ben', framing: 'close_up', side_deg: -90 },
+      { time: 9, lands: true, focus: 'Anna' },
+    ]);
+    expect(deep(t, 'Anna', 11)).toBeLessThan(0);
+    expect(warned(t)).toEqual([
+      expect.stringMatching(/^at mark 3 Anna is not before the lens: what it looks at is sharp instead$/),
+    ]);
+    expect(sharpAt(t, 11)).toBeCloseTo(deep(t, 'Ben', 11), 1);
+  });
+});
+
+describe('the last mark of a shot', () => {
+  it.each([5, 8, 9.5, 10.5])('is shown when it says no time and the one before it comes at %s s', (time) => {
+    const t = take();
+    const marks = t.marks([
+      { who: 'Ben', framing: 'full', side_deg: 30 },
+      { time, who: 'Anna', framing: 'full', side_deg: 60 },
+      { framing: 'close_up' },
+    ]);
+    const [, middle, last] = t.kept().marks;
+    expect(middle.to).toBeLessThan(last.to);
+    expect(last.to).toBeLessThanOrEqual(12 * FPS);
+    expect(seen(marks[2], 'Anna')!.size).toBeGreaterThan(2);
+    const anna = new DeskScene(t.doc).subject(t.id('Anna'), 1 + 12 * FPS)!;
+    expect(projectPoint(t.at(12), anna.eyes).y).toBeCloseTo(seen(marks[2], 'Anna')!.eyes[1], 1);
+  });
+
+  it('is there at a frame of its own, however close to the one before it', () => {
+    const t = take();
+    const marks = t.marks([
+      { who: 'Anna', framing: 'medium' },
+      { time: 10.2, framing: 'close_up' },
+      { time: 10.26, lands: true, look: 'Ben', lens_mm: 25 },
+    ]);
+    expect(t.kept().marks.map((m) => [m.from, m.to])).toEqual([
+      [0, 0],
+      [245, 246],
+      [246, 247],
+    ]);
+    expect(marks[2].lens_mm).toBe(25);
+    expect(t.at(12).lens).toBeCloseTo(25, 3);
   });
 });

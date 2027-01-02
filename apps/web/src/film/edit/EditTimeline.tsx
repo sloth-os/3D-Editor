@@ -4,6 +4,7 @@ import {
   filmNotes,
   filmTimecode,
   markerFilmFrame,
+  marksSeen,
   type FilmStrip,
   type StripData,
   plateStale,
@@ -598,7 +599,7 @@ export function EditTimeline({ s }: PanelProps) {
   const dragMark = (from: TimePoint, h: EditHit & { on: 'MARK' }): TimeDrag => {
     const { shot, mark } = h;
     const { id } = shot.shot;
-    const old = shot.film.camera_marks!.marks[mark - 1];
+    const old = marksSeen(shot)[mark - 1].own;
     const leaves = h.part === 'LEAVES';
     // the frame under the hand, and the one that counts for where it may lie
     const held = leaves ? old.from : old.to;

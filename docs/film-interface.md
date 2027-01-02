@@ -1269,6 +1269,7 @@ list are the settings of the chosen mark:
 - What a mark does not say it has from the one before it: such a value is paler. The cross beside a
   value takes it back.
 - **From this view** gives the mark the picture one has [looked round](#another-picture) for.
+- When a shot is cut in two, each half has the marks it shows, counted from its own beginning.
 - **Lay again** has the camera go to its marks anew, where people stand and walk by now. The panel
   says when somebody has moved the camera by hand since.
 - Each change is one `film.camera_mark` ([film-editing.md](film-editing.md#one-mark-at-a-time)) and

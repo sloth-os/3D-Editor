@@ -9,7 +9,7 @@ import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '.
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
-import { USUAL_OUTFIT } from '../character/worn';
+import { outfitsOf, USUAL_OUTFIT } from '../character/worn';
 import { markAccepted } from './accepted';
 import { sinceApproval } from './approve';
 import { filmBreakdown, tellsLine, type ScriptBreakdown } from './breakdown';
@@ -29,7 +29,7 @@ import { motionSteps, type FilmMotionCode } from './motion-findings';
 import type { FilmSeenCode } from './seen';
 import { listed } from './params';
 import { missingThing, roleActor, thingNamed } from './stage-shots';
-import { placedByProgram } from './camera-mark';
+import { marksSeen, marksStand, placedByProgram, type SeenMark } from './camera-mark';
 import { marksOutdated, wholeMark } from './camera-marks';
 import { outdatedActing, scenesWithoutActing } from './perform';
 import { faultWords } from './perform-stage';
@@ -687,8 +687,34 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     }
   }
 
-  /** Who wears something else than the script says. */
+  /** Who wears something else than the script says, or is to wear what they do not have. */
   function checkCostumes(): void {
+    const places = [
+      ...Object.entries(doc.getFilm().scenes).map(([scene, { wears }]) => ({
+        wears,
+        where: { scene },
+        as: `scene ${scene}`,
+        first: film.shots.find((s) => s.film.scene === scene),
+      })),
+      ...film.shots.map((s) => ({
+        wears: s.film.wears,
+        where: { shots: [s.shot.name] },
+        as: `shot ${s.shot.name}`,
+        first: s,
+      })),
+    ];
+    for (const { wears, where, as, first } of places)
+      for (const [actor, name] of Object.entries(wears ?? {})) {
+        const who = doc.getObject(actor)?.name;
+        if (!who || !first || name === USUAL_OUTFIT || outfitsOf(doc, actor).includes(name)) continue;
+        add(
+          'costume_missing',
+          `${who} has no outfit '${name}' to wear in ${as}, and is seen in the usual clothes`,
+          'Give them one of that name with character.outfit, or take the word back: film.costume {"wears": null}',
+          { shot: first.shot.id, frame: first.start },
+          filmCall('film.costume', { ...where, who, wears: null }),
+        );
+      }
     for (const c of missingCostumes(doc, script)) {
       const at = c.shots?.[0] ?? film.shots.find((s) => s.film.scene === c.scene);
       if (!at) continue;
@@ -838,12 +864,16 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     return comes && goes ? 'passes through' : comes ? 'comes into' : 'goes out of';
   }
 
-  /** The scene frames a shot's camera rests at each of its marks. */
-  function rests(f: FilmShot): [number, number][] {
-    const { marks } = f.film.camera_marks!;
-    const { frame_start: first, frame_end: last } = f.shot;
-    const within = (at: number): number => Math.min(last, Math.max(first, first + Math.round(at)));
-    return marks.map((m, i) => [within(m.to), marks[i + 1] ? within(marks[i + 1].from) : last]);
+  /** The marks a shot's camera rests at in the shot, and the scene frames it does. */
+  function rests(f: FilmShot): (SeenMark & { frames: [number, number] })[] {
+    return marksSeen(f).flatMap((m) =>
+      m.rests ? [{ ...m, frames: m.rests.map((x) => f.shot.frame_start + x) as [number, number] }] : [],
+    );
+  }
+
+  /** Whether the camera of a shot goes through marks as they were laid, and is judged by them. */
+  function goesByMarks(f: FilmShot): boolean {
+    return !!f.film.camera_marks && marksStand(doc, f.shot);
   }
 
   /** Whether somebody, or a thing, is seen for most of some frames. */
@@ -861,14 +891,14 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
    * not seen while the camera rests there.
    */
   function checkMarks(): void {
-    const marked = film.shots.filter((f) => f.film.camera_marks && f.shot.camera);
+    const marked = film.shots.filter((f) => f.shot.camera && goesByMarks(f));
     if (!marked.length) return;
     const strips = filmStrips(doc, film);
     for (const f of marked) {
       const filmFrame = (frame: number): number =>
         f.start + Math.round((frame - f.shot.frame_start) / f.speed);
-      for (const [i, rest] of rests(f).entries()) {
-        const id = f.film.camera_marks!.marks[i].saw?.object;
+      for (const { mark, own, frames: rest } of rests(f)) {
+        const id = own.saw?.object;
         if (!id || !doc.has('objects', id) || seenFor(f.shot, id, rest)) continue;
         out.push({
           code: 'subject_out_of_frame',
@@ -877,7 +907,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           strip: null,
           frame: filmFrame(rest[0]),
           message:
-            `${doc.getObject(id)!.name} is not seen at mark ${i + 1} of shot ${f.shot.name} ` +
+            `${doc.getObject(id)!.name} is not seen at mark ${mark} of shot ${f.shot.name} ` +
             `(${secondsOf(filmFrame(rest[0]) - f.start, fps)} to ${secondsOf(filmFrame(rest[1]) - f.start, fps)} into it)`,
           fix: 'Let the camera turn or go with them there ("then": "TURN" or "FOLLOW"), or give that mark another side',
         });
@@ -901,15 +931,17 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     const scene = deskScene();
     for (const f of film.shots) {
       const { name, id } = f.shot;
-      const marks = f.film.camera_marks?.marks;
-      if (marks) {
-        for (const [i, [frame_start, frame_end]] of rests(f).entries()) {
-          const rest = { ...f.shot, frame_start, frame_end, framing: wholeMark(marks, i).framing ?? null };
+      if (goesByMarks(f)) {
+        const { marks } = f.film.camera_marks!;
+        for (const { mark, index, frames } of rests(f)) {
+          const [frame_start, frame_end] = frames;
+          const framing = wholeMark(marks, index).framing ?? null;
+          const rest = { ...f.shot, frame_start, frame_end, framing };
           const cut = cutHeadsTold(scene, rest);
           if (!cut) continue;
           const frame = f.start + Math.round((frame_start - f.shot.frame_start) / f.speed);
           const fix = 'Give that mark another x, side_deg or framing with film.camera_mark';
-          add('head_cut', `At mark ${i + 1} of shot ${name} ${cut}`, fix, { shot: id, frame });
+          add('head_cut', `At mark ${mark} of shot ${name} ${cut}`, fix, { shot: id, frame });
         }
         continue;
       }
@@ -960,10 +992,14 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         if (i.code === 'subject_out_of_frame' || i.code === 'subject_blocked') {
           const s = seen.find((x) => x.id === i.shot);
           const [id] = i.objects;
-          // a camera that goes through marks shows one after the other; whom its marks are on, checkMarks tells
+          // a camera that goes through marks shows one after the other; whom they are on, checkMarks tells
           const marked = film.shots.find((f) => f.shot.id === i.shot && f.film.camera_marks);
-          if (marked?.film.camera_marks!.marks.some((m) => m.saw?.object === id)) continue;
-          if (marked && rests(marked).some((r) => seenFor(marked.shot, id, r))) continue;
+          if (marked && goesByMarks(marked)) {
+            const { marks } = marked.film.camera_marks!;
+            // (a shot that shows some of them alone, after a cut, still has the people of all)
+            if (marksSeen(marked).length < marks.length || marks.some((m) => m.saw?.object === id)) continue;
+            if (rests(marked).some((r) => seenFor(marked.shot, id, r.frames))) continue;
+          }
           const way = s && scene.isActor(id) ? comesOrGoes(scene, s, id) : null;
           if (s && way) {
             add(

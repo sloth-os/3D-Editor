@@ -179,6 +179,26 @@ export function cameraFaults(scene: DeskScene, v: CameraView, target: Vec3, fram
     : [`something right before the lens covers more than ${FOREGROUND_MOST * 100} % of the picture`];
 }
 
+/** A camera so near to the middle of somebody is in them (m). */
+const BODY_M = 0.35;
+
+/** Whom or what a camera is in at a frame, by name; null: it is clear of everybody and everything. */
+export function insideOf(
+  scene: DeskScene,
+  p: Readonly<Vec3>,
+  frame: number,
+  who: readonly string[] = scene.actorIds(),
+): string | null {
+  const solid = scene.viewSpace(frame)?.cameraIn(p, scene.trims(frame));
+  if (solid) return `'${solid.label}'`;
+  for (const id of who) {
+    const x = scene.subject(id, frame);
+    if (!x || x.hidden || p[2] < x.feet[2] || p[2] > x.head[2] + 0.2) continue;
+    if (Math.hypot(p[0] - x.chest[0], p[1] - x.chest[1]) < BODY_M) return x.name;
+  }
+  return null;
+}
+
 /** Frames between the keys of a focus that follows somebody. */
 export const FOCUS_STEP = 6;
 /** A change of the distance smaller than this share of it is none to the eye. */
