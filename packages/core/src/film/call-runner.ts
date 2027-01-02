@@ -1,3 +1,4 @@
+import { ApprovedError } from '../doc/approved';
 import type { OperatorContext, ReportLevel } from '../operators/context';
 import { OperatorError } from '../operators/context';
 import { operatorMemoryRefusal } from '../operators/memory';
@@ -46,7 +47,7 @@ export class CallRunner {
       if (refused) throw new OperatorError(refused, 'OUT_OF_MEMORY');
       return def.execute(ctx, params);
     } catch (err) {
-      if (must || !(err instanceof OperatorError)) throw err;
+      if (must || !(err instanceof OperatorError || err instanceof ApprovedError)) throw err;
       entry.failed = err.message;
       return null;
     }

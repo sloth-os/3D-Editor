@@ -235,4 +235,63 @@ describe('what stays when a scene is conformed', () => {
     }
     expect(places).toHaveLength(6);
   });
+
+  it('is done as far as it can be while a shot is approved, and says what is not', () => {
+    e.ok('film.approve', { shots: ['1-130'] });
+    rewrite([ASKS, ASKS_NOW], [SNOW, SNOW_NOW]);
+    const before = JSON.stringify(doc.toSnapshot());
+    const plan = e.ok('film.conform', { scene: '1' });
+    expect(plan.scenes[0].approved).toEqual(['1-130']);
+    expect(e.reports.join()).toMatch(/1-130 is approved/);
+    expect(JSON.stringify(doc.toSnapshot())).toBe(before);
+    e.reports.length = 0;
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    const ran = new Map(
+      r.ran.map((x: { operator: string; failed?: string }) => [x.operator, x.failed ?? 'done']),
+    );
+    expect(ran.get('sound.speak_script')).toBe('done');
+    expect(ran.get('film.perform')).toMatch(/1-130 is approved/);
+    expect(ran.get('film.subtitles')).toBe('done');
+    expect(r.scenes[0].next.map((c: { operator: string }) => c.operator)).toEqual(['film.perform']);
+  });
+
+  it('is what people do in scenes nobody rewrote, when somebody new is away there', () => {
+    e.ok('film.shots_from_script', { scene: '2', cameras: 'NONE' });
+    e.ok('film.stage', { scene: '2', keep: false });
+    e.ok('film.perform', { scene: '2', replace: true });
+    e.ok('desk.actor_add', { kind: 'man', name: 'Ben' });
+    const start = (n: string) =>
+      Math.min(
+        ...getShots(doc)
+          .filter((s) => doc.getShotFilm(s.id).scene === n)
+          .map((s) => s.frame_start),
+      );
+    /** The keys of Mila and Otto from the cut to scene 2 on, by the frames of the scene; eyes blink over the cut. */
+    const keys = () => {
+      const from = start('2');
+      const people = [id('Mila'), id('Otto')];
+      return doc
+        .listFCurves()
+        .filter((c) => people.includes(c.target_id) && !c.path.includes('eye.'))
+        .map((c) => [
+          `${c.target_id} ${c.path} ${c.array_index}`,
+          c.keyframes
+            .filter((k) => k.frame >= from - 6)
+            .map((k) => [Math.round((k.frame - from) * 100) / 100, k.value]),
+        ])
+        .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+    };
+    const were = keys();
+    rewrite([
+      "Come. I'll show you something.\n",
+      "Come. I'll show you something.\n\nBEN (40) comes in.\n\nBEN\nIs there room for one more?\n",
+    ]);
+    e.ok('film.role', { name: 'BEN', actor: 'Ben' });
+    conform();
+    expect(doc.getFilm().scenes['2'].staging!.away).toContain(id('Ben'));
+    expect(keys()).toEqual(were);
+    e.reports.length = 0;
+    const r = e.ok('film.perform', { scene: '2' });
+    expect(r.scenes[0].left_as_they_are).toEqual([]);
+  });
 });

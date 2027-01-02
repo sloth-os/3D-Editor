@@ -615,9 +615,9 @@ const inOrder = (s: SceneStaging) => [
 /** Who was given a place just now that is not keyed yet, by scene; the others of these scenes have their keys. */
 type FreshPlaces = ReadonlyMap<string, ReadonlySet<string>>;
 
-/** Who of a scene that got more people has the keys already that they should have. */
-function keyedRight({ now, want }: WantedStaging, fresh: ReadonlySet<string> | undefined): Set<string> {
-  if (!fresh || !now || !want || now.frame === null) return new Set();
+/** Who of a scene has the keys already that they should have: others came into it, or are away in it now. */
+function keyedRight({ now, want }: WantedStaging, fresh = NOBODY): Set<string> {
+  if (!now || !want || now.frame === null) return new Set();
   if (now.frame !== want.frame || now.start !== want.start) return new Set();
   const same = (p: ScenePlace) =>
     !fresh.has(p.actor) &&

@@ -33,6 +33,7 @@ import {
   type ScriptChange,
   type ScriptChangeKind,
 } from './script-changes';
+import { settledInScene } from './settled';
 import {
   addCaption,
   GIVEN_S,
@@ -95,6 +96,8 @@ export interface ConformedScene {
   longer: number;
   /** What finishes the scene. */
   next: FilmCall[];
+  /** Approved shots for whose sake its people are not acted anew (film.perform refuses while they are). */
+  approved?: string[];
 }
 
 export interface ConformResult {
@@ -812,6 +815,10 @@ class Conformer {
     const made = new Set(this.made.get(p));
     const removed = this.removed.get(p) ?? [];
     const shots = getShots(doc).filter((s) => made.has(s.id));
+    const next = this.next(p);
+    const settled = next.some((c) => c.operator === 'film.perform')
+      ? settledInScene(doc, p.scene.number)
+      : [];
     return {
       number: p.scene.number,
       heading: p.scene.heading,
@@ -829,7 +836,8 @@ class Conformer {
       })),
       left_over: p.leftOver.map((m) => m.shot.name).filter((n) => !removed.includes(n)),
       removed,
-      next: this.next(p),
+      next,
+      ...(settled.length ? { approved: settled.map((id) => this.shot(id).name) } : {}),
     };
   }
 

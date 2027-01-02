@@ -73,6 +73,13 @@ export function registerConform(reg: OperatorRegistry): void {
               `No object is called ${listed(unmade, 3)}: ${unmade.length > 1 ? 'these shots show' : 'this shot shows'} the ` +
                 'place instead. Make it, as an object or an effect (fx.add); film.shots_from_script then gives the shot its camera',
             );
+          if (s.approved && !(p.apply && p.finish))
+            ctx.report(
+              'WARNING',
+              `Scene ${s.number}: ${listed(s.approved)} ${s.approved.length > 1 ? 'are' : 'is'} approved, so the scene is ` +
+                'not acted anew: nobody acts what is new in it. film.approve {"shots", "remove": true} takes the approval ' +
+                `back, then film.perform {"scene": "${s.number}"}`,
+            );
           if (p.apply && s.left_over.length)
             ctx.report(
               'INFO',

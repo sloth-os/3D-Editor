@@ -484,14 +484,16 @@ place. Each of them is one of these:
   `not_done`, for you to give it a mark or to part it where you want it.
 - A silent picture of somebody who listens takes the line they are given there.
 - Everybody who was in the scene keeps their place and their poses in every shot there was, also
-  when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where).
+  when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
+  in the other scenes of the film only they are put away.
 - A `SUPER:` counts like a sentence: its title gets the new words, comes onto the picture it stands
   with in the script, or goes. One you laid over another picture stays there. A film whose titles
   were all taken out gets none.
 - Time goes in and out as with [`film.shot_time`](#the-time-of-the-film): what comes after moves
   along and stays as it was. A camera that moves all through a shot does so over its new length.
 - [Approved shots](#approved-shots) keep their length: what is new goes beside them, and what cannot
-  is named in `not_done`.
+  is named in `not_done`. While a shot of the scene is approved with `ALL` its people are not acted
+  anew: the answer says so and names the shot, and everything else is done.
 - A line that a person recorded keeps its take, and its time, until there is another one; the answer
   says so.
 
