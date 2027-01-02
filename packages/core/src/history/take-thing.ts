@@ -1,0 +1,220 @@
+import { LOOK_POINT_PROP } from '../character/face-actions';
+import { DESK_PROPS } from '../desk/props';
+import { getShots, setShots } from '../desk/shots';
+import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import type { ConstraintData, DatablockKind, ObjectData } from '../doc/types';
+import { idsIn } from '../library/ids';
+import type { Thing } from '../library/kinds';
+import { replaceBlock, sameFields } from '../library/records';
+import type { Holdings } from '../library/things';
+import { SET_PROPS_KEYS } from '../sets/write';
+import { some, type Bringing, type Told } from './bringing';
+
+/* Single things of an older state as they were: people with their acting, sets, props, lamps, surfaces. */
+
+const OBJECT_KINDS: ReadonlySet<string> = new Set([
+  'CHARACTER',
+  'OBJECT',
+  'EFFECT',
+  'LIGHT',
+  'LIGHT_RIG',
+  'SET',
+  'COLLECTION',
+]);
+
+/** Whose records the objects of `doc` outside of `mine` use: what is stored once for several things. */
+function usedElsewhere(doc: SceneDoc, mine: ReadonlySet<string>): Set<string> {
+  const kinds = new Map<string, DatablockKind>();
+  for (const k of BLOCK_KINDS)
+    if (k !== 'objects' && k !== 'collections') for (const id of doc.map(k).keys()) kinds.set(id, k);
+  const out = new Set<string>();
+  for (const id of doc.objectIds()) if (!mine.has(id)) idsIn(doc.readRecord('objects', id), kinds, out);
+  for (const id of out) idsIn(doc.readRecord(kinds.get(id)!, id), kinds, out);
+  return out;
+}
+
+export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void {
+  const { doc, old } = b;
+  if (!OBJECT_KINDS.has(t.kind)) return takeLoose(b, t, out);
+  const isPlace = (t.kind === 'SET' || t.kind === 'COLLECTION') && !!old.getCollection(t.id);
+  const acts = (h: Holdings, o: ObjectData): boolean => {
+    const up = h.byId.get(h.top(o.id));
+    return (
+      !!up && (up.custom_props[DESK_PROPS.role] === 'actor' || up.custom_props[LOOK_POINT_PROP] !== undefined)
+    );
+  };
+  const partsOf = (h: Holdings): ObjectData[] =>
+    isPlace ? h.content(t.id).filter((o) => !acts(h, o)) : h.family(t.id);
+  const parts = partsOf(b.then).map((o) => o.id);
+  const ids = b.withNeeds([...(isPlace ? b.then.collections(t.id) : []), ...parts]);
+  const objects = new Set([...ids].filter((id) => b.kinds.get(id) === 'objects'));
+
+  // what it is made of now and was not then: clothes put on since, pieces a set was given anew
+  const own = (o: ObjectData): boolean =>
+    isPlace
+      ? typeof o.custom_props[SET_PROPS_KEYS.key] === 'string'
+      : o.custom_props[DESK_PROPS.actor] === t.id || t.kind !== 'CHARACTER';
+  const extra = partsOf(now).filter((o) => !objects.has(o.id) && o.id !== t.id);
+  const going = extra.filter(own);
+  const staying = extra.filter((o) => !own(o) && !(o.parent && extra.some((x) => x.id === o.parent)));
+  if (going.length) {
+    out.removed.push(...going.map((o) => o.name));
+    doc.removeObjects(going.map((o) => o.id));
+  }
+  if (staying.length) out.left.push(`${some(staying.map((o) => o.name))} came to ${t.name} since and stay`);
+
+  const here = new Set([...objects, ...partsOf(now).map((o) => o.id)]);
+  const shared = usedElsewhere(doc, here);
+  const fresh = new Set([...ids].filter((id) => !b.has(id)));
+  const kept: string[] = [];
+  b.addMissing(ids, true);
+  for (const id of ids) {
+    if (fresh.has(id)) continue;
+    const kind = b.kinds.get(id)!;
+    const record = b.record(id);
+    if (kind !== 'objects' && kind !== 'collections' && shared.has(id)) {
+      if (!sameFields(record, doc.readRecord(kind, id))) kept.push(String(record.name));
+      continue;
+    }
+    if (kind === 'objects') {
+      // (what it hangs from may be gone)
+      const parent = record.parent as string | null;
+      if (parent && !doc.has('objects', parent)) continue;
+      if (!doc.getCollection(String(record.collection))) record.collection = doc.getObject(id)!.collection;
+    }
+    replaceBlock(doc, kind, id, record);
+    b.curves(id);
+  }
+  if (kept.length)
+    out.left.push(
+      `${some(kept)} ${kept.length > 1 ? 'are' : 'is'} used by others too and ${kept.length > 1 ? 'stay as they are' : 'stays as it is'} now`,
+    );
+  ties(b, objects);
+  inFilm(b, t, isPlace);
+  out.taken.push(t.name);
+}
+
+/** A surface, a clip, a sound, the look: records without a place. */
+function takeLoose(b: Bringing, t: Thing, out: Told): void {
+  const { doc, old } = b;
+  if (t.kind === 'LOOK') {
+    doc.updateFilm({ look: old.getFilm().look });
+    b.addMissing(b.withNeeds(idsIn(old.getFilm().look, b.kinds)), false);
+  } else {
+    b.addMissing(b.withNeeds([t.id]), true);
+    replaceBlock(doc, b.kinds.get(t.id)!, t.id, b.record(t.id));
+    b.curves(t.id);
+  }
+  out.taken.push(t.name);
+}
+
+const constraintPath = (bone: string, name: string): string =>
+  `${bone && `pose.bones[${JSON.stringify(bone)}].`}constraints[${JSON.stringify(name)}].influence`;
+
+/** Who looked at, held or followed what came back does so again: deleting it had taken that away. */
+function ties(b: Bringing, back: ReadonlySet<string>): void {
+  const { doc, old } = b;
+  for (const id of doc.objectIds()) {
+    const was = back.has(id) ? null : old.getObject(id);
+    if (!was) continue;
+    const o = doc.getObject(id)!;
+    const again = (bone: string, had: ConstraintData[], have: ConstraintData[]): ConstraintData[] | null => {
+      const missing = had.filter((c) => {
+        if (!c.target || !back.has(c.target)) return false;
+        const now = have.find((x) => x.name === c.name);
+        return !now || (!now.target && now.type === c.type);
+      });
+      if (!missing.length) return null;
+      for (const c of missing) {
+        const curve = old.getFCurve(
+          fcurveKey({ target_type: 'object', target_id: id, path: constraintPath(bone, c.name), index: 0 }),
+        );
+        if (curve && !doc.getFCurve(fcurveKey(curve))) doc.setFCurve(curve);
+      }
+      // in the order they had
+      const names = new Set(missing.map((c) => c.name));
+      const all = [...have.filter((c) => !names.has(c.name)), ...missing];
+      const at = (c: ConstraintData) => had.findIndex((x) => x.name === c.name);
+      return all.sort((x, y) => (at(x) < 0 || at(y) < 0 ? 0 : at(x) - at(y)));
+    };
+    const patch: Partial<ObjectData> = {};
+    const own = again('', was.constraints, o.constraints);
+    if (own) patch.constraints = own;
+    const bones = { ...(o.pose?.bones ?? {}) };
+    let some = false;
+    for (const [name, p] of Object.entries(was.pose?.bones ?? {})) {
+      const have = bones[name];
+      const list = again(name, p.constraints ?? [], have?.constraints ?? []);
+      if (!list) continue;
+      bones[name] = { ...(have ?? p), constraints: list };
+      some = true;
+    }
+    if (some) patch.pose = { ...o.pose, bones };
+    if (o.parent === null && was.parent && back.has(was.parent)) {
+      // it was let go where it stood when what it hung from was deleted
+      patch.parent = was.parent;
+      for (const k of ['parent_type', 'parent_bone', 'location', 'rotation_euler', 'scale'] as const)
+        (patch as Record<string, unknown>)[k] = was[k];
+    }
+    if (Object.keys(patch).length) doc.updateObject(id, patch);
+  }
+}
+
+/** The film knows it again: its role, its places in the scenes, the shots it is in, the scenes that play in it. */
+function inFilm(b: Bringing, t: Thing, isPlace: boolean): void {
+  const { doc, old } = b;
+  const [was, film] = [old.getFilm(), doc.getFilm()];
+  if (isPlace) {
+    if (was.sets.includes(t.id) && !film.sets.includes(t.id)) doc.updateFilm({ sets: [...film.sets, t.id] });
+  } else {
+    const roles = was.cast.filter((r) => r.actor === t.id);
+    let cast = film.cast;
+    for (const r of roles) {
+      const i = cast.findIndex((x) => x.name === r.name);
+      if (i < 0) cast = [...cast, r];
+      else if (!cast[i]!.actor || !doc.getObject(cast[i]!.actor!))
+        cast = cast.map((x, k) => (k === i ? { ...x, actor: t.id } : x));
+    }
+    if (cast !== film.cast) doc.updateFilm({ cast });
+  }
+  const scenes = { ...film.scenes };
+  let other = false;
+  for (const [n, s] of Object.entries(was.scenes)) {
+    const now = scenes[n];
+    if (!now) continue;
+    const gone = now.set === null || !doc.getCollection(now.set);
+    if (isPlace && s.set === t.id && gone) {
+      scenes[n] = { ...now, set: t.id };
+      other = true;
+    }
+    const wore = s.wears?.[t.id];
+    if (wore !== undefined && now.wears?.[t.id] === undefined) {
+      scenes[n] = { ...scenes[n]!, wears: { ...now.wears, [t.id]: wore } };
+      other = true;
+    }
+    const mine = s.staging?.places.filter((p) => p.actor === t.id) ?? [];
+    if (now.staging && mine.length && !now.staging.places.some((p) => p.actor === t.id)) {
+      scenes[n] = {
+        ...scenes[n]!,
+        staging: { ...now.staging, places: [...now.staging.places, ...mine] },
+      };
+      other = true;
+    }
+  }
+  if (other) doc.updateFilm({ scenes });
+  const before = new Map(getShots(old).map((s) => [s.id, s]));
+  const shots = getShots(doc);
+  const next = shots.map((s) => {
+    const had = before.get(s.id);
+    return had?.subjects.includes(t.id) && !s.subjects.includes(t.id)
+      ? { ...s, subjects: had.subjects.filter((x) => x === t.id || s.subjects.includes(x)) }
+      : s;
+  });
+  if (next.some((s, i) => s !== shots[i])) setShots(doc, next);
+  for (const s of shots) {
+    const wore = before.has(s.id) ? old.getShotFilm(s.id).wears?.[t.id] : undefined;
+    const now = doc.getShotFilm(s.id).wears;
+    if (wore !== undefined && now?.[t.id] === undefined)
+      doc.updateShotFilm(s.id, { wears: { ...now, [t.id]: wore } }, true);
+  }
+}
