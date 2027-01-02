@@ -42,6 +42,7 @@ export class Bringing {
   readonly things: Thing[];
   /** Whose part an object is, of the things of the older state. */
   private readonly owner = new Map<string, string>();
+  private users: Map<string, Set<string>> | null = null;
 
   constructor(
     readonly doc: SceneDoc,
@@ -84,6 +85,56 @@ export class Bringing {
         else if (mine.has(this.ownerOf(other)) || this.helps(other)) out.add(other);
       }
     return out;
+  }
+
+  /**
+   * What is a thing's own, of its parts: these, their data, and the helpers that are there for nobody else. What it
+   * hangs from, lies in or leans on is not: that is as it is now.
+   */
+  ownOf(parts: Iterable<string>): Set<string> {
+    const out = new Set<string>();
+    for (const id of parts) if (this.kinds.has(id)) out.add(id);
+    const above = new Set([...out].flatMap((id) => (this.then.byId.has(id) ? this.holders(id) : [])));
+    // grows while it is walked
+    for (const id of out)
+      for (const other of idsIn(this.record(id), this.kinds)) {
+        if (out.has(other) || above.has(other)) continue;
+        const kind = this.kinds.get(other);
+        if (kind === 'objects' ? this.helps(other) : kind !== 'collections') out.add(other);
+      }
+    const given = new Set(parts);
+    for (const id of [...out])
+      if (this.kinds.get(id) === 'objects' && !given.has(id))
+        for (const user of this.usersOf(id))
+          if (!out.has(user)) {
+            out.delete(id);
+            break;
+          }
+    return out;
+  }
+
+  /** What an object of the older state hangs from, the nearest first. */
+  holders(id: string): string[] {
+    const out: string[] = [];
+    for (let o = this.then.byId.get(id); o;) {
+      const up = this.then.holder(o);
+      if (!up || up === id || out.includes(up)) break;
+      out.push(up);
+      o = this.then.byId.get(up);
+    }
+    return out;
+  }
+
+  /** The objects of the document that name a helper. */
+  private usersOf(id: string): ReadonlySet<string> {
+    if (!this.users) {
+      this.users = new Map();
+      const helpers = { has: (x: string) => this.kinds.get(x) === 'objects' && this.helps(x) };
+      for (const o of this.doc.objectIds())
+        for (const h of idsIn(this.doc.readRecord('objects', o), helpers))
+          if (h !== o) this.users.set(h, (this.users.get(h) ?? new Set()).add(o));
+    }
+    return this.users.get(id) ?? new Set();
   }
 
   /** A point somebody looks at, or an empty or a way that is nothing by itself. */

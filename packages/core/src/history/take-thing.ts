@@ -6,7 +6,7 @@ import type { ConstraintData, DatablockKind, ObjectData } from '../doc/types';
 import { idsIn } from '../library/ids';
 import type { Thing } from '../library/kinds';
 import { replaceBlock, sameFields } from '../library/records';
-import type { Holdings } from '../library/things';
+import { findThing, type Holdings } from '../library/things';
 import { SET_PROPS_KEYS } from '../sets/write';
 import { some, type Bringing, type Told } from './bringing';
 
@@ -33,42 +33,78 @@ function usedElsewhere(doc: SceneDoc, mine: ReadonlySet<string>): Set<string> {
   return out;
 }
 
+const isPerson = (o: ObjectData): boolean => o.custom_props[DESK_PROPS.role] === 'actor';
+
+/** Somebody with what they wear and hold, and what they look at: they hang from a boat and are no part of it. */
+function goesWithSomebody(h: Holdings, o: ObjectData, thing: string): boolean {
+  const seen = new Set<string>();
+  for (let x: ObjectData | undefined = o; x && x.id !== thing && !seen.has(x.id);) {
+    if (isPerson(x) || x.custom_props[LOOK_POINT_PROP] !== undefined) return true;
+    seen.add(x.id);
+    const up = h.holder(x);
+    x = up ? h.byId.get(up) : undefined;
+  }
+  return false;
+}
+
+const isPlace = (b: Bringing, t: Thing): boolean =>
+  (t.kind === 'SET' || t.kind === 'COLLECTION') && !!b.old.getCollection(t.id);
+
+/** The objects a thing is made of in a state: a place without the people in it, a boat without those on board. */
+const partsOf = (b: Bringing, h: Holdings, t: Thing): ObjectData[] =>
+  (isPlace(b, t) ? h.content(t.id) : h.family(t.id)).filter((o) => !goesWithSomebody(h, o, t.id));
+
+/** What is the thing's alone, by id: its objects, their data, and no surface that others have too. */
+export function theirOwn(b: Bringing, now: Holdings, t: Thing): Set<string> {
+  const mine = b.ownOf(partsOf(b, b.then, t).map((o) => o.id));
+  const shared = usedElsewhere(b.doc, new Set([...mine, ...partsOf(b, now, t).map((o) => o.id)]));
+  return new Set([...mine].filter((id) => !shared.has(id)));
+}
+
 export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void {
   const { doc, old } = b;
   if (!OBJECT_KINDS.has(t.kind)) return takeLoose(b, t, out);
-  const isPlace = (t.kind === 'SET' || t.kind === 'COLLECTION') && !!old.getCollection(t.id);
-  const acts = (h: Holdings, o: ObjectData): boolean => {
-    const up = h.byId.get(h.top(o.id));
-    return (
-      !!up && (up.custom_props[DESK_PROPS.role] === 'actor' || up.custom_props[LOOK_POINT_PROP] !== undefined)
-    );
-  };
-  const partsOf = (h: Holdings): ObjectData[] =>
-    isPlace ? h.content(t.id).filter((o) => !acts(h, o)) : h.family(t.id);
-  const parts = partsOf(b.then).map((o) => o.id);
-  const ids = b.withNeeds([...(isPlace ? b.then.collections(t.id) : []), ...parts]);
-  const objects = new Set([...ids].filter((id) => b.kinds.get(id) === 'objects'));
+  const place = isPlace(b, t);
+  const holder = place ? undefined : b.holders(t.id).find((id) => isPerson(b.then.byId.get(id)!));
+  if (holder && !b.has(holder)) {
+    // (somebody comes back whole, and what they wear and hold with them)
+    takeThing(b, now, findThing(old, holder, b.then, b.things), out);
+    out.taken.push(t.name);
+    return;
+  }
+  const places = place ? b.then.collections(t.id) : [];
+  const parts = [...places, ...partsOf(b, b.then, t).map((o) => o.id)];
+  const mine = b.ownOf(parts);
+  const ids = b.withNeeds([...parts, ...(place ? [] : b.then.family(t.id).map((o) => o.id))]);
+  for (const id of mine) ids.add(id);
+  const objects = new Set(
+    [...ids].filter((id) => b.kinds.get(id) === 'objects' && (mine.has(id) || !b.has(id))),
+  );
 
   // what it is made of now and was not then: clothes put on since, pieces a set was given anew
   const own = (o: ObjectData): boolean =>
-    isPlace
+    !b.then.byId.has(o.id) &&
+    (place
       ? typeof o.custom_props[SET_PROPS_KEYS.key] === 'string'
-      : o.custom_props[DESK_PROPS.actor] === t.id || t.kind !== 'CHARACTER';
-  const extra = partsOf(now).filter((o) => !objects.has(o.id) && o.id !== t.id);
+      : o.custom_props[DESK_PROPS.actor] === t.id || t.kind !== 'CHARACTER');
+  const extra = partsOf(b, now, t).filter((o) => !objects.has(o.id) && o.id !== t.id);
   const going = extra.filter(own);
   const staying = extra.filter((o) => !own(o) && !(o.parent && extra.some((x) => x.id === o.parent)));
   if (going.length) {
     out.removed.push(...going.map((o) => o.name));
     doc.removeObjects(going.map((o) => o.id));
   }
-  if (staying.length) out.left.push(`${some(staying.map((o) => o.name))} came to ${t.name} since and stay`);
+  if (staying.length)
+    out.left.push(
+      `${some(staying.map((o) => o.name))} came to ${t.name} since and ${staying.length > 1 ? 'stay' : 'stays'}`,
+    );
 
-  const here = new Set([...objects, ...partsOf(now).map((o) => o.id)]);
+  const here = new Set([...objects, ...partsOf(b, now, t).map((o) => o.id)]);
   const shared = usedElsewhere(doc, here);
   const fresh = new Set([...ids].filter((id) => !b.has(id)));
   const kept: string[] = [];
   b.addMissing(ids, true);
-  for (const id of ids) {
+  for (const id of mine) {
     if (fresh.has(id)) continue;
     const kind = b.kinds.get(id)!;
     const record = b.record(id);
@@ -90,7 +126,7 @@ export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void
       `${some(kept)} ${kept.length > 1 ? 'are' : 'is'} used by others too and ${kept.length > 1 ? 'stay as they are' : 'stays as it is'} now`,
     );
   ties(b, objects);
-  inFilm(b, t, isPlace);
+  inFilm(b, t, place);
   out.taken.push(t.name);
 }
 

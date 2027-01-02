@@ -20,7 +20,7 @@ import { Bringing, some, told, type Open, type Told } from './bringing';
 import { diffDocs, type DocPatch } from './patch';
 import { spliceCurve, targetOfCurve } from './stretch';
 import { takeKeys } from './take-keys';
-import { takeThing } from './take-thing';
+import { takeThing, theirOwn } from './take-thing';
 
 /*
  * Going back to an older state of a project (docs/storage-and-sync.md "Versions"): all of it, some things as they
@@ -444,13 +444,14 @@ export function takeBack(
 /** What some things did in some shots, which stay as they are otherwise. */
 function theirPart(b: Bringing, things: readonly Thing[], shots: readonly ShotData[], out: Told): void {
   const ids = new Set<string>();
+  const present = new Holdings(b.doc);
   for (const t of things) {
     if (!b.has(t.id))
       throw new OperatorError(
         `'${t.name}' is no longer in the project: take it back first, without \`shots\``,
         'NOT_FOUND',
       );
-    for (const id of b.withNeeds(b.then.family(t.id).map((o) => o.id))) ids.add(id);
+    for (const id of theirOwn(b, present, t)) ids.add(id);
   }
   for (const was of shots) {
     const now = successor(b.doc, b.old, was);
