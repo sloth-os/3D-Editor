@@ -71,6 +71,9 @@ const BODY_LOOKS: Record<string, FilmLook> = {
   hair: { strand_shine: 0.8 },
   hair_roots: { strand_shine: 0.4 },
   hair_strands: { strand_shine: 0.9 },
+  beard_strands: { strand_shine: 0.5, sheen_weight: 0.2 },
+  brow_strands: { strand_shine: 0.3 },
+  lash_strands: { strand_shine: 0.2 },
   brows: { strand_shine: 0.3 },
   beard: { strand_shine: 0.5, sheen_weight: 0.2 },
 };
@@ -222,6 +225,18 @@ function browColour(hair: string, skin: string): string {
     [1, 3, 5].reduce((a, i, j) => a + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.6, 0.1][j], 0);
   const near = light(hair) > light(skin) - 30 && light(hair) < 215;
   return shaded(hair, near ? 0.42 : light(hair) > 200 ? 0.12 : 0.25, [70, 30, 18]);
+}
+
+/** UV map and normals of a head with ribbons of strands: nothing but those and the beard has any. */
+function strandMaps({ strands: k, beard, surface }: FaceMesh): [] | [number[], number[]] {
+  if (!k) return [];
+  const n = surface.positions.length / 3;
+  const uv = new Array<number>(2 * n).fill(0);
+  const normals = new Array<number>(3 * n).fill(0);
+  k.along.forEach((x, i) => (uv[2 * k.first + i] = x));
+  k.normals.forEach((x, i) => (normals[3 * k.first + i] = x));
+  if (beard) k.beardAlong.forEach((x, i) => (uv[2 * beard.first + i] = x));
+  return [uv, normals];
 }
 
 /** How red the skin of the body is at a place in the modelling pose: over the bones of the joints, at the fingertips. */
@@ -489,10 +504,23 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     nose: material('nose', 'Nose', design.coat.nose, 0.32),
     whiskers: material('whiskers', 'Whiskers', '#f4f0ea', 0.5),
     beard: material('beard', 'Beard', design.hair.beard_color, 0.55),
+    ...(face.strands
+      ? {
+          beard_strands: strandsOf('beard_strands', 'Beard Strands', design.hair.beard_color, 'WAVY'),
+          brow_strands: strandsOf(
+            'brow_strands',
+            'Brow Strands',
+            browColour(design.hair.color, design.skin),
+            'STRAIGHT',
+          ),
+          lash_strands: strandsOf('lash_strands', 'Lash Strands', dark, 'STRAIGHT'),
+        }
+      : { beard_strands: '', brow_strands: '', lash_strands: '' }),
   };
   const groups = faceGroups(face, field.weights(head.positions));
   if (face.ears) hangOn(shape, groups, head.positions, face.ears.first, face.ears.holds);
   if (face.beard) hangOn(shape, groups, head.positions, face.beard.first, face.beard.holds);
+  if (face.strands) hangOn(shape, groups, head.positions, face.strands.first, face.strands.holds);
   put(
     'Head',
     head,
@@ -500,6 +528,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     head.positions,
     [...groups],
     faceColors(face, design, beardArea(shape)),
+    ...strandMaps(face),
   );
   parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
   const eyes: string[] = [];

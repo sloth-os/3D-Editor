@@ -2,8 +2,10 @@ import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { SIDES, sideSign, type Side } from '../desk/characters/rig';
 import { fieldGradient, projectToField, surfaceNet, type SignedField } from '../generate/surface-nets';
-import { beardSurface } from './beard';
-import type { HairHold } from './hair-lock';
+import { beardArea, beardSurface } from './beard';
+import { beardStrands, browStrands, lashStrands, type BrowPlace, type StrandTag } from './face-strands';
+import { Scalp, type HairHold } from './hair-lock';
+import { Ribbons } from './strand-cards';
 import { ShapeField, ellipsoidShape } from './field';
 import { lidEdge, lidTurn, onEyeball, type FaceMeasures } from './face-measures';
 import { creatureEars, noseSurface, whiskers, type CreatureEars } from './creature';
@@ -30,6 +32,9 @@ export const HEAD_SLOTS = [
   'beard',
   'nose',
   'whiskers',
+  'beard_strands',
+  'brow_strands',
+  'lash_strands',
 ] as const;
 export type HeadSlot = (typeof HEAD_SLOTS)[number];
 const slot = (s: HeadSlot): number => HEAD_SLOTS.indexOf(s);
@@ -79,6 +84,16 @@ export interface FaceMesh {
   beard: { first: number; colors: number[]; holds: HairHold[] } | null;
   /** The ears of a creature. */
   ears: (CreatureEars & { first: number }) | null;
+  /** Ribbons of strands on beard, brows and lashes, with all that is told per vertex of them. */
+  strands: {
+    first: number;
+    colors: number[];
+    along: number[];
+    normals: number[];
+    holds: HairHold[];
+    /** Of the beard under them, which has strands of its own. */
+    beardAlong: number[];
+  } | null;
 }
 
 /** Fineness by detail: columns, rows, rings of skin round eye and mouth. */
@@ -275,7 +290,7 @@ class FaceBuilder {
     s: Surface,
     mat: HeadSlot,
     zone: FaceZone,
-    x: (p: Vec3) => Partial<{ side: Side; near: number; half: number }> = () => ({}),
+    x: (p: Vec3) => Partial<{ side: Side; near: number; half: number; turn: number }> = () => ({}),
   ): void {
     const n = s.positions.length / 3;
     mergeSurface(this.s, { ...s, materials: s.faces.map(() => slot(mat)) });
@@ -441,9 +456,18 @@ export function faceMesh(
     else margins[c[0] > 0 ? 'L' : 'R'] = lidRings(b, m, field, c[0] > 0 ? 'L' : 'R', loop, grid.rings);
   }
 
+  const { look, beard } = shape.design.hair;
+  const own =
+    look === 'STRANDS'
+      ? {
+          brow: new Ribbons(shape.design.seed + 101),
+          lash: new Ribbons(shape.design.seed + 102),
+          beard: new Ribbons(shape.design.seed + 103),
+        }
+      : null;
   for (const S of SIDES) {
-    lashes(b, m, S, margins[S], shape.design.eyes.lashes);
-    brow(b, m, bare, front, S, shape);
+    lashes(b, m, S, margins[S], shape.design.eyes.lashes, own?.lash);
+    brow(b, m, bare, front, S, shape, own?.brow);
     if (!creature) b.add(earSurface(shape, S), 'skin', 'ear', () => ({ side: S }));
   }
   const kind = creature?.head.teeth ?? 'plain';
@@ -482,7 +506,51 @@ export function faceMesh(
       if (root) for (let v = from; v < b.info.root.length; v++) b.info.root[v] = root;
     }
   }
+  let strands: FaceMesh['strands'] = null;
+  if (own) {
+    const scalp = new Scalp(shape, clothes);
+    const clear = (p: Vec3) => scalp.clear(p, 0.001 * H);
+    if (beard !== 'none') {
+      const onto = (p: Vec3): { p: Vec3; n: Vec3 } => {
+        const on = projectToField(bare.near(p[0], p[1], p[2], 0.08 * H), p, 1e-4 * H, 0.01 * H, 3);
+        return { p: on, n: normalize3(fieldGradient(bare.value, on[0], on[1], on[2], 0.01 * H)) };
+      };
+      beardStrands(own.beard, m, beard, (a, at) => scalp.place({ a, at, lift: 0 }), beardArea(shape), onto);
+    }
+    const at = b.s.positions.length / 3;
+    strands = {
+      first: at,
+      colors: [],
+      along: [],
+      normals: [],
+      holds: [],
+      beardAlong: locks?.along ?? [],
+    };
+    const lay = (from: Ribbons | undefined, mat: HeadSlot, zone: FaceZone, out: (p: Vec3) => Vec3) => {
+      if (!from?.count) return;
+      const h = {
+        surface: surfaceOf([], []),
+        colors: strands!.colors,
+        holds: strands!.holds,
+        along: strands!.along,
+        normals: [] as number[],
+        roots: [] as (Vec3 | null)[],
+        tags: [] as (StrandTag | null)[],
+      };
+      from.into(h, 0, out);
+      const begin = b.s.positions.length / 3;
+      let n = 0;
+      b.add(h.surface, mat, zone, () => h.tags[n++] ?? {});
+      h.roots.forEach((r, i) => (b.info.root[begin + i] = r));
+      strands!.normals.push(...h.normals);
+    };
+    lay(locks?.ribbons, 'beard_strands', 'beard', clear);
+    lay(own.beard, 'beard_strands', 'beard', (p) => p);
+    lay(own.brow, 'brow_strands', 'brow', (p) => p);
+    lay(own.lash, 'lash_strands', 'lash', (p) => p);
+  }
   return {
+    strands,
     ears: ears ? { ...ears, first: firstEar } : null,
     beard: locks ? { first, colors: locks.colors, holds: locks.holds } : null,
     surface: b.s,
@@ -764,6 +832,7 @@ function lashes(
   S: Side,
   edge: { id: number[]; psi: number[] },
   long: number,
+  strands?: Ribbons,
 ): void {
   const c = m.eye[S];
   const at = edge.psi
@@ -776,7 +845,11 @@ function lashes(
     const [a, e] = lidEdge(m.lids, q);
     // from the inner corner (t = 0) to the outer one
     const thick = (0.034 + 0.03 * long) * (0.35 + 0.65 * ease(0, 0.6, t)) * (1 - 0.75 * ease(0.9, 1, t));
-    const reach = (0.012 + 0.11 * long * ease(0.35, 0.95, t) ** 1.4) * (1 - 0.35 * ease(0.95, 1, t));
+    // (single lashes go further than the line they stand in)
+    const reach =
+      (strands ? 0.35 : 1) *
+      (0.012 + 0.11 * long * ease(0.35, 0.95, t) ** 1.4) *
+      (1 - 0.35 * ease(0.95, 1, t));
     const lift = thick + 0.5 * reach;
     const out = 0.45 * reach * ease(0.5, 1, t);
     const R = m.eyeR;
@@ -789,6 +862,17 @@ function lashes(
     ];
     return pts.map(([aa, ee, r]) => b.vertex(onEyeball(c, S, aa, ee, r), 'lash', x));
   });
+  if (strands)
+    lashStrands(
+      strands,
+      m,
+      S,
+      at.map(({ q, i }, k) => {
+        const [a, e] = lidEdge(m.lids, q);
+        return { a, e, t: k / (at.length - 1), turn: b.info.turn[edge.id[i]], half: Math.sin(q) };
+      }),
+      long,
+    );
   const flip = S === 'L';
   const put = (f: number[]) => b.face(flip ? f : [...f].reverse(), 'lashes');
   for (let k = 0; k + 1 < ring.length; k++)
@@ -806,6 +890,7 @@ function brow(
   front: (x: number, z: number) => number,
   S: Side,
   shape: BodyShape,
+  strands?: Ribbons,
 ): void {
   const { H } = m;
   const s = sideSign(S);
@@ -824,6 +909,7 @@ function brow(
   const ex = Math.abs(m.eye.L[0]);
   const step = 0.01 * H;
   const rows: number[][] = [];
+  const places: BrowPlace[] = [];
   const g = (p: Readonly<Vec3>) => normalize3(fieldGradient(bare.value, p[0], p[1], p[2], step));
   const line: Vec3[] = [];
   /** Places along the brow, closer together at its blunt end. */
@@ -850,11 +936,14 @@ function brow(
       half *
       (t < 0.16 ? Math.sqrt(0.05 + 0.95 * (1 - (1 - t / 0.16) ** 2)) : 1 - 0.86 * ((t - 0.16) / 0.84) ** 1.8);
     const lift = 0.021 * H * Math.sqrt(form.thick) * (w / half);
+    if (strands) places.push({ t, p: line[i], dir, side, up, w, lift });
+    // (under single hairs the body is the dark between them)
+    const [slim, low] = strands ? [0.8, 0.5] : [1, 1];
     rows.push(
       Array.from({ length: around }, (_, k) => {
         const a = (2 * Math.PI * k) / around;
-        const u = Math.cos(a) * w;
-        const v = Math.sin(a) > 0 ? Math.sin(a) ** 0.8 * lift : 0.35 * Math.sin(a) * lift;
+        const u = Math.cos(a) * w * slim;
+        const v = (Math.sin(a) > 0 ? Math.sin(a) ** 0.8 * lift : 0.35 * Math.sin(a) * lift) * low;
         return b.vertex(
           [0, 1, 2].map((j) => line[i][j] + side[j] * u + up[j] * (v + 0.001 * H)) as Vec3,
           'brow',
@@ -863,6 +952,7 @@ function brow(
       }),
     );
   }
+  if (strands) browStrands(strands, S, H, places, form.thick);
   const put = (f: number[]) => b.face(s > 0 ? f : [...f].reverse(), 'brows');
   for (let i = 0; i < n; i++)
     for (let k = 0; k < around; k++) {

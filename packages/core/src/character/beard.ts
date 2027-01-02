@@ -2,6 +2,7 @@ import type { Vec3 } from '../math/types';
 import type { ShapeField } from './field';
 import { addLock, chance, ease, Scalp, type HairSurface, type Lock, type LockPoint } from './hair-lock';
 import type { BodyShape } from './shape';
+import { Ribbons } from './strand-cards';
 import type { BeardStyle } from './spec';
 import { surfaceOf } from './surface';
 
@@ -183,6 +184,17 @@ function beardLocks(
   return { locks, lip };
 }
 
+/** How ribbons of strands lie on the locks of a beard, and on those over the lip, which keep together (head heights). */
+const BEARD_HAIR: NonNullable<Lock['dress']> = { count: 6, stray: 0.7, away: 0.035, roots: 0.25, over: 0.1 };
+const LIP_HAIR: NonNullable<Lock['dress']> = {
+  count: 7,
+  stray: 0.25,
+  away: 0.012,
+  roots: 0.25,
+  over: 0.02,
+  part: 0.2,
+};
+
 /** The beard's locks and, for every vertex, the place of the skin it moves with; null without a beard. */
 export function beardSurface(
   shape: BodyShape,
@@ -197,13 +209,21 @@ export function beardSurface(
     upper: mouth.upper / H,
   });
   const scalp = new Scalp(shape, clothes);
-  const h = { surface: surfaceOf([], []), colors: [], holds: [], roots: [] as Vec3[] };
+  const strandy = shape.design.hair.look === 'STRANDS';
+  const h: HairSurface & { roots: Vec3[] } = {
+    surface: surfaceOf([], []),
+    colors: [],
+    holds: [],
+    roots: [],
+    ...(strandy && { along: [], ribbons: new Ribbons(shape.design.seed + 31) }),
+  };
   const grain = [
     { across: 5, along: 11 },
     { across: 7, along: 17 },
     { across: 10, along: 28 },
-  ][shape.design.detail];
-  locks.forEach((k, i) => {
+  ][strandy ? 0 : shape.design.detail];
+  locks.forEach((lock, i) => {
+    const k: Lock = strandy ? { ...lock, dress: i >= lip ? LIP_HAIR : BEARD_HAIR } : lock;
     let root: Vec3 | null = null;
     addLock(h, scalp, k, grain, (p) => {
       const over = scalp.over(p);

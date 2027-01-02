@@ -20,6 +20,8 @@ export interface RibbonRow {
   shade: number;
   hold?: HairHold;
   root?: Vec3;
+  /** What it is part of, for who lays it down. */
+  tag?: object;
 }
 
 interface Ribbon {
@@ -74,7 +76,7 @@ export class Ribbons {
 
   /** Lays them down at the end of a surface, in the order of their rank. */
   into(
-    h: HairSurface & { roots?: Vec3[] },
+    h: HairSurface & { roots?: (Vec3 | null)[]; tags?: (object | null)[] },
     slot: number,
     /** Keeps the edges of a ribbon out of the skin, all but its root. */
     clear: (p: Vec3) => Vec3 = (p) => p,
@@ -97,7 +99,8 @@ export class Ribbons {
           const u = u0 + (e > 0 !== r.flip ? 1 : 0) / STRAND_COLUMNS;
           h.along?.push(u, r.from + ((r.to - r.from) * i) / n);
           h.holds.push(k.hold ?? null);
-          if (h.roots) h.roots.push(k.root ?? k.p);
+          if (h.roots) h.roots.push(k.root ?? (h.tags ? null : k.p));
+          h.tags?.push(k.tag ?? null);
         }
       });
       for (let i = 0; i < n; i++) {

@@ -319,7 +319,10 @@ export function faceColors(
       const k = 1 - 0.8 * ease(0.02 * H, 0.14 * H, p[1] - face.front(p[0], m.mouth.z));
       c = [k, k, k];
     }
-    if (zone === 'beard') c = beardShade(face, v);
+    if (face.strands && v >= face.strands.first) {
+      const o = 4 * (v - face.strands.first);
+      if (o < face.strands.colors.length) c = face.strands.colors.slice(o, o + 3) as Vec3;
+    } else if (zone === 'beard') c = beardShade(face, v);
     out.push(c[0], c[1], c[2], 1);
   }
   return out;
