@@ -1,4 +1,4 @@
-import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import type { SceneDoc } from '../doc/scene-doc';
 import { getShots } from '../desk/shots';
 import { keepApproved } from '../film/settled';
 import { OperatorError } from '../operators/context';
@@ -7,8 +7,8 @@ import { CLOTHES } from './clothes-words';
 import { meansUsual, outfitInWords } from './outfit-words';
 import { READY_OUTFITS } from './ready-outfits';
 import { outfitKey, resolveCharacter, specInOutfit, type CharacterOutfit, type CharacterSpec } from './spec';
-import { showOutfit, shownOutfit, USUAL_OUTFIT } from './worn';
-import { boneOutfit } from './wardrobe';
+import { rewear, whereWorn } from './wears';
+import { USUAL_OUTFIT } from './worn';
 
 /*
  * The outfits of a character by their names: giving it another one, changing, renaming and taking one away, with what
@@ -33,30 +33,6 @@ export function requireOutfit(spec: CharacterSpec, who: string, name: string): s
   );
 }
 
-/** The scenes of the script and the shots that say a character wears an outfit. */
-export function whereWorn(doc: SceneDoc, actor: string, name: string): { scenes: string[]; shots: string[] } {
-  return {
-    scenes: Object.entries(doc.getFilm().scenes).flatMap(([n, s]) => (s.wears?.[actor] === name ? [n] : [])),
-    shots: getShots(doc).flatMap((s) => (doc.getShotFilm(s.id).wears?.[actor] === name ? [s.id] : [])),
-  };
-}
-
-/** Writes another name, or nothing any more, where scenes and shots say that `from` is worn. */
-function rewear(doc: SceneDoc, actor: string, from: string, to: string | null): void {
-  const at = whereWorn(doc, actor, from);
-  const other = (wears: Readonly<Record<string, string>> | undefined): Record<string, string> => {
-    const { [actor]: _was, ...rest } = wears ?? {};
-    return to === null ? rest : { ...rest, [actor]: to };
-  };
-  if (at.scenes.length) {
-    const scenes = { ...doc.getFilm().scenes };
-    for (const n of at.scenes) scenes[n] = { ...scenes[n], wears: other(scenes[n].wears) };
-    doc.updateFilm({ scenes });
-  }
-  // (upkeep: another name for the same clothes changes no picture)
-  for (const id of at.shots) doc.updateShotFilm(id, { wears: other(doc.getShotFilm(id).wears) }, to !== null);
-}
-
 /** Gives a character an outfit, in the place of the one it has of that name. */
 export function setOutfit(
   doc: SceneDoc,
@@ -64,33 +40,52 @@ export function setOutfit(
   name: string,
   outfit: CharacterOutfit,
 ): DressResult {
-  const { meta, spec } = requireCharacter(doc, character);
-  const as = outfitNamed(spec, name) ?? name;
-  return updateCharacter(doc, meta.id, { outfits: { ...spec.outfits, [as]: outfit } });
+  return changeOutfits(doc, character, { [name]: outfit });
 }
 
-/** Takes an outfit away: scenes and shots that had it worn show the usual clothes. */
-export function dropOutfit(doc: SceneDoc, character: string, name: string): DressResult {
+/** Changes what the outfits a character is given say of them, and takes away those that are null. */
+export function changeOutfits(
+  doc: SceneDoc,
+  character: string,
+  changes: Readonly<Record<string, CharacterOutfit | null>>,
+  others: CharacterSpec = {},
+): DressResult {
   const { meta, spec } = requireCharacter(doc, character);
-  const as = requireOutfit(spec, meta.name, name);
-  const { scenes, shots } = whereWorn(doc, meta.id, as);
-  const shown = getShots(doc).filter(
-    (s) =>
-      shots.includes(s.id) ||
-      (scenes.includes(doc.getShotFilm(s.id).scene) && !doc.getShotFilm(s.id).wears?.[meta.id]),
-  );
+  const outfits = { ...spec.outfits };
+  const gone: string[] = [];
+  for (const [name, outfit] of Object.entries(changes)) {
+    const as = outfit ? (outfitNamed(spec, name) ?? name) : requireOutfit(spec, meta.name, name);
+    if (outfit) outfits[as] = outfit;
+    else {
+      delete outfits[as];
+      gone.push(as);
+    }
+  }
+  for (const as of gone) keepWorn(doc, meta, as);
+  return doc.transact(() => {
+    for (const as of gone) rewear(doc, meta.id, as, null);
+    return updateCharacter(doc, meta.id, { ...others, outfits });
+  });
+}
+
+/** Refuses when an approved shot shows somebody in an outfit that is to go. */
+function keepWorn(doc: SceneDoc, { id, name }: { id: string; name: string }, outfit: string): void {
+  const { scenes, shots } = whereWorn(doc, id, outfit);
+  const shown = getShots(doc).filter((s) => {
+    const film = doc.getShotFilm(s.id);
+    return shots.includes(s.id) || (scenes.includes(film.scene) && !film.wears?.[id]);
+  });
   keepApproved(
     doc,
     shown.map((s) => s.id),
     'PICTURE',
-    `'${meta.name}' wears '${as}' in it`,
+    `'${name}' wears '${outfit}' in it`,
   );
-  const { [as]: _gone, ...outfits } = spec.outfits!;
-  return doc.transact(() => {
-    rewear(doc, meta.id, as, null);
-    return updateCharacter(doc, meta.id, { outfits });
-  });
 }
+
+/** Takes an outfit away: scenes and shots that had it worn show the usual clothes. */
+export const dropOutfit = (doc: SceneDoc, character: string, name: string): DressResult =>
+  changeOutfits(doc, character, { [name]: null });
 
 /** Calls an outfit something else, in the scenes and the shots too. */
 export function renameOutfit(doc: SceneDoc, character: string, name: string, to: string): DressResult {
@@ -100,26 +95,9 @@ export function renameOutfit(doc: SceneDoc, character: string, name: string, to:
   if (other !== null && other !== as)
     throw new OperatorError(`'${meta.name}' has something else called '${other}'`, 'INVALID_PARAMS');
   const outfits = Object.fromEntries(Object.entries(spec.outfits!).map(([n, o]) => [n === as ? to : n, o]));
-  const [was, now] = [`_${outfitKey(as)}`, `_${outfitKey(to)}`];
   return doc.transact(() => {
-    const shown = shownOutfit(doc, meta.id);
-    // (skirts and tails of its own keep their swinging)
-    const swings = doc.listFCurves(meta.id).filter((c) => {
-      const bone = /^pose\.bones\["([^"]+)"\]/.exec(c.path)?.[1];
-      return bone !== undefined && boneOutfit(bone) === was;
-    });
-    const out = updateCharacter(doc, meta.id, { outfits });
-    if (was !== now)
-      for (const c of swings) {
-        doc.removeFCurve(fcurveKey(c));
-        doc.setFCurve({
-          ...c,
-          path: c.path.replace(/"([^"]+)"/, (_, bone: string) => `"${bone.replace(was, now)}"`),
-        });
-      }
     rewear(doc, meta.id, as, to);
-    if (shown === as) showOutfit(doc, meta.id, to);
-    return out;
+    return updateCharacter(doc, meta.id, { outfits }, { from: as, to });
   });
 }
 
@@ -166,10 +144,12 @@ export function meantToWear(
       `'${words}' says nothing '${who}' could put on or take off: ${SAYS}`,
       'INVALID_PARAMS',
     );
-  const { name, lacks, ...make } = told;
-  // (the same clothes by another word are the same outfit)
+  const { name, lacks, clothes } = told;
+  const hair = { ...spec.outfits?.[over]?.hair, ...told.hair };
+  const make: CharacterOutfit = { clothes, ...(Object.keys(hair).length && { hair }) };
+  // (the same clothes by another word are the same outfit, before all what is on already)
   const design = designIn(spec, make);
-  const twin = [USUAL_OUTFIT, ...Object.keys(spec.outfits ?? {})].find(
+  const twin = [over, USUAL_OUTFIT, ...Object.keys(spec.outfits ?? {})].find(
     (n) => designIn(spec, spec.outfits?.[n] ?? { clothes: spec.clothes ?? [] }) === design,
   );
   if (twin !== undefined) return { name: twin, make: null, lacks };

@@ -4,6 +4,7 @@ import type { SceneDoc } from '../src/doc/scene-doc';
 import { filmChecks } from '../src/film';
 import { shownParts } from '../src/film/shown';
 import { filmEditor } from './film-script-fixture';
+import { NIGHT, wardrobe } from './outfit-fixture';
 
 const SCRIPT = `INT. KITCHEN - DAY
 
@@ -213,5 +214,47 @@ describe('an approved shot', () => {
     expect(JSON.stringify(film)).not.toContain('"shown"');
     expect(ok('film.approve', { remove: true })).toEqual({ taken_back: ['1-010', '2-010'] });
     expect(no('film.approve', { remove: true })).toMatch(/none is approved/);
+  });
+});
+
+describe('an approved shot of somebody with several outfits', () => {
+  it('goes by what they wear in it', () => {
+    const { doc, run, undo } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'winter' });
+    run('film.approve', { shots: ['B'], by: 'Ada' });
+    const news = (): string[] =>
+      filmChecks(doc)
+        .filter((f) => f.code === 'approved_changed')
+        .map((f) => f.message.replace(/^.*no longer as it was: /, ''));
+    expect(news()).toEqual([]);
+
+    const u = undo();
+    const after = (operator: string, params: object): string[] => {
+      run(operator, { character: 'Mila', ...params });
+      const told = news();
+      u.undo();
+      expect(news()).toEqual([]);
+      return told;
+    };
+    // what she wears elsewhere, how an outfit is called, and what she has on in the scene itself
+    expect(after('character.outfit', { name: 'night', words: 'a nightgown' })).toEqual([]);
+    expect(after('character.outfit', { name: 'party', words: 'a red dress' })).toEqual([]);
+    expect(after('character.outfit', { name: 'night', remove: true })).toEqual([]);
+    expect(after('character.outfit', { name: 'winter', rename: 'snow' })).toEqual([]);
+    expect(after('character.outfit', { name: 'night', show: true })).toEqual([]);
+    expect(after('character.update', { clothes: [{ item: 'dress' }] })).toEqual([]);
+    // what is seen in it
+    expect(after('character.outfit', { name: 'winter', words: 'a green coat and boots' })).toEqual([
+      'changed: Mila',
+    ]);
+    expect(after('character.update', { height: 1.3 })).toEqual(['changed: Mila']);
+
+    const before = JSON.stringify(doc.toSnapshot());
+    for (const refused of [
+      () => run('character.outfit', { character: 'Mila', name: 'winter', remove: true }),
+      () => run('character.update', { character: 'Mila', outfits: { winter: null, night: NIGHT } }),
+    ])
+      expect(refused).toThrow(/Shot B is approved by Ada .*'Mila' wears 'winter' in it/);
+    expect(JSON.stringify(doc.toSnapshot())).toBe(before);
   });
 });

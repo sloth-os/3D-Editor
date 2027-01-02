@@ -82,6 +82,26 @@ export const findCut = (doc: SceneDoc, name: string): SavedCut | null =>
 export const presentCut = (doc: SceneDoc): string =>
   (doc.map('film').get(PRESENT) as string | undefined) ?? FIRST_CUT;
 
+/** Changes one field of what the cuts put aside keep of their shots, where `change` gives another value for it. */
+export function changeInSavedCuts<K extends keyof ShotFilmData>(
+  doc: SceneDoc,
+  field: K,
+  change: (was: NonNullable<ShotFilmData[K]>, shot: string) => ShotFilmData[K],
+): void {
+  const tail = `:${field}`;
+  for (const cut of savedCuts(doc)) {
+    let changed = false;
+    for (const [key, was] of Object.entries(cut.shot_film)) {
+      if (!key.endsWith(tail) || was == null) continue;
+      const now = change(was as NonNullable<ShotFilmData[K]>, key.slice(0, -tail.length));
+      if (now === was) continue;
+      cut.shot_film[key] = now;
+      changed = true;
+    }
+    if (changed) keepCut(doc, cut);
+  }
+}
+
 /** The cut that is in the film now. */
 export function readCut(doc: SceneDoc, name: string): SavedCut {
   const film = filmTimeline(doc);

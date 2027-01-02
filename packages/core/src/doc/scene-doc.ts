@@ -1325,6 +1325,14 @@ export class SceneDoc {
     return Array.isArray(groups) ? (cloneJson(groups) as VertexGroupData[]) : [];
   }
 
+  /** The names of a mesh's vertex groups, read in place (no copy of their weights). */
+  vertexGroupNames(meshId: string): string[] {
+    const groups = (this.map('meshes').get(meshId) as Y.Map<any> | undefined)?.get('vertex_groups');
+    return Array.isArray(groups)
+      ? groups.flatMap((g: { name?: unknown } | null) => (typeof g?.name === 'string' ? [g.name] : []))
+      : [];
+  }
+
   /** Something that stays the same as long as the vertex groups of a mesh do: what is read of them can be kept. */
   vertexGroupsToken(meshId: string): object | null {
     const groups = (this.map('meshes').get(meshId) as Y.Map<any> | undefined)?.get('vertex_groups');

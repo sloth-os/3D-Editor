@@ -12,7 +12,15 @@ import type {
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import { figureHidden, outfitsIn, PUT_AWAY, USUAL_OUTFIT, wornWith, type Flags } from '../character/worn';
+import {
+  figureHidden,
+  outfitOn,
+  outfitsIn,
+  PUT_AWAY,
+  USUAL_OUTFIT,
+  wornWith,
+  type Flags,
+} from '../character/worn';
 import { DESK_PROPS } from '../desk/props';
 import { getShots } from '../desk/shots';
 import { stackCorrections } from '../look/stack-corrections';
@@ -50,6 +58,8 @@ interface Wearer {
   outfits: readonly string[];
   /** Whether the whole figure is hidden by hand: then what it wears is hidden with it. */
   hidden: Flags;
+  /** The outfit it has on in the scene itself. */
+  shown: string;
 }
 
 /** Everybody who has several outfits, by the ids of the characters, for each state of the document. */
@@ -64,7 +74,7 @@ function wearersOf(doc: SceneDoc): ReadonlyMap<string, Wearer> {
     const outfits = outfitsIn(custom_props);
     if (!outfits.length) continue;
     const parts = raw.filter((o) => o.custom_props[DESK_PROPS.actor] === id);
-    out.set(id, { outfits, hidden: figureHidden(parts) });
+    out.set(id, { outfits, hidden: figureHidden(parts), shown: outfitOn(outfits, parts) });
   }
   wearers.set(raw, out);
   return out;
@@ -238,32 +248,67 @@ function stoodFor(doc: SceneDoc, objects: Readonly<Record<string, ShotObject>> |
 
 const SHOWN: Flags = { hide_viewport: false, hide_render: false };
 
+/**
+ * What hides an object in the scene itself: its own flags, but for what hangs on clothes that are put away there, a
+ * brooch on a coat: that goes with them. Null: nobody has several outfits.
+ */
+export function sceneHides(doc: SceneDoc): ((o: Ruled & Flags) => Flags) | null {
+  const all = wearersOf(doc);
+  if (!all.size) return null;
+  const { rawById } = frameInput(doc);
+  return (o) => {
+    const seen = new Set<string>();
+    for (let cur = o.parent; cur && !seen.has(cur);) {
+      const on = rawById.get(cur);
+      const worn = on && wornWith(on.custom_props);
+      if (worn) {
+        const has = all.get(String(on.custom_props[DESK_PROPS.actor]));
+        return has && !worn.includes(has.shown) ? PUT_AWAY : o;
+      }
+      seen.add(cur);
+      cur = on?.parent ?? null;
+    }
+    return o;
+  };
+}
+
 /** What the records say of an object: its own, or that of the nearest it hangs from; null: nothing. */
 function ruleOf(
   doc: SceneDoc,
   objects: Readonly<Record<string, ShotObject>> | null,
   wears: Readonly<Record<string, string>>,
-): (o: Ruled) => Flags | null {
+): (o: Ruled & Flags) => Flags | null {
   const all = wearersOf(doc);
-  /** Clothes: put away, or as the one who has them on, for whom the records say `above`; null: no clothes. */
-  const clothes = (o: Ruled, above: Flags | null): Flags | null => {
+  /**
+   * Clothes: put away, or as the one who has them on, for whom the records say `above`, and who can be hidden as a
+   * whole by hand. What is on in the scene itself too is hidden here when it is there. Null: no clothes.
+   */
+  const clothes = (o: Ruled & Flags, above: Flags | null): Flags | null => {
     const parts = all.size ? wornWith(o.custom_props) : null;
     if (!parts) return null;
     const actor = String(o.custom_props[DESK_PROPS.actor]);
     const name = wears[actor];
-    if (name === undefined) return null;
-    return parts.includes(name) ? (above ?? all.get(actor)!.hidden) : PUT_AWAY;
+    const who = all.get(actor);
+    if (name === undefined || !who) return null;
+    if (!parts.includes(name)) return PUT_AWAY;
+    if (above || !parts.includes(who.shown)) return above ?? who.hidden;
+    return {
+      hide_viewport: who.hidden.hide_viewport || o.hide_viewport,
+      hide_render: who.hidden.hide_render || o.hide_render,
+    };
   };
-  if (!objects) return (o) => clothes(o, null);
+  if (!objects && !all.size) return () => null;
   const ruled = new Map<string, Flags | null>();
   const there = stoodFor(doc, objects);
-  const rule = (o: Ruled): Flags | null => {
+  const rule = (o: Ruled & Flags): Flags | null => {
     let hit = ruled.get(o.id);
     if (hit !== undefined) return hit;
     ruled.set(o.id, null);
     const parent = o.parent ? doc.getObject(o.parent) : null;
-    const above = parent && !there.has(parent.id) ? rule(parent) : null;
-    const own = objects[o.id]?.hide;
+    const on = parent && !there.has(parent.id) ? rule(parent) : null;
+    // (clothes that are on, without a word about them, leave what hangs on them as it is)
+    const above = on === SHOWN || on?.hide_viewport || on?.hide_render ? on : null;
+    const own = objects?.[o.id]?.hide;
     hit = own === undefined ? (clothes(o, above) ?? above) : own ? PUT_AWAY : SHOWN;
     ruled.set(o.id, hit);
     return hit;

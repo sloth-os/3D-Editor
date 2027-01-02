@@ -16,15 +16,22 @@ import { USUAL_OUTFIT } from './worn';
 export interface WardrobePart extends CharacterPart {
   /** Names of the outfits it goes with (USUAL_OUTFIT among them); absent: with all. */
   worn?: string[];
+  /** What it is in a figure, and what its materials are there, slot by slot; absent: as they are called here. */
+  of?: string;
+  looks?: string[];
 }
 export interface WardrobeMeshes extends CharacterMeshes {
   parts: WardrobePart[];
+  /** Names of all outfits, the usual one first; absent: there is no other. */
+  outfits?: string[];
 }
 
 /** 'coat_back.1.L' of an outfit whose skirt swings by itself: 'coat_back.1_night.L'. */
 const boneIn = (bone: string, key: string): string => bone.replace(/(\.\d+)(?=\.[LR]$|$)/, `$1_${key}`);
 /** What of a bone's name says whose outfit it belongs to: '_night', or '' for the usual one. */
 export const boneOutfit = (bone: string): string => /\.\d+(_\w+)(?:\.[LR])?$/.exec(bone)?.[1] ?? '';
+/** 'coat_back.1.L' again. */
+export const plainBone = (bone: string): string => bone.replace(/(\.\d+)_\w+(?=\.[LR]$|$)/, '$1');
 
 /** A word for everything a part is, without its name: two that have the same one are the same. */
 function wordOf(p: CharacterPart, materials: ReadonlyMap<string, CharacterMaterial>): string {
@@ -101,7 +108,7 @@ export function wardrobeMeshes(spec: CharacterSpec): WardrobeMeshes {
   /** What there is so far, by the name it has in a figure, with the outfits it goes with. */
   const there = usual.parts.map((p) => ({
     name: p.name,
-    part: p,
+    part: p as WardrobePart,
     word: wordOf(p, materials),
     worn: [USUAL_OUTFIT],
   }));
@@ -146,7 +153,7 @@ export function wardrobeMeshes(spec: CharacterSpec): WardrobeMeshes {
       });
       there.push({
         name: p.name,
-        part: { ...part, name: `${p.name} (${name})`, materials: keys },
+        part: { ...part, name: `${p.name} (${name})`, of: p.name, materials: keys, looks: p.materials },
         word,
         worn: [name],
       });
@@ -158,6 +165,7 @@ export function wardrobeMeshes(spec: CharacterSpec): WardrobeMeshes {
     shape: { ...usual.shape, skeleton },
     face: usual.face,
     parts,
+    outfits: [USUAL_OUTFIT, ...outfits],
     materials: [...materials.values()],
     vertices: parts.reduce((a, p) => a + p.mesh.positions.length / 3, 0),
     faces: parts.reduce((a, p) => a + p.mesh.faces.length, 0),

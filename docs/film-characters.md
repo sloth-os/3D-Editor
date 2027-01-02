@@ -334,7 +334,7 @@ back no other clothes than those.
 | --------- | --------------------------------------------------------------------------------------------- |
 | `name`    | What scenes call the outfit, without it its words. The name of one it has changes that one    |
 | `words`   | The outfit as a script says it, see below                                                     |
-| `over`    | What single garments of `words` go over: an outfit by its name, without it the usual clothes  |
+| `over`    | What single garments go over, with its hair: an outfit by its name, else the usual clothes    |
 | `clothes` | Instead of words: everything that is worn, items of the table [Clothes](#clothes)             |
 | `hair`    | What is other about the hair in this outfit: a cut, a length, a colour                        |
 | `show`    | Have it on in the scene itself too, to see it there; `{name: "usual", show: true}` takes back |
@@ -342,6 +342,11 @@ back no other clothes than those.
 | `remove`  | Take the outfit `name` away: where it was worn it is the usual clothes again                  |
 
 With `character` alone it answers what there is to wear, and in which scenes and shots.
+
+`character.create`, `character.dress` and `character.update` take outfits too, by their names:
+`"outfits": {"night": {"clothes": [{"item": "dress"}]}, "party": null}` changes or adds one and
+takes the other away. Those that are not named stay. An outfit that is worn in an
+[approved shot](film-editing.md#approved-shots) cannot be taken away; the answer says in which one.
 
 **Words.** Some outfits there is a word for. Colours, patterns and cloth said before it are taken
 over (`blue striped pyjamas`, `a black suit`), the rest goes by the person: a dress or a suit for
@@ -372,6 +377,23 @@ made and held or parented like any prop.
 **The person** is the same in all of them: `character.update` with `skin`, `face`, `build` or `hair`
 changes every outfit, with `clothes` the usual one. Each further outfit takes as long to build as
 the figure itself, and makes the project larger by what is other in it: about half a figure.
+
+### Work by hand
+
+The parts of a character are meshes like any other. A nose can be sculpted, a shirt painted, the
+weights round a shoulder smoothed, an expression added as a shape key, a brooch hung on a coat. When
+the character is changed afterwards (another nose, more weight, one more outfit), that work stays:
+
+- A part that comes out as it was made before is not touched. A painted shirt is the same one after
+  another haircut, a coat the same one when its outfit gets another name.
+- A part that is made anew has what was done by hand at the same place of the new mesh: how far it
+  was sculpted, its colours, its weights, its shape keys. So it goes with a garment onto a taller or
+  a heavier body. Where the new mesh lies somewhere else altogether, as long hair does in place of
+  short hair, nothing is taken over.
+- Its material, its modifiers and what hangs on it stay, and it stays hidden if it was. Keys on a
+  coat's tails or a braid go along to the bones that have taken the place of theirs.
+- What cannot go along is told in `warnings`: seams, material slots and shading of single faces
+  where a part has other faces now, and a whole mesh whose vertices were added or deleted by hand.
 
 ### Creatures
 

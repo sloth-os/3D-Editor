@@ -107,20 +107,6 @@ export interface LayerWrites {
   lower: string;
 }
 
-/** The names of stored mesh `id`'s vertex groups, read in place (no copy of their weights). */
-function groupNames(doc: SceneDoc, id: string): Set<string> {
-  const groups = (doc.map('meshes').get(id) as { get(key: string): unknown } | undefined)?.get(
-    'vertex_groups',
-  );
-  const out = new Set<string>();
-  if (Array.isArray(groups))
-    for (const g of groups) {
-      const name = (g as { name?: unknown } | null)?.name;
-      if (typeof name === 'string') out.add(name);
-    }
-  return out;
-}
-
 /** The names of stored mesh `id`'s shape keys, read in place (no copy of their positions). */
 function keyNames(doc: SceneDoc, id: string): string[] {
   const keys = (doc.map('meshes').get(id) as { get(key: string): unknown } | undefined)?.get('shape_keys');
@@ -173,7 +159,7 @@ export function armatureParentWrites(
     if (o?.type !== 'MESH' || !o.data || seen.has(o.data)) continue;
     seen.add(o.data);
     const n = vertices(doc, o.data);
-    const names = groupNames(doc, o.data);
+    const names = new Set(doc.vertexGroupNames(o.data));
     const fresh = deform.filter((b) => !names.has(b)).length * VERTEX_GROUP_BYTES_PER_VERTEX * n;
     written += vertexGroupBytes(doc, o.data) + fresh;
     added += fresh;
@@ -208,7 +194,7 @@ export function vertexGroupWrites(doc: SceneDoc, meshId: string, change: VertexG
   const before = vertexGroupBytes(doc, meshId);
   let groups = change.op === 'add' ? 1 : 0;
   if (change.op === 'ensure') {
-    const have = groupNames(doc, meshId);
+    const have = new Set(doc.vertexGroupNames(meshId));
     groups = [...new Set([change.group].flat())].filter((g) => !have.has(g)).length;
   }
   const adds = VERTEX_GROUP_BYTES_PER_VERTEX * n * groups;
@@ -282,7 +268,7 @@ export function boneRenameWrites(
   for (const o of doc.listObjects()) {
     if (o.type !== 'MESH' || !o.data || meshes.includes(o.data)) continue;
     if (!deformedBy(o, users) && !(o.parent && users.has(o.parent))) continue;
-    const have = groupNames(doc, o.data);
+    const have = new Set(doc.vertexGroupNames(o.data));
     const hit = from.filter((b) => have.has(b)).length;
     if (!hit) continue;
     meshes.push(o.data);
@@ -371,7 +357,7 @@ export function joinLayerWrites(
   for (const id of meshIds) {
     const n = vertices(doc, id);
     verts += n;
-    for (const g of groupNames(doc, id)) groups.add(g);
+    for (const g of doc.vertexGroupNames(id)) groups.add(g);
     if (n > 0 || id === activeMesh) for (const k of keyNames(doc, id)) keys.add(k);
   }
   if (!groups.size && !keys.size) return null;

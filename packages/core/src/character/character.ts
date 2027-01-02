@@ -1,12 +1,5 @@
-import type {
-  ArmatureData,
-  ConstraintData,
-  MaterialData,
-  ObjectData,
-  PoseBone,
-  ShapeKeyData,
-} from '../doc/types';
-import { encodeFloat32 } from '../mesh/shape-keys';
+import type { ArmatureData, ConstraintData, MaterialData, ObjectData, PoseBone } from '../doc/types';
+import { renameBones, renamePoseBonePath } from '../armature/edit';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { OperatorError } from '../operators/context';
@@ -26,9 +19,12 @@ import {
 } from '../desk/characters/rig';
 import type { HumanoidKind } from '../desk/characters/mannequin';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { getShots } from '../desk/shots';
+import { cloneJson } from '../util/json';
 import { refreshTears } from './tear-ways';
 import { characterBlueprint, filmShape } from './blueprint';
-import type { CharacterMeshes, CharacterPart } from './build';
+import type { CharacterMeshes } from './build';
+import { asMade, groupsOn, sameMade, withHandWork, type StoredPart } from './by-hand';
 import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
@@ -41,7 +37,9 @@ import { LID_FOLLOWS } from './face-skin';
 import { readModelRecord, writeModelRecord } from './model-record';
 import { feetSlide, refitHips, refitSurfaces, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
+import { bonesFrom, looksFrom, partsFrom } from './carry';
 import { boneOutfit, wardrobeMeshes, type WardrobeMeshes } from './wardrobe';
+import { rewear, whereWorn } from './wears';
 import {
   figureHidden,
   outfitsOf,
@@ -136,24 +134,6 @@ const skirtHangs = (actor: string, thigh: string, influence: number): Constraint
     owner_space: 'LOCAL',
   },
 });
-
-/** The shape keys of a part, over the values they have. */
-function shapeKeysOf(p: CharacterPart, before: readonly ShapeKeyData[]): ShapeKeyData[] {
-  const values = new Map(before.map((k) => [k.name, k.value]));
-  return [...p.keys!].map(([name, shift]) => {
-    const at = new Float32Array(shift.length);
-    for (let i = 0; i < at.length; i++) at[i] = p.mesh.positions[i] + shift[i];
-    return {
-      name,
-      value: values.get(name) ?? 0,
-      slider_min: -0.3,
-      slider_max: 1.3,
-      mute: false,
-      relative_key: '',
-      data: encodeFloat32(at),
-    };
-  });
-}
 
 function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseBone> {
   const lids = SIDES.flatMap((S) =>
@@ -264,29 +244,71 @@ function materialsOf(doc: SceneDoc, parts: Iterable<string>, meshes: CharacterMe
   return out;
 }
 
+/** An outfit that is called something else from now on. */
+export interface OutfitRenamed {
+  from: string;
+  to: string;
+}
+
+/** What other objects than `mine` show: a copy of a figure has its materials on, and a linked one its meshes. */
+function usedBeside(doc: SceneDoc, mine: ReadonlySet<string>): ReadonlySet<string | null> {
+  const out = new Set<string | null>();
+  for (const o of doc.listObjects())
+    if (!mine.has(o.id)) for (const id of [o.data, ...(o.material_slots ?? [])]) out.add(id);
+  return out;
+}
+
+const ARMATURE_MODIFIER = {
+  id: 'armature',
+  name: 'Armature',
+  type: 'ARMATURE',
+  show_viewport: true,
+  show_render: true,
+  show_in_editmode: true,
+  show_expanded: true,
+} as const;
+
+interface DressedParts {
+  parts: CharacterObjects['parts'];
+  warnings: string[];
+}
+
+/** The mesh, the weights and the shape keys of a part in the document. */
+const storedPart = (doc: SceneDoc, id: string): StoredPart | null => {
+  const mesh = doc.getMesh(id);
+  return mesh && { mesh, groups: doc.getVertexGroups(id), keys: doc.getShapeKeys(id) };
+};
+
 /**
- * Puts the meshes of a character on its armature, over the parts and materials it has already. `had`: the outfit it had
- * on in the scene itself before.
+ * Puts the meshes of a character on its armature, over the parts and materials it has already (carry.ts says which, and
+ * by-hand.ts what of the work on them goes along). `had`: the outfit it had on in the scene itself before, by the name
+ * it had there.
  */
 function writeParts(
   doc: SceneDoc,
   actor: string,
   name: string,
   meshes: WardrobeMeshes,
-  before: CharacterMeshes | null,
+  before: WardrobeMeshes | null,
   had: string,
-): CharacterObjects['parts'] {
+  renamed?: OutfitRenamed,
+): DressedParts {
   const old = characterParts(doc, actor);
-  const kept = new Map([...old].map(([part, id]) => [part, doc.getObject(id)?.surfaces]));
+  const were = new Map([...old].map(([part, id]) => [part, doc.getObject(id)!]));
+  const kept = new Map([...were].map(([part, o]) => [part, o.surfaces]));
+  const beside = usedBeside(doc, new Set(old.values()));
   // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
-  const shown = outfitsOf(doc, actor).includes(had) ? had : USUAL_OUTFIT;
+  const has = had === renamed?.from ? renamed.to : had;
+  const shown = outfitsOf(doc, actor).includes(has) ? has : USUAL_OUTFIT;
   const on = figureHidden(wornParts(doc, actor));
   const known = materialsOf(doc, old.values(), before);
-  const colourWas = new Map(before?.materials.map((m) => [m.key, m.color]));
-  const strandsWere = new Map(before?.materials.map((m) => [m.key, m.strands]));
+  const nameWas = (outfit: string): string => (outfit === renamed?.to ? renamed.from : outfit);
+  const looks = before && looksFrom(before, meshes, known, nameWas);
+  const lookWas = new Map(before?.materials.map((m) => [m.key, m]));
   const ids = new Map<string, string>();
+  const renames = new Map<string, string>();
   for (const m of meshes.materials) {
-    const have = known.get(m.key);
+    const from = looks?.get(m.key);
     const look: Partial<MaterialData> = {
       base_color: hexToLinear(m.color),
       roughness: m.roughness,
@@ -294,68 +316,106 @@ function writeParts(
       ...(m.strands && strandLook(doc, m.strands)),
       ...(m.glow ? { emission_color: [1, 1, 1] as Vec3, emission_strength: m.glow } : {}),
     };
-    if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));
-    else {
-      // what was changed on the material by hand stays
-      if (colourWas.get(m.key) !== m.color) doc.updateMaterial(have, { base_color: look.base_color });
-      if (m.strands && m.strands !== strandsWere.get(m.key))
-        doc.updateMaterial(have, { textures: look.textures });
-      ids.set(m.key, have);
+    if (!from) {
+      ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));
+      continue;
     }
-  }
-  const out: CharacterObjects['parts'] = [];
-  for (const p of meshes.parts) {
-    const slots = p.materials.map((k) => ids.get(k)!);
-    let id = old.get(p.name);
-    const data = id ? doc.getObject(id)?.data : null;
-    const keysOn = (mesh: string) => {
-      if (p.keys) doc.setShapeKeys(mesh, shapeKeysOf(p, doc.getShapeKeys(mesh)));
+    // what was changed on the material by hand stays
+    const have = known.get(from.was)!;
+    const was = lookWas.get(from.was)!;
+    const change: Partial<MaterialData> = {
+      ...(was.color !== m.color && { base_color: look.base_color }),
+      ...(m.strands && m.strands !== was.strands && { textures: look.textures }),
     };
+    const changes = Object.keys(change).length > 0;
+    if (!from.same || (changes && beside.has(have))) {
+      const { id: _, ...as } = doc.getMaterial(have)!;
+      ids.set(m.key, doc.addMaterial({ ...as, ...change, name: `${name} ${m.label}` }));
+      continue;
+    }
+    if (changes) doc.updateMaterial(have, change);
+    const called = doc.getMaterial(have)!.name;
+    if (was.label !== m.label && called.endsWith(` ${was.label}`))
+      renames.set(have, called.slice(0, -was.label.length) + m.label);
+    ids.set(m.key, have);
+  }
+  const parts = before && partsFrom(before, meshes, old, nameWas);
+  const out: CharacterObjects['parts'] = [];
+  const warnings: string[] = [];
+  for (const p of meshes.parts) {
+    const from = parts?.get(p);
+    const like = from && were.get(from.was.name)!;
+    // (a figure built by an earlier state of the program can have parts that `before` does not)
+    const same = from ? from.same : !before?.parts.some((q) => q.name === p.name) && old.has(p.name);
+    const partWas = from?.was.name ?? p.name;
+    let id = same ? old.get(partWas) : undefined;
+    const slots = p.materials.map((k, i): string | null => {
+      // a material somebody put on this part alone stays on it
+      const at = from ? (from.was.looks ?? from.was.materials).indexOf((p.looks ?? p.materials)[i]) : -1;
+      const own = at < 0 ? null : like!.material_slots[at];
+      return own && own !== known.get(from!.was.materials[at]) && doc.getMaterial(own) ? own : ids.get(k)!;
+    });
+    // (and a slot somebody added for some of its faces)
+    if (from) slots.push(...like!.material_slots.slice(from.was.materials.length));
     const worn = p.worn?.join('|');
     const away = !!p.worn && !p.worn.includes(shown);
-    if (id && data) {
-      old.delete(p.name);
-      doc.setMesh(data, p.mesh);
-      doc.setVertexGroups(data, p.groups);
-      keysOn(data);
-      const o = doc.getObject(id)!;
+    const o = id ? doc.getObject(id)! : null;
+    const stood = like?.data ? storedPart(doc, like.data) : null;
+    const still = !!stood && sameMade(from!.was, p);
+    let mesh: string | null = o?.data ?? null;
+    // what comes out as it was made before stays as it is, with all that was done to it: only the bones it hangs on
+    // can be called otherwise
+    const hangs = still ? groupsOn(stood.groups, p) : null;
+    if (still && mesh && (!hangs || !beside.has(mesh))) {
+      if (hangs) doc.setVertexGroups(mesh, hangs);
+    } else {
+      const { part, lost } = !stood
+        ? { part: asMade(p, o?.data ? doc.getShapeKeys(o.data) : []), lost: [] }
+        : still
+          ? { part: { ...stood, groups: hangs ?? stood.groups }, lost: [] }
+          : withHandWork(stood, from!.was, p);
+      if (mesh === null || beside.has(mesh)) mesh = doc.addMesh(`${name}.${p.name}`, part.mesh);
+      else doc.setMesh(mesh, part.mesh);
+      doc.setVertexGroups(mesh, [...part.groups]);
+      if (part.keys.length || stood?.keys.length) doc.setShapeKeys(mesh, [...part.keys]);
+      if (lost.length)
+        warnings.push(
+          `'${like!.name}' was not as it had been made, and ${lost.join(' and ')} could not go along with the change`,
+        );
+    }
+    if (id && o) {
+      old.delete(partWas);
       const was = wornWith(o.custom_props);
       doc.updateObject(id, {
+        ...(mesh === o.data ? {} : { data: mesh }),
         material_slots: slots,
-        ...(worn !== was?.join('|') && {
-          custom_props: withoutGaps({ ...o.custom_props, [WORN_PROP]: worn }),
+        ...((worn !== was?.join('|') || partWas !== p.name) && {
+          custom_props: withoutGaps({ ...o.custom_props, [CHARACTER_PART_PROP]: p.name, [WORN_PROP]: worn }),
         }),
+        ...(partWas !== p.name &&
+          o.name.endsWith(`.${partWas}`) && { name: o.name.slice(0, -partWas.length) + p.name }),
         ...(away !== (!!was && !was.includes(had)) && (away ? PUT_AWAY : on)),
       });
     } else {
-      const mesh = doc.addMesh(`${name}.${p.name}`, p.mesh);
-      doc.setVertexGroups(mesh, p.groups);
-      keysOn(mesh);
+      // (one that splits off from another is made like it)
+      const { id: _id, name: _name, ...made } = like ?? { id: '', name: '' };
       id = doc.addObject({
+        ...cloneJson(made),
         type: 'MESH',
         name: `${name}.${p.name}`,
         data: mesh,
         parent: actor,
+        collection: doc.getObject(actor)!.collection,
         material_slots: slots,
-        ...surfacesLike(p.name, kept),
+        ...(!like && surfacesLike(p.name, kept)),
         custom_props: withoutGaps({
+          ...like?.custom_props,
           [DESK_PROPS.actor]: actor,
           [CHARACTER_PART_PROP]: p.name,
           [WORN_PROP]: worn,
         }),
         ...(away ? PUT_AWAY : on),
-        modifiers: [
-          {
-            id: 'armature',
-            name: 'Armature',
-            type: 'ARMATURE',
-            show_viewport: true,
-            show_render: true,
-            show_in_editmode: true,
-            show_expanded: true,
-            params: { object: actor },
-          },
-        ],
+        ...(!like && { modifiers: [{ ...ARMATURE_MODIFIER, params: { object: actor } }] }),
       });
     }
     out.push({ part: p.name, id, vertices: p.mesh.positions.length / 3 });
@@ -363,8 +423,9 @@ function writeParts(
   // what it does not wear any more, with the materials nothing else uses
   doc.removeObjects(old.values());
   const used = new Set(doc.listObjects().flatMap((o) => o.material_slots ?? []));
-  for (const [key, m] of known) if (!ids.has(key) && !used.has(m)) doc.removeMaterial(m);
-  return out;
+  for (const m of new Set(known.values())) if (!used.has(m)) doc.removeMaterial(m);
+  for (const [m, called] of renames) if (used.has(m)) doc.rename('materials', m, called);
+  return { parts: out, warnings };
 }
 
 /** What corrections say of the surface of a part, for one made of the same: 'Body (night)' when 'Body' splits. */
@@ -424,7 +485,7 @@ export function createCharacter(
     const bones = posedBones(design.kind, doc.getArmature(data)!, characterBlueprint(meshes.shape), pose);
     doc.updateObject(id, { pose: { bones: { ...bones, ...helperPoses(id, sk) } } });
     const name = doc.getObject(id)!.name;
-    return { character: id, name, parts: writeParts(doc, id, name, meshes, null, USUAL_OUTFIT) };
+    return { character: id, name, parts: writeParts(doc, id, name, meshes, null, USUAL_OUTFIT).parts };
   });
 }
 
@@ -478,27 +539,31 @@ export interface DressResult extends CharacterObjects {
   warnings: string[];
 }
 
+const shotNamed = (doc: SceneDoc, id: string): string => getShots(doc).find((s) => s.id === id)?.name ?? id;
+
 /** Gives an actor's armature the bones, the parts and the properties of a character. */
 function putOn(
   doc: SceneDoc,
   meta: ActorMeta,
   spec: CharacterSpec,
-  before: CharacterMeshes | null,
+  before: WardrobeMeshes | null,
+  renamed?: OutfitRenamed,
 ): DressResult {
   const design = resolveCharacter(spec);
   const meshes = wardrobeMeshes(spec);
   const sk = meshes.shape.skeleton;
   const had = shownOutfit(doc, meta.id);
+  const own = bonesOf(sk);
+  const names = new Set(own.map((b) => b.name));
+  const nameWas = (outfit: string): string => (outfit === renamed?.to ? renamed.from : outfit);
+  if (before) bonesGoAlong(doc, meta, bonesFrom(before, meshes, nameWas), names);
   const arm = doc.getArmature(meta.armature)!;
   const headOf = (name: string) => arm.bones.find((b) => b.name === name)?.head[2] ?? 0;
   const legs = headOf('hips') - headOf('foot.L');
   const now = sk.marks.hipZ - sk.marks.ankleZ;
   const k = legs > 1e-3 ? now / legs : 1;
   const warnings: string[] = [];
-  // bones somebody added stay, after the character's own
-  const own = bonesOf(sk);
-  const names = new Set(own.map((b) => b.name));
-  // (but for those of an outfit it does not have any more)
+  // bones somebody added stay, after the character's own, but for those of an outfit it does not have any more
   const gone = new Set(
     (before?.shape.skeleton.extra ?? []).flatMap((b) =>
       boneOutfit(b.name) && !names.has(b.name) ? [b.name] : [],
@@ -529,11 +594,58 @@ function putOn(
       ...followProp(sk, o.custom_props?.[FOLLOW_PROP]),
     }),
   });
-  const parts = writeParts(doc, meta.id, meta.name, meshes, before, had);
-  warnings.push(...bareNow(doc, meta.id));
+  const written = writeParts(doc, meta.id, meta.name, meshes, before, had, renamed);
+  warnings.push(...written.warnings, ...bareNow(doc, meta.id));
+  // scenes and shots cannot show an outfit that is no more
+  for (const outfit of before?.outfits ?? []) {
+    if (outfit === renamed?.from || (meshes.outfits ?? [USUAL_OUTFIT]).includes(outfit)) continue;
+    const { scenes, shots } = whereWorn(doc, meta.id, outfit);
+    rewear(doc, meta.id, outfit, null);
+    const where = [
+      ...(scenes.length ? [`scene ${scenes.join(', ')}`] : []),
+      ...(shots.length ? [`shot ${shots.map((id) => shotNamed(doc, id)).join(', ')}`] : []),
+    ];
+    if (where.length)
+      warnings.push(
+        `'${meta.name}' has no outfit '${outfit}' any more and wears the usual clothes in ${where.join(' and ')}`,
+      );
+  }
   refreshTears(doc, meta.id, sk.face);
   warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));
-  return { character: meta.id, name: meta.name, parts, warnings };
+  return { character: meta.id, name: meta.name, parts: written.parts, warnings };
+}
+
+/** The curves, the pose and the clips of a bone's garment for another bone that swings the same garment from now on. */
+function bonesGoAlong(
+  doc: SceneDoc,
+  meta: ActorMeta,
+  moved: readonly { from: string; to: string }[],
+  stays: ReadonlySet<string>,
+): void {
+  const there = new Set(doc.getArmature(meta.armature)!.bones.map((b) => b.name));
+  const names = new Map<string, string>();
+  const taken = new Set<string>();
+  const copies: { from: string; to: string }[] = [];
+  for (const { from, to } of moved) {
+    if (!there.has(from) || there.has(to) || taken.has(to)) continue;
+    taken.add(to);
+    if (stays.has(from) || names.has(from)) copies.push({ from: names.get(from) ?? from, to });
+    else names.set(from, to);
+  }
+  if (names.size) renameBones(doc, meta.armature, names);
+  if (!copies.length) return;
+  const curves = doc.listFCurves(meta.id).filter((c) => c.target_type === 'object');
+  const o = doc.getObject(meta.id)!;
+  const bones = { ...o.pose.bones };
+  for (const { from, to } of copies) {
+    for (const c of curves) {
+      const path = renamePoseBonePath(c.path, new Map([[from, to]]));
+      if (path) doc.setFCurve({ ...c, path });
+    }
+    const { location, rotation_euler, scale } = bones[from] ?? {};
+    if (location && rotation_euler && scale) bones[to] = cloneJson({ location, rotation_euler, scale });
+  }
+  doc.updateObject(meta.id, { pose: { ...o.pose, bones } });
 }
 
 /**
@@ -558,7 +670,12 @@ export function dressActor(
   // (who is there already with sculpted hair keeps it until somebody asks for the other)
   const full: CharacterSpec = withHairLook(
     doc,
-    { kind: meta.kind as HumanoidKind, ...definedOf(spec) },
+    // (what it has to change into is not what it is: that stays)
+    {
+      kind: meta.kind as HumanoidKind,
+      ...(was?.outfits && { outfits: was.outfits }),
+      ...definedOf(spec),
+    },
     was ? (was.hair?.look ?? 'SCULPTED') : undefined,
   );
   if (keepHeight && sameLegs(full.kind!, meta.kind as HumanoidKind)) full.height = meta.height;
@@ -582,7 +699,12 @@ const definedOf = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
 /** Changes a character: single fields of its spec, the others stay. Its animation and object ids stay. */
-export function updateCharacter(doc: SceneDoc, character: string, changes: CharacterSpec): DressResult {
+export function updateCharacter(
+  doc: SceneDoc,
+  character: string,
+  changes: CharacterSpec,
+  renamed?: OutfitRenamed,
+): DressResult {
   const figure = filmActor(doc, character);
   const model = readModelRecord(figure.film);
   // (of a model from another program only the manner is the film's to change)
@@ -605,7 +727,7 @@ export function updateCharacter(doc: SceneDoc, character: string, changes: Chara
   const next = mergeCharacterSpec(spec, changes);
   checkCharacterSpec(next);
   return doc.transact(() => {
-    const out = putOn(doc, meta, next, wardrobeMeshes(spec));
+    const out = putOn(doc, meta, next, wardrobeMeshes(spec), renamed);
     refreshAttached(doc, meta.id);
     return out;
   });

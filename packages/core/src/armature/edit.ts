@@ -55,7 +55,7 @@ export function poseBoneOfPath(path: string): string | null {
     : null;
 }
 
-function renamePoseBonePath(path: string, names: ReadonlyMap<string, string>): string | null {
+export function renamePoseBonePath(path: string, names: ReadonlyMap<string, string>): string | null {
   const to = names.get(poseBoneOfPath(path) ?? '');
   if (to === undefined) return null;
   const segs = parseDataPath(path).slice();

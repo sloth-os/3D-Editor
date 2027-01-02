@@ -48,7 +48,7 @@ import { FrameState, type EvalError, type FramePreview } from './frame-state';
 import { wornWith } from '../character/worn';
 import { SceneHistory } from './history';
 import { copiedInShot } from './copied';
-import { shotScene } from './shot-scene';
+import { sceneHides, shotScene } from './shot-scene';
 import { surfaced, surfacesOf } from './surfaces';
 import { trimmedFor } from './trimmed';
 
@@ -537,8 +537,9 @@ export class SceneEvaluator {
       if (!visibleCollections.has(cid)) visibleCollections.set(cid, doc.isCollectionVisible(cid));
       return visibleCollections.get(cid)!;
     };
+    const inScene = opts.shot ? null : sceneHides(doc);
     for (const o of shown) {
-      const away = view ? view.hidden(o) : o;
+      const away = view ? view.hidden(o) : (inScene?.(o) ?? o);
       const ev: EvaluatedObject = {
         id: o.id,
         name: o.name,

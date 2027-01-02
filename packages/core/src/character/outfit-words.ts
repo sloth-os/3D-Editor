@@ -57,7 +57,8 @@ export interface ToldOutfit extends CharacterOutfit {
 
 /**
  * The outfit the words mean for somebody who has on what `person` says: one there is a word for, in the colour that is
- * said, and single garments over it or over what is worn. Null when nothing in the words is anything to wear or to take off.
+ * said, and single garments over it or over what is worn. Null when nothing in the words is anything to wear or to take
+ * off; somebody who has it on already, or off, is to wear just what they do.
  */
 export function outfitInWords(words: string, person: CharacterSpec, name = ''): ToldOutfit | null {
   const has = person.clothes ?? [];
@@ -91,8 +92,8 @@ export function outfitInWords(words: string, person: CharacterSpec, name = ''): 
       done?.[k] !== undefined && done[k] !== person.hair?.[k] ? [[k, done[k]]] : [],
     ),
   );
-  const same = clothes.length === has.length && !meant && !trade && !worn.size;
-  if (same && !Object.keys(hair).length) return null;
+  const told = done?.style !== undefined || done?.length !== undefined;
+  if (!meant && !trade && !worn.size && !bare.size && !told) return null;
   return {
     name: called(said.replace(NOT_HAD, ' ')) || meant?.outfit.name || 'outfit',
     clothes,

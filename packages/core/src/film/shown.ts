@@ -1,3 +1,6 @@
+import { SWINGS } from '../armature/limbs';
+import { plainBone } from '../character/wardrobe';
+import { outfitsIn } from '../character/worn';
 import { DESK_PROPS } from '../desk/props';
 import type { SceneDoc } from '../doc/scene-doc';
 import {
@@ -80,23 +83,38 @@ const RENDER = [
 const without = (v: object, away: ReadonlySet<string>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(v).filter(([k]) => !away.has(k)));
 
+/** What a bone counts as in a shot: its name, or null where it moves nothing that is seen. */
+type BoneSeen = (bone: string) => string | null;
+
+/** Entries by bones, as far as these count. */
+const byBones = <T, U>(all: Record<string, T>, seen: BoneSeen, as: (v: T) => U): Record<string, U> =>
+  Object.fromEntries(
+    Object.entries(all).flatMap(([bone, v]) => {
+      const name = seen(bone);
+      return name === null ? [] : [[name, as(v)] as const];
+    }),
+  );
+
 /**
  * A pose without what its bones are not tied to at that moment, looks and holds of other shots, and without
  * corrections that do nothing in the shot (`span`: its frames, counted from its first).
  */
-function heldPose(pose: ObjectData['pose'] | undefined, span: number): unknown {
+function heldPose(pose: ObjectData['pose'] | undefined, span: number, seen: BoneSeen): unknown {
   if (!pose?.bones) return pose;
   const fixes = (pose.fixes ?? [])
     .filter((f) => !f.mute && f.amount !== 0 && f.until + f.ease_out > 0 && f.from - f.ease_in < span + 1)
-    .map(({ id: _id, name: _name, ...f }) => ({ ...f, keys: f.keys.map(({ over: _over, ...k }) => k) }));
-  const bones = Object.entries(pose.bones).map(([name, b]) => {
+    .map(({ id: _id, name: _name, ...f }) => ({
+      ...f,
+      keys: f.keys.map(({ over: _over, ...k }) => ({ ...k, bones: byBones(k.bones, seen, (b) => b) })),
+    }));
+  const bones = byBones(pose.bones, seen, (b) => {
     const on = (b.constraints ?? [])
       .filter((c) => c.influence !== 0 && !c.mute)
       .map((c) => ({ ...c, id: '', name: '' }));
-    return [name, { ...b, constraints: on }] as const;
+    return { ...b, constraints: on };
   });
   const { fixes: _all, ...rest } = pose;
-  return { ...rest, bones: Object.fromEntries(bones), ...(fixes.length ? { fixes } : {}) };
+  return { ...rest, bones, ...(fixes.length ? { fixes } : {}) };
 }
 
 const files = new WeakMap<Uint8Array, string>();
@@ -125,7 +143,7 @@ function plain(v: unknown): unknown {
 export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
   // (what is on screens counts by what they name: drawn or not must make no difference)
   doc.drawnShots.clear();
-  const { raw, rawById, curves, drivers, nla } = frameInput(doc);
+  const { raw, rawById, curves, drivers, nla, vertexGroups } = frameInput(doc);
   const film = doc.getFilm();
   const view = shotScene(doc, shot.id);
   const from = Math.round(shot.frame_start);
@@ -179,12 +197,35 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
   };
   const seen = (o: ObjectData): boolean => there(o) && states.some((s) => !hiddenAt(s, o));
 
+  /**
+   * The bones of somebody who has several outfits: those that swing clothes the shot does not show do not count, and
+   * what an outfit is called makes no difference.
+   */
+  const bonesSeen = (arm: ObjectData): BoneSeen => {
+    if (arm.type !== 'ARMATURE' || !arm.data || !outfitsIn(arm.custom_props).length) return (bone) => bone;
+    const used = new Set<string>();
+    for (const o of raw) {
+      if (o.parent === arm.id && o.parent_type === 'BONE' && seen(o)) used.add(o.parent_bone);
+      if (o.type === 'MESH' && o.data && moverOf(o) === arm.id && seen(o))
+        for (const g of vertexGroups(o.data) ?? []) used.add(g.name);
+    }
+    const parents = new Map(states[0]!.armature(arm.data)?.bones.map((b) => [b.name, b.parent]));
+    for (const bone of [...used])
+      for (let p = parents.get(bone); p && !used.has(p); p = parents.get(p)) used.add(p);
+    return (bone) => {
+      if (SWINGS.test(bone) && !used.has(bone)) return null;
+      const plain = plainBone(bone);
+      return plain === bone ? bone : `${plain}*`;
+    };
+  };
+
   const contents = (o: ObjectData): string => {
     const h = new ContentHash().text(o.type);
+    const bone = bonesSeen(o);
     h.text(
       over<ObjectData>('object', o.id, (v) => {
         const now = { ...v, ...movedObject(v, moved) };
-        return without({ ...now, pose: o.type === 'ARMATURE' ? heldPose(now.pose, span) : null }, AWAY);
+        return without({ ...now, pose: o.type === 'ARMATURE' ? heldPose(now.pose, span, bone) : null }, AWAY);
       }),
     );
     // (where it is while nobody sees it makes no difference)
@@ -209,7 +250,13 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
           return lit && without(lit, NAMES);
         }),
       );
-    else if (o.type === 'ARMATURE') h.text(word(states[0]!.armature(o.data)?.bones ?? null));
+    else if (o.type === 'ARMATURE') {
+      const bones = states[0]!.armature(o.data)?.bones.flatMap((b) => {
+        const name = bone(b.name);
+        return name === null ? [] : [{ ...b, name, parent: b.parent && (bone(b.parent) ?? b.parent) }];
+      });
+      h.text(word(bones ?? null));
+    }
     if (o.type === 'MESH' || o.type === 'CURVE' || o.type === 'FONT')
       for (const m of view ? view.slots(o) : o.material_slots) h.text(m ? material(m) : '');
     return h.digest();

@@ -34,6 +34,7 @@ import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
 import {
+  changeOutfits,
   clothesNamed,
   dropOutfit,
   meantToWear,
@@ -41,8 +42,8 @@ import {
   renameOutfit,
   requireOutfit,
   setOutfit,
-  whereWorn,
 } from './outfits';
+import { whereWorn } from './wears';
 import {
   characterOutfitSchema,
   characterSpecSchema,
@@ -298,19 +299,32 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
       label: 'Change Character',
       description:
         'Change what a film character is made from: only the fields given change (build, hair and eyes field by ' +
-        'field, clothes as a whole list). Its animation, its ids and what was changed on its materials by hand stay.',
+        'field, clothes as a whole list, outfits by their names, null takes one away). Its animation, its ids and ' +
+        'what was done to its meshes and materials by hand stay.',
       category: 'Film',
       poll: pollObjectMode,
       redoable: true,
-      schema: z.object({ character: characterField, ...spec }),
-      execute(ctx, p) {
+      schema: z.object({
+        character: characterField,
+        ...spec,
+        outfits: z
+          .record(outfitNameSchema, characterOutfitSchema.nullable())
+          .optional()
+          .describe('Outfits to change or to add, by their names; null takes one away. The others stay'),
+      }),
+      execute(ctx, { outfits, ...p }) {
         const changes = specOf(p);
-        if (!Object.keys(changes).length)
+        if (!Object.keys(changes).length && !outfits)
           throw new OperatorError(
             `Nothing to change: give at least one of ${SPEC_KEYS.join(', ')}`,
             'INVALID_PARAMS',
           );
-        return made(ctx, updateCharacter(ctx.doc, p.character, changes));
+        return made(
+          ctx,
+          outfits
+            ? changeOutfits(ctx.doc, p.character, outfits, changes)
+            : updateCharacter(ctx.doc, p.character, changes),
+        );
       },
     }),
   );
@@ -413,14 +427,15 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
         const others = p.name === undefined ? was : { ...was, outfits: only(was, over) };
         const meant = p.words === undefined ? null : meantToWear(others, meta.name, p.words, over);
         const has = p.name === undefined ? null : outfitNamed(was, p.name);
+        const from = meant?.name ?? has ?? USUAL_OUTFIT;
         const made = meant?.make ?? {
-          clothes: p.clothes ?? clothesNamed(was, meant?.name ?? has ?? USUAL_OUTFIT),
+          clothes: p.clothes ?? clothesNamed(was, from),
+          hair: was.outfits?.[from]?.hair,
         };
         const name = has ?? p.name ?? meant?.name;
         if (name === undefined)
           throw new OperatorError('Give the outfit a `name`: what scenes call it', 'INVALID_PARAMS');
-        const old = has === null ? undefined : was.outfits?.[has]?.hair;
-        const hair = p.hair ?? made.hair ?? (meant ? undefined : old);
+        const hair = p.hair ?? made.hair;
         if (meant?.lacks.length)
           ctx.report('WARNING', `Left out, the wardrobe has none: ${meant.lacks.join(', ')}`);
         if (p.name === undefined && meant && !meant.make) {

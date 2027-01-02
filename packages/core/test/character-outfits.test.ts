@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCharacterSpec, renderItems, SceneEvaluator, type SceneDoc } from '../src';
+import { readCharacterSpec, SceneEvaluator, type SceneDoc } from '../src';
 import { peopleCues, treadsOf } from '../src/audio/picture/people';
 import { PictureReader } from '../src/audio/picture/reader';
 import { characterParts } from '../src/character/parts';
@@ -12,53 +12,7 @@ import { DeskScene } from '../src/desk/layout';
 import { getShots } from '../src/desk/shots';
 import { collectExport } from '../src/io/common';
 import { scene } from './character-fixture';
-
-const KID = {
-  kind: 'child',
-  clothes: [{ item: 'tshirt', color: '#f2c14e' }, { item: 'shorts' }, { item: 'sneakers' }],
-};
-const NIGHT = {
-  clothes: [{ item: 'longsleeve', color: '#9ccbb0', pattern: 'stripes' }, { item: 'trousers' }],
-};
-const WINTER = {
-  clothes: [{ item: 'coat', color: '#c8322d' }, { item: 'trousers' }, { item: 'boots' }, { item: 'beanie' }],
-};
-
-/** A girl with pyjamas and winter clothes, and two shots of two scenes. */
-function wardrobe() {
-  const s = scene();
-  const { character: kid } = s.create({ name: 'Mila', ...KID });
-  s.run('character.outfit', { character: 'Mila', name: 'night', ...NIGHT });
-  s.run('character.outfit', { character: 'Mila', name: 'winter', ...WINTER });
-  for (const [name, from] of [
-    ['A', 1],
-    ['B', 21],
-    ['C', 41],
-  ] as const)
-    s.run('desk.shot_add', {
-      name,
-      frame_start: from,
-      frame_end: from + 9,
-      from_view: { position: [0, -4, 1], target: [0, 0, 0.7], lens_mm: 35 },
-    });
-  s.run('film.shot', { shot: 'A', scene: '1' });
-  s.run('film.shot', { shot: ['B', 'C'], scene: '2' });
-  return { ...s, kid: kid as string };
-}
-
-const shot = (doc: SceneDoc, name: string) => getShots(doc).find((s) => s.name === name)!;
-/** Parts of somebody that a shot shows, or the scene itself, by their names. */
-function seen(doc: SceneDoc, kid: string, name: string | null): string[] {
-  const at = name === null ? null : shot(doc, name);
-  const e = new SceneEvaluator(doc).evaluate(at?.frame_start ?? 1, {
-    forRender: true,
-    ...(at && { shot: at.id }),
-  });
-  const names = new Map([...characterParts(doc, kid)].map(([n, id]) => [id, n]));
-  return renderItems(e, { forRender: true })
-    .flatMap((i) => names.get(i.object.id) ?? [])
-    .sort();
-}
+import { dressed, KID, NIGHT, seen, shot, wardrobe } from './outfit-fixture';
 
 describe('a character with several outfits', () => {
   it('has on what the scene says, what the shot says, and its usual clothes where nobody says anything', () => {
@@ -287,6 +241,22 @@ describe('character.outfit', () => {
     expect(seen(doc, kid, 'B')).toEqual(seen(doc, kid, 'A'));
   });
 
+  it('is called the same in the cuts put aside, and is gone from them too', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.costume', { shots: 'B', who: 'Mila', wears: 'winter' });
+    run('film.cut_save', { name: 'Long' });
+    run('film.cut_use', { name: 'Long' });
+    run('character.outfit', { character: 'Mila', name: 'winter', rename: 'snow' });
+    const inSnow = (): boolean => seen(doc, kid, 'B').includes('Coat (snow)');
+    expect(inSnow()).toBe(true);
+    run('film.cut_use', { name: 'Main' });
+    expect(inSnow()).toBe(true);
+    run('character.outfit', { character: 'Mila', name: 'snow', remove: true });
+    run('film.cut_use', { name: 'Long' });
+    expect(doc.getShotFilm(shot(doc, 'B').id).wears ?? {}).toEqual({});
+    expect(run('film.check', {}).findings.filter((f: any) => f.code === 'costume_missing')).toEqual([]);
+  });
+
   it('lays single garments over what is worn and takes some off', () => {
     const { doc, run, kid } = wardrobe();
     const items = (r: any, name: string) =>
@@ -299,6 +269,22 @@ describe('character.outfit', () => {
     // the same clothes by other words are the same outfit
     expect(run('character.outfit', { character: 'Mila', words: 'barefoot' }).outfit).toBe(bare.outfit);
     expect(Object.keys(readCharacterSpec(doc.getObject(kid)!.custom_props)!.outfits!)).toHaveLength(4);
+  });
+
+  it('takes what is so already for done, and keeps the hair of the outfit it begins with', () => {
+    const { doc, run, kid, reports } = dressed({ night: NIGHT });
+    const night = () => readCharacterSpec(doc.getObject(kid)!.custom_props)!.outfits!.night;
+    for (const words of ['with her hair in braids', 'with her hair in braids', 'barefoot', 'barefoot']) {
+      run('character.outfit', { character: 'Mila', name: 'night', words, over: 'night' });
+      expect(night().hair?.style).toBe('braids');
+      expect(night().clothes.map((c) => c.item)).toEqual(['longsleeve', 'trousers']);
+    }
+    // another garment over it leaves the hair as it is done for the night, one over the usual clothes does not
+    run('character.outfit', { character: 'Mila', name: 'night', words: 'a nightgown', over: 'night' });
+    expect(night()).toMatchObject({ clothes: [{ item: 'dress' }], hair: { style: 'braids' } });
+    run('character.outfit', { character: 'Mila', name: 'night', words: 'a nightgown' });
+    expect(night().hair).toBeUndefined();
+    expect(reports.filter((r) => r.startsWith('ERROR'))).toEqual([]);
   });
 
   it('refuses what it cannot do before it writes anything', () => {
