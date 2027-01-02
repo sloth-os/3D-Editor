@@ -20,14 +20,14 @@ import {
   shotOnRuler,
 } from './time/paint';
 import { sceneMarks } from './time/ruler-marks';
-import { ChosenPin, PIN_ROW, PinLanes, usePinBars } from './time/PinBars';
-import type { PinBar } from './time/pins';
+import { ChosenPin, PIN_ROW, PinLanes, useHeldBars } from './time/PinBars';
+import type { HeldBar } from './time/fixes';
 import type { TimePoint } from './time/time-canvas';
 import { nearest, sortedFrames, type FrameRange, type TimeCount } from './time/time-view';
 import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from './time/TimeCanvasView';
 import { timeViewOf, useTimeCanvas } from './time/use-time-canvas';
 
-const NO_PINS: readonly PinBar[] = [];
+const NO_PINS: readonly HeldBar[] = [];
 
 /** The current frame as a field: the only part of the Timeline that renders while it plays. */
 function CurrentFrame({ s }: { s: ProjectSession }) {
@@ -43,7 +43,12 @@ function CurrentFrame({ s }: { s: ProjectSession }) {
 }
 
 /** Playback, the current frame, auto keying and the frame range. */
-function TimelineHeader(p: { s: ProjectSession; desk: boolean; range: FrameRange; pins: readonly PinBar[] }) {
+function TimelineHeader(p: {
+  s: ProjectSession;
+  desk: boolean;
+  range: FrameRange;
+  pins: readonly HeldBar[];
+}) {
   const { s, desk, range } = p;
   const st = s.state;
   const playing = s.view.playing.value;
@@ -160,11 +165,11 @@ export function Timeline({ session: s }: { session: ProjectSession }) {
     return sortedFrames(curves.flatMap((fc) => fc.keyframes.map((k) => k.frame)));
   }, [s, revision, ids, desk]);
   const marks = useMemo(() => (desk ? NO_MARKS : sceneMarks(s.doc)), [s, film, desk]);
-  const bars = usePinBars(s, ids);
+  const bars = useHeldBars(s, ids);
   const pins = desk ? NO_PINS : bars;
   const lanes = pins.length ? (Math.max(...pins.map((b) => b.lane)) + 1) * PIN_ROW + 2 : 0;
   const top = rulerHeight(marks);
-  // (the pins at the lower edge take up to 55 % of the canvas, as pins.css has it)
+  // (pins and corrections at the lower edge take up to 55 % of the canvas, as pins.css has it)
   const rowY = (height: number) => top + Math.max(12, height - top - Math.min(lanes, 0.55 * height)) / 2;
   const scrub = (p: TimePoint) => (s.state.frame = Math.max(-100_000, Math.round(p.frame)));
 

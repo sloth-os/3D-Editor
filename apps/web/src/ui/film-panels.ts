@@ -19,7 +19,7 @@ import { importFiles } from '../io/import-export';
 import { MEDIA_EXTENSIONS, mediaImport, MOVIE_EXTENSIONS, moviesModule } from '../io/media-hook';
 import { libraryModule } from '../library/hook';
 import { filmModule } from '../playback/hooks';
-import { flyModule, modelModule, modeModules, stageModule, uvModule } from '../stage/hooks';
+import { flyModule, modelModule, modeModules, stageModule, strewModule, uvModule } from '../stage/hooks';
 import { dropMade } from '../stage/studio/drag';
 import { finishModule } from '../viewport/film-hook';
 import { TOOL_WORKSPACES } from './operators/tool-workspaces';
@@ -43,6 +43,7 @@ modeModules.EDIT_ARMATURE = {
   menu: 'Bones',
   load: () => import('../stage/bones/bone-tools'),
 };
+strewModule.load = () => import('../stage/sets/strew-tools');
 modelModule.load = () => import('../stage/model/tools');
 flyModule.load = () => import('../stage/fly/fly');
 finishModule.load = () => import('../viewport/film-finish');

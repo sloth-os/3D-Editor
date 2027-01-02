@@ -11,6 +11,7 @@ import type {
   NlaTrackData,
   ObjectData,
   PoseBone,
+  PoseFix,
   PosePin,
   VertexGroupData,
 } from '../doc/types';
@@ -22,6 +23,8 @@ import { readChannel, writeChannel } from '../anim/properties';
 import { evaluateDriver } from '../anim/drivers';
 import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
 import { pinPlace, pinWeight, solvePins, type PinGoal } from '../armature/pins';
+import { offsetsAt, withOffsets } from '../armature/fixes';
+import type { BoneOffset } from '../armature/offset';
 import type { ArmaturePose } from '../armature/types';
 import { solveConstraints } from '../constraints/solve';
 import { constraintContextFor, constraintObjectInfo } from '../constraints/context';
@@ -49,10 +52,12 @@ type Channels = Pick<ObjectData, 'location' | 'rotation_euler' | 'scale'>;
 export interface FramePreview {
   /** Objects by id: their location, rotation and scale. */
   channels?: ReadonlyMap<string, Channels>;
-  /** Armature objects by id: the channels of some bones by name. */
+  /** Armature objects by id: the channels of some bones by name, as they are to be seen: no correction lies on them. */
   poses?: ReadonlyMap<string, Readonly<Record<string, Channels>>>;
   /** Armature objects by id: the contacts that last (anim.pin) shown in place of the stored ones. */
   pins?: ReadonlyMap<string, readonly PosePin[]>;
+  /** Armature objects by id: the corrections on top of their motion (anim.fix) shown in place of the stored ones. */
+  fixes?: ReadonlyMap<string, readonly PoseFix[]>;
   /** F-curves by key (fcurveKey): they take the place of the stored ones, or are added; null leaves one out. */
   curves?: ReadonlyMap<string, FCurve | null>;
   /** Objects by id: the tracks of clips they (and their data) play. */
@@ -62,6 +67,11 @@ export interface FramePreview {
   /** Armature objects by id that are shown at rest, whatever pose they have: their skeleton is edited. */
   rest?: ReadonlySet<string>;
 }
+
+/** Shows armatures without the corrections on top of their motion: for what is keyed under them. */
+export const withoutFixes = (...armatures: string[]): FramePreview => ({
+  fixes: new Map(armatures.map((id) => [id, []])),
+});
 
 /** Options of a {@link FrameState}. */
 export interface FrameStateOptions {
@@ -251,7 +261,12 @@ class AnimatedStore {
     if (out && posed) out = { ...out, pose: withPose(out.pose as ObjectData['pose'], posed) };
     const pins = raw && type === 'object' ? this.preview?.pins?.get(id) : undefined;
     const pose = out?.pose as ObjectData['pose'];
-    if (out && pins && pose) out = { ...out, pose: { ...pose, pins: [...pins] } };
+    const fixes = raw && type === 'object' ? this.preview?.fixes?.get(id) : undefined;
+    if (out && (pins || fixes) && pose)
+      out = {
+        ...out,
+        pose: { ...pose, ...(pins ? { pins: [...pins] } : {}), ...(fixes ? { fixes: [...fixes] } : {}) },
+      };
     this.animated.set(k, out);
     return out;
   }
@@ -333,6 +348,11 @@ export class FrameState {
   /** Pinned poses (armature/pins.ts): the channels solved so far, and the pins that wait for what they are pinned to. */
   private readonly pinned = new Map<string, { bones: Record<string, PoseBone>; waiting: PosePin[] }>();
   private readonly pinning = new Set<string>();
+  /** Poses with corrections on top (armature/fixes.ts): their channels, and what lies over constraints. */
+  private readonly fixed = new Map<
+    string,
+    { bones: Record<string, PoseBone>; over: ReadonlyMap<string, BoneOffset> | null }
+  >();
   private readonly paths = new Map<string, CurvePath | null>();
   /**
    * Simulated world matrices replacing the computed ones (rigid body world), without those of
@@ -341,8 +361,9 @@ export class FrameState {
   readonly simulated: ReadonlyMap<string, Mat4> | null;
   private readonly lying: LyingThings | null;
 
-  /** Armatures shown at rest (FramePreview.rest). */
+  /** Armatures shown at rest (FramePreview.rest), and poses shown in place of the stored ones. */
   private readonly atRest: ReadonlySet<string> | null;
+  private readonly posing: FramePreview['poses'] | null;
   /** The only objects there are (FrameStateOptions.within). */
   private readonly within: ReadonlySet<string> | null;
 
@@ -354,6 +375,7 @@ export class FrameState {
     options: FrameStateOptions = {},
   ) {
     this.atRest = options.preview?.rest ?? null;
+    this.posing = options.preview?.poses ?? null;
     this.within = options.within ?? null;
     const released = options.unsimulated;
     this.lying = options.lying === undefined ? lyingThings(doc) : options.lying;
@@ -553,7 +575,12 @@ export class FrameState {
     if (!armatureMatrix) return null;
     const ev = this.poseEvals.get(id);
     if (ev) return ev;
-    const bones = o.pose?.bones ?? {};
+    const offsets = this.atRest?.has(id)
+      ? null
+      : offsetsAt(o.pose?.fixes, this.frame, heldFrame(this.frame, o.anim_step));
+    if (offsets) for (const bone of Object.keys(this.posing?.get(id) ?? {})) offsets.delete(bone);
+    if (offsets?.size) this.fixed.set(id, withOffsets(stored, o.pose?.bones ?? {}, offsets));
+    const bones = this.fixed.get(id)?.bones ?? o.pose?.bones ?? {};
     this.evaluatePose(id, bones);
     const pins = o.pose?.pins;
     if (pins?.length && !this.atRest?.has(id)) {
@@ -578,6 +605,7 @@ export class FrameState {
         getWorldMatrix: (t) => this.world(t),
         getBoneMatrix: (a, b) => this.boneMatrix(a, b),
         getCycleTarget: (t, closing) => this.cycleTarget(id, t, closing),
+        over: this.fixed.get(id)?.over,
       }),
     );
   }
@@ -647,15 +675,16 @@ export class FrameState {
   }
 
   /**
-   * The bones of an armature as they are posed at this frame: the channels keys and clips give, and where pins hold a
-   * part those that bring it there. What is baked or copied from a pose is taken from here.
+   * The bones of an armature as they are posed at this frame: the channels keys and clips give with the corrections on
+   * top of them, and where pins hold a part those that bring it there. What is copied from a pose is taken from here;
+   * what goes back under the corrections is read from `get('object', id)`, or with a preview of no `fixes`.
    */
   posedBones(id: string): Record<string, PoseBone> {
     const base = this.fromBase(id);
     if (base) return base.posedBones(id);
     const o = this.object(id);
-    if (o?.pose?.pins?.length) this.pose(id);
-    return this.pinned.get(id)?.bones ?? o?.pose?.bones ?? {};
+    if (o?.pose?.pins?.length || o?.pose?.fixes?.length) this.pose(id);
+    return this.pinned.get(id)?.bones ?? this.fixed.get(id)?.bones ?? o?.pose?.bones ?? {};
   }
 
   /**

@@ -1468,9 +1468,11 @@ meant to be as it is can be [accepted](#findings-that-are-meant-so); then no che
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
 | `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
+| `own_model_outdated`     | warning  | A model of the film's own was changed after the sets took it (`set.swap`)        |
 | `costume_missing`        | warning  | Somebody wears something else than the script says, see [Costumes](#costumes)    |
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
+| `fix_astray`             | warning  | A [correction](film-animation.md#corrections) lies on another movement now       |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `head_cut`               | warning  | A side of the picture cuts through the head of somebody who stays there          |

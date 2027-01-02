@@ -56,6 +56,11 @@ export interface ParticleSettings {
   min_distance: number;
   use_modifier_stack: boolean;
   display_percentage: number;
+  /**
+   * The turn (about x, y and z, radians) and the size of every particle, four numbers for each vertex it is emitted
+   * from, in place of `rotation_mode`, the phases and the random numbers: what was placed by hand (sets/strew.ts).
+   */
+  frames?: number[];
 }
 
 const weightSchema = z.object({
@@ -309,6 +314,9 @@ const RANGES: Partial<Record<FieldName, NumericRange>> = {
   display_percentage: { min: 0, max: 100, int: true },
 };
 
+const isFrames = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.length % 4 === 0 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+
 /**
  * Lenient normalization of stored (possibly animated, partially invalid or outdated) settings for
  * evaluation: missing fields take their defaults, Blender enum identifiers are mapped, animated
@@ -340,6 +348,7 @@ export function normalizeParticleSettings(raw: unknown): { settings: ParticleSet
       errors.push(`invalid ${k} ${JSON.stringify(src[k])}, using ${JSON.stringify(d)}`);
     }
   }
+  if (isFrames(src.frames)) out.frames = src.frames;
   return { settings: out as unknown as ParticleSettings, errors };
 }
 

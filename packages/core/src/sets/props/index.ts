@@ -4,6 +4,7 @@ import type { Vec3 } from '../../math/types';
 import { CABIN_PROPS } from './cabin';
 import { CASTLE_PROPS } from './castle';
 import { CITY_PROPS } from './city';
+import { CLUTTER_PROPS } from './clutter';
 import { COUNTRY_PROPS } from './country';
 import { FURNITURE_PROPS } from './furniture';
 import { GROUND_PROPS } from './ground';
@@ -39,6 +40,7 @@ export const SET_PROPS: ReadonlyMap<string, SetPropDef> = new Map(
     ...STAGE_PROPS,
     ...FURNITURE_PROPS,
     ...THING_PROPS,
+    ...CLUTTER_PROPS,
   ].map((d) => [d.id, d]),
 );
 
@@ -47,6 +49,8 @@ export interface BuiltProp {
   slots: readonly string[];
   min: Vec3;
   max: Vec3;
+  /** The mesh of the document it is, for a model of the film's own (sets/own.ts). */
+  data?: string;
 }
 
 /**

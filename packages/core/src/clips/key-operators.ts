@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { KEYFRAME_HANDLE_TYPES } from '../doc/types';
 import type { ActionChannel, ActionData, FCurve, FModifierData, Keyframe, ObjectData } from '../doc/types';
 import type { Vec3 } from '../math/types';
-import type { PoseChannels } from '../armature/pose-transform';
+import type { BoneChannels, PoseChannels } from '../armature/pose-transform';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { defaultNlaTrack } from '../doc/film-defaults';
 import { FrameState } from '../eval/frame-state';
@@ -58,6 +58,7 @@ import {
   type ChannelRef,
   type ObjectCurve,
 } from './channels';
+import { poseLayers } from './fixes';
 import { hiddenChannels, hiddenWarning } from './hidden';
 import {
   channelsParam,
@@ -359,7 +360,10 @@ export interface PoseMix {
   blend?: number;
 }
 
-/** The values bones of a pose give an armature at a frame, all of it or by a share mixed with what is there. */
+/**
+ * What is to be keyed on an armature so that bones are seen in a pose at a frame, all of it or by a share mixed with
+ * what is there: corrections that lie on them are taken off.
+ */
 export function poseValues(
   doc: SceneDoc,
   to: ObjectData,
@@ -369,29 +373,31 @@ export function poseValues(
   o: PoseMix = {},
 ): { bones: number; keys: (ChannelRef & { value: number })[] } {
   const [ratio, blend] = [o.ratio ?? 1, o.blend ?? 1];
-  const there = new FrameState(doc, at).get<ObjectData>('object', to.id)?.pose?.bones ?? {};
+  const { motion, seen, under } = poseLayers(doc, to, at);
   const animated = new Set(animatedChannels(doc, to).map(channelKey));
   let bones = 0;
   const keys: (ChannelRef & { value: number })[] = [];
   for (const from of names) {
     const name = o.mirror ? mirroredName(from) : from;
-    const now = there[name];
-    if (!now) continue;
+    if (!motion[name]) continue;
     bones++;
-    for (const property of ['rotation_euler', 'location', 'scale'] as const) {
+    /** What is to be seen of the bone: the pose, or a share of the way there. */
+    const wanted = (property: keyof BoneChannels): Vec3 => {
       const source = `pose.bones[${JSON.stringify(from)}].${property}`;
-      const path = normalPath(`pose.bones[${JSON.stringify(name)}].${property}`);
       const goal = pose[from][property].map((v, i) => {
         const m = o.mirror ? mirrorChannel(source, i).factor * v : v;
         return property === 'location' ? m * ratio : m;
       }) as Vec3;
-      const is = now[property];
-      const value =
-        property === 'rotation_euler'
-          ? blend === 1
-            ? nearestEuler(goal, is)
-            : mixEuler(is, nearestEuler(goal, is), blend)
-          : (goal.map((v, i) => is[i] + (v - is[i]) * blend) as Vec3);
+      const is = seen[name][property];
+      if (property !== 'rotation_euler') return goal.map((v, i) => is[i] + (v - is[i]) * blend) as Vec3;
+      return blend === 1 ? nearestEuler(goal, is) : mixEuler(is, nearestEuler(goal, is), blend);
+    };
+    const [rotation_euler, location, scale] = (['rotation_euler', 'location', 'scale'] as const).map(wanted);
+    const keyed = under(name, { location, rotation_euler, scale });
+    for (const property of ['rotation_euler', 'location', 'scale'] as const) {
+      const path = normalPath(`pose.bones[${JSON.stringify(name)}].${property}`);
+      const value = keyed[property];
+      const is = motion[name][property];
       const refs = value.map((_v, index): ChannelRef => ({ target: 'OBJECT', path, index }));
       // a bone that never moves or grows needs no keys that say so
       const rest = property === 'scale' ? 1 : 0;

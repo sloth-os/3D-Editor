@@ -29,4 +29,6 @@ export * from './library';
 export * from './history';
 export * from './look';
 export * from './sets';
+/** How something is put down on a surface, as the viewport shows it while it moves (object.stand_on). */
+export { footOnSurface, type FootOnSurface } from './generate/layout';
 export * from './paint';

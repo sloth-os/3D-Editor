@@ -1,5 +1,5 @@
 import { signal, type Signal } from '@preact/signals';
-import type { PoseChannels } from '@3d-editor/core';
+import type { PoseChannels, PoseFix } from '@3d-editor/core';
 import type { ProjectSession } from '../project/session';
 
 /** Neighbouring poses shown as ghosts. */
@@ -30,6 +30,12 @@ export interface PoseState {
   paths: Signal<boolean>;
   /** A pose being mixed in the panel: shown, not stored. */
   mixing: Signal<{ object: string; pose: PoseChannels } | null>;
+  /** Whether changes lie on top of the motion of a figure; null: where clips move the chosen bones. */
+  onTop: Signal<{ arm: string; on: boolean } | null>;
+  /** A new correction holds for a moment only, not through the shot. */
+  moment: Signal<boolean>;
+  /** Corrections being tried in the panel: shown, not stored. */
+  trying: Signal<{ object: string; fixes: readonly PoseFix[] } | null>;
 }
 
 const states = new WeakMap<object, PoseState>();
@@ -47,6 +53,9 @@ export function poseStateOf(s: Pick<ProjectSession, 'view'>): PoseState {
         ghosts: signal({ on: false, by: 'KEYS', before: 1, after: 1, step: 4 }),
         paths: signal(false),
         mixing: signal(null),
+        onTop: signal(null),
+        moment: signal(false),
+        trying: signal(null),
       }),
     );
   return state;

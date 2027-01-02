@@ -571,6 +571,9 @@ their final size instead of scaling small ones.
 - `scene.raycast {origin, direction, objects}` returns hit point and normal. Batch many raycasts
   in one `batch` to read terrain heights (the lighthouse path and fence), or read a whole
   heightmap with `get_mesh_data {include: ["heightmap"]}`.
+- `object.stand_on {objects, point, normal, align_to_normal, parent}` puts something down with its
+  foot on a place that is known, such as a hit of `scene.raycast` or the corner of a table. `parent`
+  hangs it from what it stands on.
 - `object.snap_to_surface`, `object.align`, `object.distribute`, `object.dimensions_set`,
   `object.array_place` (`LINE`, `GRID`, `CIRCLE`; linked copies by default) and
   `object.randomize_transform`. The last keeps Blender's defaults, which randomize the scale
@@ -846,6 +849,12 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
   `anim.pin {actor, parts: ["foot.L", "foot.R", "hips"], from, until}` adds feet and seat. Then
   change hips, back and timing as you like: the hands stay
   ([film-animation.md](film-animation.md#contacts)).
+- **Correct finished motion on top of it.** Shoulders too high through a shot, an elbow that comes
+  through the coat for five frames: look at that frame, then
+  `anim.fix {object: "Otto", frame: 114, from: 112, until: 116, move: {"elbow.L": [0.05, 0, 0]}}`.
+  Keys would hide the clip or the take on that bone for the whole film; a correction leaves it as it
+  is. Look at the frame again, give the same `name` to change it, and call `anim.follow_through`
+  afterwards ([film-animation.md](film-animation.md#corrections)).
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
   shows at once who stands with their back to us. The line under each picture says what the shot is
   to show: judge the picture by that sentence.

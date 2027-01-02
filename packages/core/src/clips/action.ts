@@ -11,12 +11,13 @@ import type {
 import type { Vec3 } from '../math/types';
 import { quatFromEuler, slerpQuat, eulerFromQuat } from '../math/quat';
 import { poseBoneOfPath } from '../armature/edit';
+import { fixedChannels } from '../armature/fixes';
 import { pinnedChannels } from '../armature/pins';
 import { ANIMATABLE, isAnimatable, readChannel } from '../anim/properties';
 import { actionChannelValue, decodeSamples, encodeSamples, nearestEuler } from '../anim/nla';
 import { cutCurve, loopSeam, mapKeyTimes, mapModifierTime, reverseKeys, shiftCurve } from '../anim/keys';
 import { mirrorChannel, mirrorKeys } from '../anim/mirror';
-import { FrameState } from '../eval/frame-state';
+import { FrameState, withoutFixes } from '../eval/frame-state';
 import { OperatorError } from '../operators/context';
 import {
   clipData,
@@ -76,7 +77,12 @@ export function rigOf(doc: SceneDoc, o: ObjectData): Pick<ActionInit, 'rig' | 'r
   return { rig: rigKind(arm), ...(size ? { rig_size: size } : {}) };
 }
 
-export interface ClipOptions {
+/** What a sampling takes of a body: as it is seen, or (`beneath`) the motion its corrections lie on. */
+export interface SampleOptions {
+  beneath?: boolean;
+}
+
+export interface ClipOptions extends SampleOptions {
   name?: string;
   /** Which channels (clips/channels.ts); absent: the pose of an armature, everything of another object. */
   channels?: readonly string[];
@@ -220,16 +226,19 @@ export function animatedChannels(doc: SceneDoc, o: ObjectData): ChannelRef[] {
   return [...out.values()];
 }
 
-/** The animated channels of an object, and those its pins move. */
-function movingChannels(doc: SceneDoc, o: ObjectData): ChannelRef[] {
+/** The animated channels of an object, and those its pins and corrections move. */
+function movingChannels(doc: SceneDoc, o: ObjectData, { beneath }: SampleOptions): ChannelRef[] {
   const out = animatedChannels(doc, o);
-  const arm = o.pose?.pins?.length && o.data ? doc.getArmature(o.data) : null;
+  const { pins = [], fixes = [] } = o.pose ?? {};
+  const arm = (pins.length || fixes.length) && o.data ? doc.getArmature(o.data) : null;
   if (!arm) return out;
   const had = new Set(out.map(channelKey));
-  for (const c of pinnedChannels(arm, o.pose.pins!))
+  for (const c of [...pinnedChannels(arm, pins), ...(beneath ? [] : fixedChannels(fixes))])
     for (let index = 0; index < 3; index++) {
       const ref: ChannelRef = { target: 'OBJECT', path: normalPath(c), index };
-      if (!had.has(channelKey(ref))) out.push(ref);
+      if (had.has(channelKey(ref))) continue;
+      had.add(channelKey(ref));
+      out.push(ref);
     }
   return out;
 }
@@ -239,11 +248,12 @@ export function sampledChannels(
   doc: SceneDoc,
   o: ObjectData,
   channels: readonly string[] | undefined,
+  options: SampleOptions = {},
 ): ChannelRef[] {
   const pick = pickChannels(channels, objectChannels(doc, o), defaultClipChannels(o));
-  if (!channels?.length) return movingChannels(doc, o).filter(pick);
+  if (!channels?.length) return movingChannels(doc, o, options).filter(pick);
   // named: whatever moves of it, or, where nothing does, the pose it stands in
-  const moving = movingChannels(doc, o).filter(pick);
+  const moving = movingChannels(doc, o, options).filter(pick);
   const named = channels.some((e) => ['all', 'pose', 'props', 'data'].includes(e.trim()));
   return moving.length && named ? moving : ownChannels(doc, o, pick);
 }
@@ -265,6 +275,7 @@ export function sampleChannels(
   from: number,
   frames: number,
   channels: readonly ChannelRef[],
+  { beneath }: SampleOptions = {},
 ): SampledChannel[] {
   const n = Math.max(1, Math.round(frames) + 1);
   const out: SampledChannel[] = channels.map(({ target: t, path, index }) => ({
@@ -274,12 +285,13 @@ export function sampleChannels(
     values: new Float64Array(n),
   }));
   const data = clipData(o);
+  const options = beneath ? { preview: withoutFixes(o.id) } : {};
   for (let i = 0; i < n; i++) {
-    const state = new FrameState(doc, from + i);
+    const state = new FrameState(doc, from + i, null, options);
     const plain = state.get<Record<string, unknown>>('object', o.id);
-    // (with what pins do to the pose)
+    // (with what corrections and pins do to the pose)
     const own =
-      plain && o.pose?.pins?.length
+      plain && (o.pose?.pins?.length || o.pose?.fixes?.length)
         ? { ...plain, pose: { ...(plain.pose as object), bones: state.posedBones(o.id) } }
         : plain;
     const other = data ? state.get<Record<string, unknown>>(data.type, data.id) : null;
@@ -355,14 +367,14 @@ export function bakeAction(
 ): ActionInit {
   const o = target(doc, object);
   checkRange(from, to);
-  const channels = sampledChannels(doc, o, opts.channels);
+  const channels = sampledChannels(doc, o, opts.channels, opts);
   if (!channels.length)
     throw new OperatorError(
       `Nothing moves ${o.type === 'ARMATURE' ? 'the bones of ' : ''}'${o.name}'; name the 'channels' to keep the pose it stands in`,
       'INVALID_PARAMS',
     );
   const frames = Math.round(to - from);
-  const sampled = sampleChannels(doc, o, from, frames, channels);
+  const sampled = sampleChannels(doc, o, from, frames, channels, opts);
   return clipInit(doc, o, frames, sampled.map(samplesChannel), opts);
 }
 

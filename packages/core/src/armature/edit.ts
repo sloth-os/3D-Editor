@@ -9,6 +9,7 @@ import type {
   FCurve,
   ObjectData,
   PoseBone,
+  PoseFix,
 } from '../doc/types';
 import { parseDataPath, type PathSegment } from '../anim/path';
 import { uniqueName } from '../util/names';
@@ -152,6 +153,21 @@ function renameInChains(
   return out === props ? null : out;
 }
 
+/** A correction (PoseFix) whose bones are called otherwise by now, or are gone (null). */
+function fixOfBones(f: PoseFix, now: (bone: string) => string | null): PoseFix {
+  const named = <T>(rec: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(rec).flatMap(([b, v]) => {
+        const name = now(b);
+        return name === null ? [] : [[name, v] as const];
+      }),
+    );
+  return {
+    ...f,
+    keys: f.keys.map((k) => ({ ...k, bones: named(k.bones), ...(k.over ? { over: named(k.over) } : {}) })),
+  };
+}
+
 /** True when `mesh` object is deformed by (or skinned to) one of the armature objects in `users`. */
 export function isDeformedBy(o: ObjectData, users: Set<string>): boolean {
   if (o.type !== 'MESH') return false;
@@ -199,7 +215,11 @@ export function renameBones(doc: SceneDoc, armatureId: string, names: ReadonlyMa
       const bones = Object.entries(o.pose?.bones ?? {}).map(([k, v]): [string, PoseBone] => [now(k), v]);
       const custom_props = renameInChains(o.custom_props, names);
       doc.updateObject(o.id, {
-        pose: { ...o.pose, bones: Object.fromEntries(bones) },
+        pose: {
+          ...o.pose,
+          bones: Object.fromEntries(bones),
+          ...(o.pose?.fixes ? { fixes: o.pose.fixes.map((f) => fixOfBones(f, now)) } : {}),
+        },
         ...(custom_props ? { custom_props } : {}),
       });
     }
@@ -321,7 +341,16 @@ export function removeBones(doc: SceneDoc, armatureId: string, names: readonly s
         ),
     });
     syncPoseChannels(doc, armatureId);
-    const users = new Set(armatureUsers(doc, armatureId).map((o) => o.id));
+    const userList = armatureUsers(doc, armatureId);
+    const users = new Set(userList.map((o) => o.id));
+    for (const o of userList) {
+      if (!o.pose?.fixes) continue;
+      const fixes = o.pose.fixes
+        .map((f) => fixOfBones(f, (b) => (remove.has(b) ? null : b)))
+        .filter((f) => f.keys.some((k) => Object.keys(k.bones).length > 0));
+      const { fixes: _old, ...pose } = o.pose;
+      doc.updateObject(o.id, { pose: fixes.length ? { ...pose, fixes } : pose });
+    }
     for (const fc of doc.listFCurves()) {
       if (fc.target_type !== 'object' || !users.has(fc.target_id)) continue;
       const b = poseBoneOfPath(fc.path);

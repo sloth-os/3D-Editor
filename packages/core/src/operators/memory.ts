@@ -2355,7 +2355,7 @@ export const UNESTIMATED_OPERATORS: readonly { match: string; reason: string }[]
   ),
   ...because(
     'object transforms from rays cast at evaluated meshes (their evaluations are checked by eval/memory.ts)',
-    ['object.drop_to_ground', 'object.snap_to_surface'],
+    ['object.drop_to_ground', 'object.snap_to_surface', 'object.stand_on'],
   ),
   ...because('refused through MCP tools in favour of render_image and render_animation', [
     'render.render_animation',
@@ -2458,6 +2458,7 @@ export const BOUNDED_GROWTH_PARAMETERS: Readonly<Record<string, string>> = (() =
     'object.randomize_transform',
     'object.select',
     'object.snap_to_surface',
+    'object.stand_on',
     'object.track_set',
     'object.transform_set',
     'object.visual_transform_apply',

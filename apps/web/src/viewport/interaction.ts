@@ -83,7 +83,8 @@ export class ViewportInteraction {
   readonly mouse = { x: 0, y: 0, inside: false };
   private gizmo: TransformControls;
   private gizmoProxy = new THREE.Object3D();
-  private gizmoStart: { matrix: THREE.Matrix4; modal: ModalTool } | null = null;
+  /** `held`: the magnet has what is dragged by the middle; the handle itself says nothing then. */
+  private gizmoStart: { matrix: THREE.Matrix4; modal: ModalTool; held: boolean } | null = null;
   private disposers: (() => void)[] = [];
 
   constructor(
@@ -92,6 +93,16 @@ export class ViewportInteraction {
     readonly el: HTMLElement,
     readonly host: InteractionHost,
   ) {
+    // before the gizmo, which listens on the canvas and begins its drag there: a finger has not hovered
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        const p = this.local(e);
+        this.mouse.x = p.x;
+        this.mouse.y = p.y;
+      },
+      true,
+    );
     el.addEventListener('pointerdown', this.onPointerDown);
     el.addEventListener('pointermove', this.onPointerMove);
     el.addEventListener('pointerup', this.onPointerUp);
@@ -151,7 +162,8 @@ export class ViewportInteraction {
     if (this.gizmoStart) return;
     this.gizmo.camera = this.engine.camera;
     if (this.gizmo.mode !== gmode) this.gizmo.setMode(gmode);
-    const snap = this.session.view.snapping.value;
+    const { snapping, snapTo } = this.session.view;
+    const snap = snapping.value && (gmode !== 'translate' || snapTo.value === 'INCREMENT');
     // the grid's step in the view drawn (also during an animated view change)
     this.gizmo.setTranslationSnap(snap ? (this.engine.shownPose.distance > 4 ? 1 : 0.1) : null);
     this.gizmo.setRotationSnap(snap ? THREE.MathUtils.degToRad(5) : null);
@@ -204,13 +216,25 @@ export class ViewportInteraction {
     if (dragging) {
       const modal = this.newModal(GIZMO_KINDS[this.gizmo.mode]);
       if (!modal) return;
-      this.gizmoStart = { matrix: this.gizmoProxy.matrixWorld.clone(), modal };
+      const { snapping, snapTo } = this.session.view;
+      const held =
+        this.gizmo.mode === 'translate' &&
+        this.gizmo.axis === 'XYZ' &&
+        !this.choice &&
+        snapping.peek() &&
+        snapTo.peek() !== 'INCREMENT';
+      this.gizmoStart = { matrix: this.gizmoProxy.matrixWorld.clone(), modal, held };
       return;
     }
     const g = this.gizmoStart;
     this.gizmoStart = null;
     if (!g) return;
     const res = g.modal.finish(true);
+    if (res && g.held) {
+      this.host.run(res.operator, res.params, 'toolbar');
+      this.updateGizmo();
+      return;
+    }
     // bones are stored as they were shown
     if (res && this.choice) this.host.run(res.operator, res.params, 'toolbar');
     else if (res) {
@@ -236,7 +260,7 @@ export class ViewportInteraction {
 
   private onGizmoChange(): void {
     const g = this.gizmoStart;
-    if (!g) return;
+    if (!g || g.held) return;
     // reuse the modal transform preview with the gizmo's delta
     const m = g.modal;
     const pos = this.gizmoProxy.position.clone().sub(new THREE.Vector3().setFromMatrixPosition(g.matrix));
@@ -419,7 +443,8 @@ export class ViewportInteraction {
     if (e.pointerType === 'pen') this.penSeen = true;
     if (e.pointerType === 'touch') {
       this.pointers.set(e.pointerId, p);
-      this.el.setPointerCapture(e.pointerId);
+      // (the gizmo has captured the finger that drags it, and ends when that goes up)
+      if (!this.gizmo.dragging) this.el.setPointerCapture(e.pointerId);
       if (this.pointers.size === 2) {
         // the second finger says that the first was not meant to draw
         if (this.drawing) {
@@ -525,6 +550,10 @@ export class ViewportInteraction {
     this.mouse.x = p.x;
     this.mouse.y = p.y;
     this.mouse.inside = p.x >= 0 && p.y >= 0 && p.x <= this.engine.width && p.y <= this.engine.height;
+    if (this.gizmoStart?.held) {
+      this.gizmoStart.modal.update(p, { ctrl: true, shift: false });
+      return;
+    }
     if (this.modal) {
       this.modal.update(p, { ctrl: e.ctrlKey || this.session.view.snapping.value, shift: e.shiftKey });
       return;

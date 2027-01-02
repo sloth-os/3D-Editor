@@ -1,7 +1,7 @@
 import type { ActionData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import { FrameState } from '../eval/frame-state';
+import { FrameState, type FramePreview } from '../eval/frame-state';
 import { applyAction, nearestEuler } from '../anim/nla';
 import { mirroredName } from '../anim/mirror';
 import { REST_CHANNELS, type BoneChannels, type PoseChannels } from '../armature/pose-transform';
@@ -22,9 +22,14 @@ const copy = (c: Partial<BoneChannels> | undefined): BoneChannels => ({
 const own = <T>(rec: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(rec, key) ? rec[key] : undefined;
 
-/** The channels of every bone an armature shows at a frame. */
-export function poseAt(doc: SceneDoc, object: string, frame: number): PoseChannels {
-  const bones = new FrameState(doc, frame).posedBones(object);
+/** The channels of every bone an armature shows at a frame, or would show with something else in its place. */
+export function poseAt(
+  doc: SceneDoc,
+  object: string,
+  frame: number,
+  preview: FramePreview | null = null,
+): PoseChannels {
+  const bones = new FrameState(doc, frame, undefined, { preview }).posedBones(object);
   return Object.fromEntries(Object.entries(bones).map(([n, b]) => [n, copy(b)]));
 }
 

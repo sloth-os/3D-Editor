@@ -1,7 +1,6 @@
-import type { Vec3 } from '@3d-editor/core';
 import { session } from '../../app/store';
 import { run, viewport } from '../../editor/editor';
-import { dropLocation } from '../../ui/assets/drop';
+import { dropPlace } from '../../ui/assets/drop';
 
 /*
  * Tiles dragged into the viewport: a thing, an effect or a person comes to stand where it is dropped. The
@@ -33,12 +32,8 @@ export function dropMade(e: DragEvent): boolean {
   }
   if (typeof made.id !== 'string' || !DROPPED.has(made.id) || typeof made.params !== 'object') return false;
   const r = engine.canvas.getBoundingClientRect();
-  const { location } = dropLocation(
-    engine,
-    e.clientX - r.left,
-    e.clientY - r.top,
-    s.state.cursorLocation as Vec3,
-  );
-  run(made.id, { ...made.params, location: location.map((x) => Math.round(x * 1000) / 1000) });
+  const { location, settle } = dropPlace(s, engine, e.clientX - r.left, e.clientY - r.top);
+  const done = run(made.id, { ...made.params, location: location.map((x) => Math.round(x * 1000) / 1000) });
+  if (done) settle();
   return true;
 }

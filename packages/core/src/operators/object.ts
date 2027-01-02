@@ -70,7 +70,7 @@ import {
  * constrained parent too, and where one of them reads a dependency cycle (see shownWorld;
  * SceneDoc.setParent).
  */
-function setParentAt(
+export function setParentAt(
   ctx: OperatorContext,
   fs: FrameState,
   id: string,

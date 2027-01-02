@@ -361,6 +361,40 @@ Left is blue, right is red, the hips are yellow. The bars belong to the chosen f
 shows marks for the pins that hold at the current frame. Each drag is one `anim.pin_update` when it
 ends.
 
+### Corrections
+
+A take of motion capture, a walk, a scene that was acted: the motion is right, but the shoulders are
+too high, or an elbow goes through the coat for five frames. Keys would hide the clip on that bone
+for the whole film. A correction lies **on top** instead, for the frames it is for, and leaves the
+motion as it is ([film-animation.md](film-animation.md), "Corrections").
+
+The button **On top**, beside **Auto key** in the panel **Pose**, says where a change of the pose
+goes. It is on by itself when a clip moves the chosen bones; press it to decide otherwise. While it
+is on, everything that changes the pose lays or changes a correction: a drag, the gizmo, a pose of
+the library, **Paste**, **Between poses**.
+
+1. Go to the frame where it shows, choose the bones, drag them where they should be.
+2. The panel **Corrections** has a new one in its list, named after what was held. It holds through
+   the shot, without shots for half a second to both sides. For five frames in which an elbow comes
+   through choose **A moment** first, or drag its bar shorter.
+3. Play. What else you change now goes into the same correction, at all its frames; **Into** names
+   another one, or a new one.
+
+| To                           | Panel **Corrections**                                               | Timeline, and under the figure in the Graph Editor |
+| ---------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- |
+| Choose one                   | click its name                                                      | click its bar                                      |
+| Hold at other frames         | its first and last frame, to type or to drag                        | drag the bar or an end of it, Left, Right, Shift   |
+| Come and go more softly      | **Comes, goes**, in frames                                          |                                                    |
+| See it weaker, or stronger   | **Amount**; the viewport shows it while you drag                    |                                                    |
+| See the motion without it    | the eye                                                             |                                                    |
+| Make it change in its course | **Set here**, then change the pose: a diamond in the bar            |                                                    |
+| Take back what it does       | the cross: all of it. **Rest** (Alt + R, G, S): of the chosen bones |                                                    |
+
+With **On top**, I is **Set here**: from then on the frames that are set keep what they have, and a
+change is for the current frame alone. Alt + I takes what was set at this frame away again. The
+motion under a correction can be changed at any time, also by acting the scene anew; when it is
+quite another one at the frames that were set, the panel says so, and the checks of the film do.
+
 **Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
 close together are slow. **On twos** holds each pose for two frames
@@ -737,7 +771,46 @@ the spot, made when the set has none there.
 
 **Things to put in it** has the props with pictures: a click puts one at the 3D cursor, dragged into
 the viewport it stands where it is dropped. **More** holds the operators for dressing an area,
-paths, the ground and colours as forms.
+paths, the ground and colours as forms, and **Your own model in its place**: a lamp, a door or a
+bench made here takes the place of the set's, in this set or in every set of the film
+([film-sets.md](film-sets.md)).
+
+### Strewing by hand
+
+**Strew by hand** in the Sets panel is a brush for small things: leaves, flowers, grass, stones,
+mushrooms, twigs, shells, papers, confetti, crumbs, or **Your choice**, which takes models of this
+film (a thing of the library once it is brought in) and props of the catalogue. Width, how many,
+smallest and largest size, the turn from and to, and how they stand are set there; the bar over the
+viewport has what one changes between strokes.
+
+| To                 | Mouse                            | Finger or pen                           |
+| ------------------ | -------------------------------- | --------------------------------------- |
+| Strew              | Drag over floors, tables, ground | Drag                                    |
+| Take away          | Ctrl and drag, or the eraser (E) | The eraser of the bar, or the pen's own |
+| Change the width   | `[` and `]`, or the bar          | The bar                                 |
+| Move the view      | Middle button, as always         | Two fingers                             |
+| Put the brush away | Escape, or the tick of the bar   | The tick of the bar                     |
+
+While the brush is down, a dot with a stem shows where each thing will lie. Lifting it puts them
+there: one stroke is one step for undo. They belong to the set that was under the brush, else to the
+one of the panel, and go into the layer named there ([film-sets.md](film-sets.md#strewing-by-hand)).
+
+### The magnet
+
+The magnet in the header of the viewport (Shift+Tab, or Ctrl while something moves) holds to
+**steps**, **surfaces**, **corners** or **edges**. On the last three, what is moved, duplicated or
+dropped into the viewport is put down on what is under the pointer, with its foot: its origin where
+that is at its lower end, else the middle of its underside. Corners and edges are taken within about
+two dozen pixels of the pointer; farther from them it is the surface.
+
+- **Turn** lets it stand upright on a slope and out from a wall.
+- **Attach** makes it a child of what it is put down on: when the table moves, the cup goes along.
+- With X, Y or Z it goes only that way, as far as the surface is.
+- With a finger, drag the middle of the handle of the Move tool.
+- In Edit Mode the corner nearest to the pointer is put down, also on a corner of the same mesh.
+
+The line at the bottom says what it stands on. Several things move together, and the active one is
+put down. Behind it is `object.stand_on`.
 
 ## Surfaces
 
@@ -1554,7 +1627,9 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - Only one operator that takes long runs at a time, and a stopped one begins again from the start.
   When it is done, a large change is taken over in one piece: the page may stand still for a few
   seconds then.
-- Props are scattered over an area by a form, not with a brush.
+- The magnet holds moves, not rotations or scales. Copies (grass, leaves) are no surface for it.
+- Every stroke of the brush that strews plans the set anew: in a large one that takes a quarter of a
+  second. It has one width for a pen, however hard it presses.
 - Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
   people may paint the same mesh, but a stroke is seen by the other one when it ends.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the

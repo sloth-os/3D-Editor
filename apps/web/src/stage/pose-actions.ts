@@ -18,6 +18,7 @@ import { run } from '../editor/editor';
 import { toast } from '../app/store';
 import type { ProjectSession } from '../project/session';
 import { roleOf } from './bone-shapes';
+import { clearOnTop, isOnTop, layOnTop, setFixHere, unsetFixHere } from './on-top';
 import { poseClipboard, poseStateOf } from './pose-state';
 
 /*
@@ -58,19 +59,35 @@ export function chosenBones(s: ProjectSession, rig: { arm: ArmatureData }): stri
 
 const now = (s: ProjectSession) => Math.round(s.state.$frame.peek() * 1000) / 1000;
 
-/** Stores a pose: the channels that differ from what shows, or all those given with `always`. */
+/**
+ * The step that stores what shows of some bones at the current frame: keys or stored channels, or a correction on
+ * top of the motion. `held`: the bones somebody took hold of, when others only followed.
+ */
+export function storing(
+  s: ProjectSession,
+  object: string,
+  pose: Readonly<Record<string, Partial<BoneChannels>>>,
+  held: readonly string[] = [],
+  keyframe: boolean = s.state.$autoKeying.peek(),
+): { operator: string; params: Record<string, unknown> } {
+  const o = s.doc.getObject(object);
+  if (o && isOnTop(s, o, Object.keys(pose))) return layOnTop(s, o, pose, held, now(s));
+  return {
+    operator: 'pose.transforms_set',
+    params: { object, bones: pose, keyframe, ...(keyframe ? { frame: now(s) } : {}) },
+  };
+}
+
+/** Stores a pose: the channels that differ from what shows, or all those given. */
 export function setPose(
   s: ProjectSession,
   object: string,
   pose: Readonly<Record<string, Partial<BoneChannels>>>,
-  keyframe: boolean = s.state.$autoKeying.peek(),
+  keyframe?: boolean,
 ): boolean {
   if (!Object.keys(pose).length) return false;
-  return run(
-    'pose.transforms_set',
-    { object, bones: pose, keyframe, ...(keyframe ? { frame: now(s) } : {}) },
-    'ui',
-  );
+  const { operator, params } = storing(s, object, pose, poseStateOf(s).bones.peek(), keyframe);
+  return run(operator, params, 'ui');
 }
 
 /** The channels worth a key: turns always, places and sizes where they differ from rest or are animated. */
@@ -96,21 +113,30 @@ function worthKeying(s: ProjectSession, object: string, pose: PoseChannels, bone
   return out;
 }
 
-/** I: keys the chosen bones (all without a choice) as they show at the current frame. */
+/** Whether what is done to the chosen bones lies on top of the motion. */
+export const posesOnTop = (s: ProjectSession, rig: { object: ObjectData; arm: ArmatureData }): boolean =>
+  isOnTop(s, rig.object, chosenBones(s, rig));
+
+/**
+ * I: keys the chosen bones (all without a choice) as they show at the current frame. On top of motion it sets the
+ * correction at hand here.
+ */
 export function keyPose(s: ProjectSession): boolean {
   const rig = posedRig(s);
   if (!rig) return false;
+  if (posesOnTop(s, rig)) return setFixHere(s, rig.object, now(s));
   const pose = poseAt(s.doc, rig.object.id, now(s));
   // helpers that only follow other bones by constraints have nothing of their own to key
   const bones = chosenBones(s, rig).filter((b) => !rig.object.pose?.bones[b]?.constraints?.length);
   return setPose(s, rig.object.id, worthKeying(s, rig.object.id, pose, bones), true);
 }
 
-/** Alt+I: takes the keys of the chosen bones at the current frame away. */
+/** Alt+I: takes the keys of the chosen bones at the current frame away, or what a correction was set to there. */
 export function unkeyPose(s: ProjectSession): boolean {
   const rig = posedRig(s);
   if (!rig) return false;
   const f = now(s);
+  if (posesOnTop(s, rig)) return unsetFixHere(s, rig.object, f);
   const keys = chosenBones(s, rig).flatMap((b) =>
     ['location', 'rotation_euler', 'scale'].flatMap((c) =>
       [0, 1, 2].flatMap((index) => {
@@ -132,10 +158,11 @@ export function unkeyPose(s: ProjectSession): boolean {
   return run('anim.keyframes_remove', { keys }, 'hotkey');
 }
 
-/** Alt+G, Alt+R, Alt+S: back to rest. */
+/** Alt+G, Alt+R, Alt+S: back to rest, or to the motion under a correction. */
 export function clearPose(s: ProjectSession, channel: keyof BoneChannels | 'all'): boolean {
   const rig = posedRig(s);
   if (!rig) return false;
+  if (posesOnTop(s, rig)) return clearOnTop(s, rig.object, chosenBones(s, rig), channel, now(s));
   const rest: BoneChannels = { location: [0, 0, 0], rotation_euler: [0, 0, 0], scale: [1, 1, 1] };
   const part = channel === 'all' ? rest : { [channel]: rest[channel] };
   const shown = poseAt(s.doc, rig.object.id, now(s));

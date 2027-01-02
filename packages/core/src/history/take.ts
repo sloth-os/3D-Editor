@@ -27,6 +27,7 @@ import { addBlock, replaceBlock, sameFields } from '../library/records';
 import { findThing, Holdings, listThings } from '../library/things';
 import { OperatorError } from '../operators/context';
 import { SET_PROPS_KEYS } from '../sets/write';
+import { newId } from '../util/id';
 import { cloneJson } from '../util/json';
 import { uniqueName } from '../util/names';
 import { suggestNames } from '../operators/params-check';
@@ -670,6 +671,76 @@ function clips(b: Bringing, id: string, s: Stretch): void {
 /** A clip of a shot may begin or end this many frames beside it. */
 const NEXT = 1;
 
+/** What holds from a frame to a frame and comes and goes round it: a pin, a correction. */
+interface Held {
+  id: string;
+  from: number;
+  until: number;
+  ease_in: number;
+  ease_out: number;
+}
+
+/**
+ * What holds within a stretch as it did in the older state, and beside it as it does now: what reaches over an end of
+ * the stretch is cut there, unless it is the same within it in both states.
+ */
+function spans<T extends Held>(was: readonly T[], now: readonly T[], s: Stretch, moved: (x: T) => T): T[] {
+  const [from, to] = [s.from + s.by, s.to + s.by];
+  const over = (x: T) => x.from <= to && x.until >= from;
+  const within = (x: T): T => {
+    const [a, b] = [Math.max(from, x.from), Math.min(to, x.until)];
+    return {
+      ...x,
+      from: a,
+      until: b,
+      ease_in: Math.min(x.ease_in, a - from),
+      ease_out: Math.min(x.ease_out, to - b),
+    };
+  };
+  const back = new Map(was.map(moved).flatMap((x) => (over(x) ? [[x.id, within(x)] as const] : [])));
+  const beside = now.flatMap((x): T[] => {
+    if (!over(x)) return [x];
+    const same = back.get(x.id);
+    if (same && sameFields(within(x), same)) {
+      back.delete(x.id);
+      return [x];
+    }
+    const before = x.from < from ? [{ ...x, until: from - 1, ease_out: 0 }] : [];
+    const after = x.until > to ? [{ ...x, from: to + 1, ease_in: 0 }] : [];
+    return [...before, ...after];
+  });
+  const ids = new Set<string>();
+  return [...beside, ...back.values()].map((x) => {
+    const id = ids.has(x.id) ? newId() : x.id;
+    ids.add(id);
+    return id === x.id ? x : { ...x, id };
+  });
+}
+
+/** What pins hold and what corrections do within a stretch. */
+function layers(b: Bringing, id: string, s: Stretch): void {
+  const [was, now] = [b.old.getObject(id)?.pose, b.doc.getObject(id)?.pose];
+  if (!was || !now || ![was, now].some((p) => p.pins?.length || p.fixes?.length)) return;
+  const at = <T extends Held>(x: T): T => ({ ...x, from: x.from + s.by, until: x.until + s.by });
+  const pins = spans(was.pins ?? [], now.pins ?? [], s, at);
+  const names = new Set<string>();
+  const fixes = spans(was.fixes ?? [], now.fixes ?? [], s, (f) => ({
+    ...at(f),
+    keys: f.keys.map((k) => ({ ...k, frame: k.frame + s.by })),
+  })).map((f) => {
+    const name = uniqueName(f.name, names);
+    names.add(name);
+    return name === f.name ? f : { ...f, name };
+  });
+  if (sameFields([pins, fixes], [now.pins ?? [], now.fixes ?? []])) return;
+  const held = pins.flatMap((p) => (p.object && !b.has(p.object) ? p.object : []));
+  if (held.length) b.addMissing(b.withNeeds(held), true);
+  const { pins: _pins, fixes: _fixes, ...pose } = now;
+  b.doc.updateObject(id, {
+    pose: { ...pose, ...(pins.length ? { pins } : {}), ...(fixes.length ? { fixes } : {}) },
+  });
+}
+
 /** Everybody does in the frames of a shot what they did; whoever `only` names alone. */
 function takeKeys(b: Bringing, s: Stretch, only: ReadonlySet<string> | null): void {
   const { doc, old } = b;
@@ -702,7 +773,11 @@ function takeKeys(b: Bringing, s: Stretch, only: ReadonlySet<string> | null): vo
     const was = targetOfCurve(old, c);
     if (was) put(c, null, ties.known(c) ? was : null);
   }
-  for (const id of doc.objectIds()) if (mine({ target_id: id })) clips(b, id, s);
+  for (const id of doc.objectIds())
+    if (mine({ target_id: id })) {
+      clips(b, id, s);
+      layers(b, id, s);
+    }
   for (const f of faces) moveFaceEvents(doc, f.id, f.events, f.made);
 }
 

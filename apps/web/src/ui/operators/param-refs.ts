@@ -9,7 +9,9 @@ import {
   USUAL_OUTFIT,
   filmScenes,
   getShots,
+  isOwnModel,
   listSets,
+  objectsOfSet,
   oceanOf,
   readCharacterSpec,
   roleActor,
@@ -41,6 +43,8 @@ export type RefKind =
   | 'spot'
   | 'variant'
   | 'model'
+  | 'setPiece'
+  | 'ownThing'
   | 'effect'
   | 'water'
   | 'cloth'
@@ -204,6 +208,11 @@ const BY_OPERATOR: Readonly<Record<string, RefKind | null>> = {
   'paint.vertex_color_stroke.object': 'mesh',
   'fx.soft_add.object': 'mesh',
   'set.dress.layer': null,
+  'set.swap.what': 'setPiece',
+  'set.swap.by': 'ownThing',
+  'set.dress.things': 'ownThing',
+  'set.strew.things': 'ownThing',
+  'set.dress.words': null,
   'sound.library.group': null,
   'action.library.group': null,
   'store.add.model': null,
@@ -410,6 +419,34 @@ export function refChoices(kind: RefKind, key: string, ctx: RefContext): RefChoi
     }
     case 'model':
       return [...SET_PROPS.values()].map((d) => ({ value: d.id, label: d.name, group: tidy(d.category) }));
+    case 'setPiece': {
+      const set = listSets(doc).find((x) => [x.collection, x.root, x.name].includes(words(ctx.values.set)));
+      const pieces = set
+        ? objectsOfSet(doc, set.root).filter((o) => o.type === 'MESH' && o.id !== set.root)
+        : [];
+      return [
+        ...pieces.map((o) => ({ value: o.id, label: o.name, group: 'This one piece' })),
+        ...refChoices('model', key, ctx).map((c) => ({ ...c, group: `Every · ${c.group}` })),
+      ];
+    }
+    case 'ownThing': {
+      const sets = new Set(listSets(doc).map((x) => x.collection));
+      const things = doc
+        .listObjects()
+        .filter((o) => o.type === 'MESH' || o.type === 'EMPTY' || o.type === 'CURVE' || o.type === 'FONT')
+        .filter((o) => !o.parent && !(o.collection && sets.has(o.collection)) && !isOwnModel(o));
+      const ids = new Set(things.map((o) => o.id));
+      const used = new Set(things.map((o) => o.collection));
+      return [
+        ...objects(ctx, (o) => ids.has(o.id)),
+        ...doc
+          .listCollections()
+          .filter((c) => c.parent && used.has(c.id))
+          .map((c) => ({ value: c.id, label: c.name, group: 'Collections' })),
+        // what is strewn may be of the catalogue as well
+        ...(key === 'things' ? refChoices('model', key, ctx) : []),
+      ];
+    }
     case 'bone': {
       const of: Record<string, string[]> = {
         subtarget: ['target', 'object'],

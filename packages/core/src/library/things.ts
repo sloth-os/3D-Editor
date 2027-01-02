@@ -15,6 +15,7 @@ import { suggestNames } from '../operators/params-check';
 import { filmSetIds } from '../sets/space';
 import { listRigs, RIG_PROP } from '../sets/light/rig-write';
 import { SET_KINDS } from '../sets/plan';
+import { isOwnModel } from '../sets/own';
 import { listSets, readSet, SET_PROPS_KEYS } from '../sets/write';
 import { THING_KINDS, type Thing, type ThingKind } from './kinds';
 
@@ -129,10 +130,11 @@ export class Holdings {
   }
 }
 
-/** Whether an object is only there for others: a mark of the acting, a body of a crowd, a camera, a string of the desk. */
+/** Whether an object is only there for others: a mark of the acting, a body of a crowd, a model the sets show, a camera, a string of the desk. */
 const isHelper = (o: ObjectData): boolean =>
   typeof o.custom_props[LOOK_POINT_PROP] === 'string' ||
   !!crowdBodyOf(o) ||
+  isOwnModel(o) ||
   o.type === 'CAMERA' ||
   o.custom_props[DESK_PROPS.role] === 'string';
 

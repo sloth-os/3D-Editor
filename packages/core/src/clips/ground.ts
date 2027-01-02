@@ -4,7 +4,7 @@ import { normalize3, transformDirection3, transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ArmatureData, ObjectData } from '../doc/types';
 import { treadUnder, type GroundUnder } from '../desk/characters/tread';
-import { FrameState } from '../eval/frame-state';
+import { FrameState, withoutFixes } from '../eval/frame-state';
 import { poseBonePath } from '../armature/edit';
 import { nearestEuler } from '../anim/nla';
 import { OperatorError } from '../operators/context';
@@ -71,8 +71,10 @@ export function groundFeet(
   const rest = restMatrices(arm.bones);
   const fps = doc.getScene().fps;
   const n = o.to - o.from + 1;
+  // (what is keyed here lies under the corrections again)
+  const beneath = { preview: withoutFixes(meta.id) };
   const frames = Array.from({ length: n }, (_v, i) => {
-    const fs = new FrameState(doc, o.from + i);
+    const fs = new FrameState(doc, o.from + i, null, beneath);
     const world = fs.world(meta.id)!;
     const inv = invert4(world);
     const bones = new Map<string, Mat4>();

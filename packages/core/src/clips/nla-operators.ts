@@ -482,8 +482,10 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
         if (to < from)
           throw new OperatorError(`'to' (${to}) must not be before 'from' (${from})`, 'INVALID_PARAMS');
         const names = p.channels?.length ? p.channels : ['all'];
+        // (corrections go on lying on what is made of the motion)
+        const beneath = { beneath: true };
         const channels = (
-          p.channels?.length ? sampledChannels(doc, o, names) : animatedChannels(doc, o)
+          p.channels?.length ? sampledChannels(doc, o, names, beneath) : animatedChannels(doc, o)
         ).filter((c) => canKey(o, c));
         if (!channels.length) throw new OperatorError(`Nothing moves '${o.name}'`, 'INVALID_PARAMS');
         const frames = to - from + 1;
@@ -507,13 +509,14 @@ export function registerNlaOperators(reg: OperatorRegistry): void {
         const live = new Map(objectCurves(doc, o).map((c) => [channelKey(c), c]));
         if (p.into === 'CLIP') {
           const a = bakeAction(doc, o, from, to, {
+            ...beneath,
             channels: names,
             name: freeName(new Set(doc.listActions().map((x) => x.name)), p.name ?? `${o.name} baked`),
           });
           a.channels = a.channels.filter((c) => baked.has(channelKey(c)));
           made = doc.getAction(doc.addAction(a))!;
         } else
-          for (const c of sampleChannels(doc, o, from, to - from, channels)) {
+          for (const c of sampleChannels(doc, o, from, to - from, channels, beneath)) {
             const held = /(^|\.)(hide_|use_|show_)\w+$/.test(c.path);
             const fresh = fitKeys(c.values, from, p.tolerance, held);
             const old = live.get(channelKey(c))?.fc;

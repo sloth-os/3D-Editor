@@ -1,7 +1,7 @@
 import type { AnimChannel, ChannelGroup } from '@3d-editor/core';
 import { Icon } from '../../ui/icons';
 import { choosesAll, keysOf, type KeySelection } from '../../ui/time/dope-rows';
-import type { PinBar } from '../../ui/time/pins';
+import type { HeldBar } from '../../ui/time/fixes';
 import { channelColor } from './model';
 import type { GraphState } from './state';
 
@@ -21,9 +21,9 @@ export function GraphNames(p: {
   top: number;
   selection: KeySelection;
   onChoose: (channels: AnimChannel[], more: boolean) => void;
-  /** The pins of the figures, listed under them; `pinRow` shows one. */
-  pins: readonly PinBar[];
-  pinRow: (bar: PinBar, depth: number) => preact.JSX.Element;
+  /** Pins and corrections of the figures, listed under them; `pinRow` shows one. */
+  pins: readonly HeldBar[];
+  pinRow: (bar: HeldBar, depth: number) => preact.JSX.Element;
 }) {
   const { state } = p;
   const open = state.open.value;
@@ -155,7 +155,7 @@ export function GraphNames(p: {
       <div style={{ height: `${p.top}px` }} class="dope-names-top" />
       <div class="graph-tree" role="tree" aria-label="Channels" aria-multiselectable="true">
         {tree}
-        {/* a figure that moves by nothing but what it holds on to */}
+        {/* a figure that moves by nothing but clips, and what it holds on to */}
         {p.pins.filter((b) => !listed.has(b.arm) && !open0.has(b.arm)).map((b) => p.pinRow(b, 0))}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import type { BuildModel } from './own';
 import type { Vec3 } from '../math/types';
 import { cameraRotation, type Planner } from './planner';
 import { buildProp, fitProp } from './props';
@@ -16,8 +17,8 @@ const RAYS: readonly (readonly [number, number])[] = [
 ];
 
 /** Corner i of a mesh of a piece, in the set. */
-export function placeVertices(p: SetPiece): Vec3[] {
-  const { mesh } = buildProp(p.model, fitProp(p.model, p.params));
+export function placeVertices(p: SetPiece, build: BuildModel = buildProp): Vec3[] {
+  const { mesh } = build(p.model, fitProp(p.model, p.params));
   const s = typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale;
   const [tx, ty] = p.tilt ?? [0, 0];
   const [sx, cx, sy, cy] = [Math.sin(tx), Math.cos(tx), Math.sin(ty), Math.cos(ty)];

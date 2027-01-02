@@ -8,7 +8,7 @@ import { newId } from '../../util/id';
 import { evaluateFCurve, keyframeHandle } from '../../anim/fcurve';
 import { fitKeys, keyIndexAt, withKeysAt } from '../../anim/keys';
 import { encodeSamples, nearestEuler } from '../../anim/nla';
-import { FrameState } from '../../eval/frame-state';
+import { FrameState, withoutFixes } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
 import { poseBonePath } from '../../armature/edit';
 import { refreshAttached } from '../../desk/characters';
@@ -242,12 +242,15 @@ export class PoseUnder {
     return p;
   }
 
-  /** As the body is seen: with its hands, feet and hips where pins hold them. */
+  /** As the body is seen, with its hands, feet and hips where pins hold them; but for corrections, which lie on all keys. */
   shown(frame: number): BodyPose {
     const pins = this.o.pose.pins;
     if (!pins?.some((p) => frame > p.from - p.ease_in && frame < p.until + p.ease_out)) return this.at(frame);
     let p = this.seen.get(frame);
-    if (!p) this.seen.set(frame, (p = this.fromBones(new FrameState(this.doc, frame).posedBones(this.o.id))));
+    if (!p) {
+      const state = new FrameState(this.doc, frame, null, { preview: withoutFixes(this.o.id) });
+      this.seen.set(frame, (p = this.fromBones(state.posedBones(this.o.id))));
+    }
     return p;
   }
 }
