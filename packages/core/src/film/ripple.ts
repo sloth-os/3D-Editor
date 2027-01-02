@@ -670,7 +670,9 @@ export function rippleFilm(
   const beside = handlesBeside(doc, edit);
 
   const warnings =
-    'after' in edit ? insertSceneTime(doc, edit.after, edit.delta) : deleteSceneRanges(doc, edit.cut);
+    'after' in edit
+      ? insertSceneTime(doc, edit.after, edit.delta, { noise: true })
+      : deleteSceneRanges(doc, edit.cut, { noise: true });
 
   settleBeside(doc, beside, map.start);
   for (const c of stretch?.curves ?? []) {
