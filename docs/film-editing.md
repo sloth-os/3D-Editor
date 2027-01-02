@@ -490,7 +490,8 @@ place. Each of them is one of these:
   on for the time an eye needs for that.
 - Everybody who was in the scene keeps their place and their poses in every shot there was, also
   when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
-  in the other scenes of the film only they are put away.
+  in the other scenes of the film only they are put away. Somebody new who comes in does so from
+  where the scene has them come from, wherever their object stood.
 - Who is acted anew may stand elsewhere, and somebody new belongs into a wide picture: with `finish`
   `cameras_anew` names the shots nobody rewrote whose cameras `film.perform` placed by that. A
   camera that was set by hand stays.

@@ -265,8 +265,8 @@ describe('what stays when a scene is conformed', () => {
     expect(r.scenes[0].next.map((c: { operator: string }) => c.operator)).toEqual(['film.perform']);
   });
 
-  it('is every picture from before somebody new comes down the pier', () => {
-    e.ok('desk.actor_add', { kind: 'woman', name: 'Carla' });
+  it.each([0, 20])('is every picture from before somebody made at %s m comes down the pier', (x) => {
+    e.ok('desk.actor_add', { kind: 'woman', name: 'Carla', location: [x, 0, 0] });
     e.ok('film.role', { name: 'CARLA', actor: 'Carla' });
     rewrite([
       `OTTO\n${ASKS}`,

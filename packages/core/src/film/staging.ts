@@ -314,6 +314,8 @@ function planOnGround(doc: SceneDoc, scene: ScriptScene, o: StageOptions): Stage
       !was &&
       frames &&
       !o.placed?.has(b.actor) &&
+      // (somebody new to a scene that has its shots comes from where the scene has them come from)
+      !(o.rewritten && !o.rewritten.was(b.who) && presenceOf(scene).comes(b.who) !== null) &&
       (standsThere(doc, desk, room, b, frames, bodies) ||
         (o.rewritten?.was(b.who) && !justMade(doc, b.actor)))
     ) {
