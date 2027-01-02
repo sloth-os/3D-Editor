@@ -64,6 +64,7 @@ export { surfaceField, type FieldKind, type FieldOptions } from './bake';
 export { MAX_BAKE_PATHS, MAX_BAKE_RAYS, surfaceColourAt } from './bake-operators';
 export { MAX_STROKE_POINTS, followSurface, scatterDabs } from './paint-operators';
 export { DECAL_PROP } from './decal-operators';
+export { facesWithoutRibbons } from './uv-operators';
 export { cutDecal, type DecalCut, type DecalMesh, type DecalSource } from './decal-shape';
 export { DECAL_SHAPES, DECAL_STAINS, type DecalShape, type DecalStain } from './decal-pictures';
 export {

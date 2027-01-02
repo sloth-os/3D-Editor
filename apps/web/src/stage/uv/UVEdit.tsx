@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import {
+  facesWithoutRibbons,
   parseEdgeKey,
   selectionFromFaces,
   type MeshData,
@@ -687,9 +688,13 @@ const unwrap = (s: ProjectSession, o: ObjectData | null, params: object = {}) =>
   toast('Unwrapping …');
   setTimeout(() => run('uv.unwrap', { object: o.id, ...params }), 40);
 };
-const pack = (s: ProjectSession, o: ObjectData | null) =>
-  // (all of them: packing some would lay them over the others)
-  o && run('uv.pack_islands', { object: o.id, faces: s.doc.getMesh(o.data!)!.faces.map((_, i) => i) });
+const pack = (s: ProjectSession, o: ObjectData | null) => {
+  const mesh = o && s.doc.getMesh(o.data!);
+  if (!mesh) return;
+  // (all of them: packing some would lay them over the others; ribbons of hair keep the places of their pictures)
+  const faces = facesWithoutRibbons(s.doc, o, mesh) ?? mesh.faces.keys();
+  run('uv.pack_islands', { object: o.id, faces: [...faces] });
+};
 
 export function UVEdit({ session: s }: { session: ProjectSession }) {
   void sceneRevisionOf(s).value;

@@ -11,6 +11,7 @@ import {
   createUVSphere,
   describeUVs,
   edgeKey,
+  facesWithoutRibbons,
   packIslands,
   packUVIslands,
   packedPoint,
@@ -156,13 +157,40 @@ describe('unwrapping', () => {
       ['M.Raincoat', 45],
     ] as const) {
       const o = doc.resolveObject(name)!;
-      const u = unwrapMesh(doc.getMesh(o.data!)!);
-      expect(u.projected).toBe(0);
-      const r = expectGood(u.mesh, { stretch: 1.25, worst: 1.7 });
+      const before = doc.getMesh(o.data!)!;
+      const rest = facesWithoutRibbons(doc, o, before);
+      expect(unwrapMesh(before, rest).projected).toBe(0);
+      const told = ok('uv.unwrap', { object: name });
+      const after = doc.getMesh(o.data!)!;
+      const laid = (_: unknown, f: number) => !rest || rest.has(f);
+      const part = { ...after, faces: after.faces.filter(laid), uvs: after.uvs!.filter(laid) };
+      const r = expectGood(part, { stretch: 1.25, worst: 1.7 });
       expect(r.islands.length, name).toBeLessThan(islands);
       expect(r.covered).toBeGreaterThan(0.45);
+      expect(told.islands).toBe(r.islands.length);
+      // brows and lashes keep the pictures of their strands
+      expect(rest === null, name).toBe(name !== 'M.Head');
+      if (!rest) continue;
+      const ribbons = before.faces.flatMap((_, f) => (rest.has(f) ? [] : f));
+      expect(ribbons.length).toBeGreaterThan(100);
+      for (const f of ribbons) expect(after.uvs![f]).toEqual(before.uvs![f]);
+      expect(told.warnings.join()).toContain(`${ribbons.length} faces of ribbons keep their places`);
+      ok('uv.pack_islands', { object: name });
+      const packed = doc.getMesh(o.data!)!;
+      for (const f of ribbons) expect(packed.uvs![f]).toEqual(before.uvs![f]);
     }
   }, 60_000);
+
+  it('asks for the faces of a mesh that is all ribbons', () => {
+    const { doc, ok, run } = setup();
+    ok('mesh.primitive_plane_add', { name: 'Fringe' });
+    const o = doc.resolveObject('Fringe')!;
+    doc.updateObject(o.id, { material_slots: [doc.addMaterial({ name: 'Strands', strands: true })] });
+    const before = doc.getMesh(o.data!)!.uvs;
+    expect(run('uv.unwrap', { object: 'Fringe' }).error).toMatch(/all ribbons/);
+    expect(doc.getMesh(o.data!)!.uvs).toEqual(before);
+    expect(ok('uv.unwrap', { object: 'Fringe', faces: [0] }).islands).toBe(1);
+  });
 
   it('is the same every time, and leaves other faces alone', () => {
     const src = createUVSphere({ segments: 16, ring_count: 8 });

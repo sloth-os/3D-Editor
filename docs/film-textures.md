@@ -226,6 +226,8 @@ takes over the weights of the cloth below and bends with it. `object.delete` tak
 - The islands stand upright, all with the same texels per metre of the surface as it is seen (with
   the object's scale), and are packed by their true outlines into the unit square, the largest
   first.
+- Ribbons of hair, brows, lashes and fur keep their places, for their pictures of strands run along
+  them by this map. Name their `faces` to lay them out as well.
 
 | Surface                                   | Islands | Stretch: mean, worst 5 % |
 | ----------------------------------------- | ------- | ------------------------ |

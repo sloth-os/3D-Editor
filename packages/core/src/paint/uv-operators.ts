@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SceneDoc } from '../doc/scene-doc';
 import type { ObjectData } from '../doc/types';
 import type { MeshData } from '../mesh/types';
 import type { Vec3 } from '../math/types';
@@ -69,6 +70,46 @@ export function uvTarget(
   return { object: o, id: o.data, mesh, faces };
 }
 
+/**
+ * The faces a whole map is laid out for when none are named: all but the ribbons of hair, brows and fur, whose pictures
+ * of strands run along them by this map. Null: the mesh has no ribbons.
+ */
+export function facesWithoutRibbons(doc: SceneDoc, o: ObjectData, mesh: MeshData): Set<number> | null {
+  const ribbons = o.material_slots.map((id) => !!id && doc.getMaterial(id)?.strands === true);
+  if (!ribbons.includes(true)) return null;
+  return new Set(mesh.faces.flatMap((_, f) => (ribbons[mesh.faceMaterials[f] ?? 0] ? [] : f)));
+}
+
+/** What `uvTarget` tells, without the ribbons where no faces are named; and how many of them stay as they are. */
+function layoutTarget(ctx: OperatorContext, p: { object?: string; faces?: number[] }) {
+  const t = uvTarget(ctx, p);
+  const faces = t.faces ?? facesWithoutRibbons(ctx.doc, t.object, t.mesh);
+  if (faces && !faces.size)
+    throw new OperatorError(
+      `'${t.object.name}' is all ribbons, whose pictures of strands run along them by this map: name the \`faces\` that are to be laid out anew`,
+      'INVALID_PARAMS',
+    );
+  return { ...t, faces, stay: t.faces || !faces ? 0 : t.mesh.faces.length - faces.size };
+}
+
+/** What a map that was laid out is like: of the faces it was laid out for, where ribbons stay as they are. */
+function laidOut(mesh: MeshData, t: ReturnType<typeof layoutTarget>) {
+  const { faces, stay } = t;
+  const part = !stay
+    ? mesh
+    : {
+        ...mesh,
+        faces: mesh.faces.filter((_, f) => faces!.has(f)),
+        uvs: mesh.uvs!.filter((_, f) => faces!.has(f)),
+      };
+  const { report: _, ...summary } = uvSummary(part, t.object, 1024)!;
+  if (stay)
+    summary.warnings.push(
+      `${stay} faces of ribbons keep their places: their pictures of strands run along them by this map`,
+    );
+  return { object: t.object.name, ...summary };
+}
+
 const round = (x: number, digits = 3) => Number(x.toFixed(digits));
 
 /** What a UV map is like, in numbers and words. */
@@ -109,7 +150,8 @@ export function registerUVOperators(reg: OperatorRegistry): void {
         'underneath, with further cuts where it would stretch. Box, bottle, head and coat come out as a person ' +
         'would cut them. Sizes are kept in metres (the object’s scale counts). method PROJECT is the simple old way: ' +
         'faces grouped by direction and projected. Replaces the UV map: pictures laid by UV then lie differently ' +
-        '(those laid by BOX do not, nor does paint). Returns the islands, stretch, overlap and texels per metre.',
+        '(those laid by BOX do not, nor does paint); ribbons of hair, brows and fur keep their places, unless their ' +
+        'faces are named. Returns the islands, stretch, overlap and texels per metre.',
       category: 'UV',
       schema: z.object({
         object: objectParam,
@@ -141,7 +183,7 @@ export function registerUVOperators(reg: OperatorRegistry): void {
           .describe('Whether islands may be turned by quarter turns to fit better.'),
       }),
       execute(ctx, p) {
-        const t = uvTarget(ctx, p);
+        const t = layoutTarget(ctx, p);
         const count = t.faces?.size ?? t.mesh.faces.length;
         if (count > MAX_UNWRAP_FACES)
           throw new OperatorError(
@@ -163,8 +205,7 @@ export function registerUVOperators(reg: OperatorRegistry): void {
                 scale: t.object.scale as Vec3,
               }).mesh;
         ctx.doc.setMesh(t.id, mesh);
-        const { report: _, ...summary } = uvSummary(mesh, t.object, 1024)!;
-        return { object: t.object.name, ...summary };
+        return laidOut(mesh, t);
       },
     }),
   );
@@ -185,7 +226,7 @@ export function registerUVOperators(reg: OperatorRegistry): void {
         even: z.boolean().default(true).describe('Give all islands the same texels per metre first.'),
       }),
       execute(ctx, p) {
-        const t = uvTarget(ctx, p);
+        const t = layoutTarget(ctx, p);
         if (!t.mesh.uvs)
           throw new OperatorError(`'${t.object.name}' has no UV map: use uv.unwrap`, 'INVALID_PARAMS');
         const mesh = packUVIslands(t.mesh, {
@@ -196,8 +237,7 @@ export function registerUVOperators(reg: OperatorRegistry): void {
           ...(t.faces ? { faces: t.faces } : {}),
         });
         ctx.doc.setMesh(t.id, mesh);
-        const { report: _, ...summary } = uvSummary(mesh, t.object, 1024)!;
-        return { object: t.object.name, ...summary };
+        return laidOut(mesh, t);
       },
     }),
   );
