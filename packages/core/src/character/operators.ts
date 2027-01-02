@@ -53,7 +53,7 @@ import {
   type CharacterClothes,
   type CharacterSpec,
 } from './spec';
-import { showOutfit, shownOutfit, USUAL_OUTFIT } from './worn';
+import { outfitsOf, showOutfit, shownOutfit, USUAL_OUTFIT } from './worn';
 
 /*
  * The operators of film characters: making one, casting one on an actor that is blocked already,
@@ -98,6 +98,7 @@ function facts(doc: SceneDoc, id: string) {
   const { meta, shape } = requireFigure(doc, id);
   const d = shape.design;
   const model = readModelRecord(meta.film);
+  const spec = outfitsOf(doc, meta.id).length ? requireCharacter(doc, id).spec : null;
   return {
     character: meta.id,
     name: meta.name,
@@ -106,6 +107,10 @@ function facts(doc: SceneDoc, id: string) {
     head_m: round(shape.skeleton.marks.headH),
     location: doc.getObject(meta.id)!.location.map((x) => round(x)) as Vec3,
     ...(model ? { model: model.of } : { wears: d.clothes.map((c) => `${c.item} ${c.color}`) }),
+    ...(spec && {
+      outfits: wardrobeFacts(doc, meta.id, spec).slice(1),
+      in_the_scene: shownOutfit(doc, meta.id),
+    }),
   };
 }
 

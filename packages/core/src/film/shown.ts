@@ -165,7 +165,7 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
   };
   const hiddenAt = (s: FrameState, o: ObjectData): boolean => {
     const now = s.byId.get(o.id) ?? o;
-    return view?.hidden(now) ?? now.hide_render;
+    return (view?.hidden(now) ?? now).hide_render;
   };
   const seen = (o: ObjectData): boolean => there(o) && states.some((s) => !hiddenAt(s, o));
 

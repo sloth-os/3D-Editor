@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readCharacterSpec, renderItems, SceneEvaluator, type SceneDoc } from '../src';
+import { peopleCues, treadsOf } from '../src/audio/picture/people';
+import { PictureReader } from '../src/audio/picture/reader';
 import { characterParts } from '../src/character/parts';
 import { meantToWear } from '../src/character/outfits';
 import { outfitInWords } from '../src/character/outfit-words';
@@ -8,6 +10,7 @@ import { wardrobeMeshes } from '../src/character/wardrobe';
 import { shownOutfit, WORN_PROP, wornWith } from '../src/character/worn';
 import { DeskScene } from '../src/desk/layout';
 import { getShots } from '../src/desk/shots';
+import { collectExport } from '../src/io/common';
 import { scene } from './character-fixture';
 
 const KID = {
@@ -152,6 +155,116 @@ describe('a character with several outfits', () => {
   });
 });
 
+describe('an outfit and what is hidden by hand', () => {
+  /** What of somebody the viewport shows, in the scene itself or in a shot. */
+  const inView = (doc: SceneDoc, kid: string, name: string | null): string[] => {
+    const at = name === null ? null : shot(doc, name);
+    const e = new SceneEvaluator(doc).evaluate(at?.frame_start ?? 1, at ? { shot: at.id } : {});
+    return [...characterParts(doc, kid)].flatMap(([n, id]) => (e.byId.get(id)!.visible ? [n] : [])).sort();
+  };
+
+  it('hides and reveals a character as one, in what it has on', () => {
+    const { doc, ctx, run, kid } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'winter' });
+    run('character.outfit', { character: 'Mila', name: 'night', show: true });
+    const [night, winter] = [inView(doc, kid, null), inView(doc, kid, 'B')];
+    expect(night.filter((n) => n.endsWith('(night)')).length).toBeGreaterThan(1);
+    ctx.state.selectedIds = [kid];
+    run('object.hide_view_set');
+    expect(doc.getObject(kid)!.hide_viewport).toBe(true);
+    // (also in the view of a shot, where she has other clothes on)
+    expect([inView(doc, kid, null), inView(doc, kid, 'B'), inView(doc, kid, 'A')]).toEqual([[], [], []]);
+    // pictures go by what renders show, and she still has on what she had
+    expect(seen(doc, kid, 'B')).toEqual(winter);
+    expect(shownOutfit(doc, kid)).toBe('night');
+
+    const { selectedIds } = ctx.state;
+    run('object.hide_view_clear');
+    expect([inView(doc, kid, null), inView(doc, kid, 'B')]).toEqual([night, winter]);
+    expect(ctx.state.selectedIds.length).toBe(selectedIds.length + night.length + 1);
+    expect(seen(doc, kid, null)).toEqual(night);
+  });
+
+  it('leaves the body of who is chosen when everything else is hidden', () => {
+    const { doc, ctx, run, kid } = wardrobe();
+    const usual = inView(doc, kid, null);
+    const { actor } = run('desk.actor_add', { kind: 'man', name: 'Ben', location: [2, 0, 0] });
+    ctx.state.selectedIds = [kid];
+    run('object.hide_view_set', { unselected: true });
+    expect(inView(doc, kid, null)).toEqual(usual);
+    const ben = doc.childrenOf(actor);
+    expect(ben.length).toBeGreaterThan(0);
+    expect(ben.every((o) => o.hide_viewport)).toBe(true);
+    // one of the desk's own figures is hidden whole as well
+    run('object.hide_view_clear');
+    ctx.state.selectedIds = [actor];
+    run('object.hide_view_set');
+    expect(doc.childrenOf(actor).every((o) => o.hide_viewport && !o.hide_render)).toBe(true);
+    expect(inView(doc, kid, null)).toEqual(usual);
+  });
+
+  it('leaves no clothes standing where a whole character is hidden from renders', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'winter' });
+    const parts = [...characterParts(doc, kid).values()].map((id) => doc.getObject(id)!);
+    const shared = parts.filter((o) => !wornWith(o.custom_props));
+    for (const o of shared) doc.updateObject(o.id, { hide_render: true });
+    expect([seen(doc, kid, 'A'), seen(doc, kid, 'B')]).toEqual([[], []]);
+    // (one part alone is hidden alone)
+    for (const o of shared.slice(1)) doc.updateObject(o.id, { hide_render: false });
+    expect(seen(doc, kid, 'B').some((n) => n.endsWith('(winter)'))).toBe(true);
+  });
+
+  it('goes with who is left out of a scene, and comes with who is shown in one of its shots', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.scene', { number: '2', hide: ['Mila'] });
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'winter' });
+    expect([seen(doc, kid, 'B'), seen(doc, kid, 'C')]).toEqual([[], []]);
+    run('film.shot', { shot: 'B', show: ['Mila'] });
+    const shown = seen(doc, kid, 'B');
+    expect(shown).toContain('Head');
+    expect(shown.some((n) => n.endsWith('(winter)'))).toBe(true);
+    expect(shown.some((n) => n.endsWith('(night)'))).toBe(false);
+    expect(seen(doc, kid, 'C')).toEqual([]);
+  });
+
+  it('goes with a character that is exported alone', () => {
+    const { doc, run, kid } = wardrobe();
+    run('character.outfit', { character: 'Mila', name: 'night', show: true });
+    const taken = collectExport(doc, { objectIds: ['Mila'] }).items.map((i) => i.ev.id);
+    const names = [...characterParts(doc, kid)].flatMap(([n, id]) => (taken.includes(id) ? [n] : []));
+    expect(taken).toContain(kid);
+    expect(names.sort()).toEqual(seen(doc, kid, null));
+    // a part is taken by its name, also one that is put away
+    const coat = characterParts(doc, kid).get('Coat (winter)')!;
+    expect(collectExport(doc, { objectIds: [coat] }).items.map((i) => i.ev.id)).toEqual([coat]);
+  });
+
+  it('is heard and leaves its prints in every shot as it is worn there', () => {
+    const { doc, run, kid } = wardrobe();
+    run('film.costume', { shots: 'B', who: 'Mila', wears: 'night' });
+    run('film.costume', { shots: 'C', who: 'Mila', wears: 'winter' });
+    run('desk.actor_move', { actor: 'Mila', points: [[6, 0, 0]], frame_start: 1, frame_end: 50 });
+    const r = new PictureReader(doc);
+    const cues = peopleCues(r, r.film.shots, { steps: true, clothes: true });
+    const of = (part: string, field: string) =>
+      Object.fromEntries(
+        cues.flatMap((c) =>
+          c.part === part
+            ? [[getShots(doc).find((s) => s.id === c.shot)!.name, (c.source as any).params[field]]]
+            : [],
+        ),
+      );
+    expect(of('STEPS', 'shoe')).toEqual({ A: 'SNEAKER', B: 'BAREFOOT', C: 'BOOT' });
+    expect(of('CLOTHES', 'fabric')).toMatchObject({ C: 'COAT' });
+    const prints = treadsOf(r, r.film.shots, new Set([kid]));
+    const shapes = (name: string) => [
+      ...new Set(prints.filter((t) => t.shot === shot(doc, name).id).map((t) => t.shape)),
+    ];
+    expect(['A', 'B', 'C'].map(shapes)).toEqual([['SHOE'], ['BARE'], ['SHOE']]);
+  });
+});
+
 describe('character.outfit', () => {
   it('makes, changes, renames and takes away an outfit, and the film follows', () => {
     const { doc, run, kid } = wardrobe();
@@ -212,6 +325,19 @@ describe('character.outfit', () => {
     expect(doc.getObject(kid)!.custom_props).toEqual(before);
     expect(ctx.doc).toBe(doc);
     expect(reports.filter((r) => r.startsWith('ERROR'))).toEqual([]);
+  });
+
+  it('is told by character.describe, with where it is worn', () => {
+    const { run } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'night' });
+    run('character.outfit', { character: 'Mila', name: 'winter', show: true });
+    const told = run('character.describe', { character: 'Mila' });
+    expect(told.in_the_scene).toBe('winter');
+    expect(told.outfits).toMatchObject([{ outfit: 'night', in_scenes: ['2'] }, { outfit: 'winter' }]);
+    expect(run('character.describe').characters[0]).toMatchObject({ in_the_scene: 'winter' });
+    run('character.outfit', { character: 'Mila', name: 'night', remove: true });
+    run('character.outfit', { character: 'Mila', name: 'winter', remove: true });
+    expect(run('character.describe', { character: 'Mila' })).not.toHaveProperty('outfits');
   });
 
   it('comes back whole with undo', () => {

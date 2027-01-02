@@ -10,6 +10,7 @@ import { cloneMesh } from '../mesh/types';
 import { buildRenderBuffers } from '../mesh/render-buffers';
 import { faceNormalRaw } from '../mesh/normals';
 import { instanceExportItems } from '../instancing/export';
+import { withParts } from '../operators/helpers';
 import type { ExportOptions } from './types';
 
 /** One object selected for export. */
@@ -48,9 +49,10 @@ function particlesLeftOut(picked: readonly EvaluatedObject[]): string[] {
 }
 
 /**
- * Evaluates the scene and picks the objects to export: explicit ids (or names), or every object
- * visible in renders. Meshes are post-modifier unless `applyModifiers` is false. `evaluator`: the
- * scene evaluator to use (e.g. one that later samples the animation; default: a new one).
+ * Evaluates the scene and picks the objects to export: explicit ids (or names), a character with its
+ * body and what it has on, or every object visible in renders. Meshes are post-modifier unless
+ * `applyModifiers` is false. `evaluator`: the scene evaluator to use (e.g. one that later samples the
+ * animation; default: a new one).
  */
 export function collectExport(
   doc: SceneDoc,
@@ -67,7 +69,8 @@ export function collectExport(
       const o = doc.resolveObject(ref);
       if (o) want.add(o.id);
     }
-    picked = scene.objects.filter((o) => want.has(o.id));
+    const parts = new Set(withParts(doc, [...want], true));
+    picked = scene.objects.filter((o) => want.has(o.id) || (parts.has(o.id) && o.renderVisible));
   } else picked = scene.objects.filter((o) => o.renderVisible);
   const items: ExportItem[] = picked.map((ev) => ({
     ev,

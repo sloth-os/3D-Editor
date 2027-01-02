@@ -398,6 +398,8 @@ cache keeps count with what its project keeps (`rigidbody.cache_free` frees them
 body simulation the server would not have the memory for, alone or with the other open projects,
 is not stepped: `get_scene` lists why as the rigid body world's problem.
 
+A character chosen for an export brings its body and what it has on (`objects`, `use_selection`).
+
 <!-- re-check: gltf-export (the glTF rows matched packages/core/src/io/gltf-export.ts and
 gltf-import.ts on 2026-12-25) -->
 

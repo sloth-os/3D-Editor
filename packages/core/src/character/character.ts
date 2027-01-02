@@ -33,7 +33,16 @@ import { readModelRecord, writeModelRecord } from './model-record';
 import { feetSlide, refitHips, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
 import { boneOutfit, wardrobeMeshes, type WardrobeMeshes } from './wardrobe';
-import { shownOutfit, USUAL_OUTFIT, WORN_PROP, wornWith } from './worn';
+import {
+  figureHidden,
+  outfitsOf,
+  PUT_AWAY,
+  shownOutfit,
+  USUAL_OUTFIT,
+  WORN_PROP,
+  wornParts,
+  wornWith,
+} from './worn';
 import {
   CLOTHES_SLOT,
   checkCharacterSpec,
@@ -245,18 +254,22 @@ function materialsOf(doc: SceneDoc, parts: Iterable<string>, meshes: CharacterMe
   return out;
 }
 
-/** Puts the meshes of a character on its armature, over the parts and materials it has already. */
+/**
+ * Puts the meshes of a character on its armature, over the parts and materials it has already. `had`: the outfit it had
+ * on in the scene itself before.
+ */
 function writeParts(
   doc: SceneDoc,
   actor: string,
   name: string,
   meshes: WardrobeMeshes,
   before: CharacterMeshes | null,
+  had: string,
 ): CharacterObjects['parts'] {
   const old = characterParts(doc, actor);
   // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
-  const had = shownOutfit(doc, actor);
-  const shown = meshes.parts.some((p) => p.worn?.includes(had)) ? had : USUAL_OUTFIT;
+  const shown = outfitsOf(doc, actor).includes(had) ? had : USUAL_OUTFIT;
+  const on = figureHidden(wornParts(doc, actor));
   const known = materialsOf(doc, old.values(), before);
   const colourWas = new Map(before?.materials.map((m) => [m.key, m.color]));
   const ids = new Map<string, string>();
@@ -297,7 +310,7 @@ function writeParts(
         ...(worn !== was?.join('|') && {
           custom_props: withoutGaps({ ...o.custom_props, [WORN_PROP]: worn }),
         }),
-        ...(away !== (!!was && !was.includes(had)) && { hide_viewport: away, hide_render: away }),
+        ...(away !== (!!was && !was.includes(had)) && (away ? PUT_AWAY : on)),
       });
     } else {
       const mesh = doc.addMesh(`${name}.${p.name}`, p.mesh);
@@ -314,7 +327,7 @@ function writeParts(
           [CHARACTER_PART_PROP]: p.name,
           [WORN_PROP]: worn,
         }),
-        ...(away && { hide_viewport: true, hide_render: true }),
+        ...(away ? PUT_AWAY : on),
         modifiers: [
           {
             id: 'armature',
@@ -373,7 +386,7 @@ export function createCharacter(
     const bones = posedBones(design.kind, doc.getArmature(data)!, characterBlueprint(meshes.shape), pose);
     doc.updateObject(id, { pose: { bones: { ...bones, ...helperPoses(id, sk) } } });
     const name = doc.getObject(id)!.name;
-    return { character: id, name, parts: writeParts(doc, id, name, meshes, null) };
+    return { character: id, name, parts: writeParts(doc, id, name, meshes, null, USUAL_OUTFIT) };
   });
 }
 
@@ -437,6 +450,7 @@ function putOn(
   const design = resolveCharacter(spec);
   const meshes = wardrobeMeshes(spec);
   const sk = meshes.shape.skeleton;
+  const had = shownOutfit(doc, meta.id);
   const arm = doc.getArmature(meta.armature)!;
   const headOf = (name: string) => arm.bones.find((b) => b.name === name)?.head[2] ?? 0;
   const legs = headOf('hips') - headOf('foot.L');
@@ -476,7 +490,7 @@ function putOn(
       ...followProp(sk, o.custom_props?.[FOLLOW_PROP]),
     }),
   });
-  const parts = writeParts(doc, meta.id, meta.name, meshes, before);
+  const parts = writeParts(doc, meta.id, meta.name, meshes, before, had);
   refreshTears(doc, meta.id, sk.face);
   warnings.push(...refreshFace(doc, { ...meta, height: design.height }, sk.face));
   return { character: meta.id, name: meta.name, parts, warnings };

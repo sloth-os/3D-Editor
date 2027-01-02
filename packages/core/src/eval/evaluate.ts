@@ -530,6 +530,7 @@ export class SceneEvaluator {
       return visibleCollections.get(cid)!;
     };
     for (const o of shown) {
+      const away = view ? view.hidden(o) : o;
       const ev: EvaluatedObject = {
         id: o.id,
         name: o.name,
@@ -537,21 +538,16 @@ export class SceneEvaluator {
         data: o,
         localMatrix: fs.local(o.id),
         worldMatrix: fs.world(o.id) ?? identity4(),
-        visible: !o.hide_viewport && collectionVisible(o.collection),
-        renderVisible: !o.hide_render && collectionVisible(o.collection),
+        visible: !away.hide_viewport && collectionVisible(o.collection),
+        renderVisible: !away.hide_render && collectionVisible(o.collection),
         modifierErrors: [],
         constraintErrors: fs.constraintErrors.get(o.id) ?? [],
         simulated: !!simulated?.has(o.id),
         materials: (view ? view.slots(o) : o.material_slots).map((s) => material(s)),
       };
-      const ruled = view ? view.hidden(o) : null;
-      if (ruled !== null) ev.visible = ev.renderVisible = !ruled && collectionVisible(o.collection);
       // (clothes that are off need no shape: nobody sees them, and nothing else is made from them)
       const off =
-        !ev.renderVisible &&
-        (opts.shot !== undefined || !ev.visible) &&
-        o.id !== opts.editObjectId &&
-        wornWith(o.custom_props) !== null;
+        !ev.visible && !ev.renderVisible && o.id !== opts.editObjectId && wornWith(o.custom_props) !== null;
       if (off || view?.hides(o)) {
         ev.visible = ev.renderVisible = false;
         unseen.add(o.id);

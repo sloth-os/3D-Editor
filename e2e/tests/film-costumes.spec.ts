@@ -146,13 +146,20 @@ for (const [title, viewport] of [
       await expect(page.getByTestId('creator-panel')).toContainText('Change Mila', { timeout: 60_000 });
       await expect(page.getByTestId('creator-outfit')).toHaveValue('usual');
       if (!narrow(page)) {
+        // (she is small in the whole view)
+        await run(page, 'view3d.view_selected', {});
+        await expect(async () => {
+          const at = await viewportShot(page);
+          await page.waitForTimeout(400);
+          expect(changedFraction(at, await viewportShot(page))).toBe(0);
+        }).toPass({ timeout: 30_000 });
         const before = await viewportShot(page);
         await page.getByTestId('creator-outfit').selectOption('Night');
         await page.getByTestId('creator-outfit-show').click();
         await expect(page.getByTestId('creator-outfit-show')).toHaveText('Has it on');
         await expect
           .poll(async () => changedFraction(before, await viewportShot(page)), { timeout: 30_000 })
-          .toBeGreaterThan(0.002);
+          .toBeGreaterThan(0.01);
       }
       await page
         .getByTestId('creator-panel')

@@ -12,7 +12,7 @@ import type {
 } from '../doc/types';
 import { ROOT_COLLECTION_ID } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
-import { USUAL_OUTFIT, wornWith } from '../character/worn';
+import { figureHidden, outfitsIn, PUT_AWAY, USUAL_OUTFIT, wornWith, type Flags } from '../character/worn';
 import { DESK_PROPS } from '../desk/props';
 import { getShots } from '../desk/shots';
 import { stackCorrections } from '../look/stack-corrections';
@@ -34,8 +34,8 @@ export interface ShotScene {
   world(w: WorldSettings): WorldSettings;
   /** The light of a lamp in this shot, null when the shot switches it off. */
   light(objectId: string, l: LightData): LightData | null;
-  /** Whether it shows (false) or hides (true) an object whatever the document says; null: as the document has it. */
-  hidden(o: Ruled): boolean | null;
+  /** What hides an object in the viewport and in renders: what the shot says of it, else its own flags. */
+  hidden(o: Ruled & Flags): Flags;
   /** The materials of an object's slots in this shot. */
   slots(o: Pick<ObjectData, 'id' | 'parent' | 'material_slots'>): readonly (string | null)[];
   /** A material as this shot shows it. */
@@ -45,21 +45,26 @@ export interface ShotScene {
 /** What of an object says whether a shot shows it. */
 type Ruled = Pick<ObjectData, 'id' | 'parent' | 'custom_props'>;
 
-/** The outfits of everybody who has several, by the ids of the characters, for each state of the document. */
-const wearers = new WeakMap<readonly unknown[], ReadonlyMap<string, ReadonlySet<string>>>();
+/** Somebody who has several outfits. */
+interface Wearer {
+  outfits: readonly string[];
+  /** Whether the whole figure is hidden by hand: then what it wears is hidden with it. */
+  hidden: Flags;
+}
 
-function wearersOf(doc: SceneDoc): ReadonlyMap<string, ReadonlySet<string>> {
+/** Everybody who has several outfits, by the ids of the characters, for each state of the document. */
+const wearers = new WeakMap<readonly unknown[], ReadonlyMap<string, Wearer>>();
+
+function wearersOf(doc: SceneDoc): ReadonlyMap<string, Wearer> {
   const { raw } = frameInput(doc);
   const known = wearers.get(raw);
   if (known) return known;
-  const out = new Map<string, Set<string>>();
-  for (const o of raw) {
-    const names = wornWith(o.custom_props);
-    if (!names) continue;
-    const actor = String(o.custom_props[DESK_PROPS.actor]);
-    let all = out.get(actor);
-    if (!all) out.set(actor, (all = new Set()));
-    for (const n of names) all.add(n);
+  const out = new Map<string, Wearer>();
+  for (const { id, custom_props } of raw) {
+    const outfits = outfitsIn(custom_props);
+    if (!outfits.length) continue;
+    const parts = raw.filter((o) => o.custom_props[DESK_PROPS.actor] === id);
+    out.set(id, { outfits, hidden: figureHidden(parts) });
   }
   wearers.set(raw, out);
   return out;
@@ -72,9 +77,9 @@ function wearersOf(doc: SceneDoc): ReadonlyMap<string, ReadonlySet<string>> {
 export function wornIn(doc: SceneDoc, film: FilmSettings, shot: ShotFilmData): Record<string, string> {
   const in_scene = film.scenes[shot.scene]?.wears;
   return Object.fromEntries(
-    [...wearersOf(doc)].map(([actor, has]) => {
+    [...wearersOf(doc)].map(([actor, { outfits }]) => {
       const name = shot.wears?.[actor] ?? in_scene?.[actor] ?? USUAL_OUTFIT;
-      return [actor, has.has(name) ? name : USUAL_OUTFIT];
+      return [actor, outfits.includes(name) ? name : USUAL_OUTFIT];
     }),
   );
 }
@@ -203,8 +208,9 @@ export function shotScene(doc: SceneDoc, shotId: string | null | undefined): Sho
     known.set(id, hit);
     return hit;
   };
+  const rule = ruleOf(doc, objects, wears);
   return {
-    hidden: ruleOf(doc, objects, wears),
+    hidden: (o) => rule(o) ?? o,
     slots: (o) => objects?.[o.id]?.materials ?? o.material_slots,
     material: (m) => shotMaterial(materials?.[m.id], m),
     hides: (o) => elsewhere.has(o.id) || (away.size > 0 && inAway(o.collection)),
@@ -230,31 +236,35 @@ function stoodFor(doc: SceneDoc, objects: Readonly<Record<string, ShotObject>> |
   return out;
 }
 
-/** Whether a part of a character is off (true) or on (false) in the outfit that is worn; null: it is as it always is. */
-function outfitRule(o: Ruled, wears: Readonly<Record<string, string>>): boolean | null {
-  const name = wears[String(o.custom_props[DESK_PROPS.actor])];
-  const parts = name === undefined ? null : wornWith(o.custom_props);
-  return parts && !parts.includes(name);
-}
+const SHOWN: Flags = { hide_viewport: false, hide_render: false };
 
 /** What the records say of an object: its own, or that of the nearest it hangs from; null: nothing. */
 function ruleOf(
   doc: SceneDoc,
   objects: Readonly<Record<string, ShotObject>> | null,
   wears: Readonly<Record<string, string>>,
-): (o: Ruled) => boolean | null {
-  const ruled = new Map<string, boolean | null>();
+): (o: Ruled) => Flags | null {
+  const all = wearersOf(doc);
+  /** Clothes: put away, or as the one who has them on, for whom the records say `above`; null: no clothes. */
+  const clothes = (o: Ruled, above: Flags | null): Flags | null => {
+    const parts = all.size ? wornWith(o.custom_props) : null;
+    if (!parts) return null;
+    const actor = String(o.custom_props[DESK_PROPS.actor]);
+    const name = wears[actor];
+    if (name === undefined) return null;
+    return parts.includes(name) ? (above ?? all.get(actor)!.hidden) : PUT_AWAY;
+  };
+  if (!objects) return (o) => clothes(o, null);
+  const ruled = new Map<string, Flags | null>();
   const there = stoodFor(doc, objects);
-  const dressed = Object.keys(wears).length > 0;
-  if (!objects) return dressed ? (o) => outfitRule(o, wears) : () => null;
-  const rule = (o: Ruled): boolean | null => {
+  const rule = (o: Ruled): Flags | null => {
     let hit = ruled.get(o.id);
     if (hit !== undefined) return hit;
     ruled.set(o.id, null);
     const parent = o.parent ? doc.getObject(o.parent) : null;
     const above = parent && !there.has(parent.id) ? rule(parent) : null;
-    // (clothes that are off are off with whoever is shown, and who is not there has none on)
-    hit = objects[o.id]?.hide ?? (above || !dressed ? above : (outfitRule(o, wears) ?? above));
+    const own = objects[o.id]?.hide;
+    hit = own === undefined ? (clothes(o, above) ?? above) : own ? PUT_AWAY : SHOWN;
     ruled.set(o.id, hit);
     return hit;
   };
@@ -281,7 +291,7 @@ export function takenOut(doc: SceneDoc, shotId: string): TakenOut {
   const hidden = new Set(gone);
   // (a part of a set another one stands for is there, in another dress)
   const there = stoodFor(doc, objects);
-  for (const o of frameInput(doc).raw) if (rule(o) && !there.has(o.id)) hidden.add(o.id);
+  for (const o of frameInput(doc).raw) if (rule(o)?.hide_render && !there.has(o.id)) hidden.add(o.id);
   return { gone, hidden };
 }
 

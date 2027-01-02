@@ -394,6 +394,11 @@ function inFilm(b: Bringing, t: Thing, isPlace: boolean): void {
       scenes[n] = { ...now, set: t.id };
       other = true;
     }
+    const wore = s.wears?.[t.id];
+    if (wore !== undefined && now.wears?.[t.id] === undefined) {
+      scenes[n] = { ...scenes[n]!, wears: { ...now.wears, [t.id]: wore } };
+      other = true;
+    }
     const mine = s.staging?.places.filter((p) => p.actor === t.id) ?? [];
     if (now.staging && mine.length && !now.staging.places.some((p) => p.actor === t.id)) {
       scenes[n] = {
@@ -413,6 +418,12 @@ function inFilm(b: Bringing, t: Thing, isPlace: boolean): void {
       : s;
   });
   if (next.some((s, i) => s !== shots[i])) setShots(doc, next);
+  for (const s of shots) {
+    const wore = before.has(s.id) ? old.getShotFilm(s.id).wears?.[t.id] : undefined;
+    const now = doc.getShotFilm(s.id).wears;
+    if (wore !== undefined && now?.[t.id] === undefined)
+      doc.updateShotFilm(s.id, { wears: { ...now, [t.id]: wore } }, true);
+  }
 }
 
 // ---------------------------------------------------------------- shots

@@ -266,7 +266,8 @@ coat for the storm. It stays one person, with one face that keeps its expression
 one skeleton with its walks and poses, one name for scripts, cameras and looks. What comes out the
 same in two outfits (the face, mostly the hair, the boots worn with both) is there once; what
 differs is a part for each: `Mila.Coat (storm)` hangs beside `Mila.T-shirt`, and only what is worn
-is seen.
+is seen. Hiding the character (H) hides it in whatever it wears, and revealing it (Alt+H) brings
+back no other clothes than those.
 
 **Where which one is worn** say the scenes and the shots of the film: `film.costume`
 ([Costumes](film-editing.md#costumes)). It makes outfits from the words of the script by itself, so
