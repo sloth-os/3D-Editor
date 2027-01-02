@@ -19,6 +19,7 @@ import { cloneJson } from '../util/json';
 import { Bringing, some, told, type Open, type Told } from './bringing';
 import { bringCuts, cutsSince } from './kept-cuts';
 import { diffDocs, type DocPatch } from './patch';
+import { inTimeOf } from './scene-time';
 import { spliceCurve, targetOfCurve } from './stretch';
 import { takeKeys } from './take-keys';
 import { takeThing, theirOwn } from './take-thing';
@@ -427,7 +428,7 @@ export function takeBack(
       const order = new Map(getShots(old).map((s, i) => [s.id, i]));
       wanted.sort((x, y) => order.get(x.id)! - order.get(y.id)!);
       if (found.length && wanted.length) return theirPart(b, found, wanted, out);
-      for (const t of found) takeThing(b, new Holdings(doc), t, out);
+      takeThings(b, found, out);
       keepingMarks(doc, () => {
         for (const s of wanted) takeShot(b, s, out);
       });
@@ -445,6 +446,31 @@ export function takeBack(
   }
 }
 
+/** The older state with its scene at the time the scene has now; `known`: whether the shots told it. */
+function inPresentTime(b: Bringing, use: (from: Bringing, known: boolean) => void): void {
+  const old = inTimeOf(b.old, b.doc);
+  try {
+    use(old && old !== b.old ? new Bringing(b.doc, old, b.open) : b, !!old);
+  } finally {
+    if (old && old !== b.old) old.destroy();
+  }
+}
+
+/** Single things, with what they did at the time the scene has now. */
+function takeThings(b: Bringing, things: readonly Thing[], out: Told): void {
+  if (!things.length) return;
+  const timed = [b.old, b.doc].every((d) => getShots(d).length);
+  inPresentTime(b, (from, known) => {
+    for (const t of things) {
+      takeThing(from, new Holdings(b.doc), t, out);
+      if (!known && timed && b.then.family(t.id).some((o) => b.old.listFCurves(o.id).length))
+        out.left.push(
+          `The shots do not tell where the scene's time of that state lies now: what ${t.name} does is at the frames it had`,
+        );
+    }
+  });
+}
+
 /** What some things did in some shots, which stay as they are otherwise. */
 function theirPart(b: Bringing, things: readonly Thing[], shots: readonly ShotData[], out: Told): void {
   const ids = new Set<string>();
@@ -457,26 +483,28 @@ function theirPart(b: Bringing, things: readonly Thing[], shots: readonly ShotDa
       );
     for (const id of theirOwn(b, present, t)) ids.add(id);
   }
-  for (const was of shots) {
-    const now = successor(b.doc, b.old, was);
-    if (!now)
-      throw new OperatorError(
-        `The film no longer has shot ${was.name}: take the shot back itself`,
-        'NOT_FOUND',
-      );
-    const approval = b.doc.approvedShots().get(now.id);
-    if (approval?.what === 'ALL')
-      throw new ApprovedError(approvedMessage(now.name, approval, 'nothing is taken back into it'));
-    if (frames(now) !== frames(was))
-      out.left.push(
-        `${was.name} lasted ${frames(was) + 1} frames and lasts ${frames(now) + 1} now: as much as fits came back`,
-      );
-    const from = Math.round(was.frame_start);
-    takeKeys(
-      b,
-      { from, to: from + Math.min(frames(was), frames(now)), by: Math.round(now.frame_start) - from },
-      ids,
-    );
-    out.taken.push(`${some(things.map((t) => t.name))} in ${was.name}`);
-  }
+  inPresentTime(b, (from, known) => {
+    for (const then of shots) {
+      const was = getShots(from.old).find((s) => s.id === then.id)!;
+      const now = successor(b.doc, b.old, then);
+      if (!now)
+        throw new OperatorError(
+          `The film no longer has shot ${was.name}: take the shot back itself`,
+          'NOT_FOUND',
+        );
+      const approval = b.doc.approvedShots().get(now.id);
+      if (approval?.what === 'ALL')
+        throw new ApprovedError(approvedMessage(now.name, approval, 'nothing is taken back into it'));
+      if (frames(now) !== frames(was))
+        out.left.push(
+          `${was.name} lasted ${frames(then) + 1} frames and lasts ${frames(now) + 1} now: as much as fits came back`,
+        );
+      // (at the same time the shot shows the same frames, wherever it was made to begin since)
+      const by = known && now.id === was.id ? 0 : Math.round(now.frame_start) - Math.round(was.frame_start);
+      const first = Math.max(Math.round(was.frame_start), Math.round(now.frame_start) - by);
+      const last = Math.min(Math.round(was.frame_end), Math.round(now.frame_end) - by);
+      if (last >= first) takeKeys(from, { from: first, to: last, by }, ids);
+      out.taken.push(`${some(things.map((t) => t.name))} in ${was.name}`);
+    }
+  });
 }

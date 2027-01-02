@@ -113,14 +113,12 @@ export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void
       continue;
     }
     if (kind === 'objects') {
-      // (what it hangs from may be gone)
-      const parent = record.parent as string | null;
-      if (parent && !doc.has('objects', parent)) continue;
       if (!doc.getCollection(String(record.collection))) record.collection = doc.getObject(id)!.collection;
     }
     replaceBlock(doc, kind, id, record);
     b.curves(id);
   }
+  for (const id of objects) letGo(b, now, id, out);
   if (kept.length)
     out.left.push(
       `${some(kept)} ${kept.length > 1 ? 'are' : 'is'} used by others too and ${kept.length > 1 ? 'stay as they are' : 'stays as it is'} now`,
@@ -128,6 +126,29 @@ export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void
   ties(b, objects);
   inFilm(b, t, place);
   out.taken.push(t.name);
+}
+
+/**
+ * What an object hung from may be gone, as the boat somebody was on: it is back without that, on what it hangs from
+ * by now, else where it stood.
+ */
+function letGo(b: Bringing, now: Holdings, id: string, out: Told): void {
+  const { doc, old } = b;
+  const o = doc.getObject(id)!;
+  if (!o.parent || doc.has('objects', o.parent)) return;
+  const was = b.then.byId.get(o.parent)?.name ?? 'something';
+  const is = now.byId.get(id);
+  const on = is?.parent ? doc.getObject(is.parent) : null;
+  const at = on ? is! : { parent: null, parent_type: 'OBJECT' as const, parent_bone: '' };
+  doc.updateObject(id, { parent: at.parent, parent_type: at.parent_type, parent_bone: at.parent_bone });
+  if (on)
+    doc.updateObject(id, { location: is!.location, rotation_euler: is!.rotation_euler, scale: is!.scale });
+  else doc.setWorldMatrix(id, old.worldMatrix(id));
+  const moves = old.listFCurves(id).some((c) => /^(location|rotation_euler)$/.test(c.path));
+  out.left.push(
+    `${was}, which ${o.name} hung from, is gone: ${o.name} ${on ? `stays on ${on.name}` : 'is back where it was without it'}` +
+      (moves ? `, and its keys of place and turn are still counted from ${was}` : ''),
+  );
 }
 
 /** A surface, a clip, a sound, the look: records without a place. */

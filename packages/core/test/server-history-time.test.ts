@@ -31,11 +31,25 @@ describe('the time between two states', () => {
     expect(between({ ...then, b: [54, 96], c: [102, 144] })).toEqual([]);
     expect(between({ ...then, b: [54, 101] })).toEqual([]);
     expect(between({ ...then, b: [49, 101], c: [102, 144] })).toEqual([]);
+    const later: Frames = { a: [1, 72], b: [79, 120], c: [121, 168], d: [169, 216] };
+    expect(between(later)).toEqual([{ after: 48, delta: 24 }]);
   });
 
   it('goes with shots that only one of them has', () => {
     const more: Frames = { a: [1, 48], x: [49, 60], b: [61, 108], c: [109, 156], d: [157, 204] };
     expect(between(more)).toEqual([{ after: 48, delta: 12 }]);
     expect(between(then, more)).toEqual([{ cut: [{ from: 49, to: 60 }] }]);
+  });
+
+  it('is put in within a shot where the keys of both say so, when nearly all say the same', () => {
+    const now: Frames = { a: [1, 72], b: [73, 120], c: [121, 168], d: [169, 216] };
+    const keys = [1, 10, 20, 20, 30, 40, 48].map((f) => [f, f > 20 ? f + 24 : f] as const);
+    const at = (k: typeof keys) => timeBetween(shots(then), shots(now), k);
+    expect(at(keys)).toEqual([{ after: 29, delta: 24 }]);
+    expect(at([...keys, [45, 45]])).toEqual([{ after: 29, delta: 24 }]);
+    const mixed = [30, 31, 32, 33, 34, 35, 36, 37].map((f) => [f, f % 2 ? f : f + 24] as const);
+    expect(at(mixed)).toEqual([{ after: 48, delta: 24 }]);
+    const back = keys.map(([a, b]) => [b, a] as const);
+    expect(timeBetween(shots(now), shots(then), back)).toEqual([{ cut: [{ from: 30, to: 53 }] }]);
   });
 });

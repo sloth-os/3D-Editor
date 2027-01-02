@@ -471,6 +471,10 @@ somebody does on board. What it hung from is added only when it is gone, and a h
 gone comes with them. Things that came to it since stay; its own parts that were made since go, and
 are named.
 
+Somebody does in each shot what they did in it: when the scene has got time since, or lost some, it
+goes into what comes back as well, as far as the shots both states have tell where; else the answer
+says so. Who hung from something that is gone by now is back where they stood, without it.
+
 Agents have [`project_history`](mcp.md#earlier-versions), and `film_frames {state}` draws a film as
 it was; in the browser it is _File → Versions…_. Both use the same service
 (`apps/server/src/history`), as do the routes:

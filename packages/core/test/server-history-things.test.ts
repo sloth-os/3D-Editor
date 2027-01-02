@@ -3,11 +3,16 @@ import {
   SceneDoc,
   applyPatch,
   createFCurve,
+  evaluateFCurve,
+  fcurveKey,
+  getShots,
   insertKeyframe,
+  setShots,
   takeBack,
   type TakeBack,
   type Vec3,
 } from '../src';
+import { faceEvents } from '../src/character/face-curves';
 import { filmEditor } from './film-script-fixture';
 
 /* Single things taken back from an older state: what comes with them, and what stays as it is. */
@@ -158,5 +163,98 @@ describe('a thing others hang from', () => {
     const told = take(old, { things: ['Table'] });
     expect(doc.getObject(cup)!.parent).toBe(table);
     expect(told).toMatchObject({ removed: [], left: ['Cup came to Table since and stays'] });
+  });
+});
+
+describe('a person taken back', () => {
+  const at = (of: SceneDoc, id: string, frame: number) =>
+    evaluateFCurve(
+      of.listFCurves(id).find((c) => c.path === 'location' && c.index === 0)!,
+      frame,
+    )!;
+
+  it('does in each shot what she did in it when the scene has got time since', () => {
+    ok('character.dress', { actor: 'ANA', preset: 'kara', detail: 0 });
+    for (const [f, x] of [
+      [49, 0],
+      [60, 1],
+      [90, 3],
+      [110, 3],
+      [140, 5],
+    ] as const)
+      key(ana, f, x);
+    ok('character.expression', { character: 'ANA', expression: 'anger', frame: 100 });
+    const old = kept();
+    ok('film.shot_time', { shot: '1', by: 1 });
+    doc.updateObject(ana, { scale: [1.1, 1.1, 1.1] });
+    ok('film.trim', { shot: '3', start_by: 6 });
+    const told = take(old, { things: ['ANA'] });
+    expect(told).toMatchObject({ taken: ['ANA'], left: [] });
+    expect(doc.getObject(ana)!.scale).toEqual([1, 1, 1]);
+    // (the third shot begins later in the same scene)
+    expect(getShots(doc).map((s) => s.frame_start)).toEqual([1, 73, 127]);
+    for (const f of [49, 55, 75, 90, 100, 125, 144])
+      expect(at(doc, ana, f + 24)).toBeCloseTo(at(old, ana, f), 6);
+    const frames = (d: SceneDoc) => faceEvents(d.getObject(ana)!).map((e) => e.frame);
+    expect(frames(doc)).toEqual(frames(old).map((f) => f + 24));
+  });
+
+  it('does in a shot what she did at that moment of the scene, wherever the shot begins by now', () => {
+    for (const [f, x] of [
+      [49, 0],
+      [90, 3],
+    ] as const)
+      key(ana, f, x);
+    const old = kept();
+    ok('film.shot_time', { shot: '1', by: 1 });
+    ok('film.trim', { shot: '2', start_by: 6 });
+    key(ana, 90, 8);
+    const before = [60, 76, 78, 130].map((f) => at(doc, ana, f));
+    take(old, { things: ['ANA'], shots: ['2'] });
+    for (const f of [79, 90, 100, 120]) expect(at(doc, ana, f)).toBeCloseTo(at(old, ana, f - 24), 6);
+    [60, 76, 78, 130].forEach((f, i) => expect(at(doc, ana, f)).toBeCloseTo(before[i]!, 6));
+  });
+
+  it('says so when the shots do not tell where the time went', () => {
+    key(ana, 60, 1);
+    const old = kept();
+    setShots(
+      doc,
+      getShots(doc).map((s, i) => ({ ...s, frame_start: 200 - i * 50, frame_end: 240 - i * 50 })),
+    );
+    expect(take(old, { things: ['ANA'] }).left.join()).toMatch(/what ANA does is at the frames it had/);
+  });
+
+  it('is back where she stood when what she hung from is gone, and the answer says so', () => {
+    const boat = box('Boat', [3, 0, 0]);
+    hang(ana, boat);
+    key(ana, 60, 0, 2);
+    const old = kept();
+    const world = old.worldMatrix(ana);
+    ok('object.delete', { objects: [boat] });
+    for (const c of doc.listFCurves(ana)) doc.removeFCurve(fcurveKey(c));
+    doc.updateObject(ana, { location: [9, 9, 0] });
+    const told = take(old, { things: ['ANA'] });
+    expect(told.left.join()).toMatch(/^Boat, which ANA hung from, is gone: ANA is back where/);
+    expect(doc.getObject(ana)!.parent).toBeNull();
+    expect(doc.worldMatrix(ana)[12]).toBeCloseTo(world[12], 6);
+    expect(doc.listFCurves(ana)).toEqual(old.listFCurves(ana));
+    // and the same for somebody who was deleted as well
+    ok('object.delete', { objects: [ana] });
+    take(old, { things: ['ANA'] });
+    expect(doc.getObject(ana)!.parent).toBeNull();
+    expect(doc.worldMatrix(ana)[12]).toBeCloseTo(world[12], 6);
+  });
+
+  it('stays on what she has come on board of since', () => {
+    const [boat, cart] = [box('Boat', [3, 0, 0]), box('Cart', [6, 0, 0])];
+    hang(ana, boat);
+    const old = kept();
+    ok('object.delete', { objects: [boat] });
+    hang(ana, cart);
+    doc.updateObject(ana, { scale: [2, 2, 2], location: [0, 1, 0] });
+    const told = take(old, { things: ['ANA'] });
+    expect(doc.getObject(ana)).toMatchObject({ parent: cart, location: [0, 1, 0] });
+    expect(told.left.join()).toMatch(/ANA stays on Cart/);
   });
 });

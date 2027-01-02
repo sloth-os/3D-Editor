@@ -1,5 +1,5 @@
 import { getShots } from '../desk/shots';
-import { SHOT_FILM_MAP, SceneDoc } from '../doc/scene-doc';
+import { SHOT_FILM_MAP, SceneDoc, fcurveKey } from '../doc/scene-doc';
 import type { ShotData } from '../doc/types';
 import { keepingMarks, rippleFilm, type TimeEdit } from '../film/ripple';
 
@@ -30,11 +30,62 @@ const pairsOf = (from: readonly ShotData[], to: readonly ShotData[]): Pair[] => 
   return pairs.filter((p, i) => !i || pairs.slice(0, i).every((q) => q.to < p.from));
 };
 
+/** Where the same key lies in both states. */
+type KeyPair = readonly [from: number, to: number];
+
+/** The keys of the curves that both states have, as far as nobody has added or removed one. */
+function keyPairs(doc: SceneDoc, other: SceneDoc): KeyPair[] {
+  return doc.listFCurves().flatMap((c) => {
+    const o = other.getFCurve(fcurveKey(c));
+    if (o?.keyframes.length !== c.keyframes.length) return [];
+    return c.keyframes.map((k, i): KeyPair => [k.frame, o.keyframes[i]!.frame]);
+  });
+}
+
+/** Frames that are as good as one. */
+const NEAR = 0.01;
+/** This share of the keys of a shot has to tell the same. */
+const MOST = 0.8;
+
+/**
+ * The first frame that lies later (or earlier) by `delta` within the frames of a shot, where nearly all of the keys on
+ * both sides say so: time goes in where nobody moves, seldom at the very end.
+ */
+function firstMoved(
+  keys: readonly KeyPair[],
+  from: number,
+  to: number,
+  by: number,
+  delta: number,
+): number | null {
+  const told = keys.flatMap(([a, b]): [frame: number, moved: boolean][] => {
+    if (a < from - NEAR || a > to + NEAR) return [];
+    const moved = Math.abs(b - a - by - delta) < NEAR;
+    return moved || Math.abs(b - a - by) < NEAR ? [[a, moved]] : [];
+  });
+  told.sort((x, y) => x[0] - y[0]);
+  // those that agree when the time lies before a key: still ones before it, moved ones from it on
+  let agree = told.filter(([, moved]) => moved).length;
+  let best: { frame: number; agree: number } | null = null;
+  told.forEach(([frame, moved], i) => {
+    if (moved && frame > (told[i - 1]?.[0] ?? -Infinity) && agree > (best?.agree ?? 0))
+      best = { frame, agree };
+    agree += moved ? -1 : 1;
+  });
+  const { frame, agree: most } = best ?? { frame: 0, agree: 0 };
+  return most >= MOST * told.length && most > 0 ? Math.ceil(frame - NEAR) : null;
+}
+
 /**
  * The time to put in and to take out, the last first, so that what one state has at a frame comes to where the other
- * has it; null when their shots do not tell: none is in both, or they lie in another order.
+ * has it; null when their shots do not tell: none is in both, or they lie in another order. `keys` tell where in a
+ * shot it is; without them it is its end.
  */
-export function timeBetween(from: readonly ShotData[], to: readonly ShotData[]): TimeEdit[] | null {
+export function timeBetween(
+  from: readonly ShotData[],
+  to: readonly ShotData[],
+  keys: readonly KeyPair[] = [],
+): TimeEdit[] | null {
   const pairs = pairsOf(from, to);
   if (
     !pairs.length ||
@@ -54,20 +105,24 @@ export function timeBetween(from: readonly ShotData[], to: readonly ShotData[]):
   pairs.forEach((p, i) => {
     const before = by[i - 1] ?? 0;
     const next = pairs[i + 1]?.start;
+    const last = pairs[i - 1]?.end;
     // a shot whose own ends were moved lies otherwise than those round it, and the scene is where it was
-    const trimmed = p.end === before || next === before;
-    const moved = i ? pairs[i - 1]!.end === p.start || next === p.start || comesBetween(i) : !trimmed;
-    by.push(p.start !== before && (trimmed || !moved) ? before : p.start);
+    if (p.start === before || p.end === before || next === before) by.push(before);
+    else if (!i || last === p.start || next === p.start || comesBetween(i)) by.push(p.start);
+    else by.push(last === p.end || last === next ? last! : before);
   });
   const edits: TimeEdit[] = [];
   for (let i = pairs.length - 1; i >= 0; i--) {
     const delta = by[i]! - (by[i - 1] ?? 0);
     if (!delta) continue;
-    const first = pairs[i]!.from;
+    const next = pairs[i]!.from;
+    const before = pairs[i - 1];
+    const end = before ? Math.min(before.to, next - 1) : next - 1;
+    const first = before && firstMoved(keys, before.from, end, by[i - 1]!, delta);
     edits.push(
       delta > 0
-        ? { after: i ? Math.min(pairs[i - 1]!.to, first - 1) : first - 1, delta }
-        : { cut: [{ from: first + delta, to: first - 1 }] },
+        ? { after: first ? first - 1 : end, delta }
+        : { cut: [{ from: (first || next) + delta, to: (first || next) - 1 }] },
     );
   }
   return edits;
@@ -80,7 +135,7 @@ export function timeBetween(from: readonly ShotData[], to: readonly ShotData[]):
  */
 export function inTimeOf(doc: SceneDoc, other: SceneDoc): SceneDoc | null {
   if (doc.getScene().fps !== other.getScene().fps) return null;
-  const edits = timeBetween(getShots(doc), getShots(other));
+  const edits = timeBetween(getShots(doc), getShots(other), keyPairs(doc, other));
   if (!edits?.length) return edits && doc;
   const copy = SceneDoc.fromUpdate(doc.encodeState());
   copy.transact(() => {
