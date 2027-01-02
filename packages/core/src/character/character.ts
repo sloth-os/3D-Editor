@@ -296,6 +296,8 @@ function writeParts(
   const old = characterParts(doc, actor);
   const were = new Map([...old].map(([part, id]) => [part, doc.getObject(id)!]));
   const kept = new Map([...were].map(([part, o]) => [part, o.surfaces]));
+  // (read before the first one is written: what splits off from a part begins with what that was)
+  const stored = new Map([...were].map(([part, o]) => [part, o.data ? storedPart(doc, o.data) : null]));
   const beside = usedBeside(doc, new Set(old.values()));
   // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
   const has = had === renamed?.from ? renamed.to : had;
@@ -360,7 +362,7 @@ function writeParts(
     const worn = p.worn?.join('|');
     const away = !!p.worn && !p.worn.includes(shown);
     const o = id ? doc.getObject(id)! : null;
-    const stood = like?.data ? storedPart(doc, like.data) : null;
+    const stood = from ? stored.get(from.was.name)! : null;
     const still = !!stood && sameMade(from!.was, p);
     let mesh: string | null = o?.data ?? null;
     // what comes out as it was made before stays as it is, with all that was done to it: only the bones it hangs on
@@ -622,7 +624,8 @@ function bonesGoAlong(
   moved: readonly { from: string; to: string }[],
   stays: ReadonlySet<string>,
 ): void {
-  const there = new Set(doc.getArmature(meta.armature)!.bones.map((b) => b.name));
+  const has = doc.getArmature(meta.armature)!.bones;
+  const there = new Set(has.map((b) => b.name));
   const names = new Map<string, string>();
   const taken = new Set<string>();
   const copies: { from: string; to: string }[] = [];
@@ -632,6 +635,9 @@ function bonesGoAlong(
     if (stays.has(from) || names.has(from)) copies.push({ from: names.get(from) ?? from, to });
     else names.set(from, to);
   }
+  // (a dress under a coat once had the bones they swing by twice, under the same names)
+  if (names.size && there.size < has.length)
+    doc.updateArmature(meta.armature, { bones: has.filter((b) => there.delete(b.name)) });
   if (names.size) renameBones(doc, meta.armature, names);
   if (!copies.length) return;
   const curves = doc.listFCurves(meta.id).filter((c) => c.target_type === 'object');

@@ -6,7 +6,15 @@ import { requireCharacter, updateCharacter, type DressResult } from './character
 import { CLOTHES } from './clothes-words';
 import { meansUsual, outfitInWords } from './outfit-words';
 import { READY_OUTFITS } from './ready-outfits';
-import { outfitKey, resolveCharacter, specInOutfit, type CharacterOutfit, type CharacterSpec } from './spec';
+import {
+  checkCharacterSpec,
+  mergeCharacterSpec,
+  outfitKey,
+  resolveCharacter,
+  specInOutfit,
+  type CharacterOutfit,
+  type CharacterSpec,
+} from './spec';
 import { rewear, whereWorn } from './wears';
 import { USUAL_OUTFIT } from './worn';
 
@@ -19,7 +27,12 @@ import { USUAL_OUTFIT } from './worn';
 export function outfitNamed(spec: CharacterSpec, name: string): string | null {
   const names = Object.keys(spec.outfits ?? {});
   const key = outfitKey(name);
-  return names.find((n) => n === name) ?? names.find((n) => outfitKey(n) === key) ?? null;
+  const lower = name.toLowerCase();
+  return (
+    names.find((n) => n === name) ??
+    names.find((n) => outfitKey(n) === key || n.toLowerCase() === lower) ??
+    null
+  );
 }
 
 /** The outfit of that name, or NOT_FOUND with those there are. */
@@ -62,6 +75,7 @@ export function changeOutfits(
     }
   }
   for (const as of gone) keepWorn(doc, meta, as);
+  checkCharacterSpec(mergeCharacterSpec(spec, { ...others, outfits }));
   return doc.transact(() => {
     for (const as of gone) rewear(doc, meta.id, as, null);
     return updateCharacter(doc, meta.id, { ...others, outfits });
@@ -95,6 +109,7 @@ export function renameOutfit(doc: SceneDoc, character: string, name: string, to:
   if (other !== null && other !== as)
     throw new OperatorError(`'${meta.name}' has something else called '${other}'`, 'INVALID_PARAMS');
   const outfits = Object.fromEntries(Object.entries(spec.outfits!).map(([n, o]) => [n === as ? to : n, o]));
+  checkCharacterSpec(mergeCharacterSpec(spec, { outfits }));
   return doc.transact(() => {
     rewear(doc, meta.id, as, to);
     return updateCharacter(doc, meta.id, { outfits }, { from: as, to });

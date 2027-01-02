@@ -183,6 +183,21 @@ describe('film.costume', () => {
     expect(worn()).toEqual(['striped pyjamas', 'striped pyjamas, red coat', 'striped pyjamas', 'red coat']);
   });
 
+  it('dresses them the same when it is asked for again, whatever the outfits are called', () => {
+    const { run, worn } = late();
+    const made = (name: string, words: string) => run('character.outfit', { character: 'Mila', name, words });
+    made('Пижама', 'striped pyjamas');
+    made('hat', 'a hat and a scarf');
+    run('film.costume', { scene: '1', who: 'MILA', wears: 'hat' });
+    run('film.costume', { scene: '2', who: 'MILA', wears: 'Пижама' });
+    const rain = { shots: ['1-020', '2-010'], who: 'MILA', wears: 'raincoat' };
+    run('film.costume', rain);
+    const once = worn();
+    expect(once).toEqual(['hat', 'hat, raincoat', 'hat', 'Пижама, raincoat']);
+    run('film.costume', rain);
+    expect(worn()).toEqual(once);
+  });
+
   it('refuses before it writes anything', () => {
     const { doc, run, mila } = late();
     run('desk.actor_add', { kind: 'adult', name: 'Ben' });

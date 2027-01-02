@@ -345,7 +345,8 @@ With `character` alone it answers what there is to wear, and in which scenes and
 
 `character.create`, `character.dress` and `character.update` take outfits too, by their names:
 `"outfits": {"night": {"clothes": [{"item": "dress"}]}, "party": null}` changes or adds one and
-takes the other away. Those that are not named stay. An outfit that is worn in an
+takes the other away. Those that are not named stay. Names are told apart by their letters, of any
+script, not by capitals: `Night` is `night`. An outfit that is worn in an
 [approved shot](film-editing.md#approved-shots) cannot be taken away; the answer says in which one.
 
 **Words.** Some outfits there is a word for. Colours, patterns and cloth said before it are taken
@@ -443,7 +444,8 @@ Hair that hangs, a beard, the ears of an animal and its tail, a scarf, a coat, a
 have chains of bones. The armature lists them in its custom property `follow`, and `film.perform`
 lets them swing after the body, scene by scene; outside a script `anim.follow_through {object}` does
 ([follow-through](film-animation.md#follow-through)). Without it they keep their shape and go with
-the body; a skirt and a long coat then still lie down on the lap of somebody who sits.
+the body; a skirt and a long coat then still lie down on the lap of somebody who sits. A coat over a
+dress swings with it as one.
 
 ### Presets
 

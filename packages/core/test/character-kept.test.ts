@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFloat32, readCharacterSpec, type MeshData, type SceneDoc, type Vec3 } from '../src';
 import { characterParts } from '../src/character/parts';
-import { boneOutfit } from '../src/character/wardrobe';
+import { specInOutfit } from '../src/character/spec';
+import { boneOutfit, wardrobeMeshes } from '../src/character/wardrobe';
+import { USUAL_OUTFIT, wornWith } from '../src/character/worn';
 import { scene } from './character-fixture';
-import { dressed, part, seen, shows, wardrobe, WINTER } from './outfit-fixture';
+import { dressed, KID, NIGHT, part, seen, shows, wardrobe, WINTER } from './outfit-fixture';
 
 /*
  * What was done to a figure by hand stays when its wardrobe, or something else about it, changes: on its garments, its
@@ -170,6 +172,35 @@ describe('the keys of a coat by hand', () => {
   });
 });
 
+describe('a coat over a dress', () => {
+  const twice = (names: string[]): string[] => names.filter((n, i) => names.indexOf(n) !== i);
+  const OVER = { clothes: [{ item: 'dress' }, { item: 'coat' }] };
+
+  it('swings with it as one, down to the longer hem', () => {
+    const { doc, kid } = dressed({ out: OVER });
+    expect(twice(bones(doc, kid))).toEqual([]);
+    const usual = dressed({}, { ...KID, clothes: [{ item: 'dress' }] });
+    const low = (s: { doc: SceneDoc; kid: string }, bone: string): number =>
+      s.doc.getArmature(s.doc.getObject(s.kid)!.data!)!.bones.find((b) => b.name === bone)!.tail[2];
+    expect(low({ doc, kid }, 'coat_back.2_out.L')).toBeCloseTo(low(usual, 'coat_back.2.L'));
+  });
+
+  it('keeps its keys under another name of the outfit, and where its bones were there twice', () => {
+    const { doc, run, kid } = dressed({ out: OVER });
+    sway(run, kid, TAIL('out'));
+    run('character.outfit', { character: 'Mila', name: 'out', rename: 'church' });
+    expect(keyed(doc, kid)).toEqual(['coat_front.1_church.L']);
+
+    // (so had it been stored before they swung as one)
+    const armature = doc.getObject(kid)!.data!;
+    const all = doc.getArmature(armature)!.bones;
+    doc.updateArmature(armature, { bones: [...all, ...all.filter((b) => b.name.startsWith('coat_'))] });
+    run('character.outfit', { character: 'Mila', name: 'church', rename: 'sunday' });
+    expect(twice(bones(doc, kid))).toEqual([]);
+    expect(keyed(doc, kid)).toEqual(['coat_front.1_sunday.L']);
+  });
+});
+
 describe('the clothes of an outfit', () => {
   const green = { clothes: [{ item: 'tshirt' }, { item: 'coat', color: '#208020' }] };
   /** The bones a garment hangs on that swing with it, by whose they are: '' for those of the usual clothes. */
@@ -200,6 +231,55 @@ describe('the clothes of an outfit', () => {
     run('character.update', { character: 'Mila', ...green });
     for (const name of ['Coat', 'Coat (snow)', 'Coat (party)'].filter((n) => characterParts(doc, kid).has(n)))
       expect(hangsOn(doc, kid, name)).toEqual(['']);
+  });
+});
+
+describe('the body two outfits share', () => {
+  /** What is not as it would be if somebody had no other outfit than this one: a part, and by how much. */
+  const otherwise = (doc: SceneDoc, kid: string, outfit: string): string[] => {
+    const spec = readCharacterSpec(doc.getObject(kid)!.custom_props)!;
+    const on = new Map(
+      [...characterParts(doc, kid)].flatMap(([name, id]): [string, MeshData][] => {
+        const o = doc.getObject(id)!;
+        const worn = wornWith(o.custom_props)?.includes(outfit) ?? true;
+        return worn ? [[name.replace(/ \(.*$/, ''), doc.getMesh(o.data!)!]] : [];
+      }),
+    );
+    const made = wardrobeMeshes(specInOutfit(spec, outfit)).parts;
+    expect([...on.keys()].sort()).toEqual(made.map((p) => p.name).sort());
+    return made.flatMap(({ name, mesh: { positions } }) => {
+      const is = on.get(name)!.positions;
+      if (is.length !== positions.length) return `${name}: ${is.length / 3} for ${positions.length / 3}`;
+      const by = Math.max(...is.map((x, i) => Math.abs(x - positions[i])));
+      return by > 1e-5 ? `${name}: ${by} m` : [];
+    });
+  };
+  const all = (doc: SceneDoc, kid: string) =>
+    [USUAL_OUTFIT, 'hat', 'night'].map((outfit) => otherwise(doc, kid, outfit));
+
+  it('is that of each when one of them gets clothes that cover it, and when it is the same again', () => {
+    const bare = { kind: 'child', clothes: [] };
+    const { doc, run, kid } = dressed({ hat: { clothes: [{ item: 'hat' }] }, night: NIGHT }, bare);
+    const body = () => mesh(doc, kid, 'Body').positions;
+    expect(all(doc, kid)).toEqual([[], [], []]);
+    const clothes = [{ item: 'tshirt' }, { item: 'skirt' }];
+    const whole = body().length;
+    run('character.update', { character: 'Mila', clothes });
+    expect(body().length).toBeLessThan(whole);
+    expect(all(doc, kid)).toEqual([[], [], []]);
+    run('character.update', { character: 'Mila', clothes: [] });
+    expect(all(doc, kid)).toEqual([[], [], []]);
+
+    // what was done to it by hand is on the body of both then
+    const [belly] = [foremost({ ...mesh(doc, kid, 'Body') })];
+    run('sculpt.brush_stroke', {
+      ...{ object: 'Mila.Body', brush: 'GRAB', points: [at(mesh(doc, kid, 'Body'), belly)] },
+      ...{ radius: 0.05, strength: 1, grab_delta: [0, -0.02, 0] },
+    });
+    const sculpted = body();
+    run('character.update', { character: 'Mila', clothes });
+    expect(mesh(doc, kid, 'Body (hat)').positions).toEqual(sculpted);
+    expect(otherwise(doc, kid, 'night')).toEqual([]);
   });
 });
 

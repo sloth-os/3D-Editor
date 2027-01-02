@@ -652,16 +652,22 @@ export function specInOutfit(spec: CharacterSpec, name: string): CharacterSpec {
   return mergeCharacterSpec({ ...person, clothes: o.clothes }, { hair: o.hair });
 }
 
-/** A name of an outfit as bones bear it: letters and digits, the same for 'Night clothes' and 'night clothes'. */
+const codeOf = (c: string): string => c.codePointAt(0)!.toString(36);
+
+/**
+ * A name of an outfit as bones bear it: letters and digits, the same for 'Night clothes' and 'night clothes'. Letters
+ * of other scripts stand by their code points.
+ */
 export function outfitKey(name: string): string {
-  const plain = name
+  const lower = name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+    .toLowerCase();
+  if (!/[a-z0-9]/.test(lower)) return [...name].map(codeOf).join('');
+  return lower
+    .replace(/(?![a-z0-9])[\p{L}\p{N}]/gu, codeOf)
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
-  // (names in other scripts have none of these letters: their code points stand for them)
-  return plain || [...name].map((c) => c.codePointAt(0)!.toString(36)).join('');
 }
 
 /** Problems of a spec the schema cannot see, as an INVALID_PARAMS error. */

@@ -12,7 +12,7 @@ import { DeskScene } from '../src/desk/layout';
 import { getShots } from '../src/desk/shots';
 import { collectExport } from '../src/io/common';
 import { scene } from './character-fixture';
-import { dressed, KID, NIGHT, seen, shot, wardrobe } from './outfit-fixture';
+import { dressed, KID, NIGHT, seen, shot, wardrobe, WINTER } from './outfit-fixture';
 
 describe('a character with several outfits', () => {
   it('has on what the scene says, what the shot says, and its usual clothes where nobody says anything', () => {
@@ -288,12 +288,14 @@ describe('character.outfit', () => {
   });
 
   it('refuses what it cannot do before it writes anything', () => {
-    const { doc, ctx, reports, kid } = wardrobe();
+    const { doc, ctx, reports, run, kid } = wardrobe();
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'night' });
     const reg = scene(doc);
-    const before = doc.getObject(kid)!.custom_props;
-    const no = (p: object): string => {
+    const state = () => JSON.stringify([doc.getObject(kid), doc.getFilm(), doc.listFCurves(kid)]);
+    const before = state();
+    const no = (p: object, op = 'character.outfit'): string => {
       try {
-        reg.run('character.outfit', { character: 'Mila', ...p });
+        reg.run(op, { character: 'Mila', ...p });
       } catch (e) {
         return String(e);
       }
@@ -308,9 +310,25 @@ describe('character.outfit', () => {
     expect(no({ name: 'x', words: 'a coat', clothes: [{ item: 'coat' }] })).toMatch(/words or clothes/);
     expect(no({ name: 'night', rename: 'winter' })).toMatch(/winter/);
     expect(no({ clothes: [{ item: 'coat' }] })).toMatch(/name/);
-    expect(doc.getObject(kid)!.custom_props).toEqual(before);
+    // (one goes, and what comes in its place cannot be worn)
+    const outfits = { night: null, storm: { clothes: [{ item: 'coat' }, { item: 'raincoat' }] } };
+    expect(no({ outfits }, 'character.update')).toMatch(/both 'coat' and 'raincoat'/);
+    expect(state()).toBe(before);
     expect(ctx.doc).toBe(doc);
     expect(reports.filter((r) => r.startsWith('ERROR'))).toEqual([]);
+  });
+
+  it('goes by all the letters of its name, in any script', () => {
+    const { run } = dressed({ 'Пальто 2': WINTER, 'Платье 2': { clothes: [{ item: 'dress' }] } });
+    const has = (): string[] => {
+      const told: { outfits: { outfit: string }[] } = run('character.describe', { character: 'Mila' });
+      return told.outfits.map((o) => o.outfit);
+    };
+    expect(has()).toEqual(['Пальто 2', 'Платье 2']);
+    run('character.outfit', { character: 'Mila', name: 'платье 2', clothes: [{ item: 'skirt' }] });
+    expect(has()).toEqual(['Пальто 2', 'Платье 2']);
+    run('character.outfit', { character: 'Mila', name: 'ПЛАТЬЕ 2', rename: 'платье' });
+    expect(has()).toEqual(['Пальто 2', 'платье']);
   });
 
   it('is told by character.describe, with where it is worn', () => {

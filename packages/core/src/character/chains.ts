@@ -166,12 +166,14 @@ export function swingChains(design: CharacterDesign, marks: HumanoidMarks, f: Fa
   // ---- clothes
   const h = design.height;
   const m = marks;
+  // a coat over a dress and the dress swing as one: down to the longer hem, as stiff as the coat
+  const skirts = design.clothes.filter((c) => SKIRT_LENGTHS[c.item] !== undefined);
   for (const c of design.clothes) {
-    const long = SKIRT_LENGTHS[c.item];
-    if (long !== undefined) {
-      const hem = m.hipZ - (long + 0.45 * c.length) * (m.hipZ - m.kneeZ);
+    if (c === skirts[0]) {
+      const long = Math.max(...skirts.map((x) => SKIRT_LENGTHS[x.item]! + 0.45 * x.length));
+      const hem = m.hipZ - long * (m.hipZ - m.kneeZ);
       const from = m.hipZ - 0.42 * (m.hipZ - hem);
-      const heavy = c.item === 'skirt' || c.item === 'dress' ? 0 : 1;
+      const heavy = skirts.some((x) => x.item !== 'skirt' && x.item !== 'dress') ? 1 : 0;
       for (const S of SIDES) {
         const x = sideSign(S) * m.hipX;
         for (const [name, dx, dy] of [
