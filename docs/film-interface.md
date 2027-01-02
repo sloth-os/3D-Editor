@@ -406,7 +406,8 @@ garment that is worn over the others; choose another part in the list.
   something does. **and things beside it** keeps it clear of the things next to the figure too, as
   the stool somebody sits on. It takes a few seconds, and the line at the foot of the window shows
   how far it is; the brushes wait until it is done. Pressed again it lays the garment anew, after
-  the motion was changed.
+  the motion was changed. Where a brush has been at work on it the garment is laid over that, in a
+  correction of its own.
 - **Brush** works on it in the viewport, and what you see while drawing is what the film shows:
 
 | Brush                    | Keys | What a stroke does                                                       |
@@ -419,9 +420,10 @@ garment that is worn over the others; choose another part in the list.
 
 A stroke goes where a change of the pose would go: into the correction that **Into** names, for as
 long as it holds, or for **A moment** only. It is undone like everything else. With **Set here** a
-surface can have another shape at another frame, and goes over from one to the other. What is
-folded in at a hem, buttons, pockets and cuffs go along with the cloth they lie on. Beside the
-figure a drag turns the view, as without a brush.
+surface can have another shape at another frame, and goes over from one to the other. What is folded
+in at a hem, buttons, pockets and cuffs go along with the cloth they lie on; of a head of hair every
+lock in the ring does. Where something else stands before the surface, and beside the figure, a drag
+turns the view, as without a brush.
 
 **Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots

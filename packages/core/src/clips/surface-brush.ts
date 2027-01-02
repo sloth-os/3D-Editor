@@ -32,8 +32,10 @@ const FOLD = 0.02;
 const HEM = 0.1;
 /** A piece that lies on the rest is smaller than this share of the largest one. */
 const SMALL = 0.4;
-/** Of so many of the largest pieces it is asked whether something lies on them: a head of hair has hundreds. */
+/** Of so many of the largest pieces it is asked whether something lies on them. */
 const MOST_UNDER = 12;
+/** A mesh of more pieces than those is a head of hair when the largest of them has no more than this share of it. */
+const LOCK = 0.3;
 /** Rounds of evening out: each goes a step in and a smaller one out again, so that nothing shrinks. */
 const ROUNDS = 12;
 const IN = 0.5;
@@ -46,6 +48,9 @@ export class SurfaceBrush {
   private readonly other: Int32Array;
   /** The vertex each goes along with: most with themselves. */
   private readonly leads: Int32Array;
+  /** Hundreds of locks, none of which is what the others lie on: all of them in the ring are meant. */
+  private readonly locks: boolean;
+  private faces: { x: readonly number[]; tris: Uint32Array; bvh: Bvh } | null = null;
   private normals: number[] | null = null;
   private readonly seen: Int32Array;
   private turn = 0;
@@ -53,7 +58,9 @@ export class SurfaceBrush {
   constructor(private readonly s: PosedSurface) {
     this.beside = vertexAdjacency(s.mesh);
     this.other = otherSides(s.rest, computeVertexNormals({ ...s.mesh, positions: [...s.rest] }));
-    this.leads = leadersOf(s.mesh, s.rest, this.beside, this.other);
+    const { piece, pieces } = piecesOf(this.beside);
+    this.locks = pieces.length > MOST_UNDER && pieces.every((p) => p.length < LOCK * piece.length);
+    this.leads = leadersOf(s.mesh, s.rest, this.beside, this.other, piece, this.locks ? [] : pieces);
     this.seen = new Int32Array(s.rest.length / 3);
   }
 
@@ -62,13 +69,18 @@ export class SurfaceBrush {
     return this.nearest(p, from).far;
   }
 
+  /** Of the face that lies at a place the vertex nearest to it: one of what lies beneath may be nearer. */
   private nearest(p: Readonly<Vec3>, x: readonly number[]): { v: number; far: number } {
-    let [best, v] = [Infinity, -1];
-    for (let i = 0; i < x.length; i += 3) {
-      const d = (x[i] - p[0]) ** 2 + (x[i + 1] - p[1]) ** 2 + (x[i + 2] - p[2]) ** 2;
-      if (d < best) [best, v] = [d, i / 3];
+    if (this.faces?.x !== x) {
+      const tris = trianglesOf(this.s.mesh);
+      this.faces = { x, tris, bvh: new Bvh(x, tris, 3) };
     }
-    return { v, far: Math.sqrt(best) };
+    const { tris, bvh } = this.faces;
+    const hit = tris.length ? bvh.closest(p[0], p[1], p[2]) : null;
+    if (!hit) return { v: -1, far: Infinity };
+    const to = (v: number) => length3(sub3(vecAt(x, v), p));
+    const v = [0, 1, 2].map((c) => tris[3 * hit.prim + c]).reduce((a, b) => (to(b) < to(a) ? b : a));
+    return { v, far: Math.sqrt(hit.dist2) };
   }
 
   /** How much each vertex is meant by a stroke, and the one whose way it goes. */
@@ -84,6 +96,13 @@ export class SurfaceBrush {
       if (met < 0) continue;
       const first = this.leads[met];
       const far = length3(sub3(vecAt(x, first), p));
+      if (this.locks) {
+        for (let v = 0; v < n; v++) {
+          const w = brushFalloff(Math.max(0, length3(sub3(vecAt(x, v), p)) - far), stroke.radius);
+          if (w) share[v] = Math.max(share[v], w);
+        }
+        continue;
+      }
       this.turn++;
       const open = [first];
       this.seen[first] = this.turn;
@@ -199,17 +218,11 @@ function sizeOf(x: readonly number[]): number {
   return Math.max(0, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
-/** The vertex each one of a mesh goes along with: itself, unless it is folded in or lies on the rest as a piece. */
-function leadersOf(
-  mesh: MeshData,
-  x: readonly number[],
-  beside: readonly (readonly number[])[],
-  other: Int32Array,
-): Int32Array {
-  const n = x.length / 3;
-  const piece = new Int32Array(n).fill(-1);
+/** What of a mesh is joined: the piece each vertex belongs to, and the vertices of each. */
+function piecesOf(beside: readonly (readonly number[])[]): { piece: Int32Array; pieces: number[][] } {
+  const piece = new Int32Array(beside.length).fill(-1);
   const pieces: number[][] = [];
-  for (let v = 0; v < n; v++) {
+  for (let v = 0; v < beside.length; v++) {
     if (piece[v] >= 0) continue;
     const list = [v];
     piece[v] = pieces.length;
@@ -221,7 +234,19 @@ function leadersOf(
         }
     pieces.push(list);
   }
-  const leads = Int32Array.from({ length: n }, (_, v) => v);
+  return { piece, pieces };
+}
+
+/** The vertex each one of a mesh goes along with: itself, unless it is folded in or lies on the rest as a piece. */
+function leadersOf(
+  mesh: MeshData,
+  x: readonly number[],
+  beside: readonly (readonly number[])[],
+  other: Int32Array,
+  piece: Int32Array,
+  pieces: readonly (readonly number[])[],
+): Int32Array {
+  const leads = Int32Array.from({ length: piece.length }, (_, v) => v);
   const ofOnePiece = other.map((o, v) => (o >= 0 && piece[o] === piece[v] ? o : -1));
   foldedIn(mesh.faces, x, beside, ofOnePiece, leads);
   lyingOn(mesh, x, piece, pieces, leads);

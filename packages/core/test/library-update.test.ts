@@ -187,11 +187,22 @@ describe('a character', () => {
       return structuredClone({ pins, fixes, head: head?.custom_props.character_part, of: head?.surfaces });
     };
     const before = laid();
+    // (one on what the new version does not wear any more goes with it, and that is told)
+    film.ok('anim.fix_surface', {
+      object: 'Mila',
+      name: 'Strap',
+      part: 'Tank Top',
+      frame: 30,
+      at: ['chest'],
+      push: 0.01,
+    });
     expect(before.pins).toHaveLength(1);
     expect(before.fixes).toHaveLength(2);
     expect(before.head).toBe('Head');
     studio.ok('character.dress', { actor: 'Mila', clothes: [{ item: 'dress', color: '#aa4411' }] });
-    expect(film.ok('library.update', { object: 'Mila', data: data() }).added).toContain('Mila.Dress');
+    const now = film.ok('library.update', { object: 'Mila', data: data() });
+    expect(now.added).toContain('Mila.Dress');
+    expect(now.warnings.join(' ')).toMatch(/'Strap' was about a surface Mila no longer has/);
     expect(laid()).toEqual(before);
   }, 120_000);
 });

@@ -17,7 +17,7 @@ import { session as sessionSignal, toasts } from '../src/app/store';
 import { backgroundRun, type BackgroundRun } from '../src/editor/background/run';
 import { runResult } from '../src/editor/editor';
 import type { ProjectSession } from '../src/project/session';
-import { FixBrush, partAtHand, partsSeen } from '../src/stage/fix-brush';
+import { FixBrush, inSpaceOf, partAtHand, partsSeen } from '../src/stage/fix-brush';
 import { PosePanel } from '../src/stage/PosePanel';
 import { poseStateOf } from '../src/stage/pose-state';
 import { chosenFix } from '../src/ui/time/fixes';
@@ -84,20 +84,43 @@ const far = (v: Vec3) => Math.hypot(...v);
 /** The brush over a viewport that looks at her from the front, 100 pixels a metre. */
 function atWork() {
   const tried: (MeshData | null)[] = [];
+  const bones: boolean[] = [];
   const view = frontView();
   const shown = () => new SceneEvaluator(s.doc).evaluate(s.state.frame, {});
   const engine = Object.assign(view, {
     ev: shown(),
     setMeshOverride: (_id: string, mesh: MeshData | null) => void tried.push(mesh),
+    showBones: (on: boolean) => void bones.push(on),
     viewPlanePoint: (x: number, y: number, through: THREE.Vector3) => {
       const { ray } = view.rayAt(x, y);
       return ray.at((through.y - ray.origin.y) / ray.direction.y, new THREE.Vector3());
     },
   });
-  const brush = new FixBrush(engine, s, document.createElement('div'));
+  const host = document.createElement('div');
+  const brush = new FixBrush(engine, s, host);
   const none = { shift: false, ctrl: false, eraser: false };
   return {
     brush,
+    bones,
+    /** Where the ring lies when the pointer is at a place of the picture. */
+    ring([x, y]: number[]): string | undefined {
+      const canvas = host.querySelector('canvas')!;
+      canvas.getContext = (() => new Proxy({}, { get: () => () => {}, set: () => true })) as never;
+      brush.hover({ x, y } as never);
+      for (const draw of engine.onAfterRender) draw();
+      return canvas.dataset.over;
+    },
+    /** An object is what is seen under the pointer, so far along y. */
+    standing(name: string, y: number) {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4, 4).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      );
+      mesh.userData.objectId = s.doc.resolveObject(name)!.id;
+      mesh.position.y = y;
+      mesh.updateMatrixWorld(true);
+      (engine as unknown as { objects: unknown }).objects = { pickables: () => [mesh] };
+    },
     /** What the viewport was shown of the strokes, the last one last; null: what is stored again. */
     tried,
     /** A stroke through places of the picture. */
@@ -142,10 +165,22 @@ describe('the part whose surface is worked on', () => {
       /^Raincoat lies over it in frames 1 to 48: up to [\d.]+ cm came through$/,
     );
     expect(get('fix-chosen').textContent).toContain('About Raincoat');
-    click('fix-lay');
-    await vi.waitFor(() => expect(backgroundRun.value).not.toBeNull());
-    await vi.waitFor(() => expect(backgroundRun.value).toBeNull(), 60_000);
+    const again = async () => {
+      click('fix-lay');
+      await vi.waitFor(() => expect(backgroundRun.value).not.toBeNull());
+      await vi.waitFor(() => expect(backgroundRun.value).toBeNull(), 60_000);
+    };
+    await again();
     expect(fixes()).toHaveLength(1);
+    // what was done by hand to it is not lost: it is laid over that, in a correction of its own
+    act(() => {
+      const more = { object: 'Mira', part: 'Raincoat', name: 'Raincoat', frame: 24 };
+      op('anim.fix_surface', { ...more, at: ['elbow.L'], radius: 0.08, push: 0.03 });
+    });
+    const arm = ways(coat(24), was).map(far);
+    const sleeve = arm.indexOf(Math.max(...arm));
+    await again();
+    expect(ways(coat(24), was).map(far)[sleeve]).toBeGreaterThan(0.8 * arm[sleeve]);
   }, 120_000);
 });
 
@@ -266,6 +301,50 @@ describe('a brush on the surface', () => {
     expect(stroke([FRONT])).toBe(true);
     brush.dispose();
   }, 60_000);
+
+  it('works on nothing that somebody stands before', () => {
+    const { brush, stroke, standing } = atWork();
+    poseStateOf(s).brush.value = 'PUSH';
+    s.state.mode = 'OBJECT';
+    op('mesh.primitive_cube_add', { size: 0.5, name: 'Crate', location: [0, -2, 0.5] });
+    s.state.mode = 'POSE';
+    s.state.selectedIds = [mira];
+    s.state.activeId = mira;
+    // (the coat is at y = −0.13 there)
+    standing('Crate', -2);
+    expect(stroke([FRONT])).toBe(false);
+    // (her own knee may stick out of the coat, her head before it does not)
+    standing(part('Trousers').name, -0.18);
+    expect(stroke([FRONT])).toBe(true);
+    standing(part('Head').name, -0.4);
+    expect(stroke([FRONT])).toBe(false);
+    expect(fixes()).toHaveLength(1);
+    brush.dispose();
+  }, 60_000);
+
+  it('has its ring on the surface but while it plays, and no bones that stick out of it', () => {
+    const { brush, bones, ring } = atWork();
+    poseStateOf(s).brush.value = 'PUSH';
+    expect(ring(FRONT)).toBe('surface');
+    expect(ring([20, 20])).toBe('nothing');
+    s.view.playing.value = true;
+    expect(ring(FRONT)).toBe('nothing');
+    s.view.playing.value = false;
+    expect(ring(FRONT)).toBe('surface');
+    expect(bones).toEqual([false]);
+    brush.dispose();
+    expect(bones).toEqual([false, true]);
+  });
+
+  it('takes the surface the way it is drawn also where the figure is sheared', () => {
+    // (one axis leans over by half of another, and each has a length of its own)
+    const m = [2, 0, 0, 0, 0.5, 1, 0, 0, 0, 0.3, 0.7, 0, 0, 0, 0, 1];
+    const way: Vec3 = [0.1, -0.2, 0.3];
+    const along = inSpaceOf(m, way);
+    const size = [0, 1, 2].map((i) => Math.hypot(m[4 * i], m[4 * i + 1], m[4 * i + 2]));
+    const back = [0, 1, 2].map((k) => [0, 1, 2].reduce((t, i) => t + (along[i] * m[4 * i + k]) / size[i], 0));
+    back.forEach((x, k) => expect(x).toBeCloseTo(way[k], 9));
+  });
 
   it('may hold for a moment only, and is set at a frame of its own like every correction', () => {
     const { brush, stroke } = atWork();

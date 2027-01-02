@@ -1,6 +1,7 @@
 import { boneRestMatrix, rotationBetween } from '../armature/bone-math';
 import { chainsByName, FOLLOW_PROP } from '../clips/follow';
 import { SLOTS } from '../clips/mocap/slots';
+import { bareNow } from '../clips/surfaces';
 import { refreshAttached } from '../desk/characters';
 import { renewHolds } from '../desk/characters/attach';
 import { replaceLook } from '../desk/characters/figure';
@@ -598,6 +599,8 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
         const where = standing(even, m.matrix);
         const bp = characterBlueprint(shape);
         const posed = posedBones(body.kind, doc.getArmature(doc.getObject(arm.id)!.data!)!, bp, pose!);
+        if (arm.pose.fixes?.length)
+          warnings.push(`The corrections of '${arm.name}' went with the bones and the motion it had`);
         doc.updateObject(arm.id, {
           location: o.location ? [...o.location] : where.location,
           rotation_euler: [0, 0, o.facing_deg === undefined ? where.yaw : o.facing_deg * DEG],
@@ -720,6 +723,7 @@ export function characterFromModel(doc: SceneDoc, o: ModelOptions): ModelCharact
     });
     renameBones(doc, arm.id, target, (b) => boneAt(own, b, rig.bones.get(b)?.head[2] ?? 0), warnings);
     tidy(doc, arm, target, hung);
+    warnings.push(...bareNow(doc, target));
     refreshAttached(doc, target);
     return {
       character: target,

@@ -155,6 +155,31 @@ describe('viewport overlays toggle', () => {
     for (const id of ids) expect(e.objects.views.get(id)!.helper?.visible).toBe(true);
   });
 
+  it('leaves out the bones alone while a brush works on the surface round them', () => {
+    const s = session();
+    const ctx = {
+      doc: s.doc,
+      state: s.state,
+      origin: s.doc.origin,
+      source: 'test',
+      report: () => {},
+    } as const;
+    registry.run(ctx, 'object.armature_add', { location: [0, 0, 0], name: 'Rig' });
+    const arm = s.doc.findObjectByName('Rig')!.id;
+    s.state.selectedIds = [arm];
+    s.state.activeId = arm;
+    const e = engine(s);
+    const shown = () => {
+      e.sync();
+      return [arm, byType(s, 'CAMERA').id].map((id) => e.objects.views.get(id)!.helper?.visible);
+    };
+    expect(shown()).toEqual([true, true]);
+    e.showBones(false);
+    expect(shown()).toEqual([false, true]);
+    e.showBones(true);
+    expect(shown()).toEqual([true, true]);
+  });
+
   it('hides wireframe overlays but keeps the wires of Wireframe shading', () => {
     const s = session();
     const e = engine(s);

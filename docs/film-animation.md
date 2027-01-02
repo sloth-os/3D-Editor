@@ -984,7 +984,8 @@ wherever a bone has turned by eight degrees, and wherever what lies between two 
 let something through. Only the cloth round the places where that happens is moved. What is worn
 under it counts only where it lies under it: the hood of a hoodie hangs over a coat. Where laying
 would tear the cloth, as round the thin seat of a stool that cuts through it, or where a leg has
-left a long skirt by the hem, it stays as the motion has it. The answer says at how many frames
+left a long skirt by the hem, it stays as the motion has it. A thing that has the figure inside it
+and looks outwards, as a room made of one cube, is left out. The answer says at how many frames
 something came through and how deep, and where some of it still does.
 
 **Worked on by hand.** `at` names places, and there the surface is moved, pushed or evened out:
@@ -1012,15 +1013,20 @@ something came through and how deep, and where some of it still does.
 
 - **A push goes outwards** along the surface. Both sides of a hem go the same way, and buttons,
   pockets and cuffs go along with the cloth they lie on.
-- **The same name again** goes on with what is there: the garment is laid anew, a push adds to the
-  one before. At another frame the surface is set there too, and goes over from one to the other.
+- **The same name again** goes on with what is there: a push adds to the one before, and at another
+  frame the surface is set there too and goes over from one to the other. With `cover` the garment
+  is laid anew; work by hand in that correction goes with it, which the answer says. Under another
+  name it is laid over that.
 - **`throughout`** with `cover` takes one shape for all of the frames. It suits somebody who sits or
   stands; over legs that run it cannot fit every frame, and says so.
 - **Clothes of a scene.** What is worn in the shot is what is laid, over what is worn there. An
   outfit given later, or called something else, keeps what was corrected. A garment that is taken
   away takes it along, and the answer names the corrections that went with it.
 - **A mesh changed by hand** keeps its corrections too: a vertex moved or added goes as those beside
-  it do.
+  it do. Garments that are joined keep theirs, and with the armature's modifier they are baked in.
+- **Two at one figure.** When one corrects a surface while another changes something else of the
+  figure's pose, the later of the two changes counts, as everywhere. At worst the surface is as it
+  was before, not gone. The same holds for an undo after somebody else was at work.
 - **What it takes.** A coat of 7,000 points over somebody kneeling down is laid in about ten
   seconds, over somebody who runs for a second in twenty. A push takes a fraction of one. A surface
   holds 12,000 places at most at one frame, those of a figure 120,000 together.

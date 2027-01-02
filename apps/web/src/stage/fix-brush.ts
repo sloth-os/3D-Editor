@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { effect, untracked } from '@preact/signals';
 import {
+  armatureOf,
+  cross3,
+  dot3,
   fixName,
   movedMeshes,
+  normalize3,
   partName,
   PosedSurface,
   SceneEvaluator,
@@ -20,6 +24,7 @@ import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { runPins } from '../ui/time/pins';
 import type { ViewportEngine } from '../viewport/engine';
+import { pickSurface } from '../viewport/picking';
 import { SurfaceBrush, type BrushHit, type BrushSize } from './hands/surface-brush';
 import type { PenKeys, PenPoint } from './hooks';
 import { intoFix } from './on-top';
@@ -64,6 +69,10 @@ export function partAtHand(s: ProjectSession, arm: string, frame: number): Objec
 /** What the strongest push of one stroke does, of the brush's radius, and at most (m). */
 const PUSH = 0.4;
 const MOST_PUSH = 1;
+/** What is pressed on is something else when that lies so far before the surface (m): a thing or somebody else, or the
+ *  figure's own, of which a knee may stick out of the coat. */
+const BEFORE = 0.02;
+const OUT = 0.12;
 /** Places of a stroke lie this far apart, of the brush's radius; of more than so many every second one goes. */
 const APART = 0.2;
 const MOST = 400;
@@ -100,6 +109,7 @@ export class FixBrush extends SurfaceBrush {
   constructor(engine: ViewportEngine, session: ProjectSession, host: HTMLElement) {
     super(engine, session, host);
     this.evaluator = new SceneEvaluator(session.doc);
+    engine.showBones(false);
     const state = poseStateOf(session);
     this.stop = effect(() => {
       void sceneRevisionOf(session).value;
@@ -116,6 +126,7 @@ export class FixBrush extends SurfaceBrush {
 
   override dispose(): void {
     super.dispose();
+    this.engine.showBones(true);
     clearTimeout(this.timer);
     this.stop();
   }
@@ -123,6 +134,22 @@ export class FixBrush extends SurfaceBrush {
   protected brush(): BrushSize {
     const { brushSize, brushStrength } = poseStateOf(this.session);
     return { size: brushSize.peek(), strength: brushStrength.peek(), hardness: 0 };
+  }
+
+  protected override idle(): boolean {
+    return this.session.view.playing.peek();
+  }
+
+  /** Whether what is seen there is something else, that stands before the surface. */
+  private hidden(at: BrushHit, part: string): boolean {
+    const seen = pickSurface(this.engine, at.x, at.y);
+    if (!seen?.solid || seen.id === part) return false;
+    const { doc } = this.session;
+    const o = doc.getObject(seen.id);
+    const own = o !== null && armatureOf(doc, o)?.id === this.arm()?.id;
+    const { origin } = this.engine.rayAt(at.x, at.y).ray;
+    const before = origin.distanceTo(new THREE.Vector3(...at.point)) - origin.distanceTo(seen.point);
+    return before > (own ? OUT : BEFORE);
   }
 
   protected override ringColour(): string {
@@ -184,6 +211,7 @@ export class FixBrush extends SurfaceBrush {
       toast(ready, 'warning');
       return false;
     }
+    if (this.hidden(at, ready.part.id)) return false;
     this.stroke = {
       ready,
       arm,
@@ -308,10 +336,10 @@ export class FixBrush extends SurfaceBrush {
   }
 }
 
-/** A way in the world along the axes of a figure. */
-function inSpaceOf(m: ArrayLike<number>, way: Readonly<Vec3>): Vec3 {
-  return [0, 1, 2].map((i) => {
-    const size = Math.hypot(m[4 * i], m[4 * i + 1], m[4 * i + 2]) || 1;
-    return (m[4 * i] * way[0] + m[4 * i + 1] * way[1] + m[4 * i + 2] * way[2]) / size;
-  }) as Vec3;
+/** A way in the world in metres along the axes of a figure, which may stand askew to each other. */
+export function inSpaceOf(m: ArrayLike<number>, way: Readonly<Vec3>): Vec3 {
+  const [x, y, z] = [0, 1, 2].map((i) => normalize3([m[4 * i], m[4 * i + 1], m[4 * i + 2]]));
+  const size = dot3(x, cross3(y, z));
+  if (Math.abs(size) < 1e-3) return [dot3(x, way), dot3(y, way), dot3(z, way)];
+  return [cross3(y, z), cross3(z, x), cross3(x, y)].map((c) => dot3(c, way) / size) as Vec3;
 }

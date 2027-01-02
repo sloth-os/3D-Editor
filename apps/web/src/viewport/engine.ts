@@ -554,6 +554,7 @@ export class ViewportEngine {
   private sky: ViewportSky;
   private dirty = true;
   private needsSync = true;
+  private boneless = false;
   private raf = 0;
   /**
    * The animated view change running (Blender's smooth view): the frames drawn until `start + dur`
@@ -767,6 +768,13 @@ export class ViewportEngine {
   invalidate(): void {
     this.needsSync = true;
     this.requestRender();
+  }
+
+  /** Whether the bones of armatures are drawn: not while a brush works on the surface round them. */
+  showBones(on: boolean): void {
+    if (this.boneless === !on) return;
+    this.boneless = !on;
+    this.invalidate();
   }
 
   requestRender(): void {
@@ -1111,6 +1119,7 @@ export class ViewportEngine {
       imagesRevision: this.imagesRevision,
       overlays,
       chosenOnly: looking,
+      boneless: this.boneless,
     };
     // another draw context (shading, X-ray) draws with other materials and render state: the GPU
     // builds pipelines for the next frame also where their programs are compiled already (by a

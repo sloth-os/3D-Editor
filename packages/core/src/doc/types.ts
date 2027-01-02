@@ -268,7 +268,10 @@ export interface BoneFix {
 export interface FixKey {
   frame: number;
   bones: Record<string, BoneFix>;
-  /** What it does to the surfaces of meshes the armature moves: ids, each kept with its mesh (ObjectData.surfaces). */
+  /**
+   * What it does to the surfaces of meshes the armature moves: ids, each kept with its mesh (ObjectData.surfaces). The
+   * first of a mesh counts; after it comes what it took the place of, for when the two are changed apart.
+   */
   surfaces?: string[];
   /**
    * How its bones were turned there without it (Euler angles), and those nearest to its surfaces: by that it is seen

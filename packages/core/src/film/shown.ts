@@ -16,6 +16,7 @@ import { copiedObjects } from '../eval/copied';
 import { frameInput } from '../eval/frame-input';
 import { FrameState } from '../eval/frame-state';
 import { shotLook, shotScene } from '../eval/shot-scene';
+import { moverOf } from '../armature/surfaces';
 import { completeLook } from '../look/settings';
 import { SET_PROPS_KEYS } from '../sets/write';
 import { ContentHash } from '../util/content-hash';
@@ -195,6 +196,10 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
       h.text(over<{ shape_keys?: ShapeKeyData[] }>('mesh', o.data, (m) => m.shape_keys ?? null));
       const paint = doc.getMeshPaint(o.data);
       h.text(paint ? word([paint.record, paint.strokes]) : '');
+      // (an armature nobody sees moves it all the same)
+      const arm = rawById.get(moverOf(o) ?? '');
+      if (arm?.type === 'ARMATURE' && !seen(arm))
+        h.text(contents(arm)).text(words(states.map((s) => word(s.world(arm.id)))));
     } else if (o.type === 'CURVE' || o.type === 'FONT')
       h.text(over<object>('curve', o.data, (c) => without(c, NAMES)));
     else if (o.type === 'LIGHT')

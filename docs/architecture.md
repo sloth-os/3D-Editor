@@ -96,13 +96,15 @@ Every project is one Yjs document (`SceneDoc` is a typed facade). Top-level maps
 `cameras`, `images`, `collections`, `curves`, `armatures`) and the animation (`fcurves`, `drivers`).
 Datablock fields are individual last-writer-wins registers, so two people changing different
 properties of the same object merge without conflict. Mesh geometry is stored as one compact binary
-blob per mesh (`mesh/codec.ts`), replaced atomically on each edit; shape keys and vertex groups
-are stored next to it as binary arrays. Object-level lists (modifiers, constraints, particle
-systems, the pose of an armature object, rigid body settings) are fields of the object, so
-concurrent edits to the same list are last-writer-wins. A project that is a film
-([film.md](film.md)) also has `film` settings, a `script` (a text type, so typing merges), what the
-film adds to each shot (`shot_film`, one register per shot and field) and the datablocks `sounds`,
-`fonts`, `strips`, `actions` and `markers`; none of them is written before it is used.
+blob per mesh (`mesh/codec.ts`), replaced atomically on each edit; shape keys and vertex groups are
+stored next to it as binary arrays. Object-level lists (modifiers, constraints, particle systems,
+the pose of an armature object, rigid body settings) are fields of the object, so concurrent edits
+to the same list are last-writer-wins. The corrections of a pose name surfaces that are kept with
+the meshes; each key also names the surface it replaced, and the mesh keeps both until the next
+change, so whichever pose wins finds its surfaces. A project that is a film ([film.md](film.md))
+also has `film` settings, a `script` (a text type, so typing merges), what the film adds to each
+shot (`shot_film`, one register per shot and field) and the datablocks `sounds`, `fonts`, `strips`,
+`actions` and `markers`; none of them is written before it is used.
 
 Field names follow Blender's Python API (`location`, `rotation_euler`, `hide_viewport`,
 `base_color`, `energy`, `lens`, `bevel_depth`, …) and the coordinate system is Blender's: Z up,

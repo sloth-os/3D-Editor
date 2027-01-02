@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { ObjectData, PoseFix } from '../doc/types';
 import type { Vec3 } from '../math/types';
-import { add3, lerp3, transformPoint3 } from '../math/vec3';
+import { invert4 } from '../math/mat4';
+import { add3, cross3, dot3, lerp3, sub3, transformPoint3 } from '../math/vec3';
+import { Bvh } from '../modifiers/bvh';
 import { fixShare, fixWeight } from '../armature/fixes';
 import { originOf, tailOf } from '../armature/bone-math';
 import { pinBone } from '../armature/pins';
@@ -30,9 +32,11 @@ import { SurfaceBrush } from './surface-brush';
 import {
   bonesUnder,
   laySurfaces,
+  onlyLaid,
   PosedSurface,
   setSurface,
   shiftsOf,
+  trianglesOf,
   withoutSurfaces,
   type SeenHow,
   type SurfaceEdit,
@@ -244,7 +248,7 @@ export function registerSurfaceOperators(reg: OperatorRegistry): void {
         }
 
         // ---- laid over what comes through
-        const things = (p.clear_of ?? []).map((ref) => {
+        const named = (p.clear_of ?? []).map((ref) => {
           const thing = findObject(ctx, ref);
           if (thing.type !== 'MESH')
             throw new OperatorError(`'${thing.name}' has no surface to keep clear of`, 'INVALID_PARAMS');
@@ -253,7 +257,16 @@ export function registerSurfaceOperators(reg: OperatorRegistry): void {
           return thing;
         });
         const parts = movedMeshes(doc, o.id);
-        const shown = look(parts);
+        const shown = look([o, ...parts, ...named]);
+        // (a room that is one closed box would press on everything in it)
+        const things = named.filter((thing) => {
+          const within = solidRound(shown.get(thing.id), shown.get(o.id));
+          if (within)
+            w.add(
+              `'${o.name}' stands inside '${thing.name}', whose faces look outwards: nothing is kept clear of that`,
+            );
+          return !within;
+        });
         if (!shown.get(part.id)?.renderVisible)
           throw new OperatorError(
             `'${partName(part)}' is not seen at frame ${roundTo(at)}: '${o.name}' wears something else there, or it is hidden`,
@@ -308,7 +321,11 @@ export function registerSurfaceOperators(reg: OperatorRegistry): void {
         const shapes = lies.map((x) =>
           amount === 1 ? x : { ...x, shifts: x.shifts.map((v) => v / amount) },
         );
-        const edit: SurfaceEdit = laySurfaces(mesh, part, clear, shapes);
+        const edit: SurfaceEdit = laySurfaces(mesh, part, clear, shapes, draft);
+        if (had && surfaceKeys(had, part.surfaces).length && !onlyLaid(had, part))
+          w.add(
+            `What was done by hand to '${partName(part)}' in '${had.name}' is gone: this took its place. Under another name it is laid over that`,
+          );
         const all = farthest(shapes.map((x) => x.shifts))!;
         const fix = noteUnder(
           doc,
@@ -321,7 +338,9 @@ export function registerSurfaceOperators(reg: OperatorRegistry): void {
         const still = deepest(left.filter(held));
         if (still)
           w.add(
-            `At frame ${still.frame} something still stands ${cm(still.deep)} out of '${partName(part)}' (${cm(most.deep)} at most before): look at it there, and push it out by hand ('at' with 'push')`,
+            `At frame ${still.frame} something still stands ${cm(still.deep)} out of '${partName(part)}' (${cm(most.deep)} at most before)${
+              laid.spared ? '; some of the cloth was left as the motion has it, as laying would tear it' : ''
+            }: look at it there, and push it out by hand (with the brush Push, or 'at' and 'push')`,
           );
         // (what came through there already: it was to end too early)
         const fading = deepest(left.filter((x) => !held(x) && laid.through.some((y) => y.frame === x.frame)));
@@ -344,6 +363,39 @@ export function registerSurfaceOperators(reg: OperatorRegistry): void {
       },
     }),
   );
+}
+
+/** Ways to all sides, along no edge. */
+const SIDES: readonly Readonly<Vec3>[] = [
+  [1, 0.013, 0.007],
+  [-1, 0.011, 0.017],
+  [0.019, 1, 0.011],
+  [0.007, -1, 0.013],
+  [0.013, 0.017, 1],
+  [0.011, 0.007, -1],
+];
+
+/** Whether the middle of a figure lies inside something solid: nearly all ways out of it lead through a face's back. */
+function solidRound(thing: EvaluatedObject | undefined, figure: EvaluatedObject | undefined): boolean {
+  const { pose, worldMatrix } = figure ?? {};
+  const middle = pose?.bones.get('hips') ?? pose?.bones.values().next().value;
+  const to = thing?.mesh && invert4(thing.worldMatrix);
+  if (!to || !middle) return false;
+  const { positions } = thing.mesh!;
+  const m = middle.matrix;
+  const p = transformPoint3(to, transformPoint3(worldMatrix!, [m[12], m[13], m[14]]));
+  const tris = trianglesOf(thing.mesh!);
+  if (!tris.length) return false;
+  const bvh = new Bvh(positions, tris, 3);
+  const at = (i: number): Vec3 => [0, 1, 2].map((k) => positions[3 * tris[i] + k]) as Vec3;
+  const backs = SIDES.filter((d) => {
+    const hit = bvh.raycast(p[0], p[1], p[2], d[0], d[1], d[2], 0, Infinity);
+    if (!hit) return false;
+    const a = at(3 * hit.prim);
+    const out = cross3(sub3(at(3 * hit.prim + 1), a), sub3(at(3 * hit.prim + 2), a));
+    return dot3(out, d) > 0;
+  });
+  return backs.length >= SIDES.length - 1;
 }
 
 /** How tall the skeleton of a figure stands in the world (m). */

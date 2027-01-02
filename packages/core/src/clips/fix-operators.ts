@@ -6,7 +6,7 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { heldFrame } from '../eval/frame-state';
 import { fixedBones, fixShare, fixWithin } from '../armature/fixes';
 import { pinBone, pinWeight } from '../armature/pins';
-import { movedMeshes, surfacesAsked } from '../armature/surfaces';
+import { movedMeshes, surfaceKeys } from '../armature/surfaces';
 import { getShots } from '../desk/shots';
 import { isActor, refreshAttached } from '../desk/characters';
 import { CHARACTER_PART_PROP } from '../character/parts';
@@ -293,7 +293,7 @@ export function keepFix(
   });
   let places = 0;
   for (const { m, now } of meshes)
-    for (const id of surfacesAsked(next, now)) {
+    for (const id of new Set(next.flatMap((f) => surfaceKeys(f, now).map((k) => k.id)))) {
       const n = placesOf({ [id]: now[id] });
       if (n > MOST_PLACES)
         throw new OperatorError(

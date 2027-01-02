@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import {
   createExportRenderDocument,
   exportScene,
   extractUnit,
   getShots,
+  onlyLaid,
   removeBones,
   SceneDoc,
   SceneEvaluator,
@@ -395,6 +397,39 @@ describe('anim.fix_surface', () => {
     expect(torn).toBe(0);
   });
 
+  it('works on the lock that lies there, and on all of hair in the ring', () => {
+    const { doc } = kneeling();
+    const hair = new PosedSurface(doc, part(doc, 'Hair'), 1);
+    const brush = new SurfaceBrush(hair);
+    const at = hair.mesh.positions.slice();
+    const top = [...Array(at.length / 3).keys()].reduce((a, b) => (at[3 * b + 2] > at[3 * a + 2] ? b : a));
+    const p = at.slice(3 * top, 3 * top + 3) as Vec3;
+    expect(brush.distance(p)).toBeLessThan(1e-6);
+    brush.apply({ at: [p], radius: 0.05, move: [0, 0, 0.03] });
+    const far = (v: number) => Math.hypot(...[0, 1, 2].map((k) => at[3 * v + k] - p[k]));
+    const up = (v: number) => hair.mesh.positions[3 * v + 2] - at[3 * v + 2];
+    expect(up(top)).toBeCloseTo(0.03, 6);
+    // (whatever lock it belongs to)
+    const near = [...Array(at.length / 3).keys()].filter((v) => far(v) < 0.02);
+    expect(near.length).toBeGreaterThan(5);
+    for (const v of near) expect(up(v)).toBeGreaterThan(0.005);
+    for (const v of [...Array(at.length / 3).keys()].filter((u) => far(u) > 0.06)) expect(up(v)).toBe(0);
+  });
+
+  it('keeps clear of no room she stands in that is one solid box', () => {
+    const { doc, run } = kneeling();
+    run('mesh.primitive_cube_add', { size: 4, name: 'Room', location: [0, 0, 1.99] });
+    const call = { object: 'Mira', part: 'Raincoat', frame: 1, cover: true, name: 'Coat' };
+    const without = run('anim.fix_surface', call);
+    const laid = moved(doc, 'Raincoat', 1);
+    const told = run('anim.fix_surface', { ...call, clear_of: ['Room'] });
+    expect(told.warnings[0]).toMatch(/'Mira' stands inside 'Room'/);
+    expect(told.fix.surfaces).toEqual(without.fix.surfaces);
+    expect(Math.max(...moved(doc, 'Raincoat', 1).map((m, v) => Math.abs(m.far - laid[v].far)))).toBeLessThan(
+      1e-4,
+    );
+  }, 120_000);
+
   it('goes on with what is there: more of it, at another frame, or by as much at all of them', () => {
     const { doc, run } = kneeling();
     const call = { object: 'Mira', part: 'Raincoat', name: 'Sleeve', at: ['elbow.L'], radius: 0.1 };
@@ -438,8 +473,39 @@ describe('anim.fix_surface', () => {
     run('anim.fix_surface', call);
     expect(fixes(doc)).toHaveLength(1);
     expect(most(moved(doc, 'Raincoat', 1))).toBeCloseTo(first, 2);
-    expect(Object.keys(part(doc, 'Raincoat').surfaces!)).toHaveLength(1);
+    // (and the one it took the place of)
+    expect(Object.keys(part(doc, 'Raincoat').surfaces!)).toHaveLength(2);
   });
+
+  it('says so when laying takes the place of work by hand, and under another name leaves it', () => {
+    const push = { object: 'Mira', part: 'Raincoat', at: ['chest'], radius: 0.06, push: 0.04, frame: 1 };
+    const cover = { object: 'Mira', part: 'Raincoat', frame: 1, until: 1, cover: true };
+    const chest = (doc: SceneDoc) => {
+      const at = headOf(doc, 'chest', 1);
+      return Math.max(
+        ...moved(doc, 'Raincoat', 1).map((m) =>
+          Math.hypot(...m.at.map((x, k) => x - at[k])) < 0.16 ? m.far : 0,
+        ),
+      );
+    };
+    const over = kneeling();
+    over.run('anim.fix_surface', { ...push, name: 'Coat' });
+    expect(chest(over.doc)).toBeGreaterThan(0.03);
+    const told = over.run('anim.fix_surface', { ...cover, name: 'Knee' });
+    expect(JSON.stringify(told.warnings ?? [])).not.toMatch(/by hand to/);
+    expect(chest(over.doc)).toBeGreaterThan(0.03);
+    expect(onlyLaid(fixes(over.doc)[0], part(over.doc, 'Raincoat'))).toBe(false);
+    expect(onlyLaid(fixes(over.doc)[1], part(over.doc, 'Raincoat'))).toBe(true);
+
+    const same = kneeling();
+    same.run('anim.fix_surface', { ...push, name: 'Coat' });
+    const r = same.run('anim.fix_surface', { ...cover, name: 'Coat' });
+    expect(r.warnings.join(' ')).toMatch(/done by hand to 'Raincoat' in 'Coat' is gone/);
+    expect(chest(same.doc)).toBeLessThan(0.01);
+    // laid anew what was laid is no loss
+    const again = same.run('anim.fix_surface', { ...cover, name: 'Coat' });
+    expect(JSON.stringify(again.warnings ?? [])).not.toMatch(/by hand to/);
+  }, 120_000);
 
   it('refuses what it cannot do, with a way out, and changes nothing', () => {
     const { doc, ctx, run } = kneeling();
@@ -546,9 +612,13 @@ describe('laying never makes a garment worse', () => {
 
   it('leaves the cloth as it was where a thin plate cuts through it, and says so', () => {
     const { doc, run } = kneeling();
-    const knee = headOf(doc, 'hips', 1);
-    run('mesh.primitive_cube_add', { size: 1, name: 'Plate', location: [0, 0, knee[2] - 0.12] });
-    run('object.transform_set', { objects: ['Plate'], scale: [1.5, 1.5, 0.02] });
+    const hips = headOf(doc, 'hips', 1);
+    run('mesh.primitive_cube_add', {
+      size: 1,
+      name: 'Plate',
+      location: [hips[0] + 0.25, hips[1], hips[2] - 0.1],
+    });
+    run('object.transform_set', { objects: ['Plate'], scale: [0.36, 0.36, 0.03] });
     const told = run('anim.fix_surface', {
       object: 'Mira',
       part: 'Raincoat',
@@ -740,6 +810,76 @@ describe('what becomes of a corrected surface', () => {
     }
   });
 
+  /** How far what is seen of a mesh at a frame is from what it was, at most. */
+  const away = (now: readonly Vec3[], was: readonly Vec3[]) =>
+    Math.max(...now.map((p, v) => Math.hypot(...p.map((x, k) => x - was[v][k]))));
+  /** An object by name as it is seen at a frame. */
+  function shown(doc: SceneDoc, name: string, frame: number): Vec3[] {
+    const o = new SceneEvaluator(doc)
+      .evaluate(frame, { forRender: true })
+      .byId.get(doc.resolveObject(name)!.id)!;
+    const p = o.mesh!.positions;
+    return Array.from({ length: p.length / 3 }, (_, v) =>
+      transformPoint3(o.worldMatrix, [p[3 * v], p[3 * v + 1], p[3 * v + 2]]),
+    );
+  }
+
+  it.each([
+    ['object.modifier_apply', (coat: ObjectData) => ({ modifier: coat.modifiers[0].name })],
+    ['object.convert', () => ({ target: 'MESH' })],
+  ])('is baked into the mesh with its pose by %s', (op, params) => {
+    const { doc, ctx, run, reports } = puffed();
+    ctx.state.frame = 10;
+    const coat = part(doc, 'Raincoat');
+    const was = shown(doc, coat.name, 10);
+    run('object.select', { objects: [coat.name] });
+    run(op, params(coat));
+    expect(doc.getObject(coat.id)!.modifiers).toEqual([]);
+    expect(away(shown(doc, coat.name, 10), was)).toBeLessThan(1e-4);
+    // and nothing says any more what is done to it
+    expect(doc.getObject(coat.id)!.surfaces).toBeUndefined();
+    expect(fixes(doc)).toEqual([]);
+    expect(reports.join(' ')).toMatch(/'Sleeve' was about a surface Mira no longer has/);
+  });
+
+  it('goes along when its garment is joined with another one, and so does that of the other', () => {
+    const { doc, run } = puffed();
+    const sweater = { object: 'Mira', part: 'Sweater', at: ['elbow.R'], radius: 0.1, push: 0.03 };
+    // one correction of both garments, set at other frames, and one of the sweater alone
+    run('anim.fix_surface', { ...sweater, name: 'Sleeve', frame: 20 });
+    run('anim.fix_surface', { ...sweater, name: 'Right', frame: 10, from: 5, until: 15 });
+    const names = [part(doc, 'Raincoat').name, part(doc, 'Sweater').name];
+    const look = () => [6, 10, 14, 20, 40].map((f) => names.flatMap((n) => shown(doc, n, f)));
+    const was = look();
+    run('object.select', { objects: names, active: names[0] });
+    run('object.join', {});
+    names.length = 1;
+    look().forEach((now, i) => expect(away(now, was[i]), `picture ${i}`).toBeLessThan(1e-3));
+    expect(fixes(doc).map((f) => f.name)).toEqual(['Sleeve', 'Right']);
+    expect(fixes(doc).flatMap((f) => f.keys.map((k) => k.surfaces!.length))).toEqual([1, 1, 1]);
+  });
+
+  it('goes with a garment that is deleted, and with frames that are cut out', () => {
+    const { doc, run, reports } = puffed();
+    run('anim.fix_surface', {
+      object: 'Mira',
+      part: 'Trousers',
+      name: 'Knee',
+      frame: 35,
+      from: 30,
+      until: 39,
+      at: ['knee.L'],
+      push: 0.01,
+    });
+    run('film.shot_time', { shot: 'A', by: -1 });
+    expect(fixes(doc).map((f) => f.name)).toEqual(['Sleeve']);
+    expect(part(doc, 'Trousers').surfaces).toBeUndefined();
+    expect(part(doc, 'Raincoat').surfaces).toBeDefined();
+    run('object.delete', { objects: [part(doc, 'Raincoat').name] });
+    expect(fixes(doc)).toEqual([]);
+    expect(reports.join(' ')).toMatch(/'Sleeve' was about a surface Mira no longer has/);
+  });
+
   it('stays behind with the acting when the figure goes elsewhere, and keeps to the bones that are left', () => {
     const { doc, run } = puffed();
     const unit = extractUnit(doc, { kind: 'figure', actor: mira(doc).id }, { deskVersion: 'test' });
@@ -759,8 +899,120 @@ describe('what becomes of a corrected surface', () => {
   });
 });
 
+describe('two people at one corrected garment', () => {
+  const PUSH = {
+    object: 'Mira',
+    part: 'Raincoat',
+    name: 'Sleeve',
+    frame: 10,
+    at: ['elbow.L'],
+    radius: 0.08,
+    push: 0.03,
+  };
+  /** Ann and Bob at one film, each in a browser of their own, with the corrected coat; who counts as later is set. */
+  function both(ann: number, bob: number) {
+    const { doc, run } = kneeling();
+    run('anim.fix_surface', PUSH);
+    const state = doc.encodeState();
+    const [a, b] = [ann, bob].map((client) => {
+      const s = scene(SceneDoc.fromUpdate(state));
+      s.doc.ydoc.clientID = client;
+      return s;
+    });
+    const meet = () => {
+      const [ofA, ofB] = [a.doc.encodeState(), b.doc.encodeState()];
+      Y.applyUpdate(a.doc.ydoc, ofB, 'remote');
+      Y.applyUpdate(b.doc.ydoc, ofA, 'remote');
+    };
+    const out = (s: Stage) => most(moved(s.doc, 'Raincoat', 10));
+    return { a, b, meet, out };
+  }
+  const BOBS: [string, string, Record<string, unknown>][] = [
+    ['lets it end earlier', 'anim.fix_update', { object: 'Mira', fixes: ['Sleeve'], until: 30 }],
+    ['pins her hand', 'anim.pin', { actor: 'Mira', parts: ['hand.R'], from: 5, until: 20 }],
+  ];
+
+  it.each(BOBS)(
+    'leaves one of both changes where one pushes it on and the other %s',
+    (_, op, params) => {
+      for (const [ann, bob] of [
+        [1, 2],
+        [2, 1],
+      ]) {
+        const { a, b, meet, out } = both(ann, bob);
+        expect(out(a)).toBeCloseTo(0.03, 3);
+        a.run('anim.fix_surface', { ...PUSH, push: 0.01 });
+        b.run(op, params);
+        meet();
+        // (the later one counts, as everywhere)
+        expect(out(a), `${ann} ${bob}`).toBeCloseTo(ann > bob ? 0.04 : 0.03, 2);
+        expect(out(b)).toBe(out(a));
+      }
+    },
+    120_000,
+  );
+
+  it.each(BOBS)(
+    'takes back one step where the other has meanwhile changed something of her: %s',
+    (_, op, params) => {
+      const { a, b, meet, out } = both(1, 2);
+      const steps = a.undo();
+      a.run('anim.fix_surface', { ...PUSH, push: 0.01 });
+      meet();
+      b.run(op, params);
+      meet();
+      expect(out(b)).toBeCloseTo(0.04, 2);
+      steps.undo();
+      meet();
+      expect(out(a)).toBeCloseTo(0.03, 3);
+      expect(out(b)).toBe(out(a));
+      steps.redo();
+      meet();
+      expect(out(b)).toBeCloseTo(0.04, 2);
+    },
+    120_000,
+  );
+
+  it('gives the garment back as it was when laying it anew is taken back', () => {
+    const { a, b, meet, out } = both(1, 2);
+    const before = moved(a.doc, 'Raincoat', 10).map((m) => m.far);
+    const steps = a.undo();
+    a.run('anim.fix_surface', { object: 'Mira', part: 'Raincoat', name: 'Sleeve', frame: 10, cover: true });
+    meet();
+    b.run('anim.pin', { actor: 'Mira', parts: ['hand.R'], from: 5, until: 20 });
+    meet();
+    expect(
+      Math.max(...moved(b.doc, 'Raincoat', 10).map((m, v) => Math.abs(m.far - before[v]))),
+    ).toBeGreaterThan(0.01);
+    steps.undo();
+    meet();
+    expect(out(b)).toBeCloseTo(0.03, 3);
+  }, 120_000);
+
+  it('keeps no more than what the last change took the place of', () => {
+    const { doc, run } = kneeling();
+    const kept = () => Object.keys(part(doc, 'Raincoat').surfaces ?? {}).length;
+    const set = () => fixes(doc)[0].keys.map((k) => k.surfaces!.length);
+    run('anim.fix_surface', PUSH);
+    expect([kept(), set()]).toEqual([1, [1]]);
+    for (let i = 0; i < 3; i++) run('anim.fix_surface', { ...PUSH, push: 0.005 });
+    expect([kept(), set()]).toEqual([2, [2]]);
+    run('anim.fix_surface', { ...PUSH, frame: 20, push: 0.005 });
+    expect([kept(), fixes(doc)[0].keys.length]).toEqual([2, 2]);
+    // laid anew it is set where that is needed and nowhere else
+    const cover = { object: 'Mira', part: 'Raincoat', name: 'Sleeve', cover: true };
+    const laid = run('anim.fix_surface', { ...cover, frame: 20, throughout: true });
+    expect(laid.fix.set_at).toEqual([20]);
+    expect(kept()).toBe(3);
+    run('anim.fix_surface', { ...cover, frame: 20, throughout: true });
+    expect(kept()).toBe(2);
+    run('anim.fix_remove', { object: 'Mira' });
+    expect(part(doc, 'Raincoat').surfaces).toBeUndefined();
+  }, 120_000);
+});
+
 describe('a mesh somebody made', () => {
-  it('may be corrected like the clothes of a character, by its own name', () => {
+  function flagged() {
     const { doc, run } = scene();
     run('object.armature_add', { location: [0, 0, 0], name: 'Arm' });
     const arm = doc.resolveObject('Arm')!;
@@ -787,10 +1039,34 @@ describe('a mesh somebody made', () => {
         },
       ] as never,
     });
-    const r = run('anim.fix_surface', { object: 'Arm', frame: 5, at: [[0, 0, 0.5]], radius: 0.3, push: 0.1 });
+    return { doc, run, arm, flag };
+  }
+  const push = { object: 'Arm', frame: 5, at: [[0, 0, 0.5]], radius: 0.3, push: 0.1 };
+
+  it('may be corrected like the clothes of a character, by its own name', () => {
+    const { doc, run, flag } = flagged();
+    const r = run('anim.fix_surface', push);
     expect(r.part).toBe('Flag');
     expect(r.fix.name).toBe('Flag');
     const top = new SceneEvaluator(doc).evaluate(5, { forRender: true }).byId.get(flag)!.mesh!.positions;
     expect(Math.abs(top[3 * 40 + 2] - 0.5)).toBeCloseTo(0.1, 3);
   });
+
+  it.each(['anim.fix_surface', 'anim.fix'])(
+    'is another picture with %s though its armature is hidden',
+    (op) => {
+      const { doc, run, arm } = flagged();
+      run('desk.shot_add', {
+        name: 'A',
+        frame_start: 1,
+        frame_end: 48,
+        from_view: { position: [0, -3, 1], target: [0, 0, 0.6], lens_mm: 35 },
+      });
+      doc.updateObject(arm.id, { hide_render: true });
+      const was = shownParts(doc, getShots(doc)[0]);
+      const bone = doc.getArmature(arm.data!)!.bones[0].name;
+      run(op, op === 'anim.fix' ? { object: 'Arm', frame: 5, turn: { [bone]: [30, 0, 0] } } : push);
+      expect(shownParts(doc, getShots(doc)[0])).not.toEqual(was);
+    },
+  );
 });

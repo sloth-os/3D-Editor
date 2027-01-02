@@ -5,8 +5,11 @@ import {
   fixSpan,
   momentOf,
   movedMeshes,
+  onlyLaid,
   partName,
   partWords,
+  shotScene,
+  shotShowing,
   strayOf,
   surfacesAsked,
   type ArmatureData,
@@ -213,8 +216,17 @@ async function layOver(s: ProjectSession, arm: ObjectData, frame: number): Promi
   const garment = partAtHand(s, arm.id, frame);
   if (!garment) return;
   const had = fixAtHand(s, arm, frame);
-  const again = had && partsOf(s, arm, had).includes(partName(garment));
-  const beside = state.overThings.peek() ? thingsNear(s.doc, arm.id, 'hips', frame, BESIDE) : [];
+  // (what was done to it by hand stays: then it is laid over that, in a correction of its own)
+  const again = had && onlyLaid(had, garment);
+  // (only what the shot shows)
+  const view = shotScene(s.doc, shotShowing(s.doc, frame)?.id);
+  const seen = (id: string) => {
+    const o = s.doc.getObject(id)!;
+    return !(view?.hidden(o) ?? o).hide_render;
+  };
+  const beside = state.overThings.peek()
+    ? thingsNear(s.doc, arm.id, 'hips', frame, BESIDE).filter((t) => seen(t.id))
+    : [];
   const r = await runLong(s, 'anim.fix_surface', {
     object: arm.id,
     part: garment.id,

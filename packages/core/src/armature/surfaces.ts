@@ -289,11 +289,16 @@ export function surfaceAt(keys: readonly { frame: number; id: string }[], frame:
   ].filter((s) => s.share > 0);
 }
 
-/** Of the surfaces a mesh keeps, those that corrections ask for. */
+/** Of the surfaces a mesh keeps, those that corrections name: what they show, and what that took the place of. */
 export const surfacesAsked = (
   fixes: readonly Pick<PoseFix, 'keys'>[],
   kept: Readonly<Record<string, string>> | undefined,
-): Set<string> => new Set(fixes.flatMap((f) => surfaceKeys(f, kept).map((k) => k.id)));
+): Set<string> =>
+  new Set(
+    kept
+      ? fixes.flatMap((f) => f.keys.flatMap((k) => k.surfaces?.filter((s) => Object.hasOwn(kept, s)) ?? []))
+      : [],
+  );
 
 /** What the corrections of its armature do to the surface of a mesh at a frame. `held`: as in offsetsAt. */
 export function surfacesAt(

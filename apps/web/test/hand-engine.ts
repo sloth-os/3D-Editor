@@ -17,8 +17,10 @@ export function frontView(host = document.createElement('div')): ViewportEngine 
     width: 400,
     height: 400,
     onAfterRender: new Set(),
+    objects: { pickables: () => [] },
     setPreview() {},
     requestRender() {},
+    showBones() {},
     project: (p: THREE.Vector3 | number[]) => {
       const [x, , z] = p instanceof THREE.Vector3 ? p.toArray() : p;
       return { x: 200 + x * 100, y: 300 - z * 100, z: 0 };

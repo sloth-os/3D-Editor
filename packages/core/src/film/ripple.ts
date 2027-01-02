@@ -19,6 +19,7 @@ import type {
 } from '../doc/types';
 import { frameInput } from '../eval/frame-input';
 import { movedFixes } from '../clips/fixes';
+import { sweepSurfaces } from '../clips/surfaces';
 import { movedPins } from '../clips/pins';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
@@ -668,6 +669,7 @@ export function rippleFilm(
   for (const o of doc.listObjects()) {
     const patch = movedObject(o, map.start);
     if (patch) doc.updateObject(o.id, patch);
+    if (patch?.pose && o.pose.fixes) sweepSurfaces(doc, o.id);
   }
   for (const now of getShots(doc)) {
     const was = shotsWere.find((s) => s.id === now.id)!;

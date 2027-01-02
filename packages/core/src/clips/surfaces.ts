@@ -3,11 +3,12 @@ import type { Mat4, Vec3 } from '../math/types';
 import type { MeshData } from '../mesh/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { invert4, multiply4 } from '../math/mat4';
-import { transformPoint3 } from '../math/vec3';
+import { transformDirection3, transformPoint3 } from '../math/vec3';
 import { nearestBone, SWINGS } from '../armature/limbs';
 import {
   findSurface,
   movedMeshes,
+  moverOf,
   packSurface,
   readSurface,
   surfaceAt,
@@ -221,6 +222,14 @@ export function shiftsOf(mesh: MeshData, o: ObjectData, f: PoseFix, frame: numbe
 
 /** Two frames that are the same one. */
 const NEAR = 1e-3;
+/** With this begin the ids of surfaces that were laid over something: what is not was worked on by hand. */
+const LAID = 'laid-';
+
+/** Whether all a correction does to a mesh came from laying it: laid anew, nothing done by hand is lost. */
+export function onlyLaid(f: Pick<PoseFix, 'keys'>, o: Pick<ObjectData, 'surfaces'>): boolean {
+  const keys = surfaceKeys(f, o.surfaces);
+  return keys.length > 0 && keys.every((k) => k.id.startsWith(LAID) || !o.surfaces![k.id]);
+}
 
 /** The surfaces of a mesh while one of its armature's corrections is changed. */
 export interface SurfaceEdit {
@@ -228,44 +237,77 @@ export interface SurfaceEdit {
   surfaces: Record<string, string>;
 }
 
-/** A change of a correction's surface of one mesh. */
+/**
+ * A change of a correction's surface of one mesh. Corrections are kept with their armature, surfaces with their mesh, so
+ * that one of the two can come from somebody else, or be taken back without the other: what a change puts in the place
+ * of something else is named before that, and both are kept until the next change.
+ */
 class Setting {
   readonly surfaces: Record<string, string>;
   keys: readonly FixKey[];
+  private readonly was: readonly { frame: number; id: string }[];
 
+  /** `was`: the correction as it was, where `fix` has lost some of that already. */
   constructor(
     private readonly mesh: MeshData,
     o: Pick<ObjectData, 'surfaces'>,
     private readonly fix: PoseFix,
+    was: PoseFix = fix,
   ) {
     this.surfaces = { ...o.surfaces };
-    this.keys = fix.keys;
+    this.was = surfaceKeys(was, this.surfaces);
+    this.keys = fix.keys.map((k) => this.naming(k, [this.of(k) ?? []].flat()));
   }
 
   of(k: FixKey): string | undefined {
     return k.surfaces?.find((s) => Object.hasOwn(this.surfaces, s));
   }
 
-  /** Shifts (null: none) in the place of what a frame had. */
-  put(k: FixKey, shifts: Float64Array | null): FixKey {
-    const id = newId(8);
-    this.surfaces[id] = shifts ? packSurface(surfaceOf(this.mesh, shifts)) : '';
-    const had = this.of(k);
-    return { ...k, surfaces: [...(k.surfaces ?? []).filter((s) => s !== had), id] };
+  /** A frame that names these of the mesh's surfaces and no others. */
+  private naming(k: FixKey, ids: readonly string[]): FixKey {
+    if (!k.surfaces && !ids.length) return k;
+    const { surfaces = [], ...rest } = k;
+    const all = [...surfaces.filter((s) => !Object.hasOwn(this.surfaces, s)), ...ids];
+    return all.length ? { ...rest, surfaces: all } : rest;
   }
 
-  at(frame: number, shifts: Float64Array | null): void {
+  /** Shifts (null: none) in the place of what a frame had. */
+  put(k: FixKey, shifts: Float64Array | null, laid = false): FixKey {
+    const id = `${laid ? LAID : ''}${newId(8)}`;
+    const text = shifts ? packSurface(surfaceOf(this.mesh, shifts)) : '';
+    const now = this.naming(k, []);
+    this.surfaces[id] = text;
+    return { ...now, surfaces: [...(now.surfaces ?? []), id] };
+  }
+
+  at(frame: number, shifts: Float64Array | null, laid = false): void {
     const i = this.keys.findIndex((k) => Math.abs(k.frame - frame) < NEAR);
     this.keys =
       i >= 0
-        ? this.keys.map((k, n) => (n === i ? this.put(k, shifts) : k))
-        : [...this.keys, this.put({ frame, bones: {} }, shifts)].sort((a, b) => a.frame - b.frame);
+        ? this.keys.map((k, n) => (n === i ? this.put(k, shifts, laid) : k))
+        : [...this.keys, this.put({ frame, bones: {} }, shifts, laid)].sort((a, b) => a.frame - b.frame);
   }
 
   get result(): SurfaceEdit {
-    return { fix: { ...this.fix, keys: [...this.keys] }, surfaces: this.surfaces };
+    const { was } = this;
+    const set = this.keys.filter((k) => this.of(k) !== undefined);
+    const now = new Set(set.map((k) => this.of(k)!));
+    const gone = was.filter((w) => !now.has(w.id));
+    const keys = this.keys.map((k) => {
+      const own = this.of(k);
+      if (own === undefined) return k;
+      const before = was.some((w) => w.id === own) ? undefined : nearestIn(was, k.frame);
+      const others = gone.filter((w) => w !== before && nearestIn(set, w.frame) === k);
+      return this.naming(k, [own, ...(before ? [before.id] : []), ...others.map((w) => w.id)]);
+    });
+    return { fix: { ...this.fix, keys }, surfaces: this.surfaces };
   }
 }
+
+const nearestIn = <T extends { frame: number }>(list: readonly T[], frame: number): T | undefined =>
+  list.length
+    ? list.reduce((a, b) => (Math.abs(b.frame - frame) < Math.abs(a.frame - frame) ? b : a))
+    : undefined;
 
 /**
  * A correction whose surface of a mesh is set at a frame: as given there from now on, at the other frames it was set
@@ -299,15 +341,18 @@ export function setSurface(
   return now.result;
 }
 
-/** A correction whose surface of a mesh is given at some frames, and by nothing else any more. */
+/** A correction whose surface of a mesh is given at some frames, and by nothing else any more. `was`: as it was. */
 export function laySurfaces(
   mesh: MeshData,
   o: ObjectData,
   f: PoseFix,
   shapes: readonly { frame: number; shifts: Float64Array | null }[],
+  was: PoseFix = f,
 ): SurfaceEdit {
-  const now = new Setting(mesh, o, withoutSurfaces(f, [o]));
-  for (const s of shapes) now.at(s.frame, s.shifts);
+  const bare = withoutSurfaces(f, [o]);
+  const keys = bare.keys.filter((k) => Object.keys(k.bones).length || k.surfaces?.length);
+  const now = new Setting(mesh, o, { ...bare, keys }, was);
+  for (const s of shapes) now.at(s.frame, s.shifts, true);
   return now.result;
 }
 
@@ -315,8 +360,58 @@ export function laySurfaces(
 export function setSurfaceHere(mesh: MeshData, o: ObjectData, f: PoseFix, frame: number): SurfaceEdit {
   const now = new Setting(mesh, o, f);
   const there = f.keys.find((k) => Math.abs(k.frame - frame) < NEAR);
-  if (!there || now.of(there) === undefined) now.at(frame, shiftsOf(mesh, o, f, frame));
+  if (!there || now.of(there) === undefined) now.at(frame, shiftsOf(mesh, o, f, frame), onlyLaid(f, o));
   return now.result;
+}
+
+/** A mesh that becomes part of another one: its vertices begin there at `start`, moved by `to`. */
+export interface JoinedSurface {
+  object: ObjectData;
+  mesh: MeshData;
+  start: number;
+  to: Mat4 | null;
+}
+
+/**
+ * Gives an object whose mesh now holds others too what corrections of their armature do to all of them. `parts`: the
+ * object as it was and those it took in, which are to be gone afterwards.
+ */
+export function joinSurfaces(
+  doc: SceneDoc,
+  id: string,
+  mesh: MeshData,
+  parts: readonly JoinedSurface[],
+): void {
+  const arm = doc.getObject(moverOf(parts[0].object) ?? '');
+  const moved = parts.filter((p) => p.object.surfaces && moverOf(p.object) === arm?.id);
+  if (!arm || !moved.length) return;
+  const surfaces: Record<string, string> = {};
+  const fixes = fixesOf(arm).map((f) => {
+    const frames = new Set(moved.flatMap((p) => surfaceKeys(f, p.object.surfaces).map((k) => k.frame)));
+    if (!frames.size) return f;
+    const laid = moved.every((p) => !surfaceKeys(f, p.object.surfaces).length || onlyLaid(f, p.object));
+    const bare = withoutSurfaces(
+      f,
+      moved.map((p) => p.object),
+    );
+    const keys = bare.keys.map((k) => {
+      if (!frames.has(k.frame)) return k;
+      const shifts = new Float64Array(mesh.positions.length);
+      for (const p of moved) {
+        const by = shiftsOf(p.mesh, p.object, f, k.frame);
+        for (let v = 0; v < by.length; v += 3) {
+          const d: Vec3 = [by[v], by[v + 1], by[v + 2]];
+          shifts.set(p.to ? transformDirection3(p.to, d) : d, 3 * p.start + v);
+        }
+      }
+      const key = `${laid ? LAID : ''}${newId(8)}`;
+      surfaces[key] = shifts.some((v) => v) ? packSurface(surfaceOf(mesh, shifts)) : '';
+      return { ...k, surfaces: [...(k.surfaces ?? []), key] };
+    });
+    return { ...bare, keys };
+  });
+  setFixes(doc, arm.id, fixes);
+  keepSurfaces(doc, id, surfaces, fixes);
 }
 
 /** Takes the surface of some meshes out of a correction (all without `objects`), and what was set at a frame. */
@@ -358,10 +453,11 @@ export function sweepSurfaces(doc: SceneDoc, arm: string): string[] {
   const gone: string[] = [];
   const fixes = all.flatMap((f) => {
     const kept = new Set(
-      meshes.flatMap((o) => {
-        const ids = surfaceKeys(f, o.surfaces).map((k) => k.id);
-        return ids.some((id) => o.surfaces![id]) ? ids : [];
-      }),
+      meshes.flatMap((o) =>
+        surfaceKeys(f, o.surfaces).some(({ id }) => o.surfaces![id])
+          ? [...surfacesAsked([f], o.surfaces)]
+          : [],
+      ),
     );
     if (f.keys.every((k) => k.surfaces?.every((s) => kept.has(s)) ?? true)) return f;
     const left = tidyFix({

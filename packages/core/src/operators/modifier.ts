@@ -17,6 +17,10 @@ import {
   type ModifierDisabledContext,
 } from '../modifiers';
 import { SceneEvaluator } from '../eval/evaluate';
+import { FrameState } from '../eval/frame-state';
+import { surfaced, surfacesOf } from '../eval/surfaces';
+import { moverOf } from '../armature/surfaces';
+import { bareNow } from '../clips/surfaces';
 import { buildCurvePath } from '../curve/path';
 import { paintAfter, paintOnFaces } from '../paint/mesh-paint';
 import { newId } from '../util/id';
@@ -292,8 +296,19 @@ export function registerModifierOperators(reg: OperatorRegistry): void {
             .filter((m) => isModifierEnabled(m, flags) && !modifierDisabledReason(m, disabledCtx)),
           { ...target, show_viewport: true },
         ];
-        const base = ctx.doc.getMesh(o.data!);
-        if (!base) throw new OperatorError('Mesh data missing', 'FAILED');
+        const own = ctx.doc.getMesh(o.data!);
+        if (!own) throw new OperatorError('Mesh data missing', 'FAILED');
+        // (with the pose of its armature what corrections do to its surface is baked too)
+        const mover = o.surfaces ? moverOf(o) : null;
+        const leaves = !!mover && stack.some((m) => m.type === 'ARMATURE' && m.params.object === mover);
+        const base = leaves
+          ? surfaced(
+              own,
+              own.positions,
+              o,
+              surfacesOf(new FrameState(ctx.doc, ctx.state.frame), o, ctx.state.frame),
+            )
+          : own;
         const ev = new SceneEvaluator(ctx.doc).evaluate(ctx.state.frame);
         const paint = ctx.doc.getMeshPaint(o.data!);
         const stackContext: ModifierContext = {
@@ -345,6 +360,10 @@ export function registerModifierOperators(reg: OperatorRegistry): void {
           o,
           o.modifiers.filter((m) => !applied.has(m.id)),
         );
+        if (leaves) {
+          ctx.doc.clearFields('objects', o.id, ['surfaces']);
+          for (const told of bareNow(ctx.doc, mover)) ctx.report('WARNING', told);
+        }
         return { object: o.id, mesh: meshId, applied: stack.map((m) => m.name) };
       },
     }),

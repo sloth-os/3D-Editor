@@ -58,6 +58,10 @@ export abstract class SurfaceBrush implements PenTools {
   /** Places on the way, null where it left the surface. */
   protected abstract go(at: readonly (BrushHit | null)[]): void;
   protected abstract end(cancel: boolean): void;
+  /** Whether a press would do nothing now: the ring is not laid on the surface then. */
+  protected idle(): boolean {
+    return false;
+  }
   /** What else is drawn over the picture. */
   protected drawMore(_g: CanvasRenderingContext2D): void {}
   /** The colour of the ring. */
@@ -183,7 +187,7 @@ export abstract class SurfaceBrush implements PenTools {
 
   private drawRing(g: CanvasRenderingContext2D, p: ScreenPoint): void {
     const { size, hardness, strength } = this.brush();
-    const hit = this.hit(p);
+    const hit = this.idle() ? null : this.hit(p);
     const round = (share: number) => {
       g.beginPath();
       if (!hit) {

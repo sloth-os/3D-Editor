@@ -30,7 +30,8 @@ import type { OperatorContext } from './context';
 import { EDITOR_MODES, OperatorError } from './context';
 import { editModeMemoryRefusal } from './memory';
 import { armatureOf } from '../armature/rig';
-import { movedSurfaces } from '../armature/surfaces';
+import { movedSurfaces, moverOf } from '../armature/surfaces';
+import { bareNow, joinSurfaces, type JoinedSurface } from '../clips/surfaces';
 import { defineOperator, type OperatorRegistry } from './registry';
 import {
   activeObject,
@@ -95,6 +96,13 @@ function removeObjectsAt(ctx: OperatorContext, fs: FrameState, ids: readonly str
     const parent = o.parent && o.parent !== o.id && ctx.doc.getObject(o.parent) ? o.parent : null;
     setParentAt(ctx, fs, child, parent, true);
   });
+}
+
+/** Lets go of what corrections say of the surfaces of meshes that follow their armature no more, and tells it. */
+function sweepBehind(ctx: OperatorContext, were: readonly ObjectData[]): void {
+  const arms = new Set(were.flatMap((o) => (o.surfaces && moverOf(o)) || []));
+  for (const arm of arms)
+    if (ctx.doc.getObject(arm)) for (const told of bareNow(ctx.doc, arm)) ctx.report('WARNING', told);
 }
 
 /**
@@ -734,7 +742,9 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         const ids = withParts(ctx.doc, named);
         // children keep their world matrices where the scene shows them
         const fs = new FrameState(ctx.doc, ctx.state.frame);
+        const were = ids.flatMap((id) => ctx.doc.getObject(id) ?? []);
         removeObjectsAt(ctx, fs, ids);
+        sweepBehind(ctx, were);
         const gone = new Set(ids);
         setSelection(
           ctx,
@@ -1340,6 +1350,9 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           },
         ];
         const joined: string[] = [];
+        const worn: JoinedSurface[] = [
+          { object: active, mesh: ctx.doc.getMesh(activeMeshId)!, start: 0, to: null },
+        ];
         const bare: string[] = [];
         for (const o of selectedObjects(ctx)) {
           if (o.id === active.id || o.type !== 'MESH' || !o.data) continue;
@@ -1365,6 +1378,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
             keys: ctx.doc.getShapeKeys(o.data),
             toActive,
           });
+          worn.push({ object: o, mesh: src, start: parts.at(-1)!.start, to: toActive });
           joined.push(o.id);
         }
         // (fs holds the matrices from before: removing the objects first changes none of the parts)
@@ -1374,6 +1388,11 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
         if (layers.groups) ctx.doc.setVertexGroups(activeMeshId, layers.groups);
         if (layers.keys) ctx.doc.setShapeKeys(activeMeshId, layers.keys);
         ctx.doc.updateObject(active.id, { material_slots: slots });
+        joinSurfaces(ctx.doc, active.id, out, worn);
+        sweepBehind(
+          ctx,
+          worn.map((p) => p.object),
+        );
         setSelection(ctx, [active.id], active.id);
         if (bare.length)
           ctx.report(
@@ -1425,7 +1444,7 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           if (!mesh) continue;
           if (p.keep_original) {
             // a copy gets the baked result; the original keeps its modifier stack
-            const { id: _id, name, ...rest } = o;
+            const { id: _id, name, surfaces: _seen, ...rest } = o;
             const copyMesh = ctx.doc.addMesh(ctx.doc.getMeshBlock(o.data)?.name ?? name, cloneMesh(mesh));
             if (mesh.paint) ctx.doc.setMeshPaint(copyMesh, paintOnFaces(mesh.paint));
             const id = ctx.doc.addObject({ ...rest, name, data: copyMesh, modifiers: [] });
@@ -1437,6 +1456,10 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
           ctx.doc.setMesh(meshId, cloneMesh(mesh));
           if (mesh.paint) ctx.doc.setMeshPaint(meshId, paintOnFaces(mesh.paint));
           ctx.doc.updateObject(o.id, { modifiers: [] });
+          if (o.surfaces) {
+            ctx.doc.clearFields('objects', o.id, ['surfaces']);
+            sweepBehind(ctx, [o]);
+          }
           converted.push({ object: o.id, name: o.name, type: 'MESH' });
         }
         const convertedIds = converted.map((c) => c.object);

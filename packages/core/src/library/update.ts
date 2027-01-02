@@ -5,6 +5,7 @@ import { filmShape } from '../character/blueprint';
 import { FILM_FACE_PROP, refreshFace } from '../character/face-curves';
 import { feetSlide, refitHips, refitSurfaces, travels } from '../character/refit';
 import { readCharacterSpec } from '../character/spec';
+import { bareNow } from '../clips/surfaces';
 import { isActor, refreshAttached } from '../desk/characters';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { collectRecordRefs } from '../desk/units/refs';
@@ -292,6 +293,7 @@ export function updateThing(
       }
 
     if (before && !dressed) warnings.push(...refit(doc, root, legs, bones));
+    if (isActor(doc, root)) warnings.push(...bareNow(doc, root));
 
     // (a figure has its new parts from its spec: what became of them is seen by comparing)
     if (before) {

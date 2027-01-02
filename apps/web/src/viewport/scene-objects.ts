@@ -258,6 +258,8 @@ export interface SyncOptions {
   overlays: boolean;
   /** Helpers of selected objects only: the picture of the film is not to be hidden behind them. */
   chosenOnly?: boolean;
+  /** No bones: they would stick out of the surface that is worked on. */
+  boneless?: boolean;
   /** For a picture that stays, not for a view that plays: water throws its light in full detail. */
   final?: boolean;
 }
@@ -738,7 +740,8 @@ export class SceneObjects {
       const sel = opts.selected.has(o.id);
       mat.color.copy(o.id === opts.activeId ? COLORS.active : sel ? COLORS.selected : COLORS.helper);
       mat.depthTest = !opts.xray;
-      v.helper.visible = opts.overlays && (sel || !opts.chosenOnly);
+      v.helper.visible =
+        opts.overlays && (sel || !opts.chosenOnly) && !(opts.boneless && o.type === 'ARMATURE');
     }
   }
 
