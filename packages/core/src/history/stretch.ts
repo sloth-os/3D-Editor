@@ -72,8 +72,9 @@ function between(c: FCurve | null, from: number, to: number, stored: number): Ke
   if (!c?.keyframes.length) return [hold(from, stored)];
   const cut = cutCurve({ ...c, modifiers: undefined }, from, to).keyframes;
   const inside = cut.filter((k) => k.frame >= from - NEAR && k.frame <= to + NEAR);
-  if (inside.length) return inside;
-  return [hold(from, curveValue({ keyframes: cut }, from) ?? stored)];
+  if (inside.length && inside[0]!.frame <= from + NEAR) return inside;
+  // (before its first key a curve has the value of it: without a key here what comes before would hold on)
+  return [hold(from, curveValue({ keyframes: cut }, from) ?? stored), ...inside];
 }
 
 /** Keys whose last one holds until the next stretch begins. */

@@ -290,6 +290,38 @@ describe('a shot taken back', () => {
     );
   });
 
+  it('shows its first frames as they were when the first key of somebody lies in the middle of a shot', () => {
+    const at = (id: string, frame: number, of = doc) =>
+      evaluateFCurve(
+        of.listFCurves(id).find((c) => c.path === 'location' && c.index === 0),
+        frame,
+      );
+    // she began to walk in the middle of 1-020, and walks in 1-010 since
+    key(ana, 60, 0);
+    key(ana, 90, 1);
+    const old = kept();
+    key(ana, 10, 0);
+    key(ana, 40, 2);
+    key(ana, 59, 2);
+    expect(take(old, { shots: ['1-020'] })).toMatchObject({ left: [] });
+    for (const f of [49, 55, 60, 75, 96]) expect(at(ana, f)).toBeCloseTo(at(ana, f, old)!, 6);
+    expect(at(ana, 48)).toBeCloseTo(2, 6);
+  });
+
+  it('leaves the next shot as it is when somebody has their first key in the middle of that one', () => {
+    key(ana, 60, 0);
+    key(ana, 90, 2);
+    const old = kept();
+    const c = doc.listFCurves(ana)[0]!;
+    doc.setFCurve({ ...c, keyframes: [] });
+    key(ana, 120, 0);
+    key(ana, 140, 1);
+    const after = seen('2-010');
+    take(old, { shots: ['1-020'] });
+    expect(seen('1-020')).toEqual(seen('1-020', old));
+    expect(seen('2-010')).toEqual(after);
+  });
+
   it('is refused for an approved shot, and for a name that state does not know', () => {
     const old = kept();
     ok('film.approve', { shots: ['1-020'], by: 'Ana' });
