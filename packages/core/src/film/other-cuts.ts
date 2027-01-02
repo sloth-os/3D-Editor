@@ -1,7 +1,8 @@
 import { getShots, setShots } from '../desk/shots';
-import { SHOT_FILM_MAP, SceneDoc } from '../doc/scene-doc';
+import { BLOCK_KINDS, SHOT_FILM_MAP, SceneDoc } from '../doc/scene-doc';
 import type { FilmSettings, MarkerData, ShotFilmData, StripData } from '../doc/film-types';
 import type { ShotData } from '../doc/types';
+import { idsIn } from '../library/ids';
 import { cloneJson, jsonEqual } from '../util/json';
 import { cameraMark } from './camera-mark';
 import { filmTimeline } from './timeline';
@@ -46,6 +47,27 @@ export function savedCuts(doc: SceneDoc): SavedCut[] {
 /** The cameras that cuts put aside see through: taking a shot out of the film leaves these. */
 export const savedCameras = (doc: SceneDoc): string[] =>
   savedCuts(doc).flatMap((c) => c.shots.flatMap((s) => s.camera ?? []));
+
+/**
+ * Everything the cuts put aside use, by id, with the names of these cuts: pictures, sounds, typefaces, moving pictures,
+ * surfaces, cameras, people. Whoever takes out what nothing uses leaves these as well.
+ */
+export function savedUses(doc: SceneDoc): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const known = { has: (id: string) => BLOCK_KINDS.some((k) => doc.has(k, id)) };
+  for (const cut of savedCuts(doc))
+    for (const id of idsIn([cut.shots, cut.shot_film, cut.strips, cut.sound_design], known))
+      out.set(id, [...(out.get(id) ?? []), cut.name]);
+  return out;
+}
+
+/** The sounds something plays: strips of the film and of the cuts put aside, and moving pictures. */
+export const playedSounds = (doc: SceneDoc): Set<string> =>
+  new Set([
+    ...doc.listStrips().flatMap((s) => s.sound ?? []),
+    ...doc.listMovies().flatMap((m) => m.sound ?? []),
+    ...savedUses(doc).keys(),
+  ]);
 
 export const findCut = (doc: SceneDoc, name: string): SavedCut | null =>
   (cloneJson(doc.map('film').get(keyOf(name)) ?? null) as SavedCut | null) ?? null;

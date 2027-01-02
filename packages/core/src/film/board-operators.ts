@@ -13,6 +13,7 @@ import { filmBreakdown } from './breakdown';
 import type { FilmImage } from './compose';
 import { asList, refs, refuse, shotOf } from './params';
 import { drawSketch, penciled, SKETCH_FACINGS, SKETCH_POSES, type SketchItem } from './sketch';
+import { savedUses } from './other-cuts';
 import { filmTimeline } from './timeline';
 
 /*
@@ -182,7 +183,8 @@ function setBoard(doc: SceneDoc, shot: ShotData, id: string | null): void {
   if (!old || old === id || !doc.getImage(old)?.name.startsWith(MADE)) return;
   const used =
     getShots(doc).some((s) => doc.getShotFilm(s.id).board === old) ||
-    doc.listStrips().some((s) => s.image === old);
+    doc.listStrips().some((s) => s.image === old) ||
+    savedUses(doc).has(old);
   if (!used) doc.removeImage(old);
 }
 

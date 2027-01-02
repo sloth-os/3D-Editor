@@ -534,7 +534,7 @@ there.
 | `sound.ambience`      | The beds of scenes, with another place, weather, level or overlap                  |
 | `sound.space`         | The room, distance and direction of strips, the room of scenes                     |
 | `sound.mix_settings`  | Loudness, levels of the buses, ducking                                             |
-| `sound.remove_unused` | Removes the sounds no strip plays                                                  |
+| `sound.remove_unused` | Removes the sounds no strip plays, in the film or a cut put aside                  |
 
 `sound.library`
 

@@ -1,6 +1,7 @@
 import type { DesignedStrip, SoundDesign, SoundRoom, StripData } from '../../doc/film-types';
 import { defaultSceneInfo } from '../../doc/film-defaults';
 import type { SceneDoc } from '../../doc/scene-doc';
+import { playedSounds } from '../../film/other-cuts';
 import { filmStrips, filmTimecode, filmTimeline } from '../../film/timeline';
 import { ContentHash } from '../../util/content-hash';
 import { stableStringify } from '../../util/json';
@@ -290,7 +291,7 @@ export function designSound(doc: SceneDoc, o: DesignOptions, r = new PictureRead
     }
 
     // sounds nothing plays any more go with their strips
-    const used = new Set(doc.listStrips().map((s) => s.sound));
+    const used = playedSounds(doc);
     for (const id of dropped) if (!used.has(id) && doc.getSound(id)?.source === 'RECIPE') doc.removeSound(id);
 
     const rooms: SoundDesign['rooms'] = { ...before?.rooms };

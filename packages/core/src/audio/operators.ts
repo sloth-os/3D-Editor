@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { playedSounds } from '../film/other-cuts';
 import { OperatorError } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { base64Decode } from '../util/json';
@@ -264,7 +265,8 @@ export function registerSoundOperators(reg: OperatorRegistry): void {
       id: 'sound.remove_unused',
       label: 'Remove Unused Sounds',
       category: 'Sound',
-      description: 'Removes the sounds no strip plays from the project and says which.',
+      description:
+        'Removes the sounds that no strip plays, in the film or in a cut put aside, from the project and says which.',
       schema: z.object({
         files: z
           .boolean()
@@ -276,7 +278,7 @@ export function registerSoundOperators(reg: OperatorRegistry): void {
           .describe('Also recorded takes of lines that are not the chosen one (sound.take)'),
       }),
       execute(ctx, p) {
-        const used = new Set(ctx.doc.listStrips().map((s) => s.sound));
+        const used = playedSounds(ctx.doc);
         const gone = ctx.doc
           .listSounds()
           .filter((s) => !used.has(s.id) && (s.take ? p.takes : p.files || s.source === 'RECIPE'));

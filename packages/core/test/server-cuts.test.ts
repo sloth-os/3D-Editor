@@ -192,6 +192,39 @@ describe('another cut', () => {
     expect(run('desk.shot_remove', gone)).toMatchObject({ deleted_cameras: [camera] });
   });
 
+  it('keeps the sounds, pictures and typefaces it uses, whoever takes out what nothing uses', () => {
+    const { sound } = run<{ sound: string }>('sound.generate', { generator: 'sfx.bell', name: 'Bell' });
+    const gun = run<{ sound: string }>('sound.generate', { generator: 'sfx.bell', name: 'Spare', seed: 9 });
+    run('film.strip_add', { type: 'SOUND', sound, shot: '2' });
+    const font = doc.addFont({ name: 'Hand', family: 'Hand' }, new Uint8Array([1, 2, 3]));
+    const title = doc.listStrips().find((s) => s.type === 'TITLE')!;
+    doc.updateStrip(title.id, { style: { ...title.style, font } });
+    run('film.board', { shot: '2' });
+    const panel = doc.getShotFilm(getShots(doc)[1]!.id).board!;
+    expect(doc.getImage(panel)).toBeTruthy();
+    run('film.cut_save', { name: 'Short' });
+
+    for (const s of doc.listStrips()) doc.removeStrip(s.id);
+    run('film.board', { shot: '2', pencil: false });
+    expect(doc.getShotFilm(getShots(doc)[1]!.id).board).not.toBe(panel);
+    const used = new Map(
+      run<{ items: { id: string; used_by: string[] }[] }>('film.media').items.map((x) => [x.id, x.used_by]),
+    );
+    for (const id of [sound, font, panel]) expect(used.get(id)).toEqual(['cut Short']);
+    expect(used.get(gun.sound)).toEqual([]);
+    expect(run('sound.remove_unused')).toMatchObject({ names: ['Spare'] });
+    run('film.media_set', { remove: true });
+    expect([doc.getSound(sound), doc.getFont(font), doc.getImage(panel)].every(Boolean)).toBe(true);
+    expect(run('film.font_remove', { font })).toMatchObject({
+      titles_changed: [`${title.name} (cut Short)`],
+    });
+
+    run('film.cut_use', { name: 'Short' });
+    expect(warned.join()).not.toMatch(/gone/);
+    expect(doc.listStrips().find((s) => s.type === 'TITLE')!.style.font).toBeNull();
+    expect(doc.listStrips().some((s) => s.sound === sound)).toBe(true);
+  });
+
   it('is one change, and stays when the project is restored to what it was before', () => {
     const before = SceneDoc.fromUpdate(doc.encodeState());
     run('film.cut_save', { name: 'Short' });

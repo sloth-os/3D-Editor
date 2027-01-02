@@ -5,6 +5,7 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { base64Decode } from '../util/json';
 import { BUILT_IN_FACES } from './fonts/face';
 import { FontError, MAX_FONT_BYTES, readFontFile, type FontFile } from './fonts/font-file';
+import { keepCut, savedCuts } from './other-cuts';
 import { asList, blockOf, refs } from './params';
 import { titlePlain } from './title-layout';
 
@@ -130,6 +131,13 @@ const fontRemove = defineOperator({
         titles.push(s.name);
         doc.updateStrip(s.id, { style: { ...s.style, font: null } });
       }
+    for (const cut of savedCuts(doc)) {
+      const hers = cut.strips.filter((s) => s.style.font && ids.includes(s.style.font));
+      if (!hers.length) continue;
+      titles.push(...hers.map((s) => `${s.name} (cut ${cut.name})`));
+      for (const s of hers) s.style.font = null;
+      keepCut(doc, cut);
+    }
     for (const id of ids) doc.removeFont(id);
     return { removed: ids.length, left: all.length - ids.length, titles_changed: titles };
   },

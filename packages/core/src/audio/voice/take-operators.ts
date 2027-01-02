@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SpeechData, StripData } from '../../doc/film-types';
 import type { SceneDoc } from '../../doc/scene-doc';
+import { savedUses } from '../../film/other-cuts';
 import { filmTimecode, filmTimeline } from '../../film/timeline';
 import { OperatorError, type OperatorContext } from '../../operators/context';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
@@ -438,6 +439,11 @@ export function registerTakeOperators(reg: OperatorRegistry): void {
         if ((ends || p.remove) && !take)
           refuse(`${p.remove ? '`remove` takes' : '`from` and `to` cut'} a take: say which one.`);
         if (p.remove && ends) refuse('Either cut the take or remove it.');
+        const cuts = p.remove ? savedUses(doc).get(take!.sound) : undefined;
+        if (cuts)
+          refuse(
+            `Take ${take!.number} is heard in the cut ${cuts.join(' and ')}, which is put aside: change it there first (film.cut_use), or let the cut go (film.cut_remove).`,
+          );
         if (!p.remove && p.take === undefined && !ends && p.move_by === undefined && p.gain_db === undefined)
           refuse('Say what to change: `take`, `from`, `to`, `move_by`, `gain_db` or `remove`.');
 

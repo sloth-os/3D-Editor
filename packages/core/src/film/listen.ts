@@ -17,6 +17,7 @@ import type { RenderedImage } from '../render';
 import { flatPicture } from './compose';
 import type { FilmFinding, FilmSeverity } from './checks';
 import { drawLabel, fillRect, fitLabel } from './label';
+import { playedSounds } from './other-cuts';
 import { filmShotAt, filmStrips, filmTimecode, type FilmStrip, type FilmTimeline } from './timeline';
 
 /*
@@ -471,7 +472,7 @@ export async function listenFilm(doc: SceneDoc, o: ListenOptions = {}): Promise<
   }
 
   function unusedSounds(): string[] {
-    const used = new Set(doc.listStrips().map((s) => s.sound));
+    const used = playedSounds(doc);
     return doc.listSounds().flatMap((s) => (used.has(s.id) ? [] : [s.name]));
   }
 

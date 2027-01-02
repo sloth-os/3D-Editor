@@ -1421,6 +1421,9 @@ over: using a cut puts the present one aside first, under its own name.
 - **All cuts share** the scene: cameras, people, acting, lamps, sets, sounds, script, and the
   settings of the film. A camera that is moved in one cut is moved in all, and one that a cut put
   aside sees through stays when its shot leaves the film.
+- **What only a cut put aside uses** is in use: its sounds, pictures, panels and typefaces stay when
+  `sound.remove_unused`, `sound.design`, `film.board` or `film.media_set` take out what nothing
+  plays or shows any more, and `film.media` names the cut (`cut Short`).
 - **Time** that `film.shot_time` gives the scene or takes from it goes into the cuts that are put
   aside as well: their shots show the same acting as before. An approved shot that gets another
   length by it is not approved any more. Other changes of scene time (`desk.brief_update`) move the

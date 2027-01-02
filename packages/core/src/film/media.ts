@@ -3,6 +3,7 @@ import { getShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
 import { OperatorError } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { savedUses } from './other-cuts';
 import { blockOf } from './params';
 
 /*
@@ -64,6 +65,7 @@ export function mediaUses(doc: SceneDoc): Map<string, string[]> {
   const names = new Map(getShots(doc).map((s) => [s.id, s.name]));
   for (const id of doc.shotFilmIds())
     if (names.has(id)) note(uses, doc.getShotFilm(id), `shot ${names.get(id)}`);
+  for (const [id, cuts] of savedUses(doc)) for (const c of cuts) uses.get(id)?.add(`cut ${c}`);
   return new Map([...uses].map(([id, of]) => [id, [...of]]));
 }
 
