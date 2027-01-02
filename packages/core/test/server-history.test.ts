@@ -184,6 +184,52 @@ describe('going back to a state', () => {
   });
 });
 
+describe('a sound that is in another shot by now', () => {
+  const where = () =>
+    doc
+      .listStrips()
+      .map((s) => `${s.name} in ${getShots(doc).find((x) => x.id === s.shot)?.name}`)
+      .sort();
+  const moved = (bus: 'EFFECTS' | 'DIALOGUE') => {
+    const id = doc.addStrip({
+      type: 'SOUND',
+      name: 'Bell',
+      bus,
+      shot: getShots(doc)[1]!.id,
+      frame_start: 5,
+      frame_length: 20,
+    });
+    const old = kept();
+    doc.updateStrip(id, { shot: getShots(doc)[2]!.id });
+    return old;
+  };
+
+  it('stays there, and the shot has one of its own', () => {
+    const old = moved('EFFECTS');
+    const told = take(old, { shots: ['1-020'] });
+    expect(where()).toEqual(['Bell in 2-010', 'Bell.001 in 1-020']);
+    expect(told.left.join()).toMatch(/Bell is in shot 2-010 now and stays there: 1-020 has one of its own/);
+    // once more: still one of each
+    take(old, { shots: ['1-020'] });
+    expect(where().map((w) => w.split(' in ')[1])).toEqual(['2-010', '1-020']);
+  });
+
+  it('goes back when both shots are taken back', () => {
+    const old = moved('EFFECTS');
+    expect(take(old, { shots: ['1-020', '2-010'] }).left).toEqual([]);
+    expect(where()).toEqual(['Bell in 1-020']);
+  });
+
+  it('is not said twice when it is a line, and not taken out of an approved shot', () => {
+    const old = moved('DIALOGUE');
+    ok('film.approve', { shots: ['2-010'], by: 'Mara' });
+    expect(() => take(old, { shots: ['1-020'] })).toThrow(/2-010 is approved by Mara.*Bell/);
+    ok('film.approve', { shots: ['2-010'], remove: true });
+    expect(take(old, { shots: ['1-020'] }).left.join()).toMatch(/Bell is no longer in shot 2-010/);
+    expect(where()).toEqual(['Bell in 1-020']);
+  });
+});
+
 describe('an approved shot', () => {
   it('holds a restore up when it shows something else in that state, also when its own record is the same', () => {
     const old = kept();

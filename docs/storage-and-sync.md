@@ -467,6 +467,10 @@ What others change while it is worked out stays. When it is something that goes 
 that is added to the list of shots for one, it is worked out again; after the third time nothing is
 written, and the answer says so (code `CHANGED_MEANWHILE`, HTTP 409).
 
+A sound, title or picture of a shot that is in another shot by now stays there, and the shot that is
+taken back gets one of its own. A line is in the film once: it goes back, and the answer says from
+where; out of an approved shot it is not taken.
+
 **A thing comes back alone.** What it hangs from, lies in or shares with others stays as it is now,
 and so do people who hang from it: a hat does not bring back what its wearer did, nor a boat what
 somebody does on board. What it hung from is added only when it is gone, and a hat whose wearer is

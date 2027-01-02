@@ -15,6 +15,7 @@ import { addBlock, replaceBlock } from '../library/records';
 import { findThing, Holdings } from '../library/things';
 import { OperatorError } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
+import { newId } from '../util/id';
 import { cloneJson } from '../util/json';
 import { Bringing, some, told, type Open, type Told } from './bringing';
 import { bringCuts, cutsSince } from './kept-cuts';
@@ -248,11 +249,27 @@ function stripsOf(doc: SceneDoc, film: FilmTimeline, id: string): FilmStrip[] {
   );
 }
 
+/** The other shot a strip moves with by now, as long as that one is not taken back as well. */
+function elsewhere(
+  doc: SceneDoc,
+  strip: string,
+  shot: string,
+  wanted: ReadonlySet<string>,
+): ShotData | undefined {
+  const at = doc.getStrip(strip)?.shot;
+  return at && at !== shot && !wanted.has(at) ? getShots(doc).find((s) => s.id === at) : undefined;
+}
+
+/** What somebody says is in the film once. */
+const isLine = (s: StripData): boolean =>
+  s.type === 'SUBTITLE' || (s.type === 'SOUND' && s.bus === 'DIALOGUE');
+
 function takeStrips(
   b: Bringing,
   was: ShotData,
   had: readonly FilmStrip[],
   film: FilmTimeline,
+  wanted: ReadonlySet<string>,
   out: Told,
 ): void {
   const { doc, old } = b;
@@ -274,28 +291,42 @@ function takeStrips(
       [...b.withNeeds(idsIn(record, b.kinds))].filter((id) => b.kinds.get(id) !== 'objects'),
       false,
     );
-    if (doc.has('strips', s.strip.id)) {
-      replaceBlock(doc, 'strips', s.strip.id, record as Record<string, unknown>);
+    const at = elsewhere(doc, s.strip.id, was.id, wanted);
+    const id = at && !isLine(s.strip) ? newId() : s.strip.id;
+    if (at) {
+      const approval = id === s.strip.id ? doc.approvedShots().get(at.id) : null;
+      if (approval?.what === 'ALL')
+        throw new ApprovedError(
+          approvedMessage(at.name, approval, `the line ${s.strip.name} is not taken out of it`),
+        );
+      out.left.push(
+        id === s.strip.id
+          ? `The line ${s.strip.name} is no longer in shot ${at.name}: it is back in ${was.name}`
+          : `${s.strip.name} is in shot ${at.name} now and stays there: ${was.name} has one of its own`,
+      );
+    }
+    if (doc.has('strips', id)) {
+      replaceBlock(doc, 'strips', id, record as Record<string, unknown>);
       continue;
     }
-    addBlock(doc, 'strips', s.strip.id, record as Record<string, unknown>);
+    addBlock(doc, 'strips', id, record as Record<string, unknown>);
     const start = s.start + by;
     const strips = filmStrips(doc, film, { muted: true });
     const inWay = strips.some(
       (x) =>
-        x.strip.id !== s.strip.id &&
+        x.strip.id !== id &&
         x.strip.channel === s.strip.channel &&
         x.start < start + s.length &&
         start < x.start + x.length,
     );
     if (inWay)
-      doc.updateStrip(s.strip.id, {
+      doc.updateStrip(id, {
         channel: freeStripChannel(
           doc,
           s.strip.type,
           { start, length: s.length },
           film,
-          strips.filter((x) => x.strip.id !== s.strip.id),
+          strips.filter((x) => x.strip.id !== id),
         ),
       });
   }
@@ -342,7 +373,8 @@ function takeCamera(b: Bringing, was: ShotData): void {
   }
 }
 
-function takeShot(b: Bringing, was: ShotData, out: Told): void {
+/** `wanted`: the shots that are taken back in one. */
+function takeShot(b: Bringing, was: ShotData, wanted: ReadonlySet<string>, out: Told): void {
   const { doc, old } = b;
   const now = successor(doc, old, was);
   const approval = now && doc.approvedShots().get(now.id);
@@ -380,7 +412,7 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
   if (scene.frame_end < entry.frame_end) doc.updateScene({ frame_end: entry.frame_end });
 
   takeKeys(b, { from: Math.round(was.frame_start), to: Math.round(was.frame_end), by }, null);
-  takeStrips(b, was, had, filmTimeline(doc), out);
+  takeStrips(b, was, had, filmTimeline(doc), wanted, out);
   for (const m of old.listMarkers()) {
     if (doc.has('markers', m.id) || m.space !== 'SCENE') continue;
     if (m.frame >= was.frame_start && m.frame <= was.frame_end)
@@ -450,7 +482,7 @@ export function takeBack(
       else {
         takeThings(b, found, out);
         keepingMarks(doc, () => {
-          for (const s of wanted) takeShot(b, s, out);
+          for (const s of wanted) takeShot(b, s, new Set(wanted.map((x) => x.id)), out);
         });
       }
       keepSettled(now, doc, found, wanted);
