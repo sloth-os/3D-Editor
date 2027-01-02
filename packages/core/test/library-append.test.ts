@@ -249,7 +249,19 @@ describe('library.append', () => {
   it('takes corrections along with the motion they lie on, and leaves them behind without it', () => {
     const a = lendingFilm();
     a.ok('anim.fix', { object: 'Mila', frame: 35, from: 20, until: 90, turn: { chest: [12, 0, 0] } });
+    a.ok('anim.fix_surface', {
+      object: 'Mila',
+      part: 'Body',
+      frame: 35,
+      from: 20,
+      until: 90,
+      at: ['hand.R'],
+      push: 0.02,
+    });
     const mila = new Set(family(a.doc, a.mila));
+    const surfaces = (doc: SceneDoc, of: string) =>
+      [...family(doc, of)].filter((x) => 'surfaces' in doc.getObject(x)!).length;
+    expect(surfaces(a.doc, a.mila)).toBe(1);
     const bring = (motion: boolean) => {
       const e = filmEditor();
       const r = e.ok('library.append', { data: lent(a.doc), things: ['Mila', 'Otto', 'Boat'], motion });
@@ -260,8 +272,10 @@ describe('library.append', () => {
       const b = drawn(along.e.doc, new Set(family(along.e.doc, along.id)), frame);
       expect(apart(drawn(a.doc, mila, frame), b), `frame ${frame}`).toBeLessThan(1e-6);
     }
+    expect(surfaces(along.e.doc, along.id)).toBe(1);
     const bare = bring(false);
     expect('fixes' in bare.e.doc.getObject(bare.id)!.pose).toBe(false);
+    expect(surfaces(bare.e.doc, bare.id)).toBe(0);
   }, 60_000);
 
   it('brings a set with its light and sky, entered in the film and played in by the scene', () => {

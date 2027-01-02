@@ -855,6 +855,12 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
   Keys would hide the clip or the take on that bone for the whole film; a correction leaves it as it
   is. Look at the frame again, give the same `name` to change it, and call `anim.follow_through`
   afterwards ([film-animation.md](film-animation.md#corrections)).
+- **Lay clothes over what comes through them.** A knee in front of the coat of somebody who kneels
+  down, a stool that cuts into its hem:
+  `anim.fix_surface {object: "Mira", part: "Raincoat", frame: 60, cover: true}` lays the garment
+  over it, at all frames round this one where something comes through; `clear_of: ["Stool"]` names
+  things beside it. Do it when the motion is final and hair and coats have swung. After the acting
+  has changed the same call lays it anew ([film-animation.md](film-animation.md#surfaces)).
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
   shows at once who stands with their back to us. The line under each picture says what the shot is
   to show: judge the picture by that sentence.

@@ -506,6 +506,7 @@ export function extractUnit(doc: SceneDoc, spec: UnitSpec, o: { deskVersion: str
         if (Array.isArray(rec.nla_tracks) && rec.nla_tracks.length) droppedClips++;
         delete mapped.nla_tracks;
         delete mapped.anim_step;
+        delete mapped.surfaces;
         if ((mapped.pose as Partial<ObjectData['pose']> | undefined)?.fixes) {
           const { fixes: _fixes, ...pose } = mapped.pose as ObjectData['pose'];
           mapped.pose = pose;

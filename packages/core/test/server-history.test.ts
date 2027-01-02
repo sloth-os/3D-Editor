@@ -3,6 +3,7 @@ import {
   CAREFUL_OPERATORS,
   FrameState,
   SceneDoc,
+  SceneEvaluator,
   applyPatch,
   compareFilms,
   createFCurve,
@@ -244,6 +245,49 @@ describe('a shot taken back', () => {
     ]);
     expect(new Set(list.map((f) => f.id)).size).toBe(list.length);
     expect(doc.getObject(ben)!.pose.pins).toMatchObject([{ part: 'foot.L', from: 86, until: 99 }]);
+  });
+
+  it('has the surfaces again that were corrected in it, and its neighbours keep theirs', () => {
+    const bump = (name: string, frame: number, by: number, more: object = {}) =>
+      ok('anim.fix_surface', {
+        object: 'BEN',
+        part: 'BEN.hand.R',
+        name,
+        frame,
+        at: ['hand.R'],
+        push: by,
+        ...more,
+      });
+    bump('In the first', 20, 0.01);
+    bump('In the second', 60, 0.02, { from: 55, until: 70 });
+    const old = kept();
+    const part = doc.listObjects().find((o) => o.parent === ben && Object.keys(o.surfaces ?? {}).length)!;
+    const skin = (of: SceneDoc, name: string) => {
+      const s = shot(name, of);
+      const ev = new SceneEvaluator(of);
+      return [s.frame_start + 11, s.frame_start + 19].map((f) =>
+        ev
+          .evaluate(f, { forRender: true })
+          .byId.get(part.id)!
+          .mesh!.positions.map((v) => Math.round(v * 1e5)),
+      );
+    };
+    const was = skin(old, '1-020');
+
+    ok('anim.fix_remove', { object: 'BEN', fixes: ['In the second'] });
+    bump('In the first', 20, 0.02);
+    const beside = skin(doc, '1-010');
+    expect(beside).not.toEqual(skin(old, '1-010'));
+    expect(skin(doc, '1-020')).not.toEqual(was);
+    take(old, { shots: ['1-020'] });
+    expect(skin(doc, '1-020')).toEqual(was);
+    expect(skin(doc, '1-010')).toEqual(beside);
+    // and the whole figure as it was then, with no surface left that nobody asks for
+    take(old, { things: ['BEN'] });
+    expect(['1-010', '1-020'].map((n) => skin(doc, n))).toEqual(['1-010', '1-020'].map((n) => skin(old, n)));
+    expect(Object.keys(doc.getObject(part.id)!.surfaces!).sort()).toEqual(
+      Object.keys(old.getObject(part.id)!.surfaces!).sort(),
+    );
   });
 
   it('is refused for an approved shot, and for a name that state does not know', () => {

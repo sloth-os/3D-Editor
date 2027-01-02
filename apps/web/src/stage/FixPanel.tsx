@@ -4,15 +4,20 @@ import {
   fixesOf,
   fixSpan,
   momentOf,
+  movedMeshes,
+  partName,
   partWords,
   strayOf,
+  surfacesAsked,
   type ArmatureData,
   type ObjectData,
   type PoseFix,
 } from '@3d-editor/core';
+import { toast } from '../app/store';
+import { backgroundRun } from '../editor/background/run';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
-import { EnumButtons, NumberField, Panel, Row, SelectField, TextField } from '../ui/fields/fields';
+import { Checkbox, EnumButtons, NumberField, Panel, Row, SelectField, TextField } from '../ui/fields/fields';
 import { Icon } from '../ui/icons';
 import {
   chooseBar,
@@ -24,10 +29,12 @@ import {
   updateFix,
   type FixBar,
 } from '../ui/time/fixes';
-import { runPins } from '../ui/time/pins';
+import { runPins, thingsNear } from '../ui/time/pins';
+import { runLong } from './act';
+import { partAtHand, partsSeen } from './fix-brush';
 import { clearOnTop, fixAtHand, fixesAt, setFixHere } from './on-top';
 import { chosenBones, posesOnTop } from './pose-actions';
-import { poseStateOf } from './pose-state';
+import { poseStateOf, type SurfaceTool } from './pose-state';
 
 /*
  * The part of the Pose panel for corrections on top of motion (docs/film-interface.md, "Corrections"): where the
@@ -53,8 +60,9 @@ export function Corrections({
   const revision = sceneRevisionOf(s).value;
   const frame = Math.round(s.state.$frame.value * 1000) / 1000;
   const bars = useMemo(() => fixBars(s.doc, [arm.id]), [s, revision, arm.id]);
-  const onTop = posesOnTop(s, rig);
-  const { moment } = poseStateOf(s);
+  const { moment, brush } = poseStateOf(s);
+  const brushing = brush.value !== null;
+  const onTop = brushing || posesOnTop(s, rig);
   const into = fixAtHand(s, arm, frame);
   const chosen = bars.find((b) => isChosen(s, b));
   const span = onTop && !into ? (moment.value ? momentOf(s.doc, frame) : fixSpan(s.doc, frame)) : null;
@@ -89,7 +97,7 @@ export function Corrections({
           )}
           <p class="hint">
             {span
-              ? `Change the pose: it lies on top of the motion in frames ${span.from} to ${span.until}.`
+              ? `${brushing ? 'Draw on the surface: what you do' : 'Change the pose: it'} lies on top of the motion in frames ${span.from} to ${span.until}.`
               : into && into.keys.length > 1
                 ? `Set at several frames: a change counts at frame ${frame}, between them it goes over.`
                 : 'A change counts at all its frames.'}
@@ -100,6 +108,7 @@ export function Corrections({
           Switch on <b>On top</b> to change finished motion for some frames and leave it as it is under that.
         </p>
       )}
+      <Surface s={s} arm={arm} frame={frame} />
       {bars.length > 0 && (
         <div class="pin-list" data-testid="fixes">
           {bars.map((b) => (
@@ -110,6 +119,132 @@ export function Corrections({
       {chosen && <ChosenFix s={s} rig={rig} bar={chosen} frame={frame} />}
     </Panel>
   );
+}
+
+const TOOLS: { value: SurfaceTool | 'NONE'; label: string; title: string }[] = [
+  { value: 'NONE', label: 'Bones', title: 'No brush: bones are posed (Esc)' },
+  {
+    value: 'PUSH',
+    label: 'Push',
+    title: 'Pushes the surface out (P; with Ctrl in, with Shift it evens out)',
+  },
+  { value: 'GRAB', label: 'Grab', title: 'Takes the surface along (G)' },
+  { value: 'SMOOTH', label: 'Smooth', title: 'Evens the surface out (O)' },
+];
+/** How far from the hips a thing may be to be one that clothes are laid over too (m). */
+const BESIDE = 0.6;
+
+/** Corrections of the surface: clothes laid over what comes through them, and brushes. */
+function Surface({ s, arm, frame }: { s: ProjectSession; arm: ObjectData; frame: number }) {
+  const { part, brush, brushSize, brushStrength, overThings } = poseStateOf(s);
+  const revision = sceneRevisionOf(s).value;
+  const seen = useMemo(() => partsSeen(s, arm.id, frame), [s, revision, arm.id, frame]);
+  const now = seen.find((o) => o.id === part.value) ?? seen[0];
+  if (!now) return null;
+  const busy = backgroundRun.value !== null;
+  return (
+    <div class="fix-surface" data-testid="fix-surface">
+      <Row label="Surface of" title="The part of the figure whose surface is corrected">
+        <SelectField
+          value={now.id}
+          testId="fix-part"
+          options={seen.map((o) => ({ value: o.id, label: partName(o) }))}
+          onChange={(id) => (part.value = id)}
+        />
+      </Row>
+      <div class="fix-frames">
+        <button
+          type="button"
+          class="btn"
+          disabled={busy}
+          title={`Lays ${partName(now)} over what comes through it, at all frames round this one where something does`}
+          data-testid="fix-lay"
+          onClick={() => void layOver(s, arm, frame)}
+        >
+          Lay over the body
+        </button>
+        <Checkbox
+          value={overThings.value}
+          label="and things beside it"
+          testId="fix-over-things"
+          onChange={(v) => (overThings.value = v)}
+        />
+      </div>
+      <Row label="Brush" title="Works on the surface by hand, in the viewport">
+        <EnumButtons
+          compact
+          testId="fix-brush"
+          value={brush.value ?? 'NONE'}
+          options={TOOLS}
+          onChange={(v) => (brush.value = v === 'NONE' ? null : v)}
+        />
+      </Row>
+      {brush.value && (
+        <Row label="Size, strength" title="F and Shift+F over the viewport; [ and ] for the size">
+          <div class="stage-pair">
+            <NumberField
+              value={Math.round(brushSize.value)}
+              integer
+              min={4}
+              max={300}
+              unit="px"
+              testId="fix-brush-size"
+              onChange={(v) => (brushSize.value = v)}
+            />
+            <NumberField
+              value={brushStrength.value}
+              min={0.01}
+              max={1}
+              step={0.05}
+              precision={2}
+              testId="fix-brush-strength"
+              onChange={(v) => (brushStrength.value = v)}
+            />
+          </div>
+        </Row>
+      )}
+    </div>
+  );
+}
+
+/** Lays the chosen garment over what comes through it round this frame; one laid before is laid anew. */
+async function layOver(s: ProjectSession, arm: ObjectData, frame: number): Promise<void> {
+  const state = poseStateOf(s);
+  const garment = partAtHand(s, arm.id, frame);
+  if (!garment) return;
+  const had = fixAtHand(s, arm, frame);
+  const again = had && partsOf(s, arm, had).includes(partName(garment));
+  const beside = state.overThings.peek() ? thingsNear(s.doc, arm.id, 'hips', frame, BESIDE) : [];
+  const r = await runLong(s, 'anim.fix_surface', {
+    object: arm.id,
+    part: garment.id,
+    frame,
+    cover: true,
+    ...(again ? { name: had.name } : {}),
+    ...(beside.length ? { clear_of: beside.map((t) => t.id) } : {}),
+  });
+  const told = r?.ok ? (r.result as Laid) : null;
+  if (!told?.fix || !told.came_through) return;
+  chosenFix(s).value = { arm: arm.id, name: told.fix.name };
+  const deep = Math.round(told.came_through.most_m * 1000) / 10;
+  toast(
+    `${told.part} lies over it in frames ${told.fix.from} to ${told.fix.until}: up to ${deep} cm came through`,
+  );
+}
+
+interface Laid {
+  part: string;
+  fix: { name: string; from: number; until: number } | null;
+  came_through?: { most_m: number };
+}
+
+/** The meshes whose surface a correction changes, by name. */
+function partsOf(s: ProjectSession, arm: ObjectData, fix: PoseFix): string[] {
+  const asked = surfacesAsked([fix]);
+  if (!asked.size) return [];
+  return movedMeshes(s.doc, arm.id)
+    .filter((o) => Object.keys(o.surfaces ?? {}).some((id) => asked.has(id)))
+    .map(partName);
 }
 
 /** One correction in the list: its name, its frames, whether it counts, the cross. */
@@ -188,6 +323,7 @@ function ChosenFix(p: {
   const revision = sceneRevisionOf(s).value;
   const stray = useMemo(() => strayOf(s.doc, s.doc.getObject(arm.id)!, fix), [s, revision, arm.id, fix]);
   const all = fixedBones(fix);
+  const about = [...partsOf(s, arm, fix), ...(all.length ? [partsInWords(all)] : [])];
   const some = bones.value.length ? chosenBones(s, rig).filter((b) => all.includes(b)) : [];
   const here = fix.keys.some((k) => near(k.frame, frame));
   const holds = fixAtHand(s, arm, frame) !== null;
@@ -290,7 +426,7 @@ function ChosenFix(p: {
           )}
         </div>
       </Row>
-      <p class="hint">{`About ${partsInWords(all)}`}</p>
+      {about.length > 0 && <p class="hint">{`About ${about.join(', ')}`}</p>}
       {some.length > 0 && some.length < all.length && (
         <button
           type="button"

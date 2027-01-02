@@ -732,4 +732,6 @@ memory in the open project, with sculpted hair 230; the saved project has 136 in
 - A cape and long hair lie on the ground and on a seat only once they swing (`film.perform`,
   `anim.follow_through`); walls and things they go through. Long skirts keep their round form when
   somebody crouches or lies.
+- A knee can come through a coat or a skirt when somebody kneels or runs. `anim.fix_surface` with
+  `cover` lays the cloth over it for those frames ([Surfaces](film-animation.md#surfaces)).
 - Creatures stand upright. Animals that go on four legs stay the desk's own, without acting faces.

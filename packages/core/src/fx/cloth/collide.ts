@@ -31,8 +31,8 @@ export class MeshCollider {
   /** The box of the whole. */
   readonly box = new Float64Array(6);
 
-  /** `parts`: meshes that act as one, each with its place. */
-  constructor(parts: readonly { mesh: MeshData; matrix: Mat4 }[]) {
+  /** `parts`: meshes that act as one, each with its place. `sharp`: whether its sharp corners are to be known. */
+  constructor(parts: readonly { mesh: MeshData; matrix: Mat4 }[], sharp = true) {
     const tris: number[] = [];
     let base = 0;
     for (const p of parts) {
@@ -49,7 +49,7 @@ export class MeshCollider {
     this.build(0, n);
     this.boxes = new Float64Array(this.first.length * 6);
     this.refit();
-    this.spikes = this.corners();
+    this.spikes = sharp ? this.corners() : [];
   }
 
   /** Points where all faces lean far away from the way out: a cloth between its own points lets them through. */

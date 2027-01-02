@@ -1011,6 +1011,8 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       return id;
     };
     const nodeObject = new Map<number, { id: string; parentConverted: boolean; selfConverted: boolean }>();
+    /** The mesh each node shows: its shapes may move though the node is carried by a skin. */
+    const nodeMesh = new Map<number, string>();
     let firstCamera: string | null = null;
     /**
      * Shape keys of a parsed mesh (values: the weights of the first node using it, else the mesh's);
@@ -1192,6 +1194,7 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
           if (pm!.shapeKeys.length) doc.setShapeKeys(mid, shapeKeysOf(pm!, n.mesh!, n.weights));
         }
         data = mid;
+        nodeMesh.set(n.index, mid);
         slots = pm!.slots.map((s) => (s === null ? null : materialId(s)));
         dataName = pm!.name || undefined;
       } else if (type === 'CAMERA') {
@@ -1295,12 +1298,10 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
       );
     const animated = new Set<string>();
     for (const ch of channels) {
-      const target = nodeObject.get(ch.node);
-      if (!target) continue;
       if (ch.path === 'weights') {
+        if (!seenNodes.has(ch.node)) continue;
         // morph target weights → shape key values of the node's mesh
-        const gm = json.nodes?.[ch.node]?.mesh;
-        const meshId = gm !== undefined ? meshIds.get(gm) : undefined;
+        const meshId = nodeMesh.get(ch.node);
         const keysOf = meshId ? doc.getShapeKeys(meshId) : [];
         const n = keysOf.length;
         if (!meshId || !n || ch.values.length !== ch.times.length * n) {
@@ -1338,6 +1339,8 @@ export function importGLTF(doc: SceneDoc, data: Uint8Array, opts: ImportOptions 
         });
         continue;
       }
+      const target = nodeObject.get(ch.node);
+      if (!target) continue;
       const path =
         ch.path === 'translation' ? 'location' : ch.path === 'rotation' ? 'rotation_euler' : 'scale';
       const k = `${target.id}:${path}`;

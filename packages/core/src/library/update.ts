@@ -3,13 +3,13 @@ import { CHARACTER_PART_PROP } from '../character/parts';
 import { dressActor } from '../character/character';
 import { filmShape } from '../character/blueprint';
 import { FILM_FACE_PROP, refreshFace } from '../character/face-curves';
-import { feetSlide, refitHips, travels } from '../character/refit';
+import { feetSlide, refitHips, refitSurfaces, travels } from '../character/refit';
 import { readCharacterSpec } from '../character/spec';
 import { isActor, refreshAttached } from '../desk/characters';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { collectRecordRefs } from '../desk/units/refs';
 import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { ConstraintData, DatablockKind, DriverData, ObjectData, PoseBone } from '../doc/types';
+import type { BoneData, ConstraintData, DatablockKind, DriverData, ObjectData, PoseBone } from '../doc/types';
 import { SCENES_PROP } from '../eval/shot-scene';
 import { decompose4, invert4, multiply4 } from '../math/mat4';
 import { OperatorError } from '../operators/context';
@@ -52,7 +52,14 @@ export function broughtRoot(doc: SceneDoc, id: string): string {
 }
 
 /** What an object keeps of itself when a newer version takes its place. */
-const KEPT: readonly (keyof ObjectData)[] = ['name', 'parent', 'collection', 'parent_type', 'parent_bone'];
+const KEPT: readonly (keyof ObjectData)[] = [
+  'name',
+  'parent',
+  'collection',
+  'parent_type',
+  'parent_bone',
+  'surfaces',
+];
 /** What the object the thing begins with keeps besides: where it is, whether it is seen, its clips. */
 const KEPT_OF_ROOT: readonly (keyof ObjectData)[] = [
   'location',
@@ -183,6 +190,7 @@ export function updateThing(
         );
     }
     const legs = legsOf(doc, root);
+    const bones = bonesOf(doc, root);
     const h = new Holdings(doc);
     const there = new Holdings(asset);
     const objects = pairs(doc, h, there, thing, root, key);
@@ -283,7 +291,7 @@ export function updateThing(
         for (const d of doc.listDrivers(id)) doc.removeDriver(fcurveKey(d));
       }
 
-    if (before && !dressed) warnings.push(...refit(doc, root, legs));
+    if (before && !dressed) warnings.push(...refit(doc, root, legs, bones));
 
     // (a figure has its new parts from its spec: what became of them is seen by comparing)
     if (before) {
@@ -318,17 +326,21 @@ export function updateThing(
   });
 }
 
+const bonesOf = (doc: SceneDoc, actor: string): readonly BoneData[] =>
+  doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones ?? [];
+
 /** How long a figure's legs are, from the hips to the ankles; 0: it has none. */
 function legsOf(doc: SceneDoc, actor: string): number {
-  const bones = doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones ?? [];
+  const bones = bonesOf(doc, actor);
   const at = (name: string) => bones.find((b) => b.name === name)?.head[2];
   return Math.max(0, (at('hips') ?? 0) - (at('foot.L') ?? 0));
 }
 
 /** Measures the acting of a figure again whose bones were put in the place of others. */
-function refit(doc: SceneDoc, actor: string, legs: number): string[] {
+function refit(doc: SceneDoc, actor: string, legs: number, was: readonly BoneData[]): string[] {
   const warnings: string[] = [];
   const o = doc.getObject(actor)!;
+  refitSurfaces(doc, actor, was);
   const now = legsOf(doc, actor);
   const k = legs > 1e-3 && now > 1e-3 ? now / legs : 1;
   if (Math.abs(k - 1) > 1e-4) {
@@ -382,12 +394,13 @@ function merge(
     next.constraints as ConstraintData[] | undefined,
     own,
   );
-  const poseNow = (now.pose as { bones?: Record<string, PoseBone> } | undefined)?.bones ?? {};
+  // what it holds on to and what is corrected on top of its motion are of this film
+  const { bones: poseNow = {}, ...layers } = (now.pose ?? {}) as Partial<ObjectData['pose']>;
   const poseNext = (next.pose as { bones?: Record<string, PoseBone> } | undefined)?.bones ?? {};
-  if (!Object.keys(poseNow).length && !Object.keys(poseNext).length) return;
+  if (!Object.keys(poseNow).length && !Object.keys(poseNext).length && !Object.keys(layers).length) return;
   const bones: Record<string, PoseBone> = { ...poseNext };
   // it stands and looks as it does here, with the bones' own constraints of the new version
   for (const [name, b] of Object.entries(poseNow))
     bones[name] = { ...b, constraints: constraintsOf(b.constraints, poseNext[name]?.constraints, own) };
-  next.pose = { bones };
+  next.pose = { ...layers, bones };
 }

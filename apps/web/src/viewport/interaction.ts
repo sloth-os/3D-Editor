@@ -30,6 +30,7 @@ import {
   type GuideKeys,
   type ModeTools,
   type PenPoint,
+  type PenTools,
   type StageTools,
 } from '../stage/hooks';
 
@@ -112,7 +113,7 @@ export class ViewportInteraction {
     el.addEventListener('pointerleave', () => {
       this.mouse.inside = false;
       this.stage?.hover(null);
-      this.tools?.pen?.hover(null);
+      this.pen?.hover(null);
       this.tools?.choice?.hover(null);
       this.guided.peek()?.hover(null, { shift: false, ctrl: false, touch: false });
     });
@@ -135,6 +136,11 @@ export class ViewportInteraction {
   /** What clicks choose and gestures move in the mode that is on, besides objects and meshes. */
   private get choice(): ChoiceTools | null {
     return this.session.state.mode === 'POSE' ? this.stage : (this.tools?.choice ?? null);
+  }
+
+  /** The brush that is on: of the mode's tools, or of Pose Mode. */
+  private get pen(): PenTools | null {
+    return (this.session.state.mode === 'POSE' ? this.stage?.pen : this.tools?.pen) ?? null;
   }
 
   // ------------------------------------------------------------------ gizmo
@@ -449,7 +455,7 @@ export class ViewportInteraction {
         // the second finger says that the first was not meant to draw
         if (this.drawing) {
           this.drawing = null;
-          this.tools?.pen?.release(true);
+          this.pen?.release(true);
         }
         const [a, b] = [...this.pointers.values()];
         this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
@@ -501,7 +507,7 @@ export class ViewportInteraction {
         return;
       }
     }
-    const pen = this.tools?.pen;
+    const { pen } = this;
     const draws =
       e.pointerType === 'touch'
         ? this.pointers.size === 1 && !this.penSeen
@@ -572,7 +578,7 @@ export class ViewportInteraction {
       if (e.pointerId !== this.drawing.pointer) return;
       if (e.pointerType === 'touch') this.pointers.set(e.pointerId, p);
       const all = e.getCoalescedEvents?.() ?? [];
-      this.tools?.pen?.move((all.length ? all : [e]).map((q) => this.penPoint(q)));
+      this.pen?.move((all.length ? all : [e]).map((q) => this.penPoint(q)));
       return;
     }
     if (e.pointerType === 'touch' && this.pointers.has(e.pointerId)) {
@@ -599,7 +605,7 @@ export class ViewportInteraction {
         return;
       }
       this.choice?.hover(p);
-      this.tools?.pen?.hover(p);
+      this.pen?.hover(p);
       return;
     }
     const dx = p.x - d.x;
@@ -656,7 +662,7 @@ export class ViewportInteraction {
       if (e.pointerId !== this.drawing.pointer) return;
       this.drawing = null;
       this.pointers.delete(e.pointerId);
-      this.tools?.pen?.release(e.type === 'pointercancel');
+      this.pen?.release(e.type === 'pointercancel');
       return;
     }
     if (this.stroke) {

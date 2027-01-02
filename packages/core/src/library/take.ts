@@ -1,3 +1,4 @@
+import { moverOf } from '../armature/surfaces';
 import { FILM_STANCE_PROP } from '../clips/act/posture';
 import { FILM_FACE_PROP } from '../character/face-curves';
 import { LOOK_POINT_PROP } from '../character/face-actions';
@@ -448,6 +449,9 @@ function objectOf(
   }
   if (t.motion) lostTies(t, o);
   if (acts || fresh.has(id)) delete out.nla_tracks;
+  // (what corrections did to its surface goes with them)
+  const mover = o.type === 'MESH' ? moverOf(o) : null;
+  if (mover && ((!t.motion && t.acts(mover)) || !t.has(mover))) delete out.surfaces;
   if (fresh.has(id)) {
     out.hide_render = false;
     out.hide_viewport = false;

@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SceneDoc } from '@3d-editor/core';
-import { PLAIN, newProject } from './helpers';
+import { PLAIN, changedFraction, newProject, viewportShot } from './helpers';
 
 /*
  * Corrections on top of motion, by hand (docs/film-interface.md, "Corrections"), on a wide screen and on a phone:
  * an arm that a clip moves is taken elsewhere, the clip stays as it is, the correction is moved on the Timeline,
- * left out, set at a second frame and thrown away.
+ * left out, set at a second frame and thrown away. A coat is laid over the knee that comes through it, and pushed out
+ * with a brush.
  */
 
 interface Editor {
@@ -32,6 +33,7 @@ interface Fix {
   muted?: boolean;
   set_at: number[];
   bones: Record<string, { turned_deg?: number }>;
+  surfaces?: Record<string, { places: number; most_m: number }>;
 }
 const fixes = async (page: Page): Promise<Fix[]> =>
   (await call<{ objects: { fixes: Fix[] }[] }>(page, 'anim.fix_list')).objects[0]?.fixes ?? [];
@@ -153,6 +155,68 @@ const describeAt = (name: string, use: Parameters<typeof test.use>[0]) =>
       await call(page, 'ed.undo');
       await expect(row).toBeVisible();
       expect(await keys(page)).toBe(before);
+    });
+
+    test('a coat is laid over the knee that comes through it, and worked on with a brush', async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      if (narrow(page)) {
+        await page.goto(`${PLAIN}/`);
+        await page.getByTestId('new-project').click();
+        await expect(page.getByTestId('viewport')).toBeVisible();
+      } else await newProject(page);
+      await call(page, 'object.delete', { objects: ['Cube'] });
+      await call(page, 'character.create', { preset: 'mira', name: 'Mira', detail: 0 });
+      await call(page, 'desk.actor_pose', { actor: 'Mira', pose: 'kneel', frame: 1 });
+      await call(page, 'desk.shot_add', { name: 'A', frame_start: 1, frame_end: 48, solve: false });
+      await call(page, 'object.select', { objects: ['Mira'] });
+      if (narrow(page)) await page.getByTestId('workspace-select').selectOption('Animation');
+      else await page.getByTestId('workspace-animation').click();
+      await panel(page, 'pose');
+      await page.getByTestId('pose-mode').click();
+      await call(page, 'scene.frame_set', { frame: 24 });
+      await call(page, 'view3d.view_selected');
+
+      // at a press
+      await expect(page.getByTestId('fix-part').locator('option:checked')).toHaveText('Raincoat');
+      await page.getByTestId('fix-lay').click();
+      await expect.poll(async () => (await fixes(page)).length, { timeout: 120_000 }).toBe(1);
+      const laid = await only(page);
+      expect(laid).toMatchObject({ name: 'Raincoat', from: 1, until: 48, bones: {} });
+      expect(laid.surfaces!.Raincoat.places).toBeGreaterThan(20);
+      await expect(page.getByTestId('fixes')).toContainText('Raincoat');
+
+      // by hand, in the viewport, where her hips are
+      await page.getByTestId('pose-bone-hips').click();
+      const overlay = page.getByTestId('stage-overlay');
+      await expect.poll(async () => (await overlay.getAttribute('data-active')) ?? '').not.toBe('');
+      const [x, y] = (await overlay.getAttribute('data-active'))!.split(',').map(Number);
+      const box = (await overlay.boundingBox())!;
+      await page.getByTestId('fix-brush-PUSH').click();
+      await page.getByTestId('fix-brush-size').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: test.info().outputPath('surface-panel.png') });
+      const view = async () => viewportShot(page);
+      const was = await view();
+      await drag(page, [box.x + x - 20, box.y + y], [40, 0]);
+      await expect
+        .poll(async () => (await only(page)).surfaces!.Raincoat.places)
+        .toBeGreaterThan(laid.surfaces!.Raincoat.places);
+      expect(await fixes(page)).toHaveLength(1);
+      await expect.poll(async () => changedFraction(was, await view())).toBeGreaterThan(0.0005);
+      await page.screenshot({ path: test.info().outputPath('surface-pushed.png') });
+      // one step back takes the stroke, not what was laid
+      await call(page, 'ed.undo');
+      expect((await only(page)).surfaces!.Raincoat.places).toBe(laid.surfaces!.Raincoat.places);
+
+      // beside her the same drag turns the view
+      await drag(page, [box.x + 12, box.y + box.height - 60], [60, 0]);
+      expect((await only(page)).surfaces!.Raincoat.places).toBe(laid.surfaces!.Raincoat.places);
+      await panel(page, 'pose');
+      await page.getByTestId('fix-brush-NONE').click();
+      await expect(page.getByTestId('fix-brush-size')).toHaveCount(0);
+      await page.locator('[data-testid^="fix-drop-"]').click();
+      await expect.poll(async () => (await fixes(page)).length).toBe(0);
     });
   });
 

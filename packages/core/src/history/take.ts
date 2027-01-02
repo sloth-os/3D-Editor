@@ -1,4 +1,5 @@
 import { curveValue } from '../anim/keys';
+import { movedMeshes, surfacesAsked } from '../armature/surfaces';
 import { moveFaceEvents, LOOK_POINT_PROP } from '../character/face-actions';
 import { faceEvents, madeFaceCurves } from '../character/face-curves';
 import { DESK_PROPS } from '../desk/props';
@@ -15,6 +16,7 @@ import type {
   ShotFilmData,
   StripData,
 } from '../doc/types';
+import { keepSurfaces } from '../clips/surfaces';
 import { cameraMark, markCamera, marksStand } from '../film/camera-mark';
 import { movedPlan } from '../film/cut';
 import { freeStripChannel } from '../film/edit';
@@ -739,6 +741,12 @@ function layers(b: Bringing, id: string, s: Stretch): void {
   b.doc.updateObject(id, {
     pose: { ...pose, ...(pins.length ? { pins } : {}), ...(fixes.length ? { fixes } : {}) },
   });
+  // (the surfaces a correction asks for are kept with the meshes)
+  const asked = surfacesAsked(fixes);
+  for (const o of movedMeshes(b.doc, id)) {
+    const then = b.old.getObject(o.id)?.surfaces;
+    keepSurfaces(b.doc, o.id, then ? { ...then, ...o.surfaces } : o.surfaces, asked);
+  }
 }
 
 /** Everybody does in the frames of a shot what they did; whoever `only` names alone. */

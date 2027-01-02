@@ -9,10 +9,12 @@ import {
   extractUnit,
   fixWeight,
   getShots,
+  momentOf,
   movedFixes,
   offsetsAt,
   removeBones,
   renameBone,
+  usualEases,
   type BoneChannels,
   type EditorState,
   type Mat4,
@@ -673,6 +675,27 @@ describe('what becomes of a correction', () => {
     expect(parts()[1]).toBe(b1);
     run('anim.fix_update', { object: 'Ann', mute: true });
     expect(parts()[1]).toBe(b);
+  });
+
+  it('keeps to its shot by itself: its eases end at the cut, and a moment does not reach over it', () => {
+    acting();
+    run('desk.shot_add', { name: 'A', frame_start: 1, frame_end: 48 });
+    run('desk.shot_add', { name: 'B', frame_start: 49, frame_end: 73 });
+    expect(usualEases(doc, 20, 30)).toEqual({ ease_in: 5, ease_out: 5 });
+    expect(usualEases(doc, 3, 46)).toEqual({ ease_in: 3, ease_out: 3 });
+    expect(usualEases(doc, 1, 48)).toEqual({ ease_in: 0, ease_out: 0 });
+    expect(usualEases(doc, 49, 73)).toEqual({ ease_in: 0, ease_out: 0 });
+    expect(momentOf(doc, 30)).toEqual({ from: 18, until: 42, ease_in: 5, ease_out: 5 });
+    expect(momentOf(doc, 44)).toEqual({ from: 32, until: 48, ease_in: 5, ease_out: 0 });
+    const { fix } = run('anim.fix', {
+      object: 'Ann',
+      frame: 44,
+      from: 40,
+      until: 47,
+      turn: { head: [20, 0, 0] },
+    });
+    expect(fix).toMatchObject({ ease_in: 5, ease_out: 2, shots: ['A'] });
+    expect([47, 48, 49].map((f) => fixWeight(fixes()[0], f) > 0)).toEqual([true, true, false]);
   });
 
   it('is shown as it is posed while somebody drags a bone', () => {

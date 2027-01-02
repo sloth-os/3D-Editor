@@ -1,8 +1,13 @@
+import { boneRestMatrix, invertRigid } from '../armature/bone-math';
+import { onBone, SWINGS } from '../armature/limbs';
+import { movedMeshes, packSurface, readSurface } from '../armature/surfaces';
 import type { ActorMeta } from '../desk/characters/rig';
 import { bonePath } from '../desk/characters/keys';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { FCurve, PoseFix } from '../doc/types';
-import type { Vec3 } from '../math/types';
+import type { BoneData, FCurve, PoseFix } from '../doc/types';
+import { identity4, invert4, multiply4 } from '../math/mat4';
+import type { Mat4, Vec3 } from '../math/types';
+import { transformDirection3, transformPoint3 } from '../math/vec3';
 
 /* What an actor's animation needs when it gets a body with other legs. */
 
@@ -50,6 +55,68 @@ const sizedFix = (f: PoseFix, sized: (v: Readonly<Vec3>) => Vec3): PoseFix => ({
     ),
   })),
 });
+
+/** Bones farther away than the nearest one by more than so many times do not say where a place of a surface goes. */
+const BESIDE = 3;
+
+/**
+ * Lets the places corrections move on the surfaces of a figure go along when it gets another skeleton: each keeps its
+ * place beside the bones it lies at. `was`: the bones it had.
+ */
+export function refitSurfaces(doc: SceneDoc, actor: string, was: readonly BoneData[]): void {
+  const meshes = movedMeshes(doc, actor).filter((o) => o.surfaces);
+  if (!meshes.length) return;
+  const now = new Map(doc.getArmature(doc.getObject(actor)?.data ?? '')?.bones.map((b) => [b.name, b]));
+  const moved: { bone: BoneData; by: Mat4 }[] = [];
+  let same = true;
+  for (const bone of was) {
+    const next = now.get(bone.name);
+    if (!next || SWINGS.test(bone.name)) continue;
+    const a = boneRestMatrix(bone.head, bone.tail, bone.roll);
+    const b = boneRestMatrix(next.head, next.tail, next.roll);
+    const size = a.length > 1e-6 ? b.length / a.length : 1;
+    const sized = identity4();
+    for (const i of [0, 5, 10]) sized[i] = size;
+    moved.push({ bone, by: multiply4(multiply4(b.matrix, sized), invertRigid(a.matrix)) });
+    same &&= [...bone.head, ...bone.tail].every(
+      (v, i) => Math.abs(v - [...next.head, ...next.tail][i]) < 1e-6,
+    );
+  }
+  if (same || !moved.length) return;
+  for (const o of meshes) {
+    const to = multiply4(invert4(doc.worldMatrix(actor)) ?? identity4(), doc.worldMatrix(o.id));
+    const back = invert4(to) ?? identity4();
+    const surfaces = Object.entries(o.surfaces!).map(([id, text]) => {
+      const { at, by } = readSurface(text);
+      const s = { at: new Float32Array(at.length), by: new Float32Array(by.length) };
+      for (let v = 0; v < at.length; v += 3) {
+        const p = transformPoint3(to, [at[v], at[v + 1], at[v + 2]]);
+        const d = transformDirection3(to, [by[v], by[v + 1], by[v + 2]]);
+        const far = moved.map(({ bone }) => onBone(p, bone.head, bone.tail).far);
+        const near = Math.max(1e-3, Math.min(...far));
+        const [place, shift]: [Vec3, Vec3] = [
+          [0, 0, 0],
+          [0, 0, 0],
+        ];
+        let all = 0;
+        moved.forEach((m, i) => {
+          if (far[i] > BESIDE * near) return;
+          const w = (near / Math.max(far[i], near)) ** 4;
+          const [there, along] = [transformPoint3(m.by, p), transformDirection3(m.by, d)];
+          all += w;
+          for (let k = 0; k < 3; k++) {
+            place[k] += w * there[k];
+            shift[k] += w * along[k];
+          }
+        });
+        s.at.set(transformPoint3(back, place.map((x) => x / all) as Vec3), v);
+        s.by.set(transformDirection3(back, shift.map((x) => x / all) as Vec3), v);
+      }
+      return [id, packSurface(s)];
+    });
+    doc.updateObject(o.id, { surfaces: Object.fromEntries(surfaces) });
+  }
+}
 
 /** Whether the object itself is carried along (a walk). */
 export const travels = (doc: SceneDoc, id: string): boolean =>

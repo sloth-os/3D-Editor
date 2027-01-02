@@ -196,6 +196,15 @@
   grid-template-columns: 1fr 1fr;
   gap: 4px;
 }
+/* corrections of the surface: a part, a button, the brushes */
+.fix-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
 /* the chosen correction, under the list */
 .fix-chosen {
   display: flex;

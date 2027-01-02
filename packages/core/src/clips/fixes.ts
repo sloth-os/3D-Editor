@@ -1,4 +1,4 @@
-import type { ArmatureData, BoneFix, FixKey, ObjectData, PoseFix } from '../doc/types';
+import type { ArmatureData, BoneFix, FixKey, ObjectData, PoseFix, ShotData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import { multiplyQuat, quatFromEuler } from '../math/quat';
 import { dot3, length3, scale3, sub3 } from '../math/vec3';
@@ -93,20 +93,44 @@ export function fixName(o: Pick<ObjectData, 'pose'>, parts: readonly string[]): 
 
 export type FixSpan = Pick<PoseFix, 'from' | 'until' | 'ease_in' | 'ease_out'>;
 
+/** The shot that shows a frame. */
+export function shotShowing(doc: SceneDoc, frame: number): ShotData | undefined {
+  const shows = getShots(doc).filter((s) => frame >= s.frame_start && frame <= s.frame_end);
+  return shows.find((s) => s.enabled) ?? shows[0];
+}
+
+/**
+ * How long a correction takes to come and to go when nobody says: softly, but never over the cut into the picture before
+ * or after it.
+ */
+export function usualEases(
+  doc: SceneDoc,
+  from: number,
+  until: number,
+): Pick<FixSpan, 'ease_in' | 'ease_out'> {
+  const ease = (into: number) => (into < 1 ? 0 : Math.min(FIX_EASE, into + 1));
+  return {
+    ease_in: ease(from - (shotShowing(doc, from)?.frame_start ?? -Infinity)),
+    ease_out: ease((shotShowing(doc, until)?.frame_end ?? Infinity) - until),
+  };
+}
+
 /** The frames a correction is for when nobody says: the shot that shows the frame, else a moment round it. */
 export function fixSpan(doc: SceneDoc, frame: number): FixSpan {
-  const shows = getShots(doc).filter((s) => frame >= s.frame_start && frame <= s.frame_end);
-  const shot = shows.find((s) => s.enabled) ?? shows[0];
+  const shot = shotShowing(doc, frame);
   return shot
     ? { from: shot.frame_start, until: shot.frame_end, ease_in: 0, ease_out: 0 }
     : momentOf(doc, frame);
 }
 
-/** Half a second to both sides of a frame. */
+/** Half a second to both sides of a frame, as far as its shot goes. */
 export function momentOf(doc: SceneDoc, frame: number): FixSpan {
   const half = Math.round((doc.getScene().fps || 24) / 2);
   const at = Math.round(frame);
-  return { from: at - half, until: at + half, ease_in: FIX_EASE, ease_out: FIX_EASE };
+  const shot = shotShowing(doc, frame);
+  const from = Math.max(at - half, shot?.frame_start ?? -Infinity);
+  const until = Math.min(at + half, shot?.frame_end ?? Infinity);
+  return { from, until, ...usualEases(doc, from, until) };
 }
 
 // ------------------------------------------------------------------ what is seen, and what lies under it
@@ -266,7 +290,7 @@ function wish(o: ObjectData, { edit, fs }: Shown, w: FixWish): PartMoved[] {
   });
 }
 
-const rounded = (v: Readonly<Vec3>): Vec3 => v.map((x) => Math.round(x * 1e7) / 1e7 || 0) as Vec3;
+export const rounded = (v: Readonly<Vec3>): Vec3 => v.map((x) => Math.round(x * 1e7) / 1e7 || 0) as Vec3;
 
 /** What gives an offset once a share of it counts. */
 function inFull(o: Readonly<BoneOffset>, share: number, connected: boolean): BoneFix {
@@ -287,13 +311,16 @@ const partOf = (fixes: readonly PoseFix[], bone: string, frame: number): BoneOff
     return share ? together(t, shareOf(fixAt(f, bone, frame), share)) : t;
   }, NO_OFFSET);
 
+/** What was set at a frame without some bones. */
+const keyWithout = ({ over, ...k }: FixKey, bones: ReadonlySet<string>): FixKey => ({
+  ...k,
+  bones: Object.fromEntries(Object.entries(k.bones).filter(([b]) => !bones.has(b))),
+  ...(over ? { over: Object.fromEntries(Object.entries(over).filter(([b]) => !bones.has(b))) } : {}),
+});
+
 const without = (f: PoseFix, bones: ReadonlySet<string>): PoseFix => ({
   ...f,
-  keys: f.keys.map(({ over, ...k }) => ({
-    ...k,
-    bones: Object.fromEntries(Object.entries(k.bones).filter(([b]) => !bones.has(b))),
-    ...(over ? { over: Object.fromEntries(Object.entries(over).filter(([b]) => !bones.has(b))) } : {}),
-  })),
+  keys: f.keys.map((k) => keyWithout(k, bones)),
 });
 
 /** A correction set for a bone at a frame: as it is there from now on; at the other frames it was set at it stays as it was. */
@@ -335,22 +362,22 @@ function setThroughout(f: PoseFix, frame: number, bone: string, value: BoneFix):
 export function tidyFix(f: PoseFix): PoseFix | null {
   const idle = fixedBones(f).filter((b) => f.keys.every((k) => !Object.keys(k.bones[b] ?? {}).length));
   const { keys } = idle.length ? without(f, new Set(idle)) : f;
-  const left = keys.filter((k) => Object.keys(k.bones).length);
+  const left = keys.filter((k) => Object.keys(k.bones).length || k.surfaces?.length);
   return left.length ? { ...f, keys: left } : null;
 }
 
-/** A correction without some bones, or without what was set at a frame. */
-export const fixWithout = (f: PoseFix, o: { bones?: readonly string[]; frame?: number }): PoseFix | null => {
-  const rest = o.bones ? without(f, new Set(o.bones)) : f;
-  return tidyFix(
-    o.frame === undefined
-      ? rest
-      : { ...rest, keys: rest.keys.filter((k) => Math.abs(k.frame - o.frame!) >= NEAR) },
-  );
-};
+/** A correction without some bones, or without what was set at a frame; with both: without these bones there. */
+export function fixWithout(f: PoseFix, o: { bones?: readonly string[]; frame?: number }): PoseFix | null {
+  const bones = o.bones && new Set(o.bones);
+  const keys = f.keys.flatMap((k): FixKey[] => {
+    if (o.frame !== undefined && Math.abs(k.frame - o.frame) >= NEAR) return [k];
+    return bones ? [keyWithout(k, bones)] : o.frame === undefined ? [k] : [];
+  });
+  return tidyFix({ ...f, keys });
+}
 
 /** How the bones of a body are turned at a frame without any correction or pin. */
-const turnsUnder = (doc: SceneDoc, o: ObjectData, frame: number): ((bone: string) => Vec3) => {
+export const turnsUnder = (doc: SceneDoc, o: ObjectData, frame: number): ((bone: string) => Vec3) => {
   const { edit } = shownWith(doc, o, frame, []);
   return (bone) => edit.channels(bone).rotation_euler;
 };
@@ -415,17 +442,44 @@ export function layFix(
   return { fix: tidyFix({ ...fix, keys }), moved };
 }
 
-/** A correction set at a frame too, as it is there: from then on it can be changed there by itself. */
+/** A correction set for its bones at a frame too, as it is there: from then on it can be changed there by itself. */
 export function setHere(doc: SceneDoc, o: ObjectData, f: PoseFix, frame: number): PoseFix {
-  if (f.keys.some((k) => Math.abs(k.frame - frame) < NEAR)) return f;
+  const i = f.keys.findIndex((k) => Math.abs(k.frame - frame) < NEAR);
+  const had: FixKey = f.keys[i] ?? { frame, bones: {} };
+  const all = fixedBones(f).filter((b) => !Object.hasOwn(had.bones, b));
+  if (!all.length) return f;
   const under = turnsUnder(doc, o, frame);
-  const all = fixedBones(f);
   const key: FixKey = {
-    frame,
-    bones: Object.fromEntries(all.map((b) => [b, inFull(shareOf(fixAt(f, b, frame), 1), 1, false)])),
-    over: Object.fromEntries(all.map((b) => [b, rounded(under(b))])),
+    ...had,
+    bones: {
+      ...had.bones,
+      ...Object.fromEntries(all.map((b) => [b, inFull(shareOf(fixAt(f, b, frame), 1), 1, false)])),
+    },
+    over: { ...had.over, ...Object.fromEntries(all.map((b) => [b, rounded(under(b))])) },
   };
-  return { ...f, keys: [...f.keys, key].sort((a, b) => a.frame - b.frame) };
+  return {
+    ...f,
+    keys: [...f.keys.filter((_, n) => n !== i), key].sort((a, b) => a.frame - b.frame),
+  };
+}
+
+/** Notes at the frames a correction was set at how bones are turned there without any: strayOf goes by it. */
+export function noteUnder(
+  doc: SceneDoc,
+  o: ObjectData,
+  f: PoseFix,
+  frames: readonly number[],
+  bones: readonly string[],
+): PoseFix {
+  if (!bones.length) return f;
+  return {
+    ...f,
+    keys: f.keys.map((k) => {
+      if (!frames.some((x) => Math.abs(x - k.frame) < NEAR)) return k;
+      const under = turnsUnder(doc, o, k.frame);
+      return { ...k, over: { ...k.over, ...Object.fromEntries(bones.map((b) => [b, rounded(under(b))])) } };
+    }),
+  };
 }
 
 // ------------------------------------------------------------------ whether the motion under it is another one
@@ -444,7 +498,9 @@ export interface Stray {
 export function strayOf(doc: SceneDoc, o: ObjectData, f: PoseFix): Stray | null {
   let worst: Stray | null = null;
   for (const k of f.keys) {
-    const noted = Object.entries(k.over ?? {}).filter(([b]) => Object.keys(k.bones[b] ?? {}).length);
+    const noted = Object.entries(k.over ?? {}).filter(([b]) =>
+      Object.hasOwn(k.bones, b) ? Object.keys(k.bones[b]).length : k.surfaces?.length,
+    );
     if (!noted.length) continue;
     const under = turnsUnder(doc, o, k.frame);
     for (const [bone, was] of noted) {

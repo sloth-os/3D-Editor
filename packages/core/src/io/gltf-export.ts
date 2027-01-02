@@ -15,17 +15,20 @@ import type {
 import { cameraFovY, orthoHalfExtents } from '../eval/camera';
 import { SceneEvaluator, type EvaluatedObject, type EvaluatedScene } from '../eval/evaluate';
 import { FrameState } from '../eval/frame-state';
+import { surfaced, surfacesOf } from '../eval/surfaces';
 import type { MeshData } from '../mesh/types';
 import { buildRenderBuffers, type RenderBuffers } from '../mesh/render-buffers';
-import { decodeFloat32 } from '../mesh/shape-keys';
+import { decodeFloat32, encodeFloat32 } from '../mesh/shape-keys';
 import { smartProject } from '../mesh/uv';
 import { emptySelection } from '../mesh/selection';
 import { getModifierDef, isModifierEnabled, isModifierTimeDependent } from '../modifiers/registry';
 import { boneEnvelopeWeight, boundBones, deformBones } from '../armature/skinning';
 import { quatFromRotationMatrix } from '../armature/bone-math';
+import { moverOf, surfaceKeys } from '../armature/surfaces';
 import type { PoseBoneMatrix } from '../armature/types';
 import { invertAffine } from '../instancing/matrix';
 import { base64Encode, stableStringify } from '../util/json';
+import { uniqueName } from '../util/names';
 import { exportedCustomProps } from '../desk/units/list';
 import { M_Y_TO_Z, M_Z_TO_Y, trsToYUp, type TRS } from './axes';
 import { utf8Encode } from './bytes';
@@ -394,6 +397,8 @@ interface MeshPlan {
   mesh: MeshData;
   /** Shape keys exported as morph targets (vertex counts match the basis). */
   keys: ShapeKeyData[];
+  /** The last of `keys` are what corrections of its armature do to its surface: the ids of these surfaces. */
+  surfaces?: { object: string; ids: string[] };
   meshId: string | null;
   skin?: SkinPlan;
   /** Why the deformation of this mesh cannot be exported as a skin or shape keys (for warnings). */
@@ -1636,7 +1641,7 @@ export function exportGLTF(doc: SceneDoc, opts: ExportOptions, binary: boolean):
         return geo;
       });
     } else if (plan.mode === 'morph') {
-      g = geometryOf(plan.mesh, `morph|${variant}`, () => {
+      g = geometryOf(plan.surfaces ? it : plan.mesh, `morph|${variant}`, () => {
         const geo = writeGeometry(mesh, null, false);
         writeTargets(geo, mesh, keyShapes(plan), null);
         geo.targetNames = plan.keys.map((k) => k.name);
@@ -2132,9 +2137,12 @@ function planMesh(
   const meshId = ev.data.data;
   const basis = ev.baseMesh;
   const n = basis.positions.length;
-  const keys = (fs.get<{ shape_keys: ShapeKeyData[] }>('mesh', meshId)?.shape_keys ?? []).filter(
+  const own = (fs.get<{ shape_keys: ShapeKeyData[] }>('mesh', meshId)?.shape_keys ?? []).filter(
     (k) => decodeFloat32(k.data).length === n,
   );
+  const laid = surfaceShapes(doc, ev.data, basis, own);
+  const keys = [...own, ...laid.keys];
+  const surfaces = laid.keys.length ? { surfaces: { object: ev.id, ids: laid.ids } } : {};
   if (!applyModifiers) {
     // the modifiers are not applied (the base mesh is written), but an Armature modifier is a
     // skin, not geometry: like Blender's exporter, the mesh keeps it (the first enabled Armature
@@ -2142,17 +2150,17 @@ function planMesh(
     for (const m of ev.data.modifiers) {
       if (m.type !== 'ARMATURE' || !isModifierEnabled(m, MODIFIER_FLAGS)) continue;
       const arm = armaturePlan(doc, m, itemById);
-      if (arm) return { mode: 'skin', mesh: basis, keys, meshId, skin: arm };
+      if (arm) return { mode: 'skin', mesh: basis, keys, ...surfaces, meshId, skin: arm };
     }
   }
   const mods = applyModifiers ? ev.data.modifiers.filter((m) => isModifierEnabled(m, MODIFIER_FLAGS)) : [];
   if (!mods.length) {
-    if (keys.length) return { mode: 'morph', mesh: basis, keys, meshId };
+    if (keys.length) return { mode: 'morph', mesh: basis, keys, ...surfaces, meshId };
     return { ...fallback, meshId };
   }
   const last = mods[mods.length - 1];
   const arm = last.type === 'ARMATURE' ? armaturePlan(doc, last, itemById) : null;
-  if (arm && mods.length === 1) return { mode: 'skin', mesh: basis, keys, meshId, skin: arm };
+  if (arm && mods.length === 1) return { mode: 'skin', mesh: basis, keys, ...surfaces, meshId, skin: arm };
   let why = 'modifiers';
   if (mods.some((m) => m.type === 'ARMATURE')) {
     const target = mods.find((m) => m.type === 'ARMATURE')!;
@@ -2161,6 +2169,39 @@ function planMesh(
       : 'its armature is not exported';
   } else if (keys.length) why = 'shape keys under modifiers';
   return { ...fallback, meshId, keys: [], why };
+}
+
+/** What corrections of its armature do to the surface of a mesh, as shape keys: one for each frame they were set at. */
+function surfaceShapes(
+  doc: SceneDoc,
+  o: ObjectData,
+  basis: MeshData,
+  taken: readonly ShapeKeyData[],
+): { ids: string[]; keys: ShapeKeyData[] } {
+  const arm = o.surfaces ? moverOf(o) : null;
+  const names = new Set(taken.map((k) => k.name));
+  const ids: string[] = [];
+  const keys: ShapeKeyData[] = [];
+  for (const f of (arm && doc.getObject(arm)?.pose?.fixes) || []) {
+    if (f.mute || f.amount === 0) continue;
+    for (const { id, frame } of surfaceKeys(f, o.surfaces)) {
+      if (!o.surfaces![id]) continue;
+      const name = uniqueName(`${f.name} ${Math.round(frame * 100) / 100}`, names);
+      names.add(name);
+      ids.push(id);
+      const shape = surfaced(basis, doc.getMesh(o.data!)?.positions, o, [{ id, share: 1 }]);
+      keys.push({
+        name,
+        value: 0,
+        slider_min: 0,
+        slider_max: 2,
+        mute: false,
+        relative_key: '',
+        data: encodeFloat32(shape.positions),
+      });
+    }
+  }
+  return { ids, keys };
 }
 
 /** The Armature modifier's armature (an exported armature with a pose) and parameters, or null. */
@@ -2198,6 +2239,15 @@ function shapeKeyWeights(fs: FrameState, plan: MeshPlan): Float32Array {
       ? 0
       : Math.min(c.slider_max, Math.max(c.slider_min, Number.isFinite(c.value) ? c.value : 0));
   });
+  const o = plan.surfaces && fs.get<ObjectData>('object', plan.surfaces.object);
+  if (o) {
+    const first = plan.keys.length - plan.surfaces!.ids.length;
+    out.fill(0, first);
+    for (const { id, share } of surfacesOf(fs, o, fs.frame)) {
+      const i = plan.surfaces!.ids.indexOf(id);
+      if (i >= 0) out[first + i] += share;
+    }
+  }
   return out;
 }
 

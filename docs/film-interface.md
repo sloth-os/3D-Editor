@@ -395,6 +395,33 @@ change is for the current frame alone. Alt + I takes what was set at this frame 
 motion under a correction can be changed at any time, also by acting the scene anew; when it is
 quite another one at the frames that were set, the panel says so, and the checks of the film do.
 
+#### Surfaces by hand
+
+The pose is right, and still a knee comes through the coat of somebody who kneels down. The part
+**Surface of** in the panel **Corrections** corrects the surface of one of the figure's meshes for
+some frames ([film-animation.md](film-animation.md#surfaces), "Surfaces"). It begins with the
+garment that is worn over the others; choose another part in the list.
+
+- **Lay over the body** lays it over what comes through it, at all frames round this one where
+  something does. **and things beside it** keeps it clear of the things next to the figure too, as
+  the stool somebody sits on. It takes a few seconds, and the line at the foot of the window shows
+  how far it is. Pressed again it lays the garment anew, after the motion was changed.
+- **Brush** works on it in the viewport, and what you see while drawing is what the film shows:
+
+| Brush                    | Keys | What a stroke does                                                       |
+| ------------------------ | ---- | ------------------------------------------------------------------------ |
+| **Push**                 | P    | pushes the surface out; with Ctrl, or the other end of a pen, in         |
+| **Grab**                 | G    | takes it along with the pointer                                          |
+| **Smooth**               | O    | evens it out, as a crease or a sharp edge; so does Shift with the others |
+| **Size**, **strength**   |      | F and Shift + F over the viewport, or in the panel; [ and ] for the size |
+| Put the brush down again | Esc  | the bones can be chosen and dragged again                                |
+
+A stroke goes where a change of the pose would go: into the correction that **Into** names, for as
+long as it holds, or for **A moment** only. It is undone like everything else. With **Set here** a
+surface can have another shape at another frame, and goes over from one to the other. What is
+folded in at a hem, buttons, pockets and cuffs go along with the cloth they lie on. Beside the
+figure a drag turns the view, as without a brush.
+
 **Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
 close together are slow. **On twos** holds each pose for two frames

@@ -54,6 +54,7 @@ const OBJECT_AWAY = new Set([
   'scale',
   'data',
   'material_slots',
+  'surfaces',
   'modifiers',
   'hide_viewport',
   'hide_render',

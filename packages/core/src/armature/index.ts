@@ -1,6 +1,7 @@
 export * from './types';
 export * from './pose';
 export * from './pose-transform';
+export { movedMeshes, moverOf, surfacesAsked, type Surface } from './surfaces';
 export { PIN_PARTS, pinBone, pinPlace, pinWeight, type PinGoal } from './pins';
 export { fixAt, fixedBones, fixedChannels, fixShare, fixWeight, offsetsAt } from './fixes';
 export type { BoneOffset } from './offset';

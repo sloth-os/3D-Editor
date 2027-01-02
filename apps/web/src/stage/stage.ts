@@ -37,6 +37,7 @@ import { chooseBones, clearPose, copyPose, keyPose, pastePose, unkeyPose } from 
 import { PinMarks, PinTransform, type PinMark } from './pin-marks';
 import { chosenPin } from '../ui/time/pins';
 import { PoseTransform, editPose, plantedByDefault } from './pose-modal';
+import { FixBrush } from './fix-brush';
 import { poseClipboard, poseStateOf } from './pose-state';
 import { endTake } from './record/recorder';
 import type { MenuItem } from '../editor/menus';
@@ -73,6 +74,8 @@ class Stage implements StageTools {
   private held: PinMark | null = null;
   /** The bone under the last press. */
   private grabbed: string | null = null;
+  /** The brush on the surface, in place of the bones. */
+  pen: FixBrush | null = null;
   private readonly weights = new WeakMap<object, Float32Array>();
 
   constructor(
@@ -115,6 +118,24 @@ class Stage implements StageTools {
           if (rig) this.choose(rig, []);
           else s.state.mode = 'OBJECT';
         });
+      }),
+      // a brush on the surface is for the figure it was chosen for
+      effect(() => {
+        const on = s.state.$mode.value === 'POSE' && pose.brush.value !== null;
+        if (!on) pose.brush.value = null;
+        untracked(() => {
+          if (on) this.pen ??= new FixBrush(engine, s, host);
+          else {
+            this.pen?.dispose();
+            this.pen = null;
+          }
+          engine.requestRender();
+          this.schedule();
+        });
+      }),
+      effect(() => {
+        void s.state.$activeId.value;
+        untracked(() => (pose.brush.value = null));
       }),
       // bones of the armature that was active before are no longer chosen
       effect(() => {
@@ -177,6 +198,7 @@ class Stage implements StageTools {
   dispose(): void {
     endTake(false);
     for (const d of this.disposers) d();
+    this.pen?.dispose();
     cancelAnimationFrame(this.raf);
     clearTimeout(this.ghostTimer);
     this.engine.overlay.remove(this.ghosts.group);
@@ -254,7 +276,7 @@ class Stage implements StageTools {
       paintPaths(g, this.paths.shown, project, frame);
     } else this.paths.clear();
 
-    if (this.posing && !playing && pose.show.peek() !== 'NONE') {
+    if (this.posing && !playing && !this.pen && pose.show.peek() !== 'NONE') {
       const shapes = this.bones();
       this.pixels = projectShapes(shapes, project);
       paintBones(g, shapes, this.pixels, {
@@ -263,7 +285,7 @@ class Stage implements StageTools {
         pinned: this.pins(),
       });
     }
-    const rig = this.posing && !playing ? this.rig() : null;
+    const rig = this.posing && !playing && !this.pen ? this.rig() : null;
     if (rig) this.pinMarks.paint(g, rig.id, project);
     else this.pinMarks.clear();
     const spots = spotsShown(s.view).peek();
@@ -398,6 +420,7 @@ class Stage implements StageTools {
 
   grabs(p: ScreenPoint, touch: boolean): boolean {
     this.grabbed = null;
+    if (this.pen) return false;
     this.held = this.pinMarks.hit(p, touch);
     if (this.held) {
       // a finger takes hold of the chosen one only: else it turns the view
@@ -416,6 +439,7 @@ class Stage implements StageTools {
   click(p: ScreenPoint, extend: boolean, touch: boolean): void {
     this.grabbed = null;
     this.held = null;
+    if (this.pen) return;
     const mark = this.pinMarks.hit(p, touch);
     chosenPin(this.session).value = mark && { arm: mark.arm, id: mark.id };
     if (mark) return;
@@ -443,7 +467,7 @@ class Stage implements StageTools {
   }
 
   hover(p: ScreenPoint | null): void {
-    const hit = p && this.at(p, false);
+    const hit = p && !this.pen && this.at(p, false);
     const name = hit && hit.rig.id === this.session.state.$activeId.peek() ? hit.bone : null;
     const { hover } = poseStateOf(this.session);
     if (hover.peek() !== name) hover.value = name;
@@ -485,6 +509,7 @@ class Stage implements StageTools {
   }
 
   gizmo(kind: ModalKind) {
+    if (this.pen) return null;
     const rig = this.rig();
     const ev = rig ? this.engine.ev?.byId.get(rig.id) : null;
     const name = poseStateOf(this.session).bones.peek().at(-1);
@@ -566,6 +591,7 @@ class Stage implements StageTools {
 
   key(combo: string): boolean {
     const s = this.session;
+    if (this.pen?.key(combo)) return true;
     const act = KEYS[combo];
     if (act) {
       act(s);

@@ -12,6 +12,9 @@ export interface GhostSettings {
   step: number;
 }
 
+/** What a brush does to the surface of a figure: pushes it out, takes it along, evens it out. */
+export type SurfaceTool = 'PUSH' | 'GRAB' | 'SMOOTH';
+
 /** Clips with this tag are poses of the pose library. */
 export const POSE_TAG = 'pose';
 
@@ -36,6 +39,15 @@ export interface PoseState {
   moment: Signal<boolean>;
   /** Corrections being tried in the panel: shown, not stored. */
   trying: Signal<{ object: string; fixes: readonly PoseFix[] } | null>;
+  /** The mesh of the figure whose surface is worked on; null: the garment worn over the others. */
+  part: Signal<string | null>;
+  /** The brush that is on; null: bones are posed. */
+  brush: Signal<SurfaceTool | null>;
+  /** Its radius in pixels of the page, and how much a stroke does (0 … 1). */
+  brushSize: Signal<number>;
+  brushStrength: Signal<number>;
+  /** Clothes are laid over things beside the figure too. */
+  overThings: Signal<boolean>;
 }
 
 const states = new WeakMap<object, PoseState>();
@@ -56,6 +68,11 @@ export function poseStateOf(s: Pick<ProjectSession, 'view'>): PoseState {
         onTop: signal(null),
         moment: signal(false),
         trying: signal(null),
+        part: signal(null),
+        brush: signal(null),
+        brushSize: signal(40),
+        brushStrength: signal(0.5),
+        overThings: signal(false),
       }),
     );
   return state;

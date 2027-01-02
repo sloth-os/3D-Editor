@@ -937,9 +937,9 @@ it goes as far that way as its circle lets it. What came short of where it was t
 `anim.fix_list` shows the corrections of a figure, a shot or the film: their frames, strength, bones
 and shots. `anim.fix_update {object, fixes, …}` changes their frames (`from`, `until`, or `shift`
 for both), how they come and go (`ease_in`, `ease_out`), how much of them counts (`amount`, `mute`)
-and the name of one (`rename`). `anim.fix_remove {object, fixes, bones, frame}` takes them out:
-whole, for some bones, or what was set at one frame. The [Pose panel](film-interface.md#corrections)
-of the browser does the same by hand.
+and the name of one (`rename`). `anim.fix_remove {object, fixes, bones, parts, frame}` takes them
+out: whole, for some bones or meshes, or what was set at one frame. The
+[Pose panel](film-interface.md#corrections) of the browser does the same by hand.
 
 What becomes of a correction when something else changes:
 
@@ -947,15 +947,76 @@ What becomes of a correction when something else changes:
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `film.shot_time`, `film.trim`, other changes of scene time | Moves with the keys; what lies in frames that are cut goes                                 |
 | `film.perform`, `film.take_use`, another clip under it     | Stays on top. Where the motion under it is another one now, `film.check` says `fix_astray` |
-| `character.update`, a costume, another height              | Stays: it is kept by the names of the bones                                                |
+| `character.update`, `library.update`, another height       | Stays: it is kept by the names of the bones, and a surface by the places on the garment    |
 | A bone is renamed                                          | Goes along                                                                                 |
 | A shot is taken back from an older version                 | Is as it was in that shot, cut at its ends; what lies on other shots stays                 |
 | `nla.bake`                                                 | Stays on top of the keys that are made: nothing looks different                            |
-| `action.create_from {bake: true}`, glTF export             | Is in the clip: what is seen is what is taken along                                        |
+| `action.create_from {bake: true}`, glTF export             | Is in the clip: what is seen is what is taken along. glTF has surfaces as morph targets    |
 | The figure is duplicated                                   | The copy has it too                                                                        |
 | The figure is taken into another project                   | Stays behind, as its keys do, unless its motion is taken along                             |
 
 Afterwards hair and coats are due again ([Order of work](#order-of-work)).
+
+### Surfaces
+
+The pose is right, and still a knee comes through the coat of somebody who kneels down, or a sleeve
+goes thin at the elbow. `anim.fix_surface` corrects the surface of one of a figure's meshes for some
+frames and leaves the pose alone. It is a correction like the others: with a name, frames and an
+amount, in the same list, changed and taken out by the same operators. One correction may hold bones
+and surfaces.
+
+**Laid over what comes through.** With `cover` a garment is laid over the body, over what is worn
+under it, and over the things in `clear_of`. Without `from` and `until` it holds as long as
+something comes through round that frame, to the ends of the shot at most.
+
+```json
+[
+  { "op": "anim.fix_surface", "params": { "object": "Mira", "part": "Raincoat", "frame": 60,
+    "cover": true, "name": "Coat over the knee" } },
+  { "op": "anim.fix_surface", "params": { "object": "Mira", "part": "Raincoat", "frame": 210,
+    "cover": true, "clear_of": ["Stool"], "name": "Coat on the stool" } }
+]
+```
+
+The garment starts on the figure as it is made, where nothing comes through, and goes from there
+into the pose in small steps, so that every limb stays on its side of the cloth. It is laid anew
+wherever a bone has turned by eight degrees, and wherever what lies between two such frames would
+let something through. Only the cloth round the places where that happens is moved. The answer says
+at how many frames something came through and how deep, and where some of it still does.
+
+**Worked on by hand.** `at` names places, and there the surface is moved, pushed or evened out:
+
+```json
+[
+  { "op": "anim.fix_surface", "params": { "object": "Mira", "part": "Sweater", "frame": 114,
+    "from": 112, "until": 116, "at": ["elbow.L"], "push": 0.008, "name": "Fuller sleeve" } },
+  { "op": "anim.fix_surface", "params": { "object": "Mira", "part": "Sweater", "frame": 114,
+    "at": ["elbow.L"], "smooth": 0.6, "name": "Fuller sleeve" } }
+]
+```
+
+| Parameter                | Default             | Meaning                                                                                                      |
+| ------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `object`, `part`         |                     | The figure, and which of its meshes: `Raincoat`, `Trousers`, `Body` … A call without it names them           |
+| `name` … `throughout`    | as of `anim.fix`    | `name`, `frame`, `from`, `until`, `ease_in`, `ease_out`, `amount`, `throughout`                              |
+| `cover`                  | no                  | Lays the garment over what comes through it                                                                  |
+| `clear_of`               |                     | With `cover`: up to 16 things it keeps clear of too                                                          |
+| `margin`                 | 0.4 % of the height | With `cover`: how far it stays from what it lies over, in metres                                             |
+| `at`                     |                     | Places: joints (`knee.L`), bones (their middle) or points in the world                                       |
+| `offset`                 |                     | From the joints and bones named, in metres in the figure's own space: [0, -0.06, 0] is in front              |
+| `radius`                 | 6 % of the height   | How far round each place, along the surface                                                                  |
+| `move`, `push`, `smooth` |                     | Metres in the figure's own space; metres outwards, less than 0 inwards; 0 to 1. All three may be in one call |
+
+- **A push goes outwards** along the surface. Both sides of a hem go the same way, and buttons,
+  pockets and cuffs go along with the cloth they lie on.
+- **The same name again** goes on with what is there: the garment is laid anew, a push adds to the
+  one before. At another frame the surface is set there too, and goes over from one to the other.
+- **`throughout`** with `cover` takes one shape for all of the frames. It suits somebody who sits or
+  stands; over legs that run it cannot fit every frame, and says so.
+- **Clothes of a scene.** What is worn in the shot is what is laid, over what is worn there.
+- **What it takes.** A coat of 7,000 points over somebody kneeling down is laid in about ten
+  seconds, over somebody who runs for a second in twenty. A push takes a fraction of one. A surface
+  holds 12,000 places at most at one frame, those of a figure 120,000 together.
 
 ## Example: a wave while standing
 
@@ -1001,9 +1062,13 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
   values. What a [pin](#contacts) holds is.
 - Pins are for people: hands, feet, elbows, knees and hips. Animals and rigs without the desk's
   bones have none.
-- Corrections are for bones. They do not keep a body out of its clothes, a hand out of a wall: they
-  show what somebody set, at the frames it was set at, and go over softly between them. An armature
-  has at most 200, each set at 200 frames at most.
+- Corrections do not keep a hand out of a wall: they show what somebody set, at the frames it was
+  set at, and go over softly between them. An armature has at most 200, each set at 200 frames at
+  most. A garment that was [laid over](#surfaces) a movement is not laid anew when that changes:
+  `film.check` says `fix_astray`, and the same call again lays it.
+- Cloth is laid over the body, not over itself: a sleeve may still cut into the coat under it. It is
+  not simulated either; for a skirt that flies there is the modifier `CLOTH`
+  ([film-effects.md](film-effects.md)).
 - Bones of a clip that a rig does not have do nothing; the tool that places the strip names them.
 - Materials have no clips: their curves stay on the material.
 - Other tools read clips as they read keys: rigid bodies pushed by a clip, desk bakes, the layout
@@ -1032,6 +1097,7 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `layFix`, `setHere`, `fixesOf`, `setFixes`, `movedFixes`     | Corrections as data: made of what is to be seen, set at a frame, read, stored, moved in time     |
 | `poseLayers(doc, object, frame)`                             | What is seen of each bone, and what the motion under the corrections gives it                    |
 | `withoutFixes(...ids)`, `offsetsAt`, `strayOf`               | What a frame shows without them; what they add; whether the motion is still the one they fit     |
+| `Cover`, `PosedSurface`, `SurfaceBrush` (by their paths)     | A garment laid over what comes through it; a mesh as it is posed, to work on; a brush for it     |
 | `actTogether`, `openDoor`                                    | `action.together` and `action.door`                                                              |
 | `bonesOfPart(armature, part)`                                | The bones of a hand, an arm, the upper body …                                                    |
 | `slotsOf(bones, map)`                                        | Which bone of a skeleton is which part of a body                                                 |

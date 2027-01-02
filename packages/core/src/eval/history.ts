@@ -4,6 +4,7 @@ import type { ModifierData, ShapeKeyData } from '../doc/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { docChangeToken } from '../doc/change-token';
 import { applyShapeKeys } from '../mesh/shape-keys';
+import { surfaced, surfacesOf } from './surfaces';
 import type { MeshData } from '../mesh/types';
 import {
   evaluateModifierStack,
@@ -121,6 +122,7 @@ export class SceneHistory {
     let mesh = base;
     const keys = fs.get<{ shape_keys: ShapeKeyData[] }>('mesh', o.data)?.shape_keys ?? [];
     if (keys.some((k) => !k.mute && k.value !== 0)) mesh = applyShapeKeys(mesh, keys).mesh;
+    mesh = surfaced(mesh, base.positions, o, surfacesOf(fs, o, frame));
     if (stack.length)
       mesh = evaluateModifierStack(mesh, stack, {
         frame,

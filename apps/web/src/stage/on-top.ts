@@ -58,9 +58,23 @@ export function fixAtHand(s: ProjectSession, arm: ObjectData, frame: number): Po
 const isSetAt = (f: PoseFix, frame: number): boolean => f.keys.some((k) => Math.abs(k.frame - frame) < 1e-3);
 
 /**
- * The step that lays a changed pose on top of the motion: into the correction at hand, at all its frames as long as
- * it is the same all through, else into a new one, named after the bones that were held.
+ * Where a change at a frame goes: into the correction at hand, at all its frames as long as it is the same all
+ * through, else into a new one.
  */
+export function intoFix(s: ProjectSession, arm: ObjectData, frame: number, named: () => string) {
+  const had = fixAtHand(s, arm, frame);
+  const name = had?.name ?? named();
+  chosenFix(s).value = { arm: arm.id, name };
+  return {
+    name,
+    frame,
+    ...(had
+      ? had.keys.length === 1 && { throughout: true }
+      : poseStateOf(s).moment.peek() && momentOf(s.doc, frame)),
+  };
+}
+
+/** The step that lays a changed pose on top of the motion; a new correction is named after the bones that were held. */
 export function layOnTop(
   s: ProjectSession,
   arm: ObjectData,
@@ -68,21 +82,8 @@ export function layOnTop(
   held: readonly string[],
   frame: number,
 ): { operator: 'anim.fix'; params: Record<string, unknown> } {
-  const had = fixAtHand(s, arm, frame);
-  const name = had?.name ?? fixName(arm, held.length ? held : Object.keys(bones));
-  chosenFix(s).value = { arm: arm.id, name };
-  return {
-    operator: 'anim.fix',
-    params: {
-      object: arm.id,
-      name,
-      frame,
-      bones,
-      ...(had
-        ? had.keys.length === 1 && { throughout: true }
-        : poseStateOf(s).moment.peek() && momentOf(s.doc, frame)),
-    },
-  };
+  const into = intoFix(s, arm, frame, () => fixName(arm, held.length ? held : Object.keys(bones)));
+  return { operator: 'anim.fix', params: { object: arm.id, ...into, bones } };
 }
 
 /** I, and 'Set here': from now on the correction at hand can be changed at this frame alone. */

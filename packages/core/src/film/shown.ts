@@ -50,6 +50,8 @@ const AWAY = new Set([
   'scale',
   'data',
   'material_slots',
+  // (each has an id of its own, and the correction that asks for it is hashed with its armature)
+  'surfaces',
   'constraints',
   'hide_viewport',
   'hide_render',

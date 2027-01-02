@@ -32,6 +32,7 @@ import { stableStringify, storedKey } from '../util/json';
 import { paintAfter, sameFaces, withPaint, type MeshPaint } from '../paint/mesh-paint';
 import { cornerCount } from '../paint/surface';
 import type { ArmaturePose } from '../armature/types';
+import type { SurfaceShare } from '../armature/surfaces';
 import type { ConstraintError } from '../constraints/types';
 import { curveToMesh, type CurveMeshResult } from '../curve/to-mesh';
 import { evaluateCurveSplines } from '../curve/spline';
@@ -48,6 +49,7 @@ import { wornWith } from '../character/worn';
 import { SceneHistory } from './history';
 import { copiedInShot } from './copied';
 import { shotScene } from './shot-scene';
+import { surfaced, surfacesOf } from './surfaces';
 import { trimmedFor } from './trimmed';
 
 export type { EvalError, FramePreview } from './frame-state';
@@ -371,6 +373,8 @@ export class SceneEvaluator {
         let base: MeshData | null = null;
         let baseToken: string;
         let shapeKeys: ShapeKeyData[] = [];
+        // what corrections of the armature that moves it do to its surface
+        let surfaces: SurfaceShare[] = [];
         if (o.type === 'MESH') {
           const override = opts.meshOverrides?.get(id);
           try {
@@ -396,6 +400,8 @@ export class SceneEvaluator {
                 .join(',')}`;
             }
           }
+          if (!editMode) surfaces = surfacesOf(fs, o, frame);
+          for (const s of surfaces) baseToken += `|s${s.id}:${s.share.toFixed(5)}`;
           baseToken += `|g${doc.meshAttrVersion(o.data, 'vertex_groups')}`;
         } else {
           const c = evalCurve(o);
@@ -428,7 +434,7 @@ export class SceneEvaluator {
         const ctxFlags = { forRender, editMode };
         const active = o.modifiers.filter((m) => isModifierEnabled(m, ctxFlags));
         const hasKeys = shapeKeys.some((k) => !k.mute && k.value !== 0);
-        if (active.length === 0 && !hasKeys) {
+        if (active.length === 0 && !hasKeys && !surfaces.length) {
           const r = paintedResult({ mesh: base, key: baseToken, errors: [], base }, paint, paint?.uvs);
           evaluated.set(id, r);
           return r;
@@ -469,6 +475,8 @@ export class SceneEvaluator {
           input = sk.mesh;
           for (const message of sk.errors) errors.push({ modifierId: 'shape_keys', message });
         }
+        // (found by the places the mesh is stored with, whatever is being tried out on it)
+        if (surfaces.length) input = surfaced(input, doc.getMesh(o.data)?.positions, o, surfaces);
         const refusals = geometryMemoryRefusals();
         const context: ModifierContext = {
           frame,

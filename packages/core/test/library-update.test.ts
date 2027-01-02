@@ -163,4 +163,35 @@ describe('a character', () => {
     expect(again.changed).not.toContain('Mila.Boots');
     expect([...again.added, ...again.removed]).toEqual([]);
   }, 120_000);
+
+  it('keeps what was laid over its acting: contacts, corrections of bones and of surfaces', () => {
+    const studio = filmEditor();
+    studio.ok('character.create', { preset: 'mila', name: 'Mila', detail: 0, location: [0, 0, 0] });
+    const film = filmEditor();
+    const data = () => lent(studio.doc, 'Cast');
+    const id = film.ok('library.append', { data: data(), things: ['Mila'], at: [1, 2, 0] }).things[0].id;
+    film.ok('desk.actor_move', { actor: 'Mila', points: [[2.5, 1, 0]], frame_start: 10 });
+    film.ok('anim.fix', { object: 'Mila', name: 'Chin', frame: 30, turn: { head: [9, 0, 0] } });
+    film.ok('anim.pin', { actor: 'Mila', parts: ['hand.L'], from: 60, until: 70 });
+    film.ok('anim.fix_surface', {
+      object: 'Mila',
+      name: 'Cheek',
+      part: 'Head',
+      frame: 30,
+      at: ['head'],
+      push: 0.01,
+    });
+    const laid = () => {
+      const { pins, fixes } = film.doc.getObject(id)!.pose;
+      const head = film.doc.listObjects().find((o) => o.parent === id && o.surfaces);
+      return structuredClone({ pins, fixes, head: head?.custom_props.character_part, of: head?.surfaces });
+    };
+    const before = laid();
+    expect(before.pins).toHaveLength(1);
+    expect(before.fixes).toHaveLength(2);
+    expect(before.head).toBe('Head');
+    studio.ok('character.dress', { actor: 'Mila', clothes: [{ item: 'dress', color: '#aa4411' }] });
+    expect(film.ok('library.update', { object: 'Mila', data: data() }).added).toContain('Mila.Dress');
+    expect(laid()).toEqual(before);
+  }, 120_000);
 });

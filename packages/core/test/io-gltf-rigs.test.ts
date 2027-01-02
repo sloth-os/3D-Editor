@@ -13,6 +13,7 @@ import {
   type Vec3,
 } from '../src';
 import { bytesReader } from '../src/io/import-size';
+import { transformPoint3 } from '../src/math/vec3';
 import { gltfNodePositions, gltfPose, parseGltf, type Json } from './fixes-export-gltf-check';
 
 /*
@@ -282,4 +283,33 @@ describe('glTF skins as armatures', () => {
     const m = run(to, 'mocap.retarget', { source: res.clips![0], actor: 'Man', frame: 1 });
     expect(m.travelled_m).toBeGreaterThan(1);
   });
+
+  it('bring the face along: the shapes of a mesh on bones and when they come and go', () => {
+    const from = SceneDoc.create({ empty: true });
+    from.updateScene({ frame_start: 1, frame_end: 40 });
+    run(from, 'character.create', { preset: 'jun', name: 'Jun', detail: 0 });
+    run(from, 'character.expression', { character: 'Jun', expression: 'joy', frame: 12, in: 8 });
+    run(from, 'desk.actor_move', { actor: 'Jun', points: [[0.4, -1, 0]], frame_start: 4 });
+    const head = from.listObjects().find((o) => o.custom_props.character_part === 'Head')!;
+    const to = SceneDoc.create({ empty: true });
+    const res = importFile(to, 'glb', exportScene(from, 'glb').data, { rigs: true });
+    expect(res.warnings ?? []).toEqual([]);
+    const other = to.listObjects().find((o) => o.type === 'MESH' && o.name.startsWith(head.name))!;
+    const skin = (of: SceneDoc, id: string, f: number) => {
+      const { mesh, worldMatrix } = new SceneEvaluator(of).evaluate(f, { forRender: true }).byId.get(id)!;
+      const at: number[][] = [];
+      for (let v = 0; v < mesh!.positions.length; v += 3)
+        at.push(transformPoint3(worldMatrix, mesh!.positions.slice(v, v + 3) as Vec3));
+      return at;
+    };
+    const far = (f: number, g = f) => {
+      const [a, b] = [skin(from, head.id, f), skin(to, other.id, g)];
+      // (the file holds a point for every normal it has)
+      const near = (p: number[]) =>
+        b.reduce((d, q) => Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])), 1);
+      return Math.max(...a.filter((_, i) => i % 9 === 0).map(near));
+    };
+    expect(far(12, 1)).toBeGreaterThan(0.004);
+    for (const f of [1, 8, 12, 30]) expect(far(f), `frame ${f}`).toBeLessThan(1e-3);
+  }, 60_000);
 });

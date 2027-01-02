@@ -31,7 +31,7 @@ import type { BodyShape } from './shape';
 import { strandLook } from './strand-pictures';
 import { LID_FOLLOWS } from './face-skin';
 import { readModelRecord, writeModelRecord } from './model-record';
-import { feetSlide, refitHips, travels } from './refit';
+import { feetSlide, refitHips, refitSurfaces, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
 import { boneOutfit, wardrobeMeshes, type WardrobeMeshes } from './wardrobe';
 import {
@@ -491,6 +491,7 @@ function putOn(
       if (c.target_type === 'object' && bone && gone.has(bone)) doc.removeFCurve(fcurveKey(c));
     }
   refitHips(doc, meta, k);
+  refitSurfaces(doc, meta.id, arm.bones);
   if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id)) warnings.push(feetSlide(meta.name, k));
   const o = doc.getObject(meta.id)!;
   const bones = Object.fromEntries(Object.entries(o.pose.bones).filter(([b]) => !gone.has(b)));

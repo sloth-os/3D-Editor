@@ -79,7 +79,11 @@ interface SharedTools {
 }
 
 /** What the pointer handling and the keymap ask the animation tools while Pose Mode is on. */
-export type StageTools = ChoiceTools & SharedTools;
+export type StageTools = ChoiceTools &
+  SharedTools & {
+    /** A brush that is on in place of the bones. */
+    readonly pen?: PenTools | null;
+  };
 
 /** The tools of a mode for work by hand: painting, weights, the bones of a skeleton. */
 export interface ModeTools extends SharedTools {

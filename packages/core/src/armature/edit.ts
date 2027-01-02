@@ -347,7 +347,7 @@ export function removeBones(doc: SceneDoc, armatureId: string, names: readonly s
       if (!o.pose?.fixes) continue;
       const fixes = o.pose.fixes
         .map((f) => fixOfBones(f, (b) => (remove.has(b) ? null : b)))
-        .filter((f) => f.keys.some((k) => Object.keys(k.bones).length > 0));
+        .filter((f) => f.keys.some((k) => Object.keys(k.bones).length > 0 || k.surfaces?.length));
       const { fixes: _old, ...pose } = o.pose;
       doc.updateObject(o.id, { pose: fixes.length ? { ...pose, fixes } : pose });
     }

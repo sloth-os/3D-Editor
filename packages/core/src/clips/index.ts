@@ -15,6 +15,9 @@ export * from './ground';
 export * from './motion';
 export * from './pins';
 export * from './fixes';
+export { partName } from './fix-operators';
+export { PosedSurface, type SeenHow } from './surfaces';
+export { SurfaceBrush, type SurfaceStroke } from './surface-brush';
 export {
   applyClip,
   clipFrames,

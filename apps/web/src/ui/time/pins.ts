@@ -172,6 +172,7 @@ export function thingsNear(
   arm: string,
   part: string,
   frame: number,
+  within = NEAR_M,
 ): { id: string; name: string; far: number }[] {
   const fs = new FrameState(doc, frame);
   const m = fs.boneMatrix(arm, pinBone(part))?.matrix;
@@ -189,7 +190,7 @@ export function thingsNear(
       const p = transformPoint3(world, near);
       return [{ id: o.id, name: o.name, far: Math.hypot(...p.map((v, i) => v - at[i])) }];
     })
-    .filter((t) => t.far < NEAR_M)
+    .filter((t) => t.far < within)
     .sort((a, b) => a.far - b.far)
     .slice(0, 8);
 }

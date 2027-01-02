@@ -26,6 +26,10 @@ export function fixWeight(
   return u * u * (3 - 2 * u);
 }
 
+/** Whether any of a correction falls into these frames, muted or not. */
+export const fixWithin = (f: Omit<PoseFix, 'keys'>, from: number, to: number): boolean =>
+  fixWeight(f, to < f.from ? to : from > f.until ? from : f.from) > 0;
+
 /** How much of a correction is seen at a frame. */
 export const fixShare = (f: Omit<PoseFix, 'keys'>, frame: number): number =>
   f.mute ? 0 : fixWeight(f, frame) * (f.amount ?? 1);

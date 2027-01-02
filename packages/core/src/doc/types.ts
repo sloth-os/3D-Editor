@@ -112,6 +112,11 @@ export interface ObjectData {
   float?: FloatData | null;
   /** The effect this object carries: how it was asked for, and what belongs to it (fx/effects.ts). */
   effect?: EffectRecord | null;
+  /**
+   * Of a mesh an armature moves: how corrections of that armature move places of it (FixKey.surfaces), by their ids
+   * (armature/surfaces.ts packSurface). Absent: none.
+   */
+  surfaces?: Record<string, string>;
   /** A swarm of small lights with its way through the scene (fx/swarm.ts SwarmData); absent: none. */
   swarm?: Record<string, unknown> | null;
   /** A crowd or a flock, or a body its members are copies of (fx/crowd/data.ts CrowdData, CrowdBody); absent: none. */
@@ -263,7 +268,12 @@ export interface BoneFix {
 export interface FixKey {
   frame: number;
   bones: Record<string, BoneFix>;
-  /** How the bones were turned there without it (Euler angles): by that it is seen when the motion is another one. */
+  /** What it does to the surfaces of meshes the armature moves: ids, each kept with its mesh (ObjectData.surfaces). */
+  surfaces?: string[];
+  /**
+   * How its bones were turned there without it (Euler angles), and those nearest to its surfaces: by that it is seen
+   * when the motion is another one.
+   */
   over?: Record<string, Vec3>;
 }
 

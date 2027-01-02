@@ -482,6 +482,10 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'anim.fix', reason: FIXES },
     { match: 'anim.fix_update', reason: FIXES },
     { match: 'anim.fix_remove', reason: 'only takes corrections out' },
+    {
+      match: 'anim.fix_surface',
+      reason: 'changes at most 12,000 places of a mesh in place, and 120,000 of a figure',
+    },
     { match: 'anim.fix_list', reason: READS },
     { match: 'anim.tween', reason: REWRITES },
     { match: 'anim.loop', reason: REWRITES },
@@ -494,6 +498,7 @@ export const CLIP_COSTS: OperatorCosts = {
     'anim.pin_remove.frame': 'a frame, not a count',
     'anim.fix.frame': 'a frame, not a count',
     'anim.fix_remove.frame': 'a frame, not a count',
+    'anim.fix_surface.frame': 'a frame, not a count',
     'anim.fix_remove.bones': 'at most 200 names of what is taken out',
     'nla.strip_move.frame': 'a frame, not a count',
     'nla.strip_update.frame': 'a frame, not a count',
