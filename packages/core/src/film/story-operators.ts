@@ -19,6 +19,7 @@ import type { ReviewNote } from '../doc/film-types';
 import { ordinaryPicture } from '../paint/assign';
 import { MAX_ANSWERS, MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
+import { keepSceneNumbers } from './scene-match';
 import { lackingScenes } from './script-changes';
 import { noteState } from './notes';
 import {
@@ -212,6 +213,8 @@ const scriptSet = defineOperator({
         refuse(`The script has ${old.length} characters: from ${p.from} to ${to} is no piece of it`);
       next = old.slice(0, p.from) + p.text + old.slice(to);
     } else if (p.append) next = old.trim() ? `${old.replace(/\s*$/, '')}\n\n${p.text}` : p.text;
+    const numbered = keepSceneNumbers(doc, next);
+    next = numbered.text;
     if (next.length > MAX_SCRIPT)
       refuse(`The script would have ${next.length} characters; it holds at most ${MAX_SCRIPT}`);
 
@@ -223,6 +226,12 @@ const scriptSet = defineOperator({
     const lost = getShots(doc)
       .map((s) => ({ name: s.name, scene: doc.getShotFilm(s.id).scene }))
       .filter((s) => s.scene && before.has(s.scene) && !now.has(s.scene));
+    if (numbered.given_back.length)
+      ctx.report(
+        'INFO',
+        `Scenes that had lost their numbers were found by their words and have them again: ` +
+          listed(numbered.given_back.map((s) => `${s.number} ${s.heading}`)),
+      );
     if (lost.length)
       ctx.report(
         'WARNING',
@@ -237,6 +246,8 @@ const scriptSet = defineOperator({
       changed_scenes: changed,
       removed_scenes: [...before.keys()].filter((n) => !now.has(n)),
       shots_without_scene: lost.map((s) => s.name),
+      ...(numbered.given_back.length ? { numbers_given_back: numbered.given_back } : {}),
+      ...(numbered.fresh.length ? { new_scenes: numbered.fresh } : {}),
     };
   },
 });
@@ -971,7 +982,9 @@ const shotsOp = defineOperator({
         `Scene ${listed(kept)} ${kept.length > 1 ? 'have' : 'has'} shots already and keeps them (replace: true makes them anew)`,
       );
     const scripts = kept.length ? filmBreakdown(ctx.doc).scenes.filter((s) => kept.includes(s.number)) : [];
-    const lacking = lackingScenes(ctx.doc, scripts).map((l) => l.scene.number);
+    const lacking = lackingScenes(ctx.doc, scripts)
+      .filter((l) => !l.doubt)
+      .map((l) => l.scene.number);
     if (lacking.length)
       ctx.report(
         'WARNING',

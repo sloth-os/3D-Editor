@@ -195,10 +195,13 @@ function letters(n: number): string {
 
 /**
  * The number of every scene of a list where some have one: they count on from the one before, a scene
- * between 4 and 5 is 4A, one before the first is A1. No two get the same.
+ * between 4 and 5 is 4A, one before the first is A1. No two get the same, and none one of `gone`.
  */
-export function sceneNumbers(given: readonly (string | null)[]): string[] {
-  const used = new Set(given.filter((n): n is string => !!n));
+export function sceneNumbers(
+  given: readonly (string | null)[],
+  gone: ReadonlySet<string> = new Set(),
+): string[] {
+  const used = new Set([...given.filter((n): n is string => !!n), ...gone]);
   const out: string[] = [];
   const whole = (n: string | null | undefined) => (n && /^\d+$/.test(n) ? Number(n) : null);
   const take = (number: (k: number) => string) => {
@@ -219,7 +222,8 @@ export function sceneNumbers(given: readonly (string | null)[]): string[] {
     const base = before === null ? 0 : whole(/^\d+/.exec(before)?.[0]);
     const next = whole(given[j]);
     const room = j === given.length ? Infinity : next === null || base === null ? 0 : next - base - 1;
-    const counts = base !== null && j - i <= room;
+    const free = room === Infinity || !given.slice(i, j).some((_n, k) => used.has(String(base! + 1 + k)));
+    const counts = base !== null && j - i <= room && free;
     const stem = before === null ? '' : (/^(.*\d)[A-Z]*$/.exec(before)?.[1] ?? before);
     for (let first = i; i < j; i++) {
       if (counts) take((k) => String(base + 1 + (i - first) + k));

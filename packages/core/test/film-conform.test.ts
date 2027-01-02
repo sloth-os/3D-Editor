@@ -563,3 +563,93 @@ describe('what else tells of a rewritten scene', () => {
     for (const [text, shots] of was) if (text !== ASKS[0]) expect(now.get(text), text).toEqual(shots);
   });
 });
+
+describe('a script that comes back without the numbers of its scenes', () => {
+  const split = (t: string) => {
+    const i = t.search(/^(INT|EXT)\./m);
+    return { head: t.slice(0, i), parts: t.slice(i).split(/(?=^(?:INT|EXT)\.)/m) };
+  };
+  const SEA = 'EXT. SEA - NIGHT\n\nA boat in the dark. MILA sleeps in it.\n\nMILA\nPapa?\n\n';
+  const numbers = (doc: SceneDoc) => filmBreakdown(doc).scenes.map((s) => `${s.number} ${s.place}`);
+  const check = (doc: SceneDoc) =>
+    filmChecks(doc).filter((f) => /scene_rewritten|line_without|scene_number|unknown_scene/.test(f.code));
+
+  it('gives them back, and a scene put in gets one of its own', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR);
+    const r = e.ok('film.script_set', { text: head + SEA + parts.join('') });
+    expect(numbers(e.doc)).toEqual(['A1 SEA', '1 HARBOUR', "2 OTTO'S SHED", '3 HARBOUR']);
+    expect(r.numbers_given_back.map((s: { number: string }) => s.number)).toEqual(['1', '2', '3']);
+    expect(r.new_scenes).toMatchObject([{ number: 'A1' }]);
+    expect(r.shots_without_scene).toEqual([]);
+    expect(check(e.doc)).toEqual([]);
+  });
+
+  it('follows scenes that changed places and were rewritten a little', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR.replace('Did you make it?', 'Did you make this yourself?'));
+    e.ok('film.script_set', { text: head + parts[1] + parts[0] + SEA + parts[2] });
+    expect(numbers(e.doc)).toEqual(["2 OTTO'S SHED", '1 HARBOUR', '1A SEA', '3 HARBOUR']);
+    expect(check(e.doc).map((f) => f.code)).toEqual(['scene_rewritten']);
+  });
+
+  it('gives the number of a scene that was cut to no other, and names its shots', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR);
+    const r = e.ok('film.script_set', { text: head + parts[0] + SEA + parts[2] });
+    expect(numbers(e.doc)).toEqual(['1 HARBOUR', '1A SEA', '3 HARBOUR']);
+    expect(r.shots_without_scene[0]).toBe('2-010');
+    // also when the other one comes later
+    const f = covered(HARBOUR);
+    const kept = split(f.doc.getScript());
+    f.ok('film.script_set', { text: kept.head + kept.parts[0] + kept.parts[2] });
+    f.ok('film.script_set', { text: kept.head + kept.parts[0] + SEA + kept.parts[2] });
+    expect(numbers(f.doc)).toEqual(['1 HARBOUR', '1A SEA', '3 HARBOUR']);
+  });
+
+  it('leaves a script alone whose numbers nobody took', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const text = head + parts[0] + SEA + parts[1] + parts[2];
+    e.ok('film.script_set', { text });
+    expect(e.doc.getScript()).toBe(text);
+    // a story that has no shots yet begins anew with 1
+    const f = filmEditor();
+    f.ok('film.script_set', { text: HARBOUR });
+    f.ok('film.script_breakdown', { apply: true });
+    f.ok('film.script_set', { text: LAMP });
+    expect(numbers(f.doc)).toEqual(['1 ATTIC']);
+  });
+
+  it('never proposes to fit shots to a scene that is another one', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const heads = parts.map((p) => p.split('\n')[0]);
+    const body = (i: number) => parts[i].slice(heads[i].length);
+    e.ok('film.script_set', { text: head + heads[0] + body(1) + heads[1] + body(0) + parts[2] });
+    const found = check(e.doc);
+    expect(found.map((f) => f.code)).toEqual(['scene_rewritten', 'scene_rewritten']);
+    expect(found.every((f) => !f.call && /another scene/.test(f.message))).toBe(true);
+    const calls = filmSteps(e.doc).flatMap((s) => s.calls);
+    expect(calls.some((c) => c.operator === 'film.conform' && c.params.apply)).toBe(false);
+    const before = JSON.stringify(e.doc.toSnapshot());
+    const r = e.ok('film.conform', { apply: true });
+    expect(r.scenes).toEqual([]);
+    expect(e.reports.join()).toMatch(/another scene/);
+    expect(JSON.stringify(e.doc.toSnapshot())).toBe(before);
+    expect(e.ok('film.conform', { scene: '1' }).scenes[0].parts.length).toBeGreaterThan(5);
+  });
+
+  it('conforms none of two scenes with one number', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const copy = parts[1].replace("OTTO'S SHED", 'BOAT HOUSE').replace('Did you make it?', 'Is that yours?');
+    e.ok('film.script_set', { text: head + parts[0] + parts[1] + copy + parts[2] });
+    expect(check(e.doc).map((f) => [f.code, !!f.call])).toEqual([['scene_number_twice', false]]);
+    expect(e.no('film.conform', { scene: '2', apply: true })).toMatch(/SHED.*BOAT HOUSE/);
+    const before = JSON.stringify(e.doc.toSnapshot());
+    e.ok('film.conform', { apply: true });
+    expect(e.reports.join()).toMatch(/SHED.*BOAT HOUSE/);
+    expect(JSON.stringify(e.doc.toSnapshot())).toBe(before);
+  });
+});

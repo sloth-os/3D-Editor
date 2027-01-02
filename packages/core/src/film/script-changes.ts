@@ -459,6 +459,34 @@ function aside(at: readonly (readonly [number, number])[]): number[] {
   return at.flatMap((_x, i) => (run.has(i) ? [] : [i]));
 }
 
+/** So little of what its shots show is left of a scene that is no longer the same one, of at least so many parts. */
+const ANOTHER_SCENE = 0.15;
+const ENOUGH_PARTS = 4;
+/** A line or sentence that reads otherwise is still the same when it shares so many of its words. */
+const SAME_WORDS = 0.5;
+
+/** Whether a scene is hardly the one its shots were made for: another one that got its number, more likely. */
+export function looksLikeAnother({ parts }: SceneChanges): boolean {
+  const known = parts.filter((p) => !p.title && p.is !== 'NEW');
+  // (one that was emptied is no other one)
+  if (known.length < ENOUGH_PARTS || parts.every((p) => p.index === null)) return false;
+  const words = (text: string, p: ScriptChange) => wordsOf(spokenKey('', text), p.what === 'BEAT');
+  const left = known.filter(
+    (p) =>
+      p.is === 'KEPT' ||
+      p.is === 'MOVED' ||
+      (p.is === 'REWORDED' && alikeWords(words(p.was ?? p.text, p), words(p.text, p)) >= SAME_WORDS),
+  );
+  return left.length < ANOTHER_SCENE * known.length;
+}
+
+/** The scenes that have a number another one has too. */
+export const sharedNumbers = (scenes: readonly ScriptScene[]): ReadonlyMap<string, ScriptScene[]> => {
+  const by = new Map<string, ScriptScene[]>();
+  for (const s of scenes) by.set(s.number, [...(by.get(s.number) ?? []), s]);
+  return new Map([...by].filter(([, list]) => list.length > 1));
+};
+
 /** What a rewritten scene lacks, as film.check and the steps of a film tell it. */
 export interface SceneLack {
   scene: ScriptScene;
@@ -467,6 +495,11 @@ export interface SceneLack {
   unheard: ScriptChange[];
   /** What else is not as the script has it now; a scene that only tells it in another order lacks nothing. */
   other: ScriptChange[];
+  /**
+   * Why its shots are not to be fitted to it as it stands: two scenes have its number, or it looks like another scene
+   * than theirs.
+   */
+  doubt?: 'TWICE' | 'ANOTHER';
 }
 
 export function lackingScenes(
@@ -474,12 +507,18 @@ export function lackingScenes(
   scenes: readonly ScriptScene[],
   all: readonly ShotData[] = getShots(doc),
 ): SceneLack[] {
+  const twice = sharedNumbers(scenes);
   return rewrittenScenes(doc, scenes, all).flatMap(({ scene, changes }) => {
+    const doubt = twice.has(scene.number)
+      ? ({ doubt: 'TWICE' } as const)
+      : looksLikeAnother(changes)
+        ? ({ doubt: 'ANOTHER' } as const)
+        : {};
     const unheard = changes.parts.filter((p) => p.what === 'LINE' && p.is === 'NEW');
     const other = changes.parts.filter(
       (p) => p.is !== 'KEPT' && (p.is !== 'MOVED' || p.title) && !unheard.includes(p),
     );
-    return unheard.length || other.length ? [{ scene, changes, unheard, other }] : [];
+    return unheard.length || other.length ? [{ scene, changes, unheard, other, ...doubt }] : [];
   });
 }
 

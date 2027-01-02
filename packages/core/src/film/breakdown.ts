@@ -294,6 +294,18 @@ export function filmScenes(doc: SceneDoc): ScriptScene[] {
   return filmBreakdown(doc).scenes;
 }
 
+/** A script with the number of one of its scenes written into the heading. */
+export function withSceneNumber(
+  text: string,
+  s: Pick<ScriptScene, 'from' | 'heading_to'>,
+  number: string,
+): string {
+  const line = text.slice(s.from, s.heading_to);
+  const hidden = line.search(/\[\[|\/\*/);
+  const at = s.from + (hidden < 0 ? line : line.slice(0, hidden)).trimEnd().length;
+  return `${text.slice(0, at)} #${number}#${text.slice(at)}`;
+}
+
 /**
  * Writes the scenes' numbers into the headings that have none, each as a small insertion, so that what
  * others type meanwhile stays. Gives the numbers written.
@@ -303,11 +315,7 @@ export function numberScenes(doc: SceneDoc, scenes: readonly ScriptScene[] = fil
   // from the last to the first: the places of the others stay right
   for (const s of [...scenes].reverse()) {
     if (s.numbered || !s.heading) continue;
-    const text = doc.getScript();
-    const line = text.slice(s.from, s.heading_to);
-    const hidden = line.search(/\[\[|\/\*/);
-    const at = s.from + (hidden < 0 ? line : line.slice(0, hidden)).trimEnd().length;
-    doc.setScript(`${text.slice(0, at)} #${s.number}#${text.slice(at)}`);
+    doc.setScript(withSceneNumber(doc.getScript(), s, s.number));
     written.unshift(s.number);
   }
   return written;

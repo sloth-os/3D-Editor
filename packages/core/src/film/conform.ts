@@ -10,6 +10,7 @@ import { filmBreakdown, numberScenes } from './breakdown';
 import { filmCall, type FilmCall } from './calls';
 import { planConform, type ComesIn, type ConformPlan, type ConformStep } from './conform-plan';
 import type { CoverageStyle } from './coverage';
+import { listed } from './params';
 import { splitShot } from './cut';
 import { cutOutOf, takeShotsOut } from './cut-out';
 import { MAX_STRIPS } from './edit';
@@ -23,9 +24,11 @@ import {
   captionName,
   captionsOf,
   captionStrips,
+  looksLikeAnother,
   looseCaptions,
   rewrittenScenes,
   sceneChanges,
+  sharedNumbers,
   type ScriptPartPlace,
   type ScriptChange,
   type ScriptChangeKind,
@@ -126,7 +129,36 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
   if (!all.length)
     throw new OperatorError('The film has no script yet: write one with film.script_set', 'POLL_FAILED');
   const asked = o.scenes?.length ? scenesAsked(all, o.scenes) : null;
-  const scenes = asked ?? rewrittenScenes(doc, all).map((r) => r.scene);
+  const twice = sharedNumbers(all);
+  const double = [...twice].filter(([n]) => asked?.some((s) => s.number === n));
+  if (double.length)
+    throw new OperatorError(
+      double
+        .map(
+          ([n, list]) => `Scene ${n} is there ${list.length} times: ${listed(list.map((s) => s.heading))}. `,
+        )
+        .join('') +
+        'Give all but the one the shots were made for another number between # marks in the heading, then call this again',
+      'POLL_FAILED',
+    );
+  const warnings: string[] = [];
+  const scenes =
+    asked ??
+    rewrittenScenes(doc, all).flatMap(({ scene, changes }) => {
+      const { number } = scene;
+      if (twice.has(number)) {
+        warnings.push(
+          `Scene ${number} is left as it is: ${listed(twice.get(number)!.map((s) => s.heading))} both have this number`,
+        );
+        return [];
+      }
+      if (!o.apply || !looksLikeAnother(changes)) return [scene];
+      warnings.push(
+        `Scene ${number} is left as it is: it looks like another scene than the one its shots were made for. ` +
+          `If its shots are to show this, film.conform {"scene": "${number}", "apply": true} does it`,
+      );
+      return [];
+    });
   const plans = scenes.map((scene) => {
     const plan = planConform(doc, all, scene, coveredAs(doc, scene.number, o));
     if (plan) return plan;
@@ -145,6 +177,13 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
       `That would make ${getShots(doc).length + more} shots; a project holds at most ${MAX_SHOTS}`,
       'INVALID_PARAMS',
     );
+  if (!o.apply || asked)
+    for (const p of plans)
+      if (looksLikeAnother(p.changes))
+        warnings.push(
+          `Hardly anything of scene ${sceneLabel(p.scene)} is what its shots show: it looks like another scene. If it ` +
+            'is, give the scene of these shots its number back between # marks in its heading',
+        );
   const before = new Map(plans.map((p) => [p, secondsOf(doc, p.scene)]));
   const work = new Conformer(ctx, all, plans, o);
   if (o.apply && plans.some((p) => p.changes.changed)) work.run();
@@ -161,7 +200,7 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
     sounds: [...work.sounds],
     music: [...work.music],
     went: work.went,
-    warnings: [...work.warnings],
+    warnings: [...new Set(warnings), ...work.warnings],
   };
 }
 

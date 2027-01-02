@@ -60,6 +60,13 @@ CUT TO:
 It answers with the scenes, the length estimate, and which scenes changed. Shots hang on scene
 _numbers_: when a scene that has shots loses its number or disappears, the answer names the shots.
 
+A script that comes back from the writer's own program does not have the numbers the film wrote into
+its headings. Its scenes are then laid beside those of the script before, by their words and
+headings: one that is the same scene gets its number back, wherever it stands now
+(`numbers_given_back`), and one that was not there gets a number of its own between its neighbours
+(`new_scenes`: `A1` before 1, `1A` after it). A number that shots still have is given to no other
+scene, unless nothing of the whole script is as it was: then it is another story, numbered from 1.
+
 `parseFountain(text)` and `writeFountain(script)` read and write the format: title page, scene
 headings with numbers, action, characters with extensions and dual dialogue, dialogue,
 parentheticals, lyrics, transitions, centred text, page breaks, sections, synopses, notes
@@ -491,6 +498,11 @@ place. Each of them is one of these:
 ```json
 { "op": "film.conform", "params": { "scene": 4 } }
 ```
+
+When hardly anything of what the shots show is in the scene any more, it is another scene that has
+got its number. `film.check` and `film.conform` say so, no call is proposed that would fit the shots
+to it, and `film.conform` with `apply` does it only when the scene is named. Of two scenes with the
+same number none is conformed: give all but the one the shots were made for another number.
 
 `next` in the answer has the calls that finish the scene: `sound.speak_script` for the lines that
 have no voice, `film.perform` (what was acted by hand stays), `film.subtitles` if the film has some.
