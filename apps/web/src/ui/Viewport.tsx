@@ -3,6 +3,7 @@ import { transformPoint3, type EditorMode } from '@3d-editor/core';
 import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { ViewportEngine } from '../viewport/engine';
+import { SNAP_TARGETS, type SnapTarget } from '../viewport/surfaces';
 import { ViewportInteraction } from '../viewport/interaction';
 import { clonePose } from '../viewport/navigation';
 import { filmModule, type FilmPlayer } from '../playback/hooks';
@@ -35,7 +36,14 @@ import { workspace } from '../app/store';
 import { isDeskRuntime } from '../app/runtime';
 import { useTabStrip } from './tab-strip';
 import { finishModule } from '../viewport/film-hook';
-import { modelModule, modeModules, stageModule, type GuidedToolId, type ModeTools } from '../stage/hooks';
+import {
+  modelModule,
+  modeModules,
+  stageModule,
+  strewModule,
+  type GuidedToolId,
+  type ModeTools,
+} from '../stage/hooks';
 
 function BrushSettings({ s }: { s: ProjectSession }) {
   const b = s.view.brush.value;
@@ -146,6 +154,64 @@ function FilmViewButton({ s }: { s: ProjectSession }) {
   );
 }
 
+const SNAP_LABELS: Record<SnapTarget, string> = {
+  INCREMENT: 'To steps',
+  SURFACE: 'To surfaces',
+  VERTEX: 'To corners',
+  EDGE: 'To edges',
+};
+
+/** The magnet, and while it is on, what it holds to. */
+function MagnetButtons({ s }: { s: ProjectSession }) {
+  const { snapping, snapTo, snapAlign, snapParent } = s.view;
+  const target = snapTo.value;
+  const onThings = snapping.value && target !== 'INCREMENT' && s.state.$mode.value === 'OBJECT';
+  return (
+    <span class="magnet">
+      <button
+        class={`btn icon ${snapping.value ? 'active' : ''}`}
+        title="Magnet (Shift+Tab; Ctrl while moving): steps, or the surfaces, corners and edges of other things"
+        aria-pressed={snapping.value}
+        data-testid="magnet"
+        onClick={() => run('view3d.toggle_snapping', {}, 'ui')}
+      >
+        <Icon name="magnet" />
+      </button>
+      {snapping.value && s.state.$mode.value !== 'POSE' && (
+        <SelectField
+          value={target}
+          testId="magnet-to"
+          title="What a move holds to. What is moved stands there with its foot"
+          options={SNAP_TARGETS.map((v) => ({ value: v, label: SNAP_LABELS[v] }))}
+          onChange={(v) => (snapTo.value = v)}
+        />
+      )}
+      {onThings && (
+        <>
+          <button
+            class={`btn ${snapAlign.value ? 'active' : ''}`}
+            title="Turned with the surface: upright on a slope, out from a wall"
+            aria-pressed={snapAlign.value}
+            data-testid="magnet-align"
+            onClick={() => (snapAlign.value = !snapAlign.value)}
+          >
+            Turn
+          </button>
+          <button
+            class={`btn ${snapParent.value ? 'active' : ''}`}
+            title="It hangs from what it is put down on, and goes along when that moves"
+            aria-pressed={snapParent.value}
+            data-testid="magnet-parent"
+            onClick={() => (snapParent.value = !snapParent.value)}
+          >
+            Attach
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** The viewport's header: mode, select mode, menus, pivot, snapping, overlays, X-ray, shading. */
 export function ViewportHeader({ s }: { s: ProjectSession }) {
   const mode = s.state.$mode.value;
@@ -233,6 +299,7 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
         <MenuButton label="Object" items={OBJECT_MENU} />
       )}
       <div style={{ flex: 1 }} />
+      {(mode === 'OBJECT' || mode === 'EDIT' || mode === 'POSE') && <MagnetButtons s={s} />}
       <span class="hide-mobile" style={{ display: 'flex', gap: '2px', alignItems: 'center' }}>
         <SelectField
           value={s.state.$pivotPoint.value}
@@ -245,13 +312,6 @@ export function ViewportHeader({ s }: { s: ProjectSession }) {
           ]}
           onChange={(v) => (s.state.pivotPoint = v)}
         />
-        <button
-          class={`btn icon ${s.view.snapping.value ? 'active' : ''}`}
-          title="Snap increments (Shift+Tab)"
-          onClick={() => run('view3d.toggle_snapping', {}, 'ui')}
-        >
-          <Icon name="grid" />
-        </button>
         {mode === 'EDIT' && (
           <button
             class={`btn icon ${s.state.$proportionalEditing.value ? 'active' : ''}`}
@@ -684,12 +744,14 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
   }, [s]);
   const tool = s.view.tool.value;
   const mode = s.state.$mode.value;
+  const strewing = s.view.strewing.value;
   const [tools, setTools] = useState<ModeTools | null>(null);
   useEffect(() => {
     if (!engine || !interaction) return;
     let made: ModeTools | null = null;
     let open = true;
-    void modeModules[mode]?.load().then(({ createTools }) => {
+    const load = mode === 'OBJECT' && strewing ? strewModule.load : modeModules[mode]?.load;
+    void load?.().then(({ createTools }) => {
       if (!open || !stageRef.current) return;
       interaction.tools = made = createTools(engine, s, stageRef.current);
       setTools(made);
@@ -700,7 +762,7 @@ export function Viewport({ session: s }: { session: ProjectSession }) {
       if (interaction.tools === made) interaction.tools = null;
       setTools(null);
     };
-  }, [engine, interaction, mode, s]);
+  }, [engine, interaction, mode, strewing, s]);
   useEffect(() => {
     // pick a tool that exists in the new mode
     const valid = TOOLS.filter((t) => t.modes.includes(mode)).map((t) => t.id);

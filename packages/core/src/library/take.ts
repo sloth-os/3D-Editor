@@ -21,6 +21,8 @@ import { decompose4 } from '../math/mat4';
 import { HIDDEN_PROP } from '../fx/hiding';
 import { filmSetIds } from '../sets/space';
 import { RIG_PROP } from '../sets/light/rig-write';
+import { isOwnModel } from '../sets/own';
+import { swapsShown, withSwaps } from '../sets/swap';
 import { SET_PROPS_KEYS } from '../sets/write';
 import { idFor, idsIn, withIds } from './ids';
 import type { Thing } from './kinds';
@@ -171,6 +173,8 @@ class Taking {
       for (const other of idsIn(record.custom_props, this.kinds)) {
         const kind = this.kinds.get(other)!;
         if (kind !== 'objects' && kind !== 'collections' && kind !== 'actions') this.block(kind, other);
+        // the film's own models that a set shows, or is to show
+        else if (kind === 'objects' && isOwnModel(this.h.byId.get(other))) this.object(other);
       }
     }
   }
@@ -247,6 +251,7 @@ function seed(t: Taking, thing: Thing): void {
       const left = new Set<string>();
       for (const c of h.collections(thing.id)) t.collection(c);
       for (const o of h.content(thing.id)) if (belongsToSet(t, o, left)) t.object(o.id, true);
+      for (const r of swapsShown(doc, thing.id)) if (r.own) t.object(r.own);
       for (const id of left)
         t.warnings.add(
           `'${t.name(id)}' is seen in scene ${ownScenes(h.byId.get(id)!)!.join(', ')} alone and stays behind; take it by its name to have it too`,
@@ -413,6 +418,11 @@ function objectOf(
     delete props[DESK_PROPS.inWater];
   }
   rigProp(t, props);
+  if (typeof props[SET_PROPS_KEYS.info] === 'string')
+    props[SET_PROPS_KEYS.info] = withSwaps(
+      String(props[SET_PROPS_KEYS.info]),
+      swapsShown(t.doc, o.collection),
+    );
   out.custom_props = props;
 
   if (lost) {

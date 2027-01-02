@@ -1,4 +1,5 @@
 import type { CloudKind } from '../doc/types';
+import type { SetSwap } from '../doc/film-types';
 import { settleLeaves } from './leaves';
 import type { Vec2, Vec3 } from '../math/types';
 import { clampNum, smoothstep } from '../generate/builder';
@@ -8,7 +9,11 @@ import { coverOf, openGround } from './ground-stuff';
 import { hexLinear, mixHex, type SetToken } from './palette';
 import { TIMES_OF_DAY, worldAt, type HourWish } from './light/times';
 import { Planner, facing, titleOf } from './planner';
+import type { BuildModel } from './own';
 import { buildProp, fitProp } from './props';
+import { topLevel, type Level } from './surfaces';
+import { layStrewn } from './strew';
+import { LIVED_THEMES, liveIn, livedThings } from './lived';
 import { nearLine, smoothLine } from './site';
 import { SKY_KEYS, type SetPiece, type SetPlan, type SetSpot, type SetSurface } from './types';
 import { blocksView, placeVertices } from './views';
@@ -33,12 +38,13 @@ export interface GroundWork {
   height: number;
 }
 
-export const DRESS_WHERE = ['GROUND', 'ALONG', 'ON'] as const;
+export const DRESS_WHERE = ['GROUND', 'ALONG', 'ON', 'ROOM'] as const;
 
 /** One layer of dressing. */
 export interface DressLayer {
   name: string;
-  where: (typeof DRESS_WHERE)[number];
+  /** BRUSH: strewn by hand, every copy where it was put (sets/strew.ts). */
+  where: (typeof DRESS_WHERE)[number] | 'BRUSH';
   /** A theme of DRESS_THEMES, or a model with its parameters. */
   theme: string | null;
   model: string | null;
@@ -49,8 +55,14 @@ export interface DressLayer {
   /** ALONG: the line, and how far beside it (m; to the left of its direction). */
   line: Vec2[];
   offset: number;
-  /** ON: the top of something: its middle, height, turn and half size. */
-  top: { at: Vec3; yaw: number; half: Vec2 } | null;
+  /** What people leave behind (sets/lived.ts): 1 everything in its place, 0 as it fell; absent: 0.5. */
+  order?: number;
+  /** In place of a theme: things of the catalogue and of the film's own, in turn. */
+  items?: { model: string; params?: Record<string, unknown> }[];
+  /** BRUSH: the copies, packed (sets/strew.ts packCopies). */
+  copies?: number[];
+  /** ON: the top of something: its middle, height, turn and half size; `key`: of the piece it is, when that stands where the set put it. */
+  top: { at: Vec3; yaw: number; half: Vec2; key?: string } | null;
   /** Distance between two things (m); null: the theme's. */
   spacing: number | null;
   density: number;
@@ -83,6 +95,8 @@ export interface SkyChange {
 export interface SetExtras {
   ground?: GroundWork[];
   dress?: DressLayer[];
+  /** Models of the film's own in the place of others (sets/swap.ts). */
+  swaps?: SetSwap[];
   sky?: SkyChange;
   /** The time of day of the whole project (set.time_of_day). */
   hour?: HourWish & { time: string };
@@ -116,6 +130,8 @@ export interface DressTheme {
   /** It grows on what stands there, so nothing but marks is in its way. */
   climbs?: boolean;
   items: readonly DressItem[];
+  /** It is laid as people leave things: on tables, by the door, along the walls (sets/lived.ts). */
+  lived?: boolean;
 }
 
 const several = (
@@ -354,6 +370,23 @@ export const DRESS_THEMES: Readonly<Record<string, DressTheme>> = {
       { model: 'flower_tub', params: { seed: 1 }, room: 0.4 },
     ],
   },
+  ...Object.fromEntries(
+    Object.entries(LIVED_THEMES).map(([id, t]): [string, DressTheme] => [
+      id,
+      {
+        note: t.note,
+        where: [
+          'ROOM',
+          ...(t.items.some((q) => q.on === 'TOP') ? (['ON'] as const) : []),
+          ...(t.items.some((q) => q.on === 'FLOOR') ? (['GROUND'] as const) : []),
+        ],
+        spacing: 1,
+        patchy: 0,
+        items: [],
+        lived: true,
+      },
+    ]),
+  ),
 };
 
 // ---------------------------------------------------------------- the ground as it is planned
@@ -447,9 +480,20 @@ export class PlanGround {
   }
 }
 
+/** What a plan needs of the document it is for (sets/swap.ts planModels). */
+export interface PlanModels {
+  build: BuildModel;
+  /** Puts the film's own models into the plan, from these pieces and scatters on. */
+  swap?: (plan: SetPlan, since: { pieces: number; scatters: number }) => void;
+}
+
 /** A plan with a set's extras applied. The plan itself is not changed. */
-export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPlan {
-  if (!extras || (!extras.ground?.length && !extras.dress?.length && !extras.sky && !extras.hour))
+export function applyExtras(
+  base: SetPlan,
+  extras: SetExtras = {},
+  models: PlanModels = { build: buildProp },
+): SetPlan {
+  if (!extras.ground?.length && !extras.dress?.length && !extras.sky && !extras.hour && !models.swap)
     return base;
   const plan: SetPlan = {
     ...base,
@@ -465,7 +509,11 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
     warnings: [...base.warnings],
   };
   for (const g of extras.ground ?? []) shapeGround(plan, g);
-  for (const d of extras.dress ?? []) if (!d.scenes) dress(plan, d);
+  // what things are strewn on has its own shape by then
+  models.swap?.(plan, { pieces: 0, scatters: 0 });
+  const since = { pieces: plan.pieces.length, scatters: plan.scatters.length };
+  for (const d of extras.dress ?? []) if (!d.scenes) dress(plan, d, models.build);
+  if (since.pieces < plan.pieces.length || since.scatters < plan.scatters.length) models.swap?.(plan, since);
   if (extras.sky) changeSky(plan, extras.sky);
   if (extras.hour) {
     const t = TIMES_OF_DAY[extras.hour.time];
@@ -582,7 +630,7 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
       kept.push(p);
       continue;
     }
-    const wide = roomOf(p.model, p.params) * (typeof p.scale === 'number' ? p.scale : p.scale[0]);
+    const wide = roomOf(buildProp, p.model, p.params) * (typeof p.scale === 'number' ? p.scale : p.scale[0]);
     if (inWay(p.at[0], p.at[1], Math.min(0.8, wide * 0.6))) {
       if (p.layer === 'dressing') continue;
       plan.warnings.push(`${g.name}: '${p.label}' (${p.key}) stands in its way`);
@@ -628,23 +676,85 @@ function shapeGround(plan: SetPlan, g: GroundWork): void {
   }
 }
 
+/** The top things stand on as the plan has it: another model may have taken the place of what was there. */
+function topNow(
+  plan: SetPlan,
+  top: NonNullable<DressLayer['top']>,
+  build: BuildModel,
+): NonNullable<DressLayer['top']> {
+  const p = top.key === undefined ? undefined : plan.pieces.find((q) => q.key === top.key);
+  // (a layer names the piece since there are models of the film's own; without one nothing has changed)
+  if (!p?.instead) return top;
+  const level = topLevel(build(p.model, p.params).mesh);
+  if (!level) return top;
+  const s = typeof p.scale === 'number' ? [p.scale, p.scale, p.scale] : p.scale;
+  return { ...topOf(level, s), ...placeOn(p, level, s) };
+}
+
+/** Half the room there is on a level, `s` times its size: a round top is smaller at its corners. */
+export function topOf(level: Level, s: readonly number[]): { half: Vec2 } {
+  const [w, d] = [level.hi[0] - level.lo[0], level.hi[1] - level.lo[1]];
+  const inner = level.area / Math.max(1e-6, w * d) < 0.86 ? 0.74 : 0.95;
+  return { half: [(w / 2) * s[0] * inner, (d / 2) * s[1] * inner] };
+}
+
+function placeOn(p: SetPiece, level: Level, s: readonly number[]): { at: Vec3; yaw: number } {
+  const [x, y] = [((level.lo[0] + level.hi[0]) / 2) * s[0], ((level.lo[1] + level.hi[1]) / 2) * s[1]];
+  const [c, q] = [Math.cos(p.yaw), Math.sin(p.yaw)];
+  return { at: [p.at[0] + x * c - y * q, p.at[1] + x * q + y * c, p.at[2] + level.z * s[2]], yaw: p.yaw };
+}
+
 /** Half the width of a prop (m). */
-function roomOf(model: string, params: Record<string, unknown>): number {
-  const { min, max } = buildProp(model, fitProp(model, params));
+function roomOf(build: BuildModel, model: string, params: Record<string, unknown>): number {
+  const { min, max } = build(model, fitProp(model, params));
   return Math.max(max[0] - min[0], max[1] - min[1]) / 2;
 }
 
 // ---------------------------------------------------------------- dressing
 
-function dress(plan: SetPlan, d: DressLayer): void {
-  const theme: DressTheme = d.theme
+/** A layer of what people leave behind, over the whole place. */
+export const livedLayer = (
+  q: { theme: string; order: number; density: number },
+  seed: number,
+): DressLayer => ({
+  name: q.theme.toLowerCase(),
+  where: 'ROOM',
+  theme: q.theme,
+  model: null,
+  params: {},
+  at: null,
+  radius: 3,
+  line: [],
+  offset: 0,
+  top: null,
+  spacing: null,
+  density: q.density,
+  slope: 0.7,
+  heights: null,
+  clear: 0.2,
+  size: 1,
+  seed,
+  order: q.order,
+});
+
+/** What a layer strews in place of a theme. */
+const thingsOf = (d: DressLayer): { model: string; params: Record<string, unknown> }[] =>
+  d.items?.map((q) => ({ model: q.model, params: q.params ?? {} })) ??
+  (d.model ? [{ model: d.model, params: d.params }] : []);
+
+function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
+  if (d.where === 'BRUSH') return layStrewn(plan, d, build, new PlanGround(plan, true));
+  const things = d.theme ? [] : thingsOf(d);
+  const rooms = things.map((q) => roomOf(build, q.model, q.params));
+  const theme: DressTheme | undefined = d.theme
     ? DRESS_THEMES[d.theme]
     : {
         note: '',
         where: DRESS_WHERE,
-        spacing: Math.max(0.15, 2.4 * roomOf(d.model!, d.params)),
+        spacing: Math.max(0.15, 2.4 * Math.max(0, ...rooms)),
         patchy: 0,
-        items: [{ model: d.model!, params: d.params, room: Math.min(3, roomOf(d.model!, d.params)) }],
+        items: things.map((q, i) => ({ ...q, room: Math.min(3, rooms[i]) })),
+        lived: d.where === 'ROOM',
       };
   if (!theme) return;
   const pl = new Planner(d.seed * 31 + 7, null);
@@ -664,7 +774,7 @@ function dress(plan: SetPlan, d: DressLayer): void {
             y: p.at[1],
             r: Math.min(
               5,
-              roomOf(p.model, p.params) * (typeof p.scale === 'number' ? p.scale : p.scale[0]) * 0.8,
+              roomOf(build, p.model, p.params) * (typeof p.scale === 'number' ? p.scale : p.scale[0]) * 0.8,
             ),
           }));
   const free = (x: number, y: number, r: number): boolean =>
@@ -704,8 +814,30 @@ function dress(plan: SetPlan, d: DressLayer): void {
     );
   };
 
-  if (d.where === 'ON' && d.top) {
-    const { at, yaw, half } = d.top;
+  if (theme.lived) {
+    const t = d.theme ? LIVED_THEMES[d.theme] : { items: livedThings(things, build) };
+    pieces.push(
+      ...liveIn(
+        plan,
+        {
+          items: t.items,
+          turns: 'turns' in t ? t.turns : undefined,
+          chairs: 'chairs' in t && t.chairs,
+          where: d.where === 'ON' || d.where === 'GROUND' ? d.where : 'ROOM',
+          at: d.at,
+          radius: d.radius,
+          top: d.top ? topNow(plan, d.top, build) : null,
+          density: d.density,
+          order: d.order ?? 0.5,
+          size: d.size,
+          seed: d.seed,
+        },
+        pl,
+        build,
+      ),
+    );
+  } else if (d.where === 'ON' && d.top) {
+    const { at, yaw, half } = topNow(plan, d.top, build);
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
     const tries = Math.min(400, Math.ceil(((4 * half[0] * half[1]) / spacing ** 2) * 9));
     const want = Math.max(1, Math.round(((4 * half[0] * half[1]) / spacing ** 2) * 0.75 * d.density));
@@ -770,8 +902,8 @@ function dress(plan: SetPlan, d: DressLayer): void {
   const seen = pieces.filter((p) => {
     const near = cameras.filter((c) => Math.hypot(c.at[0] - p.at[0], c.at[1] - p.at[1]) < 14);
     if (!near.length) return true;
-    const vs = placeVertices(p);
-    const { mesh } = buildProp(p.model, p.params);
+    const vs = placeVertices(p, build);
+    const { mesh } = build(p.model, p.params);
     return !near.some((c) => blocksView(c, vs, mesh.faces));
   });
   const keyOf = (k: string): string => `${d.name}:${k}`;
@@ -792,7 +924,9 @@ function dress(plan: SetPlan, d: DressLayer): void {
     });
   }
   if (!seen.length && !many.size)
-    plan.warnings.push(`${d.name}: there is no free place for ${(d.theme ?? d.model ?? '').toLowerCase()}`);
+    plan.warnings.push(
+      `${d.name}: there is no free place for ${(d.theme ?? d.model ?? 'these things').toLowerCase()}`,
+    );
 }
 
 // ---------------------------------------------------------------- sky

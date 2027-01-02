@@ -58,6 +58,10 @@ export function recordSchema(
     const prop = SET_PROPS.get(text(values.model));
     return prop ? jsonSchemaOf(prop.schema) : null;
   }
+  if (op === 'set.swap') {
+    const prop = SET_PROPS.get(text(values.what));
+    return prop ? jsonSchemaOf(prop.schema) : null;
+  }
   if (op === 'sound.generate' || op === 'sound.place') {
     let id = text(values.generator);
     if (!id && doc && text(values.sound)) {

@@ -28,6 +28,7 @@ import { StudioView } from '../studio/StudioPicture';
 import { dragMade } from '../studio/drag';
 import { Dial, Tile, inWords, wordOptions } from '../studio/parts';
 import { setNow, spotsShown } from './places';
+import { StrewPanel } from './StrewPanel';
 import '../stage.css';
 import '../look/look.css';
 import './sets.css';
@@ -89,6 +90,7 @@ export function SetsPanel({ s }: PanelProps) {
       <Wizard key={set?.root ?? 'new'} s={s} set={set} onMade={choose} />
       {set && <Spots s={s} set={set} />}
       <Props s={s} set={set} />
+      {set && <StrewPanel key={`strew ${set.root}`} s={s} set={set} />}
       {set && <OperatorPanel key={`more ${set.root}`} s={s} id="sets-more" groups={moreOf(set)} />}
     </div>
   );
@@ -602,12 +604,48 @@ const moreOf = (set: SetRecord): OperatorGroup[] => [
       {
         id: 'set.dress',
         title: 'Strew things about',
-        hint: 'Flowers, stones, cargo, candles: over a place, along a path or on a table.',
-        only: ['theme', 'where', 'spot', 'radius', 'spacing', 'density', 'seed', 'layer', 'scene'],
-        labels: { scene: 'Only in scenes' },
+        hint: 'Flowers, stones, cargo; dishes, papers, toys, packed boxes as people leave them. Or say in words how it looks.',
+        only: [
+          'theme',
+          'words',
+          'things',
+          'order',
+          'where',
+          'spot',
+          'radius',
+          'spacing',
+          'density',
+          'seed',
+          'layer',
+          'scene',
+        ],
+        labels: {
+          scene: 'Only in scenes',
+          words: 'Or in words',
+          things: 'Or these things',
+          order: 'In order',
+        },
         preset: { set: set.root },
         units: { radius: ' m', spacing: ' m' },
         verb: 'Strew',
+      },
+      {
+        id: 'set.swap',
+        title: 'Your own model in its place',
+        hint: 'A lamp, a door or a bench you made stands where that of the set stood. Light, hinge and seat go along.',
+        only: ['what', 'by', 'film', 'fit', 'size', 'front', 'keep_light', 'remove', 'renew'],
+        labels: {
+          what: 'In the place of',
+          by: 'Your model',
+          film: 'In every set of the film',
+          fit: 'As large as',
+          front: 'Its front looks to',
+          keep_light: 'The light stays',
+          remove: "Bring the catalogue's back",
+          renew: 'Take changed models again',
+        },
+        preset: { set: set.root },
+        verb: 'Put it there',
       },
       {
         id: 'set.ground',

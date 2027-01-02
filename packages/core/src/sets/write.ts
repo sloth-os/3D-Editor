@@ -8,7 +8,8 @@ import { compose4, decompose4, invert4, multiply4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
 import { SET_TOKENS, hexLinear, type SetToken, type TokenDef } from './palette';
 import type { SetExtras } from './extras';
-import { SET_PROPS, buildProp, propKey } from './props';
+import { SET_PROPS, propKey } from './props';
+import { isOwnEntry, modelsOf, ownMaterial } from './own';
 import { SWAY_PROP } from '../instancing/sway';
 import { layMissing } from '../paint/lay';
 import { swayOf, tokenOf, withLeaves } from './leaves';
@@ -227,8 +228,9 @@ export function writeSet(
     }
     return id;
   };
-  const slotsOf = (slots: readonly string[], swap?: TokenSwap): string[] =>
-    slots.map((s) => material(swap?.[s] ?? s));
+  const build = modelsOf(doc);
+  const slotsOf = (slots: readonly string[], swap?: TokenSwap): (string | null)[] =>
+    slots.map((s) => (isOwnEntry(s) ? ownMaterial(doc, s) : material(swap?.[s] ?? s)));
 
   const root =
     into?.root ??
@@ -327,23 +329,24 @@ export function writeSet(
     const k = propKey(model, params);
     let id = meshes.get(k);
     if (!id) {
-      const built = buildProp(model, params);
-      id = doc.addMesh(`${o.name} ${label}`, built.mesh);
+      const built = build(model, params);
+      id = built.data ?? doc.addMesh(`${o.name} ${label}`, built.mesh);
       meshes.set(k, id);
     }
     return id;
   };
   const counted = new Set<string>();
   const countFaces = (model: string, params: Record<string, unknown>): void => {
-    const k = propKey(model, params);
+    const built = build(model, params);
+    const k = built.data ?? propKey(model, params);
     if (counted.has(k)) return;
     counted.add(k);
-    faces += buildProp(model, params).mesh.faces.length;
+    faces += built.mesh.faces.length;
   };
   /** What lamps can hang from: the pieces that are there, by key. */
   const holders = new Map<string, { id: string; piece: SetPiece }>();
   for (const p of plan.pieces) {
-    const built = buildProp(p.model, p.params);
+    const built = build(p.model, p.params);
     countFaces(p.model, p.params);
     const slots = slotsOf(built.slots, p.tokens);
     const made = markOf(p);
@@ -352,7 +355,7 @@ export function writeSet(
       if (there) holders.set(p.key, { id: there, piece: p });
       continue;
     }
-    const sway = swayOf(p.model, p.params);
+    const sway = swayOf((p.instead ?? p).model, (p.instead ?? p).params);
     const holder = p.on === undefined ? undefined : holders.get(p.on);
     const place = holder ? placeUnder(placeOfPiece(p), holder.piece) : placeOfPiece(p);
     const id = hang(
@@ -380,7 +383,7 @@ export function writeSet(
   }
 
   for (const s of plan.scatters) {
-    const built = buildProp(s.model, s.params);
+    const built = build(s.model, s.params);
     const count = s.points.length / 3;
     countFaces(s.model, s.params);
     const slots = slotsOf(built.slots, s.tokens);
@@ -602,7 +605,7 @@ export function scatterObject(
   s: SetScatter,
   source: string,
 ): Partial<ObjectData> & { type: 'MESH' } {
-  const sway = SET_PROPS.get(s.model)?.sway;
+  const sway = SET_PROPS.get((s.instead ?? s).model)?.sway;
   return {
     type: 'MESH',
     name: s.label,
@@ -624,6 +627,7 @@ export function scatterObject(
           size_random: s.size_random,
           phase_factor_random: 2,
           rotation_mode: 'GLOBAL_Z',
+          ...(s.frames ? { frames: s.frames } : {}),
         },
       },
     ],

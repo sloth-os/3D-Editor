@@ -112,27 +112,30 @@ place, along a line or on top of something. They keep off paths, marks, camera v
 Every run is a layer with a name: the same name lays it anew, `remove` takes it away, and
 `set.update` lays it again on the changed ground.
 
-| Parameter         | Values                        | Default                 | Meaning                                                     |
-| ----------------- | ----------------------------- | ----------------------- | ----------------------------------------------------------- |
-| `set`             | id or name                    | (needed)                | The set                                                     |
-| `theme`           | see below                     | one of the two          | What is strewn                                              |
-| `model`, `params` | a prop and its parameters     | one of the two          | In place of a theme: one prop of the catalogue              |
-| `layer`           | text                          | the theme's name        | Name of the layer                                           |
-| `remove`          | true, false                   | false                   | Takes the layer away                                        |
-| `where`           | `GROUND`, `ALONG`, `ON`       | by the other parameters | Over a place; beside a path or a line; on top of an object  |
-| `spot`, `at`      | name of a mark; x, y          | the whole playing area  | `GROUND`: about this place                                  |
-| `radius`          | 0.3 … 100                     | 3                       | `GROUND`: how far about it (m)                              |
-| `way`, `points`   | key of a path; 2 to 64 points | the first path          | `ALONG`: which line                                         |
-| `offset`          | -30 … 30                      | beside the path         | `ALONG`: how far to the left of the line (m)                |
-| `object`          | id, key or name               | (needed for `ON`)       | `ON`: the table, shelf or wall                              |
-| `spacing`         | 0.1 … 30                      | the theme's             | Distance between two things (m)                             |
-| `density`         | 0 … 2                         | 1                       | How much of it                                              |
-| `max_slope`       | 0 … 5                         | 0.7                     | Steepest ground it lies on (rise over run)                  |
-| `heights`         | lowest, highest               | all                     | Heights it lies on (m, in the set)                          |
-| `clear`           | 0 … 20                        | 0.2                     | Free distance to paths and roads (m)                        |
-| `size`            | 0.2 … 5                       | 1                       | Size of the things                                          |
-| `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                         |
-| `scene`           | a number, or several          | always                  | Scenes the layer is there in alone: the lanterns of a feast |
+| Parameter         | Values                          | Default                 | Meaning                                                                                        |
+| ----------------- | ------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `set`             | id or name                      | (needed)                | The set                                                                                        |
+| `theme`           | see below                       | one of the two          | What is strewn                                                                                 |
+| `model`, `params` | a prop and its parameters       | one of the two          | In place of a theme: one prop of the catalogue                                                 |
+| `things`          | names, up to 20                 |                         | In place of a theme: several things in turn, the film's own objects and collections among them |
+| `words`           | text                            |                         | In place of a theme: how the place looks (below)                                               |
+| `order`           | 0 … 1                           | 0.5                     | What people leave behind: 1 everything in its place, 0 as it fell                              |
+| `layer`           | text                            | the theme's name        | Name of the layer                                                                              |
+| `remove`          | true, false                     | false                   | Takes the layer away                                                                           |
+| `where`           | `GROUND`, `ALONG`, `ON`, `ROOM` | by the other parameters | Over a place; beside a path or a line; on top of an object; `ROOM`: as people leave things     |
+| `spot`, `at`      | name of a mark; x, y            | the whole playing area  | `GROUND`: about this place                                                                     |
+| `radius`          | 0.3 … 100                       | 3                       | `GROUND`: how far about it (m)                                                                 |
+| `way`, `points`   | key of a path; 2 to 64 points   | the first path          | `ALONG`: which line                                                                            |
+| `offset`          | -30 … 30                        | beside the path         | `ALONG`: how far to the left of the line (m)                                                   |
+| `object`          | id, key or name                 | (needed for `ON`)       | `ON`: the table, shelf or wall                                                                 |
+| `spacing`         | 0.1 … 30                        | the theme's             | Distance between two things (m)                                                                |
+| `density`         | 0 … 2                           | 1                       | How much of it                                                                                 |
+| `max_slope`       | 0 … 5                           | 0.7                     | Steepest ground it lies on (rise over run)                                                     |
+| `heights`         | lowest, highest                 | all                     | Heights it lies on (m, in the set)                                                             |
+| `clear`           | 0 … 20                          | 0.2                     | Free distance to paths and roads (m)                                                           |
+| `size`            | 0.2 … 5                         | 1                       | Size of the things                                                                             |
+| `seed`            | 0 … 1000000                     | 1                       | Another arrangement                                                                            |
+| `scene`           | a number, or several            | always                  | Scenes the layer is there in alone: the lanterns of a feast                                    |
 
 | Theme        | What it is                                                                             | Where                   |
 | ------------ | -------------------------------------------------------------------------------------- | ----------------------- |
@@ -156,8 +159,148 @@ Every run is a layer with a name: the same name lays it anew, `remove` takes it 
 | `LAMPS`      | street lamps                                                                           | `ALONG`                 |
 | `BENCHES`    | benches and tubs of flowers                                                            | `ALONG`                 |
 
+#### As people live there
+
+These themes go over a whole place at once: on its tables and cupboards, on chairs and beds, beside
+the door, along the walls and on the floor. `ROOM` is where they go unless `object` names one table
+or `spot` and `at` one place.
+
+| Theme     | What it is                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `MEAL`    | a table laid before a meal: a place for every chair, glasses, bread, a pot                     |
+| `DISHES`  | after a meal: eaten plates in the place of the laid ones, glasses, crumbs, a stack by the sink |
+| `PAPERS`  | papers in piles, over the edge of the desk, on the floor, crumpled                             |
+| `LAUNDRY` | a basket, folded clothes on the bed, then a trail of shirts and socks                          |
+| `CABLES`  | a coil, a strip of sockets, lines across the floor                                             |
+| `SHOES`   | shoes and boots by the door, in a row or kicked off                                            |
+| `TOOLS`   | tools on the bench and on the floor, nails                                                     |
+| `BOOKS`   | books in piles along the walls and on every table, one face down                               |
+| `CHILD`   | a child's floor: blocks, a teddy bear, cars, crayons and drawings                              |
+| `PARTY`   | a cake, gifts, paper cups, balloons; then hats and confetti on the floor                       |
+| `MOVING`  | packed boxes along the walls, open ones between                                                |
+| `NEGLECT` | sheets over the furniture (what stood on it is packed away), empty bottles, old papers         |
+
+`density` says how much there is and `order` how it lies. In perfect order things stand straight on
+tables and there is next to nothing on the floor. With less of it stacks lean, glasses lie, cups
+stand at the edge, papers bend over it, and chairs are pushed back; below 0.3 one or two lie on the
+floor. A chair that is a place of the staging (`seat_chair`) stays where it is.
+
+Each thing lies on something level that carries all of it, and in nobody's room: no cup in the air,
+none half in the wood. Marks stay free of all that is higher than a sheet of paper, and so does the
+sight of the camera spots.
+
+`words` reads how a place looks and lays a layer for each thing it names, in the amount and the
+order said: `set.dress {words: "dirty dishes everywhere, a few shoes by the door"}`. Where a text
+only says that it is a mess, or that it is after the argument, what lies about suits the room:
+dishes and papers in a kitchen, clothes, shoes and books in a bedroom, tools and cables in a
+workshop. `set.create` with `scene` reads the heading and the first paragraph of the scene the same
+way for rooms, and returns what it took as `dressed`; `words: false` leaves the room as it is
+planned. It knows English words; in other languages give `theme`.
+
+Example, one kitchen in three scenes: made for scene 1 with its laid table, lived in from scene 2
+on, and after the argument in scene 7.
+
+1. `set.create {kind: "INTERIOR", variant: "KITCHEN", scene: "1"}`
+2. `set.dress {set: "Kitchen", theme: "DISHES", order: 0.6, scene: ["2", "3"], layer: "lived_in"}`
+3. `set.dress {set: "Kitchen", theme: "DISHES", order: 0, scene: "7", layer: "argument"}`
+
+The things themselves are the props `clutter` (42 kinds, each from neat to messy) and `dust_sheet`;
+`set.prop` puts one where it is wanted.
+
 It returns `placed`, how many things there are, and `things`, the single objects among them with
 their ids.
+
+### Strewing by hand
+
+`set.strew {set: "Forest", kind: "LEAVES", points: [[1, 2, 0], [1.2, 2.1, 0]]}` puts a copy exactly
+on each point. It is what the brush of the Sets panel does
+([film-interface.md](film-interface.md#strewing-by-hand)); to cover a place or a path without
+choosing points, `set.dress` is shorter.
+
+| Parameter        | Values                        | Default        | Meaning                                                                                      |
+| ---------------- | ----------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `set`            | id or name                    | (needed)       | The set                                                                                      |
+| `kind`           | see below                     | one of the two | What is strewn: a few models that go together                                                |
+| `things`         | names, up to 20               | one of the two | In its place: objects and collections of the film, props of the catalogue, in turn           |
+| `points`         | 1 to 3000                     | (needed)       | Where, in the scene: x, y, z on a surface, and the direction it faces after them where known |
+| `stand`          | `UPRIGHT`, `SURFACE`, `LYING` | the kind's     | Straight up, turned with the surface, or on its side                                         |
+| `size`           | smallest, largest (0.05 … 20) | the kind's     | 1 is as it was modelled; for `things` 0.85 to 1.15                                           |
+| `turn_deg`       | from, to (-360 … 360)         | -180, 180      | Turn about its upright                                                                       |
+| `seed`           | 0 … 1000000                   | 1              | Other sizes and turns                                                                        |
+| `layer`          | text                          | `strewn`       | The layer they go into, after those it has                                                   |
+| `erase`,`radius` | true, false; 0.005 … 100      | false, 0.25    | Takes away what was strewn so near to the points (m), in every strewn layer or the one named |
+
+| Kind           | What it is                                  | Stands    | The brush: a square metre |
+| -------------- | ------------------------------------------- | --------- | ------------------------- |
+| `LEAVES`       | fallen leaves, one at a time                | `SURFACE` | 30                        |
+| `LEAVES_THICK` | leaves in drifts                            | `SURFACE` | 9                         |
+| `FLOWERS`      | daisies, bells, poppies and spikes in tufts | `UPRIGHT` | 5                         |
+| `GRASS`        | tufts of grass                              | `UPRIGHT` | 7                         |
+| `STONES`       | small stones                                | `SURFACE` | 8                         |
+| `MUSHROOMS`    | mushrooms in twos                           | `UPRIGHT` | 3                         |
+| `TWIGS`        | twigs                                       | `SURFACE` | 4                         |
+| `SHELLS`       | starfish, conches, clams                    | `SURFACE` | 3                         |
+| `PAPERS`       | sheets of paper and crumpled ones           | `SURFACE` | 5                         |
+| `CONFETTI`     | confetti                                    | `SURFACE` | 6                         |
+| `CRUMBS`       | crumbs                                      | `SURFACE` | 10                        |
+
+The copies are instances of one mesh for each model: three hundred leaves are four scatters, not
+three hundred objects. They are a layer of the set like those of `set.dress`: it can be listed in
+the `dressing` of an hour, `set.dress {layer: "strewn", remove: true}` takes it away as a whole, and
+`set.update` lays it again. What was strewn on the ground then lies on the ground as it has become;
+what was strewn on a table follows the table's height, and falls to the floor when the table is
+gone. On walls and ceilings it stays where it was put.
+
+It returns `strewn` (this time), `copies` (in the layer), the `layers` and the faces of the set.
+
+### The film's own models in the place of others
+
+`set.swap {what: "street_lamp", by: "Our Lamp", film: true}` puts a lamp that was modelled here in
+the place of every street lamp of the film: in the sets there are, at every hour, and in those still
+to be made. Each piece keeps its place, its key and its name, so that scripts, marks and cameras
+find it as before. All copies share one mesh: fourteen lamps cost one.
+
+What the catalogue knows about a model is looked for in the own one:
+
+- **Foot and front.** It stands on the same place, as high as what stood there, its front where the
+  old one's was. What hangs on a wall or from a ceiling goes on hanging there, and what stands at a
+  wall keeps its back to it.
+- **Light.** The lamp of the set burns on, where the own model has a lamp of its own, else in the
+  middle of what glows there. What glows is dark by day where the catalogue's lamp was.
+- **Hinge.** A door fills its frame and turns about its left edge: `action.door` opens it.
+- **Seat.** Who sat on the old one sits at the height of the broadest level of the new one. `seat`
+  says another.
+- **What stands on it** goes to its own top, and the layers of `set.dress` that lay on it too.
+
+| Parameter     | Values                            | Default       | Meaning                                                                                                      |
+| ------------- | --------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `what`        | text, or several                  | (needed)      | A model (`bench`), one choice of it (`lamp/FLOOR`, `tableware/CUP`), or pieces of a set (`door`, `key:sofa`) |
+| `params`      | an object                         | {}            | Only those of the model with these parameters                                                                |
+| `by`          | id or name                        | (needed)      | An object with all that hangs from it, or a collection                                                       |
+| `set`, `film` | id or name; true, false           | one of them   | Where: one set, or all of them                                                                               |
+| `fit`         | `HEIGHT`, `WIDTH`, `BOX`, `AS_IS` | `HEIGHT`      | As high as what stood there, as wide, both, or as it is modelled. Doors: `BOX`                               |
+| `size`        | 0.01 … 100                        | 1             | That much larger than `fit` makes it                                                                         |
+| `place`       | `AUTO`, `MIDDLE`, `BACK`, `FRONT` | `AUTO`        | Which side of it stays where that of the old one was                                                         |
+| `front`       | `-Y`, `+X`, `+Y`, `-X`            | `-Y`          | Where its front looks as it is modelled                                                                      |
+| `turn_deg`    | -360 … 360                        | 0             | Turned from where the old one looked                                                                         |
+| `seat`        | 0.05 … 5                          | found         | Height of its seat as modelled (m)                                                                           |
+| `light_at`    | x, y, z                           | found         | Where its light is, from the middle of its foot (m, as modelled)                                             |
+| `keep_light`  | true, false                       | true          | false: the light goes with the old lamp                                                                      |
+| `keep_source` | true, false                       | false         | What was taken stays visible where it stands                                                                 |
+| `name`        | text                              | its name here | What the own model is called                                                                                 |
+| `remove`      | true, false                       | false         | Brings the catalogue's back; in a set, also where the film says otherwise                                    |
+| `renew`       | true, false                       | false         | Takes models that were changed again, in every set that shows them                                           |
+
+What is said of a set goes before what is said of the film, and a single piece before its model. It
+returns the `models` with their size and light, for each set how many `pieces` there are and the
+smallest and largest size they are `shown_at`, what is `hidden`, and `warnings`: a model that
+reaches into its neighbour, or that was not made in metres. `set.describe` tells what is swapped.
+
+The sets show a likeness of the model, taken with its modifiers as one mesh and kept as a hidden
+object in the collection `Own Models`. After a change to the model, `set.swap {renew: true}` takes
+it again (`film.check` says `own_model_outdated`); `set.update` does so by itself. A thing of the
+[library](library.md) is brought in first (`library_add`) and then named in `by`; a set that goes
+into another project takes its own models along.
 
 ### Paths, streams and hills
 
@@ -1083,9 +1226,9 @@ height when `location` has only x and y, or with a `spot`. When no wall is near,
 | `STREET`    | `street_lamp`, `bench`, `barrel`, `crate`, `market_stall`, `well`, `fountain`, `picket_fence`, `stone_wall`, `hedge`, `flower_tub`, `cart`, `bicycle`, `car`, `line`, `signpost`, `post_box`, `sacks`, `neon_sign`, `billboard`, `traffic_light`, `city_lamp`, `hydrant`, `litter_bin`, `phone_box`, `bus_shelter`, `rails`, `mine_cart` |
 | `COUNTRY`   | `cloud`, `stone_bridge`, `windmill`, `windmill_sails`, `hay`, `boat`, `jetty`, `beehives`, `footbridge`, `rail_fence`                                                                                                                                                                                                                    |
 | `SEA`       | `lighthouse`, `door_leaf`, `light_beam`, `great_lens`, `lever`, `pier`, `fishing_boat`, `buoy`, `lobster_pots`, `net_rack`, `driftwood`, `beach_hut`, `telescope`, `rope_coil`, `parasol`, `sandcastle`, `quay`, `bollard`, `anchor`, `life_ring`, `coral`, `kelp`, `seashell`, `wreck`, `fish_school`, `jellyfish`, `bubbles`           |
-| `FURNITURE` | `throne`, `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`                                                                                                                                                                        |
+| `FURNITURE` | `throne`, `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`, `dust_sheet`                                                                                                                                                          |
 | `KITCHEN`   | `kitchen_unit`, `stove`, `fridge`, `tableware`                                                                                                                                                                                                                                                                                           |
-| `THINGS`    | `banner`, `statue`, `bones`, `snowman`, `sledge`, `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `picture`, `wall_clock`, `wall_shelf`                                                                                                                                                                                       |
+| `THINGS`    | `banner`, `statue`, `bones`, `snowman`, `sledge`, `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `clutter`, `picture`, `wall_clock`, `wall_shelf`                                                                                                                                                                            |
 | `LAMPS`     | `torch`, `brazier`, `campfire`, `lantern_post`, `sun_rays`, `lamp`                                                                                                                                                                                                                                                                       |
 | `SPACE`     | `rocket`, `habitat`, `rover`, `dish`, `console`, `pilot_seat`, `lab_tank`                                                                                                                                                                                                                                                                |
 | `STAGE`     | `stage_flat`, `stage_lamp`, `truss`, `speaker`, `microphone`, `theatre_seats`                                                                                                                                                                                                                                                            |
@@ -1215,6 +1358,15 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   Each operator that changes a set plans all of it again and takes as long.
 - What sways is placed anew at every frame that is drawn. A frame of a meadow takes about a tenth
   longer than without wind (3.9 against 3.5 seconds at 960 × 540), one of a forest no longer.
+- A strewn layer holds 6000 copies, one stroke 3000. Copies lie where they were put in the set: they
+  do not go along with a thing that is moved by hand afterwards.
+- What people leave behind is laid on level tops between 0.35 and 1.35 m high and on the floor. It
+  hangs on no chair and lies in no cupboard, drawer or sink. Cloth is modelled as it lies and does
+  not follow what is under it.
+- `set.swap` changes pieces, not parts of them: the door of a house in a street belongs to the
+  house. `set.swap {what: "house"}` takes another house. What is painted on the faces of an own
+  model stays behind; materials and their pictures come along. An own model has at most 200,000
+  faces.
 - `set.ground` works on land. A street, a square or a river that belongs to the kind stays where the
   kind puts it; its parameters move it.
 - The numbers of a kind that do not go together are brought within what the props allow: a birch is

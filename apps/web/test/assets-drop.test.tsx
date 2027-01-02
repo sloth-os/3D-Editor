@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import * as Y from 'yjs';
-import { SceneDoc, builtinResult, getCatalogEntry, type StoreResult } from '@3d-editor/core';
+import {
+  SceneDoc,
+  createCube,
+  evaluateScene,
+  builtinResult,
+  getCatalogEntry,
+  type StoreResult,
+} from '@3d-editor/core';
 import { session as sessionSignal } from '../src/app/store';
 import { viewport } from '../src/editor/editor';
 import { EditorStateSignals, ViewState } from '../src/editor/state';
@@ -12,6 +19,7 @@ import {
   assetDragOver,
   dropAsset,
   dropLocation,
+  dropPlace,
   getAssetDragData,
   hasAssetDrag,
   setAssetDragData,
@@ -216,5 +224,37 @@ describe('dropping a card on the viewport', () => {
     const other = dropEvent(files, 0, 0);
     expect(dropAsset(other.e)).toBe(false);
     expect(other.prevented()).toBe(false);
+  });
+});
+
+describe('a drop with the magnet on', () => {
+  it('lands on the surface, turned with it and hanging from it where that is asked for', () => {
+    const s = fakeSession();
+    sessionSignal.value = s;
+    const add = (name: string, size: number, location: [number, number, number]) =>
+      s.doc.addObject({ type: 'MESH', name, data: s.doc.addMesh(name, createCube({ size })), location });
+    const box = add('Box', 2, [0, 0, 1]);
+    const cup = add('Cup', 0.5, [50, 0, 0]);
+    const { target, camera } = scene();
+    const engine = { ...target, ev: evaluateScene(s.doc, 1), project: () => ({ x: 0, y: 0 }) };
+    const p = new THREE.Vector3(0, -1, 0.9).project(camera);
+    const at = [((p.x + 1) / 2) * W, ((1 - p.y) / 2) * H] as const;
+    s.view.snapping.value = true;
+    s.view.snapTo.value = 'SURFACE';
+    s.view.snapAlign.value = true;
+    s.view.snapParent.value = true;
+    const { location, settle } = dropPlace(s, engine as unknown as ViewportEngine, ...at);
+    location.forEach((v, k) => expect(v).toBeCloseTo([0, -1, 0.9][k], 5));
+    settle([cup]);
+    const o = s.doc.getObject(cup)!;
+    expect(o.parent).toBe(box);
+    // out from the wall, half its size before it
+    const m = s.doc.worldMatrix(cup);
+    [0, -1.25, 0.9].forEach((v, k) => expect(m[12 + k]).toBeCloseTo(v, 5));
+    [0, -1, 0].forEach((v, k) => expect(m[8 + k]).toBeCloseTo(v, 5));
+    // to steps, a drop lands as it always did and nothing is turned
+    s.view.snapTo.value = 'INCREMENT';
+    dropPlace(s, engine as unknown as ViewportEngine, ...at).settle([box]);
+    expect(s.doc.getObject(box)!.location).toEqual([0, 0, 1]);
   });
 });
