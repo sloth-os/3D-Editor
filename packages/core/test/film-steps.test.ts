@@ -164,6 +164,24 @@ describe('the steps of a film', () => {
     expect(step(e.doc, 'surfaces')).toMatchObject({ state: 'done', calls: [] });
   });
 
+  it('take the pictures of hair and leaves for no cloth and no boards', { timeout: 60_000 }, () => {
+    const e = filmEditor();
+    e.ok('film.script_set', { text: 'EXT. WOOD - DAY\n\nMARA, 40, stands under a tree.\n' });
+    e.ok('film.script_breakdown', { apply: true });
+    e.ok('character.create', { name: 'Mara', preset: 'kara', detail: 0 });
+    e.ok('film.role', { name: 'MARA', actor: 'Mara' });
+    e.ok('set.create', { kind: 'FOREST', name: 'Wood', size: 18, leaves: 'PICTURES' });
+    const pictures = () =>
+      e.doc.listMaterials().flatMap((m) => (m.strands || m.textures?.alpha ? [[m.name, m.textures]] : []));
+    const had = pictures();
+    expect(had.length).toBeGreaterThan(2);
+    expect(step(e.doc, 'surfaces').about).toBe('Plain colours on Wood, Mara');
+    // and new pictures for all of them leave those as they are
+    e.ok('texture.dress', { on: ['Wood', 'Mara'], resolution: 256, replace: true });
+    expect(step(e.doc, 'surfaces').state).toBe('done');
+    expect(pictures()).toEqual(had);
+  });
+
   it('go on with what the editor can do before what only a person can', () => {
     const [a, b] = filmSteps(filmEditor().doc);
     const calls = [{ operator: 'film.describe', params: {} }];

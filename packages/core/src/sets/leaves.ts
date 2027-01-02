@@ -90,6 +90,9 @@ export const leafEntry = (token: string, species: LeafSpecies, season: LeafSeaso
 /** The palette token of an entry of a set's materials. */
 export const tokenOf = (entry: string): string => entry.split('|')[0];
 
+/** Whether a material entry of a set is one of leaves, whose pictures are their shapes. */
+export const isLeafEntry = (entry: string): boolean => /\|[A-Z]+:[A-Z]+$/.test(entry);
+
 function leavesOf(entry: string): { species: LeafSpecies; season: LeafSeason } | null {
   const [species, season] = (entry.split('|')[1] ?? '').split(':');
   return LEAF_SPECIES.includes(species as LeafSpecies) && LEAF_SEASONS.includes(season as LeafSeason)

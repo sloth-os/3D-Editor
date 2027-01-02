@@ -12,9 +12,10 @@ import { isNeutralLook } from '../look/settings';
 import { lookWords } from '../look/words';
 import type { Vec3 } from '../math/types';
 import { textureUses } from '../paint/assign';
+import { isLeafEntry } from '../sets/leaves';
 import { sceneLit } from '../sets/light/lit';
 import { listRigs } from '../sets/light/rig-write';
-import { listSets } from '../sets/write';
+import { listSets, type SetRecord } from '../sets/write';
 import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
@@ -521,16 +522,19 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
 
   /** Boards, bricks, wool where plain colours are: a matter of taste, so the film lacks nothing without them. */
   function surfaces(): void {
+    // (the pictures of hair and leaves are their shapes)
     const patterned = (materials: readonly (string | null)[]): boolean =>
       materials.some((id) => {
         const m = id ? doc.getMaterial(id) : null;
-        return !!m && textureUses(doc, m).length > 0;
+        return !!m && !m.strands && textureUses(doc, m).length > 0;
       });
+    const ofSet = (s: SetRecord): string[] =>
+      Object.entries(s.materials).flatMap(([entry, id]) => (isLeafEntry(entry) ? [] : id));
     const players = new Set(
       scenes.flatMap((s) => s.characters.map((c) => roleActor(doc, c))).filter((id) => id !== null),
     );
     const all = [
-      ...listSets(doc).map((s) => ({ name: s.name, has: patterned(Object.values(s.materials)) })),
+      ...listSets(doc).map((s) => ({ name: s.name, has: patterned(ofSet(s)) })),
       ...[...players].map((id) => ({
         name: doc.getObject(id)!.name,
         has: doc.childrenOf(id).some((o) => patterned(o.material_slots)),

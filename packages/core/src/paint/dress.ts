@@ -1,6 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { MaterialData, ObjectData } from '../doc/types';
 import { openGround, type LandStuff } from '../sets/ground-stuff';
+import { isLeafEntry } from '../sets/leaves';
 import { linearHex, SET_TOKENS, type SetToken } from '../sets/palette';
 import type { SetRecord } from '../sets/write';
 import { MATERIAL_OBJECTS, textureUses } from './assign';
@@ -267,7 +268,7 @@ export function planDressing(
     for (const [entry, id] of Object.entries(s.materials)) {
       const token = entry.split('|')[0]!.split('@')[0]!;
       tokens.set(id, token);
-      if (/\|[A-Z]+:[A-Z]+$/.test(entry)) leaves.add(id);
+      if (isLeafEntry(entry)) leaves.add(id);
       if ((token === 'ground' || token === 'ground_b') && open !== 'TURF') land.set(id, open);
     }
   }
@@ -283,7 +284,8 @@ export function planDressing(
   for (const [id, users] of on) {
     const m = doc.getMaterial(id);
     if (!m) continue;
-    if (leaves.has(id)) {
+    // (and those of ribbons are the strands of hair and fur)
+    if (leaves.has(id) || m.strands) {
       kept.push(m.name);
       continue;
     }
