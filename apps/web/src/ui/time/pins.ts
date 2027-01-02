@@ -158,8 +158,8 @@ export function thingsNear(
     .flatMap((o) => {
       const mesh = o.type === 'MESH' && o.data && !armatureOf(doc, o) ? doc.getMesh(o.data) : null;
       const box = mesh && meshBounds(mesh);
-      if (!box) return [];
-      const world = fs.world(o.id);
+      const world = box && fs.world(o.id);
+      if (!world) return [];
       const local = transformPoint3(invert4(world), at);
       const near = local.map((v, i) => Math.max(box.min[i], Math.min(box.max[i], v))) as Vec3;
       const p = transformPoint3(world, near);

@@ -1,4 +1,4 @@
-import type { ActionData, ObjectData } from '../doc/types';
+import type { ActionData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';

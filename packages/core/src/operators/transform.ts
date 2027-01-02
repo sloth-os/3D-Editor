@@ -409,7 +409,9 @@ function sceneRelations(fs: FrameState): SceneRelations {
       // hips and back come along with a pinned limb, unless what it is pinned to hangs from this body itself
       if (!exists(p.object) || typeof p.part !== 'string') continue;
       const first = pinBone(p.part);
-      const limb = [first, parentOf.get(first), parentOf.get(parentOf.get(first) ?? '')].flatMap((b) => b ?? []);
+      const limb = [first, parentOf.get(first), parentOf.get(parentOf.get(first) ?? '')].flatMap(
+        (b) => b ?? [],
+      );
       const own = hangsOn(fs.doc, p.object, o.id);
       const moved = own ? limb.slice(-1) : arm.bones.flatMap((b) => (parentOf.has(b.name) ? [] : b.name));
       for (const b of moved) {
