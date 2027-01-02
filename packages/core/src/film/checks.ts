@@ -1,3 +1,5 @@
+import { isOutdated, listOwn } from '../sets/own';
+import { ownInUse } from '../sets/swap';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData, StripData } from '../doc/types';
 import { SHOT_STATUSES } from '../doc/types';
@@ -71,6 +73,7 @@ export const FILM_ISSUE_SEVERITY = {
   not_acted: 'info',
   swing_outdated: 'warning',
   swing_missing: 'info',
+  own_model_outdated: 'warning',
   left_behind: 'warning',
   marks_outdated: 'warning',
   head_cut: 'warning',
@@ -235,6 +238,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   if (o.desk !== false) {
     checkDesk();
     checkHeads();
+    checkOwnModels();
     checkSwings();
   }
   if (o.motion) out.push(...runThrough(motionSteps(doc, { scenes: o.scenes, shots: o.shots })));
@@ -572,6 +576,20 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         {},
         filmCall('film.perform', { scene: still }),
       );
+  }
+
+  /** Models of the film's own that were changed after the sets took them. */
+  function checkOwnModels(): void {
+    const used = ownInUse(doc);
+    const old = listOwn(doc).filter((m) => used.has(m.id) && isOutdated(doc, m));
+    if (!old.length) return;
+    add(
+      'own_model_outdated',
+      `${names(old.map((m) => m.name))} ${old.length > 1 ? 'have' : 'has'} been changed since the sets took ${old.length > 1 ? 'them' : 'it'}`,
+      'set.swap {"renew": true} shows them as they are now',
+      {},
+      filmCall('set.swap', { renew: true }),
+    );
   }
 
   /** Hair, scarves and coats that swing after a movement that is another one by now, or not at all. */

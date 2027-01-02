@@ -212,6 +212,13 @@ const SETS: OperatorGroup = {
       verb: 'Strew',
     },
     {
+      id: 'set.swap',
+      title: 'Your own model in place of another',
+      only: ['what', 'by', 'set', 'film', 'fit', 'size', 'front', 'keep_light', 'remove', 'renew'],
+      labels: { what: 'In the place of', by: 'Your model', film: 'In every set', renew: 'Take them again' },
+      verb: 'Put it there',
+    },
+    {
       id: 'set.ground',
       title: 'Shape the ground',
       only: ['set', 'kind', 'points', 'spot', 'width', 'height'],

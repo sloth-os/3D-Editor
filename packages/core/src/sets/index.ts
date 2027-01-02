@@ -6,6 +6,7 @@ export { SET_PALETTES, SET_PALETTE_NAMES, SET_TOKENS, hexLinear, linearHex } fro
 export { SET_PROPS } from './props';
 export {
   listSets,
+  objectsOfSet,
   pieceOf as setPiece,
   readSet,
   skyOfSet,
@@ -14,6 +15,7 @@ export {
   type SetRecord,
   type WrittenSet,
 } from './write';
+export { isOwnModel, listOwn as listOwnModels, type OwnInfo, type OwnModel } from './own';
 export { LIGHT_RIGS, layRig, type LightRig, type RigLamp } from './light/rigs';
 export { listRigs, type RigInfo, type RigRecord } from './light/rig-write';
 export { sceneLit, type SceneLit } from './light/lit';

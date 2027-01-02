@@ -660,7 +660,9 @@ the spot, made when the set has none there.
 
 **Things to put in it** has the props with pictures: a click puts one at the 3D cursor, dragged into
 the viewport it stands where it is dropped. **More** holds the operators for dressing an area,
-paths, the ground and colours as forms.
+paths, the ground and colours as forms, and **Your own model in its place**: a lamp, a door or a
+bench made here takes the place of the set's, in this set or in every set of the film
+([film-sets.md](film-sets.md)).
 
 ## Surfaces
 

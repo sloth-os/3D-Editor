@@ -1088,6 +1088,27 @@ export interface FilmMix {
 }
 
 /** The film's settings: one record per project. */
+/**
+ * A model of the film's own in the place of one of the catalogue (sets/swap.ts): for a `model` (with these `params`), or
+ * for the piece of a set that has this `key`.
+ */
+export interface SetSwap {
+  model?: string;
+  params?: Record<string, unknown>;
+  key?: string;
+  /** Id of the object that holds the model (sets/own.ts); null: the catalogue's all the same. */
+  own: string | null;
+  /** As high or as wide as what stood there, as high and as wide (BOX), or as it is. */
+  fit: 'HEIGHT' | 'WIDTH' | 'BOX' | 'AS_IS';
+  /** Larger or smaller than that; absent: 1. */
+  size?: number;
+  /** Which side of it stays where it was; absent: its middle, or the back of what stands at a wall. */
+  place?: 'MIDDLE' | 'BACK' | 'FRONT';
+  turn_deg?: number;
+  /** false: the light of what stood there goes with it. */
+  light?: boolean;
+}
+
 export interface FilmSettings {
   title: string;
   logline: string;
@@ -1112,6 +1133,8 @@ export interface FilmSettings {
   mix: FilmMix;
   cast: FilmRole[];
   scenes: Record<string, FilmSceneInfo>;
+  /** Models of its own that take the place of others in every set; absent: none. */
+  set_swaps?: SetSwap[];
   /** What the film's sound was given by itself (absent: nothing). */
   sound_design?: SoundDesign;
   /** Findings of film.check that belong to no shot and are meant so (film/accepted.ts); absent: none. */

@@ -9,12 +9,14 @@ import type {
   WorldSettings,
 } from '../../doc/types';
 import { jsonEqual } from '../../util/json';
-import { applyExtras, skyFor, type SetExtras } from '../extras';
+import { skyFor, type SetExtras } from '../extras';
 import { LIGHTS, isDark, type SetLight } from '../kinds/light';
-import { SET_KINDS, planSet, type SetRequest } from '../plan';
+import { SET_KINDS, type SetRequest } from '../plan';
 import { daylight } from '../planner';
 import { SWAY_PROP } from '../../instancing/sway';
-import { SET_PROPS, buildProp } from '../props';
+import { SET_PROPS } from '../props';
+import { isOwnEntry, modelsOf, ownMaterial } from '../own';
+import { planFor } from '../swap';
 import { tokenOf } from '../leaves';
 import { requestOf } from '../request';
 import type { SetLamp, SetLayer, SetPiece, SetPlan, SetScatter, SetSurface } from '../types';
@@ -148,7 +150,7 @@ export function requestAt(
   };
 }
 
-const planOf = (r: ReturnType<typeof requestAt>): SetPlan => applyExtras(planSet(r.request), r.extras);
+const planOf = (doc: SceneDoc, r: ReturnType<typeof requestAt>): SetPlan => planFor(doc, r.request, r.extras);
 
 /** The sky of an hour where there is no set to bring one. */
 export function openSky(t: TimeOfDay, wish: HourWish): Partial<WorldSettings> {
@@ -234,7 +236,9 @@ function differ(
   let grown = false;
 
   // colours: the materials the set has are changed for the scene, those it never needed are added
-  const material = (token: string): string => {
+  const build = modelsOf(doc);
+  const material = (token: string): string | null => {
+    if (isOwnEntry(token)) return ownMaterial(doc, token);
     let id = materials[token];
     if (!id || !doc.getMaterial(id)) {
       id = materials[token] = doc.addMaterial(entryMaterial(doc, set.name, token, then.palette));
@@ -320,7 +324,7 @@ function differ(
     const stands = placed || (b && alike([b.at, b.yaw, b.tilt, b.scale], [p.at, p.yaw, p.tilt, p.scale]));
     if (year && o && b && stands && p.model === b.model && alike(b.params, p.params)) {
       // the same shape in other colours: no second object
-      const { slots } = buildProp(p.model, p.params);
+      const { slots } = build(p.model, p.params);
       const had = slots.map((t) => set.materials[b.tokens?.[t] ?? t] ?? null);
       if (alike(had, o.material_slots))
         out.objects[o.id] = { materials: slots.map((t) => material(p.tokens?.[t] ?? t)) };
@@ -388,7 +392,7 @@ function differ(
     if (b && (!year || alike(now, was))) {
       if (alike(b.tokens, s.tokens)) continue;
       out.objects[source!.id] = {
-        materials: buildProp(s.model, s.params).slots.map((t) => material(s.tokens?.[t] ?? t)),
+        materials: build(s.model, s.params).slots.map((t) => material(s.tokens?.[t] ?? t)),
       };
       continue;
     }
@@ -417,7 +421,7 @@ function surfaceObject(
   doc: SceneDoc,
   set: SetRecord,
   s: SetSurface,
-  material: (token: string) => string,
+  material: (token: string) => string | null,
 ): Partial<ObjectData> & { type: 'MESH' } {
   const slots = s.slots.map((t) => (s.one_sided && set.materials[`${t}|front`]) || material(t));
   return {
@@ -432,16 +436,17 @@ function pieceObject(
   doc: SceneDoc,
   set: SetRecord,
   p: SetPiece,
-  material: (token: string) => string,
+  material: (token: string) => string | null,
 ): Partial<ObjectData> & { type: 'MESH' } {
-  const built = buildProp(p.model, p.params);
+  const built = modelsOf(doc)(p.model, p.params);
+  const sway = SET_PROPS.get((p.instead ?? p).model)?.sway;
   return {
     type: 'MESH',
     name: p.label,
-    data: doc.addMesh(`${set.name} ${p.label}`, built.mesh),
+    data: built.data ?? doc.addMesh(`${set.name} ${p.label}`, built.mesh),
     material_slots: built.slots.map((t) => material(p.tokens?.[t] ?? t)),
     ...placeOfPiece(p),
-    ...(SET_PROPS.get(p.model)?.sway ? { custom_props: { [SWAY_PROP]: SET_PROPS.get(p.model)!.sway! } } : {}),
+    ...(sway ? { custom_props: { [SWAY_PROP]: sway } } : {}),
   };
 }
 
@@ -449,13 +454,13 @@ function sourceObject(
   doc: SceneDoc,
   set: SetRecord,
   s: SetScatter,
-  material: (token: string) => string,
+  material: (token: string) => string | null,
 ): Partial<ObjectData> & { type: 'MESH' } {
-  const built = buildProp(s.model, s.params);
+  const built = modelsOf(doc)(s.model, s.params);
   return {
     type: 'MESH',
     name: `${s.label} Source`,
-    data: doc.addMesh(`${set.name} ${s.label}`, built.mesh),
+    data: built.data ?? doc.addMesh(`${set.name} ${s.label}`, built.mesh),
     material_slots: built.slots.map((t) => material(s.tokens?.[t] ?? t)),
   };
 }
@@ -580,8 +585,8 @@ export function writeHour(
   let state: HourState = { lights: {}, objects: {}, materials: {} };
   let world: Partial<WorldSettings>;
   if (set) {
-    const base = planOf({ request: requestOf(set), extras: set.info.extras ?? {} });
-    const then = planOf(requestAt(set, hour, scene));
+    const base = planOf(doc, { request: requestOf(set), extras: set.info.extras ?? {} });
+    const then = planOf(doc, requestAt(set, hour, scene));
     const label = [year.season?.toLowerCase(), t?.label].filter(Boolean).join(', ') || `scene ${scene}`;
     state = differ(doc, set, base, then, label, kept || Object.keys(year).length > 0);
     world = skyInScene(doc, set, then.world);

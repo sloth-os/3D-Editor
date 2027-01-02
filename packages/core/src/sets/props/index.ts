@@ -47,6 +47,8 @@ export interface BuiltProp {
   slots: readonly string[];
   min: Vec3;
   max: Vec3;
+  /** The mesh of the document it is, for a model of the film's own (sets/own.ts). */
+  data?: string;
 }
 
 /**

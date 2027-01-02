@@ -24,6 +24,9 @@ import { LEAF_SEASONS } from '../paint/leaves';
 import { SWAY_PROP } from '../instancing/sway';
 import { dressPlant, leavesParam, swayOf, tokenOf, usualLeaves } from './leaves';
 import { SET_KINDS, planSet } from './plan';
+import { ownLine, registerOwnModels, swapLine } from './own-operators';
+import { listOwn } from './own';
+import { planModels } from './swap';
 import type { SetKindDef } from './kinds/define';
 import { PROP_CATEGORIES, type SetPropDef } from './props/define';
 import { SET_PROPS, buildProp, type BuiltProp } from './props';
@@ -319,7 +322,7 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     light && !byHour && (p.light || light !== 'DAY')
       ? { sky: skyFor(light, planned.size[0], { mist: p.mist }) }
       : {};
-  const plan: SetPlan = applyExtras(planned, extras);
+  const plan: SetPlan = applyExtras(planned, extras, planModels(doc, extras));
 
   const name = p.name ?? freeName(doc, kind.id === 'INTERIOR' ? titleOf(variant.toLowerCase()) : kind.name);
   const made = writeSet(doc, plan, {
@@ -422,6 +425,8 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
         marks: s.spots.filter((q) => q.kind === 'mark').map((q) => q.name),
         camera_spots: s.spots.filter((q) => q.kind === 'camera').map((q) => q.name),
       })),
+      ...(listOwn(doc).length ? { own_models: listOwn(doc).map(ownLine) } : {}),
+      ...(film.set_swaps?.length ? { swaps: film.set_swaps.map((r) => swapLine(doc, r)) } : {}),
       // collections somebody declared to be sets
       others: film.sets
         .filter((id) => !own.has(id) && doc.getCollection(id))
@@ -477,6 +482,14 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
             seed: d.seed,
           })),
           sky: s.info.extras.sky?.light ?? null,
+        }
+      : {}),
+    ...(s.info.extras?.swaps?.length || film.set_swaps?.length
+      ? {
+          swaps: [
+            ...(film.set_swaps ?? []).map((r) => ({ ...swapLine(doc, r), film: true })),
+            ...(s.info.extras?.swaps ?? []).map((r) => swapLine(doc, r)),
+          ],
         }
       : {}),
     colors: Object.fromEntries(Object.entries(s.info.palette).sort(([a], [b]) => (a < b ? -1 : 1))),
@@ -890,6 +903,7 @@ export function registerSetOperators(reg: OperatorRegistry): void {
     }),
   );
   registerSetChanges(reg);
+  registerOwnModels(reg);
   registerLight(reg);
   registerWeather(reg);
 }

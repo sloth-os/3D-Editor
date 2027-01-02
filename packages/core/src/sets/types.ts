@@ -18,6 +18,12 @@ export const SKY_KEYS = /^(stars|moon|aurora|cloud)(_\d+)?$/;
 /** Which palette colour each material slot of a model takes, when not its own (slot token → token). */
 export type TokenSwap = Readonly<Record<string, string>>;
 
+/** A prop of the catalogue with its parameters. */
+export interface PropUse {
+  model: string;
+  params: Record<string, unknown>;
+}
+
 /** One object of the set. */
 export interface SetPiece {
   /** Its name in the plan, unique in the set and stable while the parameters around it change. */
@@ -25,7 +31,7 @@ export interface SetPiece {
   /** Name of the object. */
   label: string;
   layer: SetLayer;
-  /** A model of SET_PROPS and its parameters. */
+  /** A model of SET_PROPS and its parameters, or one of the film's own (`own:<object id>`, sets/own.ts). */
   model: string;
   params: Record<string, unknown>;
   tokens?: TokenSwap;
@@ -36,6 +42,8 @@ export interface SetPiece {
   /** Lean about its own X and Y axes (radians). */
   tilt?: readonly [number, number];
   scale: number | Vec3;
+  /** The prop of the catalogue a model of the film's own stands for here (sets/swap.ts). */
+  instead?: PropUse;
   /** Key of an earlier piece it hangs from and moves with; `at` stays a place of the set. */
   on?: string;
 }
@@ -54,6 +62,7 @@ export interface SetScatter {
   size: number;
   size_random: number;
   seed: number;
+  instead?: PropUse;
 }
 
 /** A surface built for this set alone: its ground, a street, a river, the shell of a room. */

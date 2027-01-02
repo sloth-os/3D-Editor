@@ -99,6 +99,12 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     sways(e);
     e.ok('film.perform', { scene: '1', swing: false });
   },
+  own_model_outdated: (e) => {
+    const box = e.ok('mesh.primitive_cube_add', { size: 0.5, name: 'Our Lamp' }).object;
+    const set = e.ok('set.create', { kind: 'INTERIOR', variant: 'LIVING_ROOM' }).collection;
+    e.ok('set.swap', { what: 'lamp', by: 'Our Lamp', set });
+    e.doc.updateObject(box, { scale: [1, 1, 2] });
+  },
   not_final: () => {},
   set_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { sets: ['gone'] }),
   scene_without_set: (e) => {
@@ -313,6 +319,7 @@ describe('film.check', () => {
       'missing_thing',
       'swing_outdated',
       'swing_missing',
+      'own_model_outdated',
       'not_final',
       'head_cut',
       'acting_fault',

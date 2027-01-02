@@ -115,6 +115,14 @@ describe('the form of an operator', () => {
     const actors = of('character.dress', 'actor');
     expect(actors.map((c) => c.label)).toEqual(['Mara']);
     expect(of('pose.bone_transform_set', 'bone', { object: 'Mara' }).map((c) => c.value)).toContain('hand.R');
+    // the own lamp for the set's, not a piece of the set for itself
+    const set = run(s, 'set.create', { kind: 'INTERIOR', variant: 'LIVING_ROOM' }) as { collection: string };
+    run(s, 'mesh.primitive_cube_add', { name: 'Our Lamp' });
+    expect(of('set.swap', 'by').map((c) => c.label)).toContain('Our Lamp');
+    expect(of('set.swap', 'by').every((c) => c.group !== 'Parts of sets')).toBe(true);
+    const places = of('set.swap', 'what', { set: set.collection });
+    expect(places.some((c) => c.value === 'lamp')).toBe(true);
+    expect(places.some((c) => c.group === 'This one piece')).toBe(true);
     // characters stand before their parts and the rest
     const groups = of('action.create_from', 'object').map((c) => c.group);
     expect(groups[0]).toBe('Characters');

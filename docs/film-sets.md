@@ -159,6 +159,55 @@ Every run is a layer with a name: the same name lays it anew, `remove` takes it 
 It returns `placed`, how many things there are, and `things`, the single objects among them with
 their ids.
 
+### The film's own models in the place of others
+
+`set.swap {what: "street_lamp", by: "Our Lamp", film: true}` puts a lamp that was modelled here in
+the place of every street lamp of the film: in the sets there are, at every hour, and in those still
+to be made. Each piece keeps its place, its key and its name, so that scripts, marks and cameras
+find it as before. All copies share one mesh: fourteen lamps cost one.
+
+What the catalogue knows about a model is looked for in the own one:
+
+- **Foot and front.** It stands on the same place, as high as what stood there, its front where the
+  old one's was. What hangs on a wall or from a ceiling goes on hanging there, and what stands at a
+  wall keeps its back to it.
+- **Light.** The lamp of the set burns on, where the own model has a lamp of its own, else in the
+  middle of what glows there. What glows is dark by day where the catalogue's lamp was.
+- **Hinge.** A door fills its frame and turns about its left edge: `action.door` opens it.
+- **Seat.** Who sat on the old one sits at the height of the broadest level of the new one. `seat`
+  says another.
+- **What stands on it** goes to its own top, and the layers of `set.dress` that lay on it too.
+
+| Parameter     | Values                            | Default       | Meaning                                                                                                      |
+| ------------- | --------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `what`        | text, or several                  | (needed)      | A model (`bench`), one choice of it (`lamp/FLOOR`, `tableware/CUP`), or pieces of a set (`door`, `key:sofa`) |
+| `params`      | an object                         | {}            | Only those of the model with these parameters                                                                |
+| `by`          | id or name                        | (needed)      | An object with all that hangs from it, or a collection                                                       |
+| `set`, `film` | id or name; true, false           | one of them   | Where: one set, or all of them                                                                               |
+| `fit`         | `HEIGHT`, `WIDTH`, `BOX`, `AS_IS` | `HEIGHT`      | As high as what stood there, as wide, both, or as it is modelled. Doors: `BOX`                               |
+| `size`        | 0.01 … 100                        | 1             | That much larger than `fit` makes it                                                                         |
+| `place`       | `AUTO`, `MIDDLE`, `BACK`, `FRONT` | `AUTO`        | Which side of it stays where that of the old one was                                                         |
+| `front`       | `-Y`, `+X`, `+Y`, `-X`            | `-Y`          | Where its front looks as it is modelled                                                                      |
+| `turn_deg`    | -360 … 360                        | 0             | Turned from where the old one looked                                                                         |
+| `seat`        | 0.05 … 5                          | found         | Height of its seat as modelled (m)                                                                           |
+| `light_at`    | x, y, z                           | found         | Where its light is, from the middle of its foot (m, as modelled)                                             |
+| `keep_light`  | true, false                       | true          | false: the light goes with the old lamp                                                                      |
+| `keep_source` | true, false                       | false         | What was taken stays visible where it stands                                                                 |
+| `name`        | text                              | its name here | What the own model is called                                                                                 |
+| `remove`      | true, false                       | false         | Brings the catalogue's back; in a set, also where the film says otherwise                                    |
+| `renew`       | true, false                       | false         | Takes models that were changed again, in every set that shows them                                           |
+
+What is said of a set goes before what is said of the film, and a single piece before its model. It
+returns the `models` with their size and light, for each set how many `pieces` there are and the
+smallest and largest size they are `shown_at`, what is `hidden`, and `warnings`: a model that
+reaches into its neighbour, or that was not made in metres. `set.describe` tells what is swapped.
+
+The sets show a likeness of the model, taken with its modifiers as one mesh and kept as a hidden
+object in the collection `Own Models`. After a change to the model, `set.swap {renew: true}` takes
+it again (`film.check` says `own_model_outdated`); `set.update` does so by itself. A thing of the
+[library](library.md) is brought in first (`library_add`) and then named in `by`; a set that goes
+into another project takes its own models along.
+
 ### Paths, streams and hills
 
 `set.ground {set: "Meadow", kind: "PATH", points: [[-12, -8], [-2, 1], [6, 9]]}` shapes the ground
@@ -1215,6 +1264,10 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   Each operator that changes a set plans all of it again and takes as long.
 - What sways is placed anew at every frame that is drawn. A frame of a meadow takes about a tenth
   longer than without wind (3.9 against 3.5 seconds at 960 × 540), one of a forest no longer.
+- `set.swap` changes pieces, not parts of them: the door of a house in a street belongs to the
+  house. `set.swap {what: "house"}` takes another house. What is painted on the faces of an own
+  model stays behind; materials and their pictures come along. An own model has at most 200,000
+  faces.
 - `set.ground` works on land. A street, a square or a river that belongs to the kind stays where the
   kind puts it; its parameters move it.
 - The numbers of a kind that do not go together are brought within what the props allow: a birch is

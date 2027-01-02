@@ -13,18 +13,18 @@ them, come from the [model store](model-store.md).
 
 `library.things` lists it, by kind:
 
-| Kind         | What it is                                                                  | What comes with it                                                     |
-| ------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `CHARACTER`  | An actor: a film character, a creature, a mannequin                         | Its parts, rig, face, surfaces, and its role: voice, colour, notes     |
-| `SET`        | A place of the film ([film-sets.md](film-sets.md))                          | All that lies in it, its marks and camera spots, its light and its sky |
-| `OBJECT`     | A prop, a vehicle, a rig, a text: an object with all that hangs from it     | Surfaces, modifiers and what they need, its moving parts               |
-| `EFFECT`     | Fire, rain, a swarm, a crowd, a water                                       | Its lamps and pieces                                                   |
-| `LIGHT`      | A lamp, or a whole light rig                                                | Its lamps and targets                                                  |
-| `COLLECTION` | A collection that is no set                                                 | Everything in it, and the collections below it                         |
-| `MATERIAL`   | A surface                                                                   | Its pictures                                                           |
-| `CLIP`       | A movement of the library of clips ([film-animation.md](film-animation.md)) |                                                                        |
-| `SOUND`      | A recording, or a recipe of the sound generators                            | The words spoken in it; in the next film it is no take of a line       |
-| `LOOK`       | The look of the film's picture ([film-look.md](film-look.md))               | Its look-up table                                                      |
+| Kind         | What it is                                                                  | What comes with it                                                                                               |
+| ------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `CHARACTER`  | An actor: a film character, a creature, a mannequin                         | Its parts, rig, face, surfaces, and its role: voice, colour, notes                                               |
+| `SET`        | A place of the film ([film-sets.md](film-sets.md))                          | All that lies in it, its marks and camera spots, its light and its sky, and the own models it shows (`set.swap`) |
+| `OBJECT`     | A prop, a vehicle, a rig, a text: an object with all that hangs from it     | Surfaces, modifiers and what they need, its moving parts                                                         |
+| `EFFECT`     | Fire, rain, a swarm, a crowd, a water                                       | Its lamps and pieces                                                                                             |
+| `LIGHT`      | A lamp, or a whole light rig                                                | Its lamps and targets                                                                                            |
+| `COLLECTION` | A collection that is no set                                                 | Everything in it, and the collections below it                                                                   |
+| `MATERIAL`   | A surface                                                                   | Its pictures                                                                                                     |
+| `CLIP`       | A movement of the library of clips ([film-animation.md](film-animation.md)) |                                                                                                                  |
+| `SOUND`      | A recording, or a recipe of the sound generators                            | The words spoken in it; in the next film it is no take of a line                                                 |
+| `LOOK`       | The look of the film's picture ([film-look.md](film-look.md))               | Its look-up table                                                                                                |
 
 A thing is named by its name, by `KIND:name` where two kinds share a name (`SET:Lamp Room`), or by
 its id. An object that lies in a set or hangs from another one is no entry of the list, nor is a

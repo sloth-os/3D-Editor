@@ -16,6 +16,7 @@ import {
   GROUND_WORKS,
   applyExtras,
   skyFor,
+  topOf as roomOnTop,
   type DressLayer,
   type GroundWork,
   type SetExtras,
@@ -28,8 +29,20 @@ import { SEASONS } from './planner';
 import { SET_KINDS, planSet, type SetRequest } from './plan';
 import { OWN_HOUR, askedOf, renewHours, requestAt, writeHour } from './light/hours';
 import { requestOf } from './request';
+import { planFor, swapsOf } from './swap';
+import { renewOwn } from './own';
+import { topLevel } from './surfaces';
 import { SET_PROPS } from './props';
-import { SET_PROPS_KEYS, objectsOfSet, pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
+import {
+  SET_PROPS_KEYS,
+  isMoved,
+  objectsOfSet,
+  pieceOf,
+  readSet,
+  skyOfSet,
+  writeSet,
+  type SetRecord,
+} from './write';
 
 /*
  * The operators that change a set: plan it anew with other parameters, dress it in layers, shape its ground,
@@ -78,7 +91,12 @@ export function rewrite(
   o: { world: boolean; reset?: boolean } = { world: false },
 ) {
   const { doc } = ctx;
-  const plan = applyExtras(planSet(request), extras);
+  renewOwn(
+    doc,
+    swapsOf(doc, extras).flatMap((r) => r.own ?? []),
+    ctx.state.frame,
+  );
+  const plan = planFor(doc, request, extras);
   const cameras = objectsOfSet(doc, set.root).some((q) => q.type === 'CAMERA');
   const made = writeSet(doc, plan, { name: set.name, cameras, extras, into: set, reset: o.reset });
   const now = readSet(doc, set.root)!;
@@ -406,7 +424,7 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
     if (!hour) writeHour(doc, { scene }, null, set.collection);
     const asked = hour ? askedOf(hour) : { time: OWN_HOUR };
     const then = requestAt(r.now, asked, scene);
-    if (scene === scenes![0]) plan = applyExtras(planSet(then.request), then.extras);
+    if (scene === scenes![0]) plan = planFor(doc, then.request, then.extras);
   }
   const own = scenes ? objectsOfSet(doc, set.root) : [];
   const objectFor = (key: string): string | null =>
@@ -442,48 +460,22 @@ function topOf(doc: SceneDoc, set: SetRecord, ref: string | undefined): NonNulla
   if (!o || !mesh)
     throw new OperatorError(`There is no object '${ref}' with a surface to stand on`, 'NOT_FOUND');
   const m = doc.worldMatrix(o.id);
-  const P = mesh.positions;
-  // the flat faces that look up, gathered by height; the largest of the higher ones wins
-  const levels = new Map<number, { area: number; lo: Vec2; hi: Vec2 }>();
-  for (const f of mesh.faces) {
-    let [nx, ny, nz] = [0, 0, 0];
-    for (let k = 0; k < f.length; k++) {
-      const [a, b] = [f[k] * 3, f[(k + 1) % f.length] * 3];
-      nx += (P[a + 1] - P[b + 1]) * (P[a + 2] + P[b + 2]);
-      ny += (P[a + 2] - P[b + 2]) * (P[a] + P[b]);
-      nz += (P[a] - P[b]) * (P[a + 1] + P[b + 1]);
-    }
-    const l = Math.hypot(nx, ny, nz);
-    if (l < 1e-9 || nz / l < 0.97) continue;
-    const z = Math.round((f.reduce((q, v) => q + P[v * 3 + 2], 0) / f.length) * 50);
-    const e = levels.get(z) ?? { area: 0, lo: [Infinity, Infinity], hi: [-Infinity, -Infinity] };
-    levels.set(z, e);
-    e.area += l / 2;
-    for (const v of f)
-      for (const k of [0, 1] as const) {
-        e.lo[k] = Math.min(e.lo[k], P[v * 3 + k]);
-        e.hi[k] = Math.max(e.hi[k], P[v * 3 + k]);
-      }
-  }
-  let best: { z: number; area: number; lo: Vec2; hi: Vec2 } | null = null;
-  const most = Math.max(0, ...[...levels.values()].map((e) => e.area));
-  for (const [z, e] of levels) if (e.area > most * 0.55 && (!best || z > best.z)) best = { z, ...e };
+  const best = topLevel(mesh);
   if (!best || best.area < 0.01)
     throw new OperatorError(`'${o.name}' has no flat top that things could stand on`, 'INVALID_PARAMS');
   const middle = inSet(
     doc,
     set,
-    transformPoint3(m, [(best.lo[0] + best.hi[0]) / 2, (best.lo[1] + best.hi[1]) / 2, best.z / 50]),
+    transformPoint3(m, [(best.lo[0] + best.hi[0]) / 2, (best.lo[1] + best.hi[1]) / 2, best.z]),
   );
   const root = doc.worldMatrix(set.root);
   const k = Math.hypot(m[0], m[1], m[2]);
-  // a round top is smaller at its corners
-  const share = best.area / Math.max(1e-6, (best.hi[0] - best.lo[0]) * (best.hi[1] - best.lo[1]));
-  const inner = share < 0.86 ? 0.74 : 0.95;
+  const key = o.custom_props[SET_PROPS_KEYS.key];
   return {
     at: middle,
     yaw: Math.atan2(m[1], m[0]) - Math.atan2(root[1], root[0]),
-    half: [((best.hi[0] - best.lo[0]) / 2) * k * inner, ((best.hi[1] - best.lo[1]) / 2) * k * inner],
+    ...roomOnTop(best, [k, k]),
+    ...(typeof key === 'string' && o.parent === set.root && !isMoved(o) ? { key } : {}),
   };
 }
 

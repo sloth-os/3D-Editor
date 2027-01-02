@@ -137,6 +137,7 @@ export const SET_COSTS: OperatorCosts = {
     'set.prop': propEstimate,
     'set.update': changeEstimate,
     'set.dress': changeEstimate,
+    'set.swap': changeEstimate,
     'set.ground': changeEstimate,
     'set.sky': changeEstimate,
     'set.time_of_day': changeEstimate,
