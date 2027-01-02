@@ -55,7 +55,7 @@ import {
   type ShotReport,
 } from './shots-from-script';
 import { camerasOfScene, describePlan, roleActor, shotsOfPlan } from './stage-shots';
-import { openEarlier, refreshStaging, stageForShots, type Rewritten } from './staging';
+import { openEarlier, refreshStaging, sceneCast, stageForShots, type Rewritten } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
 
@@ -105,6 +105,8 @@ export interface ConformedScene {
   /** How long it lasts in the film (s), and how much longer that is than before; without apply: would be. */
   seconds: number;
   longer: number;
+  /** Without apply: new action whose people may need more time than that, which only acting it out tells. */
+  may_take_longer?: string[];
   /** What finishes the scene. */
   next: FilmCall[];
   /** Approved shots for whose sake its people are not acted anew (film.perform refuses while they are). */
@@ -900,8 +902,25 @@ class Conformer {
       left_over: p.leftOver.map((m) => m.shot.name).filter((n) => !removed.includes(n)),
       removed,
       next,
+      ...this.unsure(p),
       ...(settled.length ? { approved: settled.map((id) => this.shot(id).name) } : {}),
     };
+  }
+
+  /** New action with somebody who goes or reaches: with apply it gets the time they turn out to need (giveTime). */
+  private unsure(p: ConformPlan): Pick<ConformedScene, 'may_take_longer'> {
+    if (this.o.apply) return {};
+    const cast = new Set(sceneCast(this.doc, p.scene).flatMap((x) => (x.actor ? [x.who] : [])));
+    const list = p.changes.parts.filter((x) => {
+      if (x.what !== 'BEAT' || x.title || !(x.is === 'NEW' || x.is === 'REWORDED') || p.stays.has(x))
+        return false;
+      const { by, with: others, deeds } = p.scene.beats[x.index!];
+      return (
+        [by, ...others].some((n) => !!n && cast.has(n)) &&
+        deeds.some((d) => d.kind !== 'LOOK' && d.kind !== 'FACE')
+      );
+    });
+    return list.length ? { may_take_longer: list.map((x) => x.text) } : {};
   }
 
   /** The calls that finish a scene: voices for what is said, acting, subtitles; only what the film has already. */

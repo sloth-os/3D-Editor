@@ -492,8 +492,8 @@ place. Each of them is one of these:
   when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
   in the other scenes of the film only they are put away.
 - Who is acted anew may stand elsewhere, and somebody new belongs into a wide picture: with `finish`
-  `cameras_anew` names the shots nobody rewrote whose cameras `film.perform` placed by that. A camera
-  that was set by hand stays.
+  `cameras_anew` names the shots nobody rewrote whose cameras `film.perform` placed by that. A
+  camera that was set by hand stays.
 - A `SUPER:` counts like a sentence: its title gets the new words, comes onto the picture it stands
   with in the script, or goes. When new shots come between it and its picture it moves to the first
   of them with whatever you set on it, and the answer tells it as `MOVED`. One you laid over another
@@ -523,6 +523,9 @@ order of the script (a flashback told earlier on purpose stays as it is), `scene
 scenes the script does not have any more, `changed_headings` the scenes whose shots were made for
 another place or hour. That heading is kept from the moment it is changed in the script until
 `film.conform` has told it with `apply`, or until the scene is covered anew.
+
+How long somebody walks or reaches is known when it is acted out, so a scene can get some seconds
+longer than is told without `apply`: `may_take_longer` names the sentences.
 
 `next` in the answer has the calls that finish the scene: `sound.speak_script` for the lines that
 have no voice, `film.perform` (what was acted by hand stays), `film.subtitles` if the film has some.

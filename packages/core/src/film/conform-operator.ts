@@ -123,6 +123,15 @@ export function registerConform(reg: OperatorRegistry): void {
               'WARNING',
               `Scene ${s.number}: ${open.length} not done: ${listed([...new Set(open.map((x) => x.not_done!))], 3)}`,
             );
+          if (s.may_take_longer)
+            ctx.report(
+              'INFO',
+              `Scene ${s.number}: it can get some seconds longer than this tells, by the time people need for ` +
+                `${listed(
+                  s.may_take_longer.map((t) => `'${t}'`),
+                  3,
+                )}`,
+            );
           const blind = s.made.flatMap((x) => (x.no_camera ? [`${x.name} (${x.no_camera})`] : []));
           if (blind.length)
             ctx.report('WARNING', `Scene ${s.number}: planned without a camera: ${listed(blind, 3)}`);

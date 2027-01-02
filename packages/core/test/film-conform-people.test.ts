@@ -214,6 +214,16 @@ describe('what stays when a scene is conformed', () => {
     expect(s.next.map((c) => c.operator)).toEqual(['sound.speak_script', 'film.perform', 'film.subtitles']);
   });
 
+  it('may get longer than told when somebody has to walk, and says so', () => {
+    rewrite(['Mila points at the horizon.', 'Mila walks to Otto.\n\nMila points at the horizon.']);
+    const [told] = e.ok('film.conform', { scene: '1' }).scenes as ConformedScene[];
+    expect(told.may_take_longer).toEqual(['Mila walks to Otto.']);
+    expect(e.reports.join()).toMatch(/longer than this tells.*Mila walks to Otto/);
+    const done = conform();
+    expect(done.longer).toBeGreaterThanOrEqual(told.longer);
+    expect(done).not.toHaveProperty('may_take_longer');
+  });
+
   it('finishes the scene when it is to', () => {
     rewrite([ASKS, ASKS_NOW], [SNOW, SNOW_NOW]);
     const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
