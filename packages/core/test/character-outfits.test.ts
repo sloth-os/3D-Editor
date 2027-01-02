@@ -374,6 +374,16 @@ describe('words for what somebody wears', () => {
     ['the storm', null],
   ])('%s', (words, clothes) => expect(items(words)).toEqual(clothes));
 
+  it('says nothing of what the wardrobe has no word for, whatever hair the person has', () => {
+    const haired = { ...(person as object), hair: { style: 'ponytail', length: 0.3 } } as never;
+    for (const words of ['a purple tutu', 'the storm'])
+      expect(outfitInWords(words, haired, 'Mila')).toBeNull();
+    // who has it done that way already is to wear just what they do
+    expect(outfitInWords('her hair in a ponytail', haired, 'Mila')).toMatchObject({ clothes: KID.clothes });
+    expect(outfitInWords('her hair in a ponytail', haired, 'Mila')).not.toHaveProperty('hair');
+    expect(outfitInWords('her hair in a bun', haired, 'Mila')!.hair).toEqual({ style: 'bun' });
+  });
+
   it('keeps the colour and the cloth that are said', () => {
     const [top] = outfitInWords('blue striped pyjamas', person, 'Mila')!.clothes;
     expect(top.pattern).toBe('stripes');

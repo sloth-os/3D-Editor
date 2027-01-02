@@ -85,8 +85,8 @@ export function outfitInWords(words: string, person: CharacterSpec, name = ''): 
     [...worn.values()],
   );
 
-  // the hair, as a description of somebody would have it
-  const done = describedCharacterSpec(rest, { kind, name, base: person }).hair;
+  // the hair, as a description of somebody would have it: only what is said of it, not what they have
+  const done = describedCharacterSpec(rest, { kind, name, base: { ...person, hair: {} } }).hair;
   const hair = Object.fromEntries(
     (['style', 'length'] as const).flatMap((k) =>
       done?.[k] !== undefined && done[k] !== person.hair?.[k] ? [[k, done[k]]] : [],
