@@ -358,8 +358,8 @@ and makes them. The plan is a function of the script and the parameters alone.
   away that people are dots in it (less than a twentieth of its height) has no side of it.
 - Nobody is seen before the script has them come in; then the picture is cut to them.
   `comes down the pier` or `runs over the sand` is an entrance too when it is the first the scene
-  tells of them and others were there before. When one gives another something, throws it to them or takes it from
-  them, both are in the picture.
+  tells of them and others were there before. When one gives another something, throws it to them or
+  takes it from them, both are in the picture.
 - A `SUPER:` lies on the picture of the sentence it stands with, one that stands first on the
   picture that opens the scene. Several after one another go to one picture each; what is left over
   at the end shares the last one, one under the other.
@@ -485,6 +485,9 @@ place. Each of them is one of these:
   [marks of its own](#several-pictures-in-one-shot) is not parted: the answer names it in
   `not_done`, for you to give it a mark or to part it where you want it.
 - A silent picture of somebody who listens takes the line they are given there.
+- A line over two pictures that gets so short that its words end in the first leaves the second one
+  over. A new shot that gets a wider picture than planned, to look other than the one beside it, is
+  on for the time an eye needs for that.
 - Everybody who was in the scene keeps their place and their poses in every shot there was, also
   when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
   in the other scenes of the film only they are put away.

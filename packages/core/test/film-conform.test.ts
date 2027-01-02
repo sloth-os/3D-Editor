@@ -440,6 +440,31 @@ describe('film.conform', () => {
     expect(getShots(doc).map((s) => s.name)).toContain('1-135');
   });
 
+  it('leaves the second picture of a line over when its words end in the first', () => {
+    const { doc, ok, reports } = covered(HARBOUR);
+    ok('film.shot_split', { shot: '1-130', on: 'He said' });
+    const length = lengths(doc).get('1-130');
+    ok('film.script_set', {
+      text: edited(doc.getScript(), [["Out there. He said he'd be back before the snow.", 'Out there.']]),
+    });
+    const told = ok('film.conform', { scene: '1' }).scenes[0];
+    expect(told.left_over).toEqual(['1-130 (2)']);
+    ok('film.conform', { scene: '1', apply: true });
+    expect(planOf(doc, '1-130').lines.map((l) => l.text)).toEqual(['Out there.']);
+    expect(lengths(doc).get('1-130')).toBe(length);
+    expect(planOf(doc, '1-130 (2)').lines).toEqual([]);
+    expect(reports.join()).toMatch(/nothing is left of 1-130 \(2\); .*desk\.shot_remove \{"shots":/);
+  });
+
+  it('gives a new picture the time its size needs', () => {
+    const { doc, ok } = covered(HARBOUR, { style: 'COMEDY' });
+    const sails = 'The wind takes the sail.';
+    ok('film.script_set', { text: edited(doc.getScript(), [[sails, `Mila sits down.\n\n${sails}`]]) });
+    const [made] = ok('film.conform', { apply: true }).scenes[0].made;
+    const short = filmChecks(doc).filter((f) => f.code === 'shot_too_short');
+    expect(short.map((f) => f.message).filter((m) => m.includes(made.name))).toEqual([]);
+  });
+
   it('holds for scripts that are rewritten at random', () => {
     let seed = 0;
     const rnd = (n: number): number => {
@@ -476,7 +501,12 @@ describe('film.conform', () => {
           lengths(doc).get(doc ? getShots(doc).find((s) => s.id === id)!.name : ''),
         ]),
       );
+      const plan = ok('film.conform');
       const r = ok('film.conform', { apply: true });
+      // what is told before is what is done
+      r.scenes.forEach((s: ConformedScene, i: number) =>
+        expect(Math.abs(s.longer - plan.scenes[i].longer), `run ${run} ${style}`).toBeLessThan(0.05),
+      );
       const open = new Set(
         r.scenes.flatMap((s: ConformedScene) => s.parts.filter((p) => p.not_done).map((p) => p.text)),
       );

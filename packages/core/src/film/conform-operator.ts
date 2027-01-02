@@ -143,7 +143,9 @@ export function registerConform(reg: OperatorRegistry): void {
           if (p.apply && s.left_over.length)
             ctx.report(
               'INFO',
-              `Scene ${s.number}: nothing is left of ${listed(s.left_over)}; remove: true takes ${s.left_over.length > 1 ? 'them' : 'it'} out`,
+              `Scene ${s.number}: nothing is left of ${listed(s.left_over)}; remove: true takes ` +
+                `${s.left_over.length > 1 ? 'them' : 'it'} out in the same call, desk.shot_remove ` +
+                `${JSON.stringify({ shots: s.left_over })} does it now`,
             );
         }
         if (r.went.length)

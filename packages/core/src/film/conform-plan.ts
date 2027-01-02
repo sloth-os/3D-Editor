@@ -479,6 +479,7 @@ class Planner {
       const step = { at: from, turn: this.turn(p), do: 'TIME', shot: m.shot.id, part: p, place: at } as const;
       this.step([p], { ...step, edit, length, skip });
       this.grow(m, by);
+      if (words === '' && !by) said.push(`nothing of it is left in ${m.shot.name}`);
       if (by) said.push(`${m.shot.name} gets ${seconds(by / m.rate)} ${by > 0 ? 'longer' : 'shorter'}`);
     });
     const names = namesOf(own);
@@ -500,7 +501,11 @@ class Planner {
     const had = first.map((x) => (x.to - x.from) / this.now(x.shot).rate);
     const planned = had.reduce((a, b) => a + b, 0);
     const lasted = voice && !voice.now ? voice.length / this.fps : planned;
-    const texts = portions(p.text, had);
+    // words that end in an earlier picture leave nothing to the later ones
+    const pace = planned ? lasted / planned : 1;
+    let [speaks, until] = [0, 0];
+    while (speaks < had.length && (!speaks || wanted > until + LACKS_S)) until += had[speaks++] * pace;
+    const texts = [...portions(p.text, had.slice(0, speaks)), ...had.slice(speaks).map(() => '')];
     const letters = texts.reduce((n, t) => n + t.length, 0) || 1;
     const more = wanted - lasted;
     const change = more > LACKS_S || more < -LEAVES_S;
@@ -509,8 +514,11 @@ class Planner {
       const { rate } = this.now(x.shot);
       const words = texts[i];
       const length = Math.max(1, Math.round(wanted * (words.length / letters) * rate));
-      if (!change) return { by: 0, length: x.to - x.from, words };
-      const by = Math.round(length - had[i] * (planned ? lasted / planned : 1) * rate);
+      const { plan } = this.now(x.shot);
+      // (a picture with nothing else to show is left over as it is)
+      const alone = !words && plan!.lines.length + (plan!.beats?.length ?? 0) < 2;
+      if (!change || alone) return { by: 0, length: x.to - x.from, words };
+      const by = Math.round(length - had[i] * pace * rate);
       // (its voice was longer than planned: what was behind it in the picture is used up)
       const over = x.from + length - (this.now(x.shot).shot.frame_end + 1);
       return { by: by > 0 ? Math.max(by, over) : by, length, words };
@@ -1022,9 +1030,14 @@ class Planner {
     });
   }
 
+  /** How much faster than usual the scene is cut. */
+  private get quick(): number {
+    return Math.sqrt(Math.min(4, Math.max(0.25, this.o.pace)));
+  }
+
   /** A planned shot with some of its parts, which keep their distances. */
   private timed(d: CoverageShot, only: Pick<CoverageShot, 'lines' | 'beats'>): CoverageShot {
-    const slow = Math.sqrt(Math.min(4, Math.max(0.25, this.o.pace)));
+    const slow = this.quick;
     const all = [...d.lines, ...d.beats].sort((a, b) => a.at - b.at);
     const mine = all.filter(
       (x) => (only.lines as unknown[]).includes(x) || (only.beats as unknown[]).includes(x),
@@ -1108,8 +1121,12 @@ class Planner {
       const pick = nearSize(d.framing, beside.framing)
         ? otherSize(d, beside.framing, other?.main === own.main ? other.framing : null)
         : d.framing;
-      if (pick) d.framing = pick;
-      else d.angle = d.angle === 'front' ? 'toward' : 'front';
+      if (pick) {
+        d.framing = pick;
+        // an eye needs longer for a wider picture; the pieces of one line have the time of its words
+        const pieces = d.lines.some((l) => l.skip > 0) || (shots[i + 1]?.lines[0]?.skip ?? 0) > 0;
+        if (!pieces) d.seconds = Math.max(d.seconds, READ_SECONDS[pick] / this.quick);
+      } else d.angle = d.angle === 'front' ? 'toward' : 'front';
     });
   }
 
