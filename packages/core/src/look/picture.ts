@@ -18,6 +18,7 @@ import { needsPasses, type CorrectionView } from './corrections';
 import { estimateFinishBytes, finishFilm, type FinishOptions } from './finish';
 import { lookLut } from './lut';
 import { completeLook } from './settings';
+import { drawShownShots, estimateShownShotsBytes } from './shown-shots';
 import { filmOfLight, keepLight, keptLightBytes, type KeptLight } from './shot-light';
 
 /*
@@ -152,6 +153,7 @@ export function renderShotLinear(
   opts: ShotPictureOptions & { aovs?: SoftwareAovName[] },
 ): RenderedImage {
   const { frame, shutter } = shutterOf(entry.doc, sceneFrame, opts);
+  drawShownShots(entry, shot, sceneFrame, opts);
   return renderShot(entry, shot, frame, opts, {
     linear: true,
     aovs: opts.aovs,
@@ -301,6 +303,7 @@ export function estimateShotPictureBytes(
       doc,
     ) +
     keptLightBytes(width, height) +
-    estimateFinishBytes(look, width, height)
+    estimateFinishBytes(look, width, height) +
+    estimateShownShotsBytes(doc, shotId)
   );
 }

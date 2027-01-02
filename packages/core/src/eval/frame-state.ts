@@ -1,22 +1,27 @@
 import type { MeshPaint } from '../paint/mesh-paint';
 import type { Mat4 } from '../math/types';
-import { compose4, identity4, multiply4, translation4 } from '../math/mat4';
+import { compose4, identity4, invert4, multiply4, translation4 } from '../math/mat4';
 import type {
   AnimTargetType,
   ArmatureData,
   CurveData,
   FCurve,
+  LightData,
+  MaterialData,
   NlaTrackData,
   ObjectData,
   PoseBone,
+  PosePin,
   VertexGroupData,
 } from '../doc/types';
+import { lightAt, materialAt } from '../doc/moving';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import { evaluateFCurve, sortedKeyframes } from '../anim/fcurve';
 import { applyNla, dataAnimType } from '../anim/nla';
 import { readChannel, writeChannel } from '../anim/properties';
 import { evaluateDriver } from '../anim/drivers';
 import { createPoseEvaluation, type PoseEvaluation } from '../armature/pose';
+import { pinPlace, pinWeight, solvePins, type PinGoal } from '../armature/pins';
 import type { ArmaturePose } from '../armature/types';
 import { solveConstraints } from '../constraints/solve';
 import { constraintContextFor, constraintObjectInfo } from '../constraints/context';
@@ -25,6 +30,7 @@ import { dependencyGraph, inParentLoop } from '../constraints/depgraph';
 import type { ConstraintContext, ConstraintError } from '../constraints/types';
 import { buildCurvePath, type CurvePath } from '../curve/path';
 import { frameInput, type FrameInput, type NlaInput } from './frame-input';
+import { hangsOn } from './reads';
 import { liesAt, lyingThings, type LyingThings } from './still';
 
 export interface EvalError {
@@ -45,6 +51,8 @@ export interface FramePreview {
   channels?: ReadonlyMap<string, Channels>;
   /** Armature objects by id: the channels of some bones by name. */
   poses?: ReadonlyMap<string, Readonly<Record<string, Channels>>>;
+  /** Armature objects by id: the contacts that last (anim.pin) shown in place of the stored ones. */
+  pins?: ReadonlyMap<string, readonly PosePin[]>;
   /** F-curves by key (fcurveKey): they take the place of the stored ones, or are added; null leaves one out. */
   curves?: ReadonlyMap<string, FCurve | null>;
   /** Objects by id: the tracks of clips they (and their data) play. */
@@ -241,6 +249,9 @@ class AnimatedStore {
     if (out && c) out = { ...out, location: c.location, rotation_euler: c.rotation_euler, scale: c.scale };
     const posed = raw && type === 'object' ? this.preview?.poses?.get(id) : undefined;
     if (out && posed) out = { ...out, pose: withPose(out.pose as ObjectData['pose'], posed) };
+    const pins = raw && type === 'object' ? this.preview?.pins?.get(id) : undefined;
+    const pose = out?.pose as ObjectData['pose'];
+    if (out && pins && pose) out = { ...out, pose: { ...pose, pins: [...pins] } };
     this.animated.set(k, out);
     return out;
   }
@@ -255,8 +266,9 @@ class AnimatedStore {
     const base = this.animatedOnly(type, id);
     const ds = base ? drivers.get(k) : undefined;
     if (!base || !ds) {
-      this.final.set(k, base);
-      return base as T | null;
+      const out = base && this.moving(type, base);
+      this.final.set(k, out);
+      return out as T | null;
     }
     this.resolving.add(k);
     const out: Block = { ...base };
@@ -270,8 +282,19 @@ class AnimatedStore {
       }
     }
     this.resolving.delete(k);
-    this.final.set(k, out);
-    return out as T;
+    const shown = this.moving(type, out);
+    this.final.set(k, shown);
+    return shown as T;
+  }
+
+  /** With the pictures its moving ones show at this frame (doc/moving.ts). */
+  private moving(type: AnimTargetType, block: Block): Block {
+    const fps = () => this.doc.getScene().fps;
+    if (type === 'material')
+      return materialAt(this.doc, block as unknown as MaterialData, this.frame, fps) as unknown as Block;
+    if (type === 'light')
+      return lightAt(this.doc, block as unknown as LightData, this.frame, fps) as unknown as Block;
+    return block;
   }
 
   readonly read = (type: AnimTargetType, id: string, path: string, index: number): number | undefined => {
@@ -307,6 +330,9 @@ export class FrameState {
   readonly vertexGroups = (meshId: string): readonly VertexGroupData[] => this.input.vertexGroups(meshId);
   /** Incremental pose evaluations (bones are evaluated on demand, see `boneMatrix`). */
   private readonly poseEvals = new Map<string, PoseEvaluation | null>();
+  /** Pinned poses (armature/pins.ts): the channels solved so far, and the pins that wait for what they are pinned to. */
+  private readonly pinned = new Map<string, { bones: Record<string, PoseBone>; waiting: PosePin[] }>();
+  private readonly pinning = new Set<string>();
   private readonly paths = new Map<string, CurvePath | null>();
   /**
    * Simulated world matrices replacing the computed ones (rigid body world), without those of
@@ -512,29 +538,124 @@ export class FrameState {
     const base = this.fromBase(id);
     if (base) return base.poseEvaluation(id);
     const known = this.poseEvals.get(id);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      if (!this.pinned.get(id)?.waiting.length || this.pinning.has(id) || known?.busy) return known;
+      this.solveWaiting(id);
+      return this.poseEvals.get(id)!;
+    }
     const o = this.object(id);
     const stored = o?.type === 'ARMATURE' && o.data ? this.armature(o.data) : null;
     if (!o || !stored) {
       this.poseEvals.set(id, null);
       return null;
     }
-    const arm = this.atRest?.has(id) ? { ...stored, pose_position: 'REST' as const } : stored;
     const armatureMatrix = this.world(id);
     if (!armatureMatrix) return null;
-    let ev = this.poseEvals.get(id);
-    if (!ev) {
-      ev = createPoseEvaluation(arm, o.pose?.bones ?? {}, {
+    const ev = this.poseEvals.get(id);
+    if (ev) return ev;
+    const bones = o.pose?.bones ?? {};
+    this.evaluatePose(id, bones);
+    const pins = o.pose?.pins;
+    if (pins?.length && !this.atRest?.has(id)) {
+      const held = pins
+        .filter((p) => pinWeight(p, this.frame) > 0 && (p.object === null || this.object(p.object)))
+        .sort((a, b) => a.from - b.from || (a.id < b.id ? -1 : 1));
+      if (held.length) this.solvePinned(id, bones, held);
+    }
+    return this.poseEvals.get(id)!;
+  }
+
+  /** Starts the evaluation of an armature's pose from these channels; it is the pose there is from now on. */
+  private evaluatePose(id: string, bones: Record<string, PoseBone>): void {
+    const stored = this.armature(this.object(id)!.data!)!;
+    const arm = this.atRest?.has(id) ? { ...stored, pose_position: 'REST' as const } : stored;
+    this.poseEvals.set(
+      id,
+      createPoseEvaluation(arm, bones, {
         frame: this.frame,
-        armatureMatrix,
+        armatureMatrix: this.world(id)!,
         armatureId: id,
         getWorldMatrix: (t) => this.world(t),
         getBoneMatrix: (a, b) => this.boneMatrix(a, b),
         getCycleTarget: (t, closing) => this.cycleTarget(id, t, closing),
-      });
-      this.poseEvals.set(id, ev);
+      }),
+    );
+  }
+
+  /**
+   * Brings parts of a body to where its pins have them. Those pinned to something that hangs from this body (a broom
+   * in the other hand, the other hand itself) come after the rest, when it has its place; while that place is being
+   * worked out they wait.
+   */
+  private solvePinned(id: string, bones: Record<string, PoseBone>, pins: readonly PosePin[]): void {
+    this.pinning.add(id);
+    try {
+      const own = (p: PosePin) => p.object !== null && hangsOn(this.doc, p.object, id);
+      const goals: PinGoal[] = [];
+      const waiting: PosePin[] = [];
+      for (const p of pins) {
+        const g = own(p) ? null : this.pinGoal(id, p);
+        if (g) goals.push(g);
+        else waiting.push(p);
+      }
+      let now = bones;
+      if (goals.length) {
+        now = solvePins(this.armature(this.object(id)!.data!)!, bones, this.poseEvals.get(id)!, goals, false);
+        this.evaluatePose(id, now);
+      }
+      this.pinned.set(id, { bones: now, waiting });
+    } finally {
+      this.pinning.delete(id);
     }
-    return ev;
+    if (this.pinned.get(id)!.waiting.length) this.solveWaiting(id);
+  }
+
+  /** The pins that waited, once what they are pinned to has its place. */
+  private solveWaiting(id: string): void {
+    const state = this.pinned.get(id)!;
+    this.pinning.add(id);
+    try {
+      const goals = state.waiting.map((p) => this.pinGoal(id, p));
+      if (goals.some((g) => !g)) return;
+      // (hips and back stay: what is held in the other hand hangs from them)
+      const bones = solvePins(
+        this.armature(this.object(id)!.data!)!,
+        state.bones,
+        this.poseEvals.get(id)!,
+        goals as PinGoal[],
+        true,
+      );
+      this.evaluatePose(id, bones);
+      this.pinned.set(id, { bones, waiting: [] });
+    } finally {
+      this.pinning.delete(id);
+    }
+  }
+
+  /** Where a pin has its part at this frame, in the armature's space; null: what it is pinned to has no place yet. */
+  private pinGoal(id: string, pin: PosePin): PinGoal | null {
+    const at = this.pinTarget(pin);
+    const own = at && this.world(id);
+    return own && { pin, weight: pinWeight(pin, this.frame), ...pinPlace(pin, multiply4(invert4(own), at)) };
+  }
+
+  /** The space a pin's place is in, in the world; null: it is missing, or its place is being worked out. */
+  pinTarget(pin: Pick<PosePin, 'object' | 'bone'>): Mat4 | null {
+    if (pin.object === null) return identity4();
+    if (pin.bone === null) return this.world(pin.object);
+    return this.boneMatrix(pin.object, pin.bone)?.matrix ?? null;
+  }
+
+  /**
+   * The bones of an armature as they are posed at this frame: the channels keys and clips give, and where pins hold a
+   * part those that bring it there. What is baked or copied from a pose is taken from here.
+   */
+  posedBones(id: string): Record<string, PoseBone> {
+    const base = this.fromBase(id);
+    if (base) return base.posedBones(id);
+    const o = this.object(id);
+    if (o?.pose?.pins?.length) this.pose(id);
+    return this.pinned.get(id)?.bones ?? o?.pose?.bones ?? {};
   }
 
   /**

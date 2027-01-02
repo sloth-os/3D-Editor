@@ -203,6 +203,32 @@ describe('the shade from the sky', () => {
     expect(f.film(17)).toEqual(alone);
   });
 
+  it('draws the same picture after a colour changed, or a thing went that throws no shadow', () => {
+    /** A floor, a wall beside it and a red sheet; `then` changes them after a first picture. */
+    const after = (
+      drawn: boolean,
+      then: (f: ReturnType<typeof field>, wall: string, sheet: string) => void,
+    ) => {
+      const f = field([0, -4, 1.2], [0, 0.3, 0.3]);
+      const wall = f.box([1.5, 0.5, 1], [0.1, 3, 2], {}, 'Wall');
+      const sheet = f.box([-1, 0.5, 0.05], [1, 2, 0.02], { base_color: [1, 0.05, 0.05, 1] }, 'Sheet');
+      f.doc.updateObject(sheet, { visible_shadow: false });
+      const draw = () =>
+        Float32Array.from(
+          renderShotLinear(createExportRenderDocument(f.doc), f.shot, 1, { ...SIZE, quality: 'standard' })
+            .film!,
+        );
+      if (drawn) draw();
+      then(f, wall, sheet);
+      return draw();
+    };
+    const paint = (f: ReturnType<typeof field>, wall: string) =>
+      f.doc.updateMaterial(f.doc.getObject(wall)!.material_slots[0]!, { base_color: [0.1, 0.9, 0.1, 1] });
+    expect(after(true, paint)).toEqual(after(false, paint));
+    const take = (f: ReturnType<typeof field>, _wall: string, sheet: string) => f.doc.removeObject(sheet);
+    expect(after(true, take)).toEqual(after(false, take));
+  });
+
   it('stays where it is while the camera moves', () => {
     // straight down on the floor beside a block, from two places a hand apart: the same floor
     const at = (x: number) => {

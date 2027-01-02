@@ -8,13 +8,16 @@ import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '.
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
+import { USUAL_OUTFIT } from '../character/worn';
 import { markAccepted } from './accepted';
 import { sinceApproval } from './approve';
 import { filmBreakdown, tellsLine, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { missingCostumes } from './costume-calls';
 import { cutHeadsTold, turnForHeads } from './cut-heads';
 import { leftBehind } from './aboard';
+import { plateShort, plateStale } from './plates';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
 import { isOnlyHeard } from './scenes';
 import { lackingScenes, rewrittenWords, type ScriptChange } from './script-changes';
@@ -71,6 +74,7 @@ export const FILM_ISSUE_SEVERITY = {
   acting_outdated: 'warning',
   acting_fault: 'warning',
   not_acted: 'info',
+  costume_missing: 'warning',
   swing_outdated: 'warning',
   swing_missing: 'info',
   own_model_outdated: 'warning',
@@ -79,6 +83,9 @@ export const FILM_ISSUE_SEVERITY = {
   head_cut: 'warning',
   nobody_acts: 'info',
   image_missing: 'error',
+  movie_missing: 'error',
+  plate_stale: 'warning',
+  plate_short: 'warning',
   sound_missing: 'error',
   font_missing: 'warning',
   shot_too_short: 'warning',
@@ -235,6 +242,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkFilmShots();
   checkSceneSets();
   checkPlaces();
+  checkCostumes();
   if (o.desk !== false) {
     checkDesk();
     checkHeads();
@@ -447,6 +455,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           at,
           filmCall('film.shot', { shot: s.id, clear: ['board'] }),
         );
+      checkPlate(f, at);
       checkLength(f, at);
       if (i) checkCut(film.shots[i - 1], f, at);
       checkTransition(f, i ? film.shots[i - 1] : null, at);
@@ -647,6 +656,23 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           { shot: at?.shot.id, frame: at && at.start + Math.max(0, frame - at.shot.frame_start) },
         );
       }
+    }
+  }
+
+  /** Who wears something else than the script says. */
+  function checkCostumes(): void {
+    for (const c of missingCostumes(doc, script)) {
+      const at = c.shots?.[0] ?? film.shots.find((s) => s.film.scene === c.scene);
+      if (!at) continue;
+      const when = c.shots ? `from shot ${at.shot.name} on` : `in scene ${c.scene}`;
+      const wears = c.wears === USUAL_OUTFIT ? 'the usual clothes' : `“${c.wears}”`;
+      add(
+        'costume_missing',
+        `${c.who} is to wear ${wears} ${when}, and the film does not show it: ${quoted(c.text)}`,
+        `film.costume puts it on and makes it from these words where there is none; {"wears": "usual"} keeps the clothes ${c.who} has`,
+        { shot: at.shot.id, frame: at.start },
+        c.call,
+      );
     }
   }
 
@@ -1050,6 +1076,49 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     }
   }
 
+  /** Whether the pictures of a movie can be had: its record, and the first of its files. */
+  function movieGone(id: string): string | null {
+    const m = doc.getMovie(id);
+    if (!m) return 'is gone';
+    return doc.movieFiles?.(m, 0, 'FULL') === null ? 'has no files beside the project' : null;
+  }
+
+  function checkPlate(f: FilmShot, at: { shot: string; frame: number }): void {
+    const { plate } = f.film;
+    if (!plate) return;
+    const gone = movieGone(plate.movie);
+    const back = filmCall('film.shot', { shot: f.shot.id, plate: null });
+    if (gone) {
+      add(
+        'movie_missing',
+        `The finished pictures of shot ${f.shot.name}: their moving picture ${gone}`,
+        'Import them again, or show the shot as it is drawn with film.shot {"plate": null}',
+        at,
+        back,
+      );
+      return;
+    }
+    const short = plateShort(f, plate, doc.getMovie(plate.movie)!);
+    if (short)
+      add(
+        'plate_short',
+        `Shot ${f.shot.name} has ${short} ${short === 1 ? 'frame' : 'frames'} without a finished picture of its own: the nearest one stands still`,
+        'Export its layers again and finish the missing pictures, or make the shot shorter (film.trim)',
+        at,
+      );
+    const c = plateStale(doc, f);
+    if (c) {
+      const what = [...c.changed, ...c.gone.map((x) => `${x} (gone)`), ...c.fresh.map((x) => `${x} (new)`)];
+      add(
+        'plate_stale',
+        `Shot ${f.shot.name} was changed since its pictures went out to be finished: ${listed(what, 5)}`,
+        'Export its layers again and finish them anew, or show it as it is drawn with film.shot {"plate": null}; ' +
+          'film.shot {"plate": {"movie": …}} says that its pictures are right as they are',
+        at,
+      );
+    }
+  }
+
   function emptyStrip(s: StripData): { code: FilmIssueCode; message: string; fix: string } | null {
     if (s.type === 'SOUND' && (!s.sound || !doc.getSound(s.sound)))
       return {
@@ -1063,6 +1132,22 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         message: `Strip ${s.name} has no image`,
         fix: 'Give it one with film.strip_update {"image": …}, or remove it',
       };
+    if (s.type === 'CLIP') {
+      const { movie, shot } = s.clip ?? {};
+      const gone = movie ? movieGone(movie) : null;
+      if (gone)
+        return {
+          code: 'movie_missing',
+          message: `Strip ${s.name}: its moving picture ${gone}`,
+          fix: 'Import it again and give it to the strip with film.strip_update {"movie": …}, or remove the strip',
+        };
+      if (!movie && !(shot && getShots(doc).some((x) => x.id === shot)))
+        return {
+          code: 'strip_empty',
+          message: `Strip ${s.name} shows nothing: its shot is gone`,
+          fix: 'Give it another with film.strip_update {"source_shot": …}, or remove it',
+        };
+    }
     if ((s.type === 'TITLE' || s.type === 'SUBTITLE') && !titlePlain(s.text).trim())
       return {
         code: 'strip_empty',

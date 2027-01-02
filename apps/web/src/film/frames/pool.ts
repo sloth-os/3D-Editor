@@ -1,5 +1,6 @@
 import type { FilmFinding, SceneDoc } from '@3d-editor/core';
 import { DocThread, pageWorker, type Answer, type WorkerLike } from '../../playback/doc-thread';
+import type { MoviesAt } from '../movies/picture-files';
 import { serveFrames } from './engine';
 import type { FrameRequest, Picture, PictureWish } from './protocol';
 
@@ -44,7 +45,12 @@ export class FramePool {
   private idle: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
-    private readonly source: { doc: SceneDoc; revision(): number },
+    private readonly source: {
+      doc: SceneDoc;
+      revision(): number;
+      /** Where the files of moving pictures are; null: nowhere. */
+      movies?: () => MoviesAt | null;
+    },
     private readonly opts: FramePoolOptions = {},
   ) {
     const cores = typeof navigator === 'undefined' ? 4 : (navigator.hardwareConcurrency ?? 4);
@@ -103,8 +109,9 @@ export class FramePool {
       const mine = t;
       mine.busy = true;
       mine.thread.send(this.source.doc, this.source.revision());
+      const movies = (this.source.doc.hasMovies() && this.source.movies?.()) || undefined;
       mine.thread
-        .ask<never>(job.work)
+        .ask<never>(job.work.type === 'motion' ? job.work : { ...job.work, ...(movies && { movies }) })
         .then(job.resolve, job.reject)
         .finally(() => {
           mine.busy = false;

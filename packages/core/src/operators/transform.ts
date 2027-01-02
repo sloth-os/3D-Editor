@@ -15,7 +15,9 @@ import {
   type TransformMode,
 } from '../doc/scene-doc';
 import type { ConstraintData, FCurve, ObjectData } from '../doc/types';
+import { pinBone } from '../armature/pins';
 import { FrameState } from '../eval/frame-state';
+import { hangsOn } from '../eval/reads';
 import { createFCurve, evaluateFCurve, insertKeyframe } from '../anim/fcurve';
 import { constraintTargets, parseConstraintParams } from '../constraints/solve';
 import { matrixToEuler } from '../constraints/math';
@@ -401,6 +403,20 @@ function sceneRelations(fs: FrameState): SceneRelations {
       if (typeof b.parent === 'string' && b.parent) {
         parentOf.set(b.name, b.parent);
         link(bone(o.id, b.parent), bone(o.id, b.name));
+      }
+    }
+    for (const p of list(o.pose?.pins)) {
+      // hips and back come along with a pinned limb, unless what it is pinned to hangs from this body itself
+      if (!exists(p.object) || typeof p.part !== 'string') continue;
+      const first = pinBone(p.part);
+      const limb = [first, parentOf.get(first), parentOf.get(parentOf.get(first) ?? '')].flatMap(
+        (b) => b ?? [],
+      );
+      const own = hangsOn(fs.doc, p.object, o.id);
+      const moved = own ? limb.slice(-1) : arm.bones.flatMap((b) => (parentOf.has(b.name) ? [] : b.name));
+      for (const b of moved) {
+        if (p.object !== o.id) link(`object:${p.object}`, bone(o.id, b));
+        if (typeof p.bone === 'string') link(bone(p.object, p.bone), bone(o.id, b));
       }
     }
     const poseBones = isRecord(o.pose?.bones) ? o.pose!.bones : {};

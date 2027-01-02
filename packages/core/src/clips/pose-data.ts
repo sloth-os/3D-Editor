@@ -1,4 +1,4 @@
-import type { ActionData, ObjectData } from '../doc/types';
+import type { ActionData } from '../doc/types';
 import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import { FrameState } from '../eval/frame-state';
@@ -24,7 +24,7 @@ const own = <T>(rec: Readonly<Record<string, T>>, key: string): T | undefined =>
 
 /** The channels of every bone an armature shows at a frame. */
 export function poseAt(doc: SceneDoc, object: string, frame: number): PoseChannels {
-  const bones = new FrameState(doc, frame).get<ObjectData>('object', object)?.pose?.bones ?? {};
+  const bones = new FrameState(doc, frame).posedBones(object);
   return Object.fromEntries(Object.entries(bones).map(([n, b]) => [n, copy(b)]));
 }
 

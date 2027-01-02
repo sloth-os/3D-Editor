@@ -233,6 +233,25 @@ describe('a thing taken back', () => {
     expect(Object.keys(diffDocs(doc, old).blocks)).toEqual(['lights']);
   });
 
+  it('wears in the scenes and shots what it wore, where nobody has said otherwise since', () => {
+    ok('character.dress', { actor: 'ANA', preset: 'kara' });
+    for (const n of ['1', '2']) ok('film.costume', { scene: n, who: 'ANA', wears: 'pyjamas' });
+    ok('film.costume', { shots: '1-020', who: 'ANA', wears: 'a red coat' });
+    const old = kept();
+    const worn = (of: SceneDoc) => [
+      ...['1', '2'].map((n) => of.getFilm().scenes[n].wears?.[ana]),
+      of.getShotFilm(shot('1-020').id).wears?.[ana],
+    ];
+    const [night, , coat] = worn(old);
+    expect([night, coat].every(Boolean)).toBe(true);
+    ok('film.costume', { scene: '1', who: 'ANA', wears: 'usual' });
+    ok('film.costume', { scene: '2', who: 'ANA', wears: null });
+    ok('film.costume', { shots: '1-020', who: 'ANA', wears: null });
+    ok('object.delete', { objects: [ana] });
+    take(old, { things: ['ANA'] });
+    expect(worn(doc)).toEqual(['usual', night, coat]);
+  });
+
   it('takes the place of what it is now', () => {
     const old = kept();
     ok('object.transform_set', { objects: [lamp], location: [9, 9, 9] });

@@ -147,6 +147,54 @@ seen wherever its set is. The planner looks for the things of a scene among thos
 `hide` takes things of the set out of all shots of the scene, `show` puts them back
 ([what the film adds to a shot](#what-the-film-adds-to-a-shot)).
 
+### Costumes
+
+Nobody wears the same through a whole story. `film.costume {scene | shots, who, wears}` says what
+people have on in a scene of the script, or from one shot of it to another:
+
+```json
+[
+  { "op": "film.costume", "params": { "scene": "2", "who": "MILA", "wears": "striped pyjamas" } },
+  {
+    "op": "film.costume",
+    "params": { "shots": ["2-040", "2-050"], "who": "MILA", "wears": "red coat, boots" }
+  },
+  {
+    "op": "film.costume",
+    "params": { "scene": ["5", "6"], "who": ["MILA", "OTTO"], "wears": "winter clothes" }
+  }
+]
+```
+
+`wears` is the name of an [outfit](film-characters.md#outfits) somebody has, or words of a script,
+from which one is made for who has none like it yet. `usual` are the clothes they wear as a rule.
+Single garments go over what is worn there: in a scene over the usual clothes, in a shot over those
+of its scene, so Mila has her coat over the pyjamas above; `"usual, red coat"` has her in her usual
+clothes and the coat. `null` says nothing any more: a shot then shows what its scene says, a scene
+the usual clothes. Everything else of the people stays as it is, their walks, faces and lines, and
+the cameras.
+
+**From the script.** `film.script_breakdown` tells in `costumes` what the script has people wear:
+
+- `MILA (8), in her nightgown, sits on the bed.` `They all wear winter clothes.` `Otto, barefoot,`:
+  worn from the beginning of the scene.
+- `Mila puts on her red coat.` `Otto takes off his hat.` `Mila gets dressed.`: worn from the shot
+  after the one in which that happens. The change itself is not acted out: it lies in the cut.
+- What somebody has on stays on in the next scene while it plays at the same time of day, or says
+  none. At another hour, on another day, in a flashback or a dream they wear the usual clothes until
+  the script says something else. `MORNING` after any other hour is the next day.
+
+[The steps](#what-to-do-next) `cast` and `shots` have the calls for what the film does not show yet,
+`film.quickstart` makes them, and `film.check` says `costume_missing`. Once somebody has said what
+is worn in a scene or a shot, `usual` too, that counts. The clothes an introduction tells of
+(`OTTO (70), a sailor in a blue sweater,`) are the usual ones, but for those of the night, the beach
+or the snow, which belong to the scene that speaks of them.
+
+Not understood: a garment that goes from one to another (`puts his coat around her`), and clothes
+that are only spoken of in the dialogue.
+
+### The film's settings
+
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
 `sets` (the collections that are sets).
@@ -1046,15 +1094,16 @@ when the shots before it get longer. Times are film frames.
 | `film.strip_split`  | `strip`, `frame` (film frame)                                                     |
 | `film.strip_remove` | `strip` (or a list)                                                               |
 
-| Type         | Fields                                                                          |
-| ------------ | ------------------------------------------------------------------------------- |
-| `SOUND`      | `sound`, `bus`, `gain_db`, `pan`, `offset`, `speed`, `loop`, `envelope`         |
-| `TITLE`      | `text`, `style`                                                                 |
-| `SUBTITLE`   | `text`, `speaker`, `style`                                                      |
-| `IMAGE`      | `image`, `fit`, `scale`, `shift`                                                |
-| `COLOR`      | `color`                                                                         |
-| `ADJUSTMENT` | `look`                                                                          |
-| all          | `name`, `fade_in`, `fade_out`, `mute`, `lock`; pictures also `opacity`, `blend` |
+| Type         | Fields                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| `SOUND`      | `sound`, `bus`, `gain_db`, `pan`, `offset`, `speed`, `loop`, `envelope`                        |
+| `TITLE`      | `text`, `style`                                                                                |
+| `SUBTITLE`   | `text`, `speaker`, `style`                                                                     |
+| `IMAGE`      | `image`, `fit`, `scale`, `shift`                                                               |
+| `CLIP`       | `movie` or `source_shot`, `offset`, `speed`, `loop`, `fit`, `scale`, `shift`, `window`, `keys` |
+| `COLOR`      | `color`                                                                                        |
+| `ADJUSTMENT` | `look`                                                                                         |
+| all          | `name`, `fade_in`, `fade_out`, `mute`, `lock`; pictures also `opacity`, `blend`                |
 
 Without a `channel` a strip takes the lowest one where its frames are free. Sounds, titles,
 subtitles and other pictures each get tracks of their own as long as there are any. Pictures are
@@ -1178,6 +1227,110 @@ height, right and up. `motion: {scale?, shift?}` is where a slow move over the w
 `COLOR` lays a flat colour, `ADJUSTMENT` changes the look of all that is under it by `look`, as far
 as its `opacity` and fades go. `blend` is `OVER`, `ADD`, `MULTIPLY` or `SCREEN`. Strips are drawn
 from the lowest channel up; the bars of the film's shape cover them, subtitles come last.
+
+## Moving pictures
+
+A film shot with a phone, an animation of another program or a row of numbered pictures becomes a
+moving picture of the project. It serves as the finished picture of a shot, as a clip over the cut
+or on a screen that stands in the scene. `media_import` brings it in ([mcp.md](mcp.md)), and
+`film.media {"kind": "MOVIE"}` lists what is there.
+
+| File                                      | Becomes                                                   |
+| ----------------------------------------- | --------------------------------------------------------- |
+| MP4, MOV, WebM, GIF                       | A moving picture, and its sound as a sound of the project |
+| MOV with ProRes 4444, WebM with alpha     | The same with clear parts                                 |
+| ZIP of numbered `.png` or `.jpg` pictures | A moving picture at the film's rate, or at `fps`          |
+| ZIP of numbered `.exr` pictures           | The same, and its scene-linear light beside it            |
+
+The project holds only what a moving picture is called, how many pictures it has, its rate and the
+mean colour of each: 5,000 pictures take less than 100 KB. The pictures themselves are files on the
+server ([storage-and-sync.md](storage-and-sync.md#moving-pictures)). A frame of the film shows the
+picture whose time it is, counted from the beginning: a clip of 29.97 pictures a second stays in
+step with its sound in a film of 24 for as long as it lasts.
+
+| Operator            | What it does                                                                     |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `film.movie_add`    | Names a moving picture whose files lie on the server; imports end in it          |
+| `film.movie_update` | `name`, `fps` or `credit`; another `fps` changes how long it lasts               |
+| `film.media_set`    | `{"remove": [...]}` takes it out of the project, unless something still shows it |
+
+Without its files, in a project that was carried to another server by itself, a moving picture is a
+grey card that says so, and `film.check` finds `movie_missing`.
+
+### Clips over the cut
+
+`film.strip_add {type: "CLIP"}` lays a moving picture (`movie`), or another shot of the film through
+its own camera (`source_shot`), over the shots. `with_sound` lays the sound that came with it at the
+same place. Trimming its beginning or splitting it leaves every frame showing what it showed.
+
+`window` cuts it to a shape: `RECTANGLE`, `ELLIPSE`, or `LINE`, the side of a line. `x`, `y`,
+`width` and `height` are shares of the picture, `angle` is in degrees, `soft` the width of a soft
+edge, and `line` with `line_color` draws the edge. `keys` are places it goes through, softly:
+`[{"frame": 0, "x": 1.1}, {"frame": 12, "x": 0.5}]`; `frame` counts from the strip's beginning, and
+`scale`, `shift`, `turn`, `opacity` and the numbers of the window may change.
+
+### A split screen
+
+`film.split_screen {left, right}` shows two shots beside each other, as for a telephone call. Each
+half is laid so that whom it is about stands in its middle.
+
+| Parameter               | Default        | What it does                                                   |
+| ----------------------- | -------------- | -------------------------------------------------------------- |
+| `left`, `right`         |                | The two shots                                                  |
+| `shape`                 | `VERTICAL`     | `SLANTED`: a leaning line; `ROUND`: the right shot in a circle |
+| `from`, `to`            | the first shot | Film frames from and to which both are there                   |
+| `come`                  | 0              | Frames in which the line comes in                              |
+| `wipe`, `wipe_frames`   | `NONE`         | Who goes out at the end, the line sliding over them            |
+| `left_who`, `right_who` | by the shot    | Whom a half shows                                              |
+| `line`, `line_color`    | thin, white    | The line between them                                          |
+| `sound`                 | true           | Sounds of a shot that is not in the cut by itself are laid too |
+
+```json
+{ "left": "2-020", "right": "3-020", "come": 12, "wipe": "LEFT", "wipe_frames": 14 }
+```
+
+It makes two `CLIP` strips, which can be changed like any others.
+
+### On a screen
+
+`film.screen {object, movie}` or `{object, shot}` shows a moving picture, or another shot of this
+film, on a television, a laptop, a telephone, a monitor or the wall of a cinema. It finds the glass
+by its material, called something with "screen" or "display"; `material` names another one, and a
+flat sheet needs none. A lamp of the size of the screen shines into the room in the mean colour of
+what shows, frame by frame.
+
+| Parameter         | Default | What it does                                                            |
+| ----------------- | ------- | ----------------------------------------------------------------------- |
+| `start`           | 1       | Scene frame at which it begins                                          |
+| `offset`, `speed` | 0, 1    | Seconds left out at its beginning; how fast it runs                     |
+| `end`             | `LOOP`  | After its last picture: again, `HOLD` stays on it, or the screen is off |
+| `fit`             | `COVER` | `CONTAIN` shows all of it, `STRETCH` fills the glass                    |
+| `turn`            | 0       | 90, 180 or 270 degrees, for a telephone held upright                    |
+| `brightness`      | 1       | How bright white is on it                                               |
+| `light`           | 1       | How much it lights the room: 5 to 15 to be seen beside other lamps      |
+| `off`             | false   | Takes picture and lamp away                                             |
+
+A shot that has the screen in its own picture is refused: it would show itself. On any other surface
+`texture.assign {"moving": {"movie": "Waves"}}` lays one, without a lamp.
+
+## A shot finished elsewhere
+
+A shot can go out to a compositing program and come back as its finished picture:
+
+1. `film_export` with `layers` writes it as OpenEXR files ([film-export.md](film-export.md#layers)).
+2. The other program changes them and keeps their names, `2-080.1001.exr` and on.
+3. `media_import {"as": "SHOTS"}` with a ZIP of them gives every shot the pictures of its name.
+
+From then on the film shows these in place of the drawn shot; titles, transitions, sounds and the
+film's shape lie over them as before. Pictures that hold light (`.exr`) go through the look of the
+shot (`look: "APPLY"`): sent back unchanged they look as the drawn shot does. Finished ones (`.png`,
+or `look: "DONE"`) are shown as they are. The answer names shots that got none and pictures that
+belong to no shot.
+
+`film.shot {"shot": "2-080", "plate": {"movie": "Comp", "from": 0}}` does the same with a moving
+picture that is in the project, and `{"plate": null}` goes back to the drawn shot. When the scene of
+such a shot changes, `film.check` says `plate_stale`: send it out again. When the cut shows more
+frames than there are, it says `plate_short`, and the last picture stays.
 
 ## Markers and review notes
 
@@ -1316,12 +1469,16 @@ meant to be as it is can be [accepted](#findings-that-are-meant-so); then no che
 | `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
 | `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
 | `own_model_outdated`     | warning  | A model of the film's own was changed after the sets took it (`set.swap`)        |
+| `costume_missing`        | warning  | Somebody wears something else than the script says, see [Costumes](#costumes)    |
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `head_cut`               | warning  | A side of the picture cuts through the head of somebody who stays there          |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                            |
+| `movie_missing`          | error    | A [moving picture](#moving-pictures) is gone, or its files are not here          |
+| `plate_stale`            | warning  | A shot [finished elsewhere](#a-shot-finished-elsewhere) has changed since        |
+| `plate_short`            | warning  | The finished picture of a shot has fewer frames than the cut shows               |
 | `sound_missing`          | error    | A sound strip has no sound                                                       |
 | `font_missing`           | warning  | A title's font is gone: the built-in one is drawn                                |
 | `shot_too_short`         | warning  | A shot is over before an eye has read it (by its size and what is in it)         |
@@ -1363,6 +1520,8 @@ the worst of a kind stands for the others of somebody in a shot.
 | `joint_snaps`       | warning  | A joint turns faster than 1250° a second (neck and back 700°), or all at once between two frames in which it rests                  |
 | `limb_through_body` | warning  | A forearm or a hand is more than 3 cm in a trunk or a head, somebody's own or another's                                             |
 | `hand_off_thing`    | warning  | A thing leaps more than 6 cm to the hand that takes it or away from the one that lets go, or flies to one that does not come for it |
+| `pin_missed`        | warning  | A hand, a foot or the seat stays more than 1 cm short of where it is pinned ([contacts](film-animation.md#contacts))                |
+| `pin_lost`          | warning  | A part is pinned to something that is not in the project any more                                                                   |
 | `jumps_in_shot`     | error    | Somebody is somewhere else from one frame to the next, in the middle of a shot                                                      |
 | `stands_frozen`     | warning  | Nobody in the picture moves at all for 1.5 s, not even breathing                                                                    |
 
@@ -1441,10 +1600,10 @@ first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first o
 | `settings`  | Title and shape of the film                                                                     |
 | `script`    | Whether there is one, its scenes and lines                                                      |
 | `breakdown` | Roles and scenes of the script kept in the film                                                 |
-| `cast`      | Roles that nobody plays yet, with a character for each                                          |
+| `cast`      | Roles that nobody plays yet, with a character for each; who wears something else in a scene     |
 | `sets`      | Scenes without a place; scenes at one place share a set                                         |
 | `things`    | What stands there (`sits on a log`), what goes into hands (a lantern); made if it is ready-made |
-| `shots`     | Scenes without shots, shots without a camera                                                    |
+| `shots`     | Scenes without shots, shots without a camera, clothes put on or taken off within a scene        |
 | `voices`    | Lines of the script nobody has spoken                                                           |
 | `acting`    | Scenes in which nobody moves                                                                    |
 | `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them            |
@@ -1664,21 +1823,23 @@ Then the edit. The first shot is called `1-010`, `<last>` stands for the name of
 
 ## Limits
 
-| What                      | Limit                      |
-| ------------------------- | -------------------------- |
-| Script                    | 1,000,000 characters       |
-| Shots of a project        | 512                        |
-| Strips                    | 2,000, on channels 1 to 64 |
-| Text of a title           | 20,000 characters          |
-| Font file                 | 32 MB                      |
-| Contact sheet             | 400 pictures               |
-| Cast                      | 200 roles                  |
-| Markers                   | 2,000                      |
-| Notes of a shot           | 200 of 2,000 characters    |
-| Subtitle cues in one call | 2,000                      |
-| Things in a drawn board   | 60                         |
-| Boards from cameras       | 40 in one call             |
-| Text of a file read       | 20,000,000 characters      |
+| What                      | Limit                                                   |
+| ------------------------- | ------------------------------------------------------- |
+| Script                    | 1,000,000 characters                                    |
+| Shots of a project        | 512                                                     |
+| Strips                    | 2,000, on channels 1 to 64                              |
+| Text of a title           | 20,000 characters                                       |
+| Font file                 | 32 MB                                                   |
+| Contact sheet             | 400 pictures                                            |
+| Cast                      | 200 roles                                               |
+| A moving picture          | 14,400 pictures (10 minutes at 24), 4,096 pixels a side |
+| Shots on screens in shots | 3 deep; the innermost screen stays dark                 |
+| Markers                   | 2,000                                                   |
+| Notes of a shot           | 200 of 2,000 characters                                 |
+| Subtitle cues in one call | 2,000                                                   |
+| Things in a drawn board   | 60                                                      |
+| Boards from cameras       | 40 in one call                                          |
+| Text of a file read       | 20,000,000 characters                                   |
 
 An EDL has no names for sounds, titles and colours, and no program reads the cameras: a cut list
 brings the cut, not the film. FCPXML is written only, not read.

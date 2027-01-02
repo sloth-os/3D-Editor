@@ -17,7 +17,7 @@ editor can be improved from real usage.
 > **Scope, honestly.** Blender is the product of three decades of work. This project implements a
 > broad subset of its modeling, rigging, animation, simulation and rendering features (listed area
 > by area in [docs/features.md](docs/features.md)) on an architecture where every action is an
-> operator in one registry: about 530 operators, shared by menus, hotkeys, the JavaScript console
+> operator in one registry: about 550 operators, shared by menus, hotkeys, the JavaScript console
 > and MCP agents. Several areas are simpler than in Blender: there is no Edit Mode for curves in the
 > viewport, bones have XYZ Euler rotations, fire and smoke are sprites, and the path tracer runs on
 > CPUs only. Not implemented: geometry and shader node editors, the compositor, Grease Pencil,
@@ -91,17 +91,18 @@ editor can be improved from real usage.
 - **Animated films** – a short from the script to the file, all of it operators; one call makes a
   film of a minute to begin with (`film.quickstart`). A screenplay in Fountain, broken down into
   scenes, roles and lines; storyboards; a camera plan with everybody on their marks; 27 ready
-  characters, people and creatures, and any other from a few numbers, with faces, hands, hair and
-  clothes; figures from Mixamo, VRoid or Ready Player Me that act like them; 14 kinds of places in
-  60 variants with hours, weather and light that sets itself; 87 ready movements, 16 ways to walk
-  and stand, motion capture from BVH and FBX files, and `film.perform`, which acts what the script
-  says with voices, moving lips, gestures on the words that carry a line, and hair and coats that
-  swing, and plays a line anew as it is told to; fire, rain, snow, clouds, sea, cloth, ropes,
-  swarms, crowds, lightning and things that break; motion blur, focus, soft shadows, reflections,
-  beams of light, ink lines and 22 finished looks; spoken lines, a score and sound effects made
-  without any recording, or lines recorded from people, and a mix at the right loudness; an edit
-  timeline that plays the film with its sound; the rhythm of the cut in numbers, and cut lists for
-  other programs; checks that say what is wrong and what mends it. See [docs/film.md](docs/film.md).
+  characters, people and creatures, and any other from a few numbers, with faces, hands, hair,
+  clothes and a costume for each scene; figures from Mixamo, VRoid or Ready Player Me that act like
+  them; 14 kinds of places in 60 variants with hours, weather and light that sets itself; 87 ready
+  movements, 16 ways to walk and stand, motion capture from BVH and FBX files, and `film.perform`,
+  which acts what the script says with voices, moving lips, gestures on the words that carry a line,
+  and hair and coats that swing, and plays a line anew as it is told to; fire, rain, snow, clouds,
+  sea, cloth, ropes, swarms, crowds, lightning and things that break; motion blur, focus, soft
+  shadows, reflections, beams of light, ink lines and 22 finished looks; spoken lines, a score and
+  sound effects made without any recording, or lines recorded from people, and a mix at the right
+  loudness; an edit timeline that plays the film with its sound; the rhythm of the cut in numbers,
+  and cut lists for other programs; checks that say what is wrong and what mends it. See
+  [docs/film.md](docs/film.md).
 - **Film export** – the whole film as one file with picture and sound: transitions, titles, mix and
   subtitles, made by the server (MCP, REST) or by the browser itself. The server keeps the pictures
   between exports, so a changed title or a new mix takes seconds. For editing, grading and
@@ -250,6 +251,7 @@ npm run dev            # terminal 2, http://localhost:5173
 | `HISTORY_MB`                                       | `1024`                                                                                              | Most megabytes of earlier versions kept of each project; the oldest unnamed ones go first                                                                                                                                                                                                                                                                             |
 | `EXPORT_MAX_QUEUED`                                | `8`                                                                                                 | Video exports that may wait to start; more are refused with code `QUEUE_FULL`                                                                                                                                                                                                                                                                                         |
 | `FILM_CACHE_MB`                                    | `20480`                                                                                             | Disk space the pictures of films kept between [film exports](docs/film-export.md#pictures-that-are-kept) may take, in MB; those used longest ago are deleted first, `0` keeps none                                                                                                                                                                                    |
+| `MOVIES_MB`                                        | `20480`                                                                                             | Disk space the [moving pictures](docs/storage-and-sync.md#moving-pictures) brought into films may take, in MB; more are refused with code `MOVIES_FULL`, `0` takes none in                                                                                                                                                                                            |
 | `STORE_PROVIDERS`                                  | `builtin,khronos,polyhaven,sketchfab,polypizza` (and `catalog` with catalog URLs)                   | Model store providers, in search order                                                                                                                                                                                                                                                                                                                                |
 | `SKETCHFAB_TOKEN`, `POLYPIZZA_API_KEY`             | –                                                                                                   | Keys of the Sketchfab (needed for downloads) and Poly Pizza model store providers                                                                                                                                                                                                                                                                                     |
 | `STORE_CATALOG_URLS`                               | –                                                                                                   | Comma-separated URLs of JSON model catalogs (the `catalog` provider)                                                                                                                                                                                                                                                                                                  |

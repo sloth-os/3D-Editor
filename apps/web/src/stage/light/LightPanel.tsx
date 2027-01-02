@@ -527,7 +527,7 @@ function Lamps({ s, place }: { s: ProjectSession; place: ShotPlace }) {
     return doc
       .listObjects()
       .filter((o) => o.type === 'LIGHT' && o.data && !ofRigs.has(o.id))
-      .filter((o) => !view?.hides(o) && !(view?.hidden(o) ?? o.hide_render))
+      .filter((o) => !view?.hides(o) && !(view?.hidden(o) ?? o).hide_render)
       .map((o) => ({ o, light: doc.getLight(o.data!)! }))
       .filter((x) => x.light)
       .sort(

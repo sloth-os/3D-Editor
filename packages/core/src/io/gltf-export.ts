@@ -2111,6 +2111,7 @@ function sceneMayAnimate(doc: SceneDoc): boolean {
   const objects = doc.listObjects();
   // clips that no strip plays (a library of them) move nothing
   if (clipMotions(doc, undefined, objects).length) return true;
+  if (objects.some((o) => o.pose?.pins?.length)) return true;
   if (doc.getScene().rigidbody_world?.enabled && objects.some((o) => o.rigid_body?.enabled)) return true;
   return objects.some((o) => o.modifiers.some((m) => isModifierTimeDependent(m)));
 }

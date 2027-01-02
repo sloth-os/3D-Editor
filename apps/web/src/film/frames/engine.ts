@@ -17,6 +17,7 @@ import {
 } from '@3d-editor/core';
 import * as Y from 'yjs';
 import type { Answer } from '../../playback/doc-thread';
+import { PictureFiles, drawWithMovies, filesOrAway } from '../movies/picture-files';
 import type { LightStore } from './light-store';
 import type { FrameRequest, Picture, PictureWish } from './protocol';
 
@@ -101,6 +102,9 @@ async function draw(entry: ExportRenderDocument, w: PictureWish, kept: LightStor
   return { width, height, data: pixels };
 }
 
+/** Bytes of moving pictures a worker keeps: what a few frames show, also as light. */
+const MOVIE_BYTES = 256 * 1024 * 1024;
+
 /** Serves the requests that come to a frame worker (or to its stand-in on the page), one after the other. */
 export function serveFrames(
   post: (r: Answer, transfer: Transferable[]) => void,
@@ -109,6 +113,7 @@ export function serveFrames(
   let entry: ExportRenderDocument | null = null;
   let key = '';
   let before: Promise<void> = Promise.resolve();
+  const files = new PictureFiles(null, MOVIE_BYTES);
   const handle = async (r: FrameRequest): Promise<void> => {
     try {
       if (r.type === 'doc') {
@@ -120,11 +125,20 @@ export function serveFrames(
         return post({ id: r.id, ok: true, result: null }, []);
       }
       if (!entry) throw new Error('No document yet');
-      if (r.type === 'checks')
-        return post({ id: r.id, ok: true, result: filmChecks(entry.doc, { accepted: true }) }, []);
+      const from = entry;
+      if (r.type !== 'motion') {
+        files.at = r.movies ?? null;
+        from.doc.movieFiles = r.movies ? filesOrAway(files) : null;
+      }
+      if (r.type === 'checks') {
+        // (an import may have ended since)
+        files.again();
+        const result = await drawWithMovies(files, () => filmChecks(from.doc, { accepted: true }));
+        return post({ id: r.id, ok: true, result }, []);
+      }
       if (r.type === 'motion')
         return post({ id: r.id, ok: true, result: runThrough(motionSteps(entry.doc)) }, []);
-      const result = await draw(entry, r.wish, kept);
+      const result = await drawWithMovies(files, () => draw(from, r.wish, kept));
       post(
         { id: r.id, ok: true, result },
         result.data ? [result.data.buffer] : result.light ? buffersOf(result.light) : [],

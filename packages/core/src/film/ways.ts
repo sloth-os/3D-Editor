@@ -11,7 +11,7 @@ import type { StageBody, StageRoom } from './stage-plan';
 export interface StageWay {
   /** Where it leads through, without where it begins; the heights follow the ground. */
   points: Vec3[];
-  /** Metres. */
+  /** Metres; where it is as steep as stairs it counts for more, as a step for every tread takes its time. */
   length: number;
 }
 
@@ -186,8 +186,7 @@ export function findWay(
   flat[flat.length - 1] = [to[0], to[1], goal.z];
   const points = overGround(room, flat);
   let length = 0;
-  for (let k = 1; k < points.length; k++)
-    length += Math.hypot(...([0, 1, 2].map((a) => points[k][a] - points[k - 1][a]) as Vec3));
+  for (let k = 1; k < points.length; k++) length += steps(points[k - 1], points[k]);
   return { points: points.slice(1), length };
 }
 
@@ -290,6 +289,13 @@ function bent(line: readonly Vec3[]): Vec3[] {
   }
   if (at < 0) return [a, b];
   return [...bent(line.slice(0, at + 1)), ...bent(line.slice(at)).slice(1)];
+}
+
+/** How far it feels from one point to the next: on stairs a step takes one tread, not half a stride. */
+function steps(a: Readonly<Vec3>, b: Readonly<Vec3>): number {
+  const along = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const steep = Math.abs(b[2] - a[2]) / Math.max(along, 1e-6);
+  return Math.hypot(along, b[2] - a[2]) * (1 + 0.7 * Math.max(0, Math.min(1, (steep - 0.38) / 0.12)));
 }
 
 /** Cells by what a way through them costs at least, the cheapest first. */

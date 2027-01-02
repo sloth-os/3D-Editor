@@ -696,6 +696,7 @@ stands in them in angle brackets.
 | Title, script   | `film.settings {title, author, logline}`, `film.script_set {text}` or `media_import`                      | The scenes and seconds it answers with                               |
 | What it needs   | `film.script_breakdown {apply: true}`                                                                     | Roles, places, things: is anything taken for a role that is none     |
 | People          | `character.create {name, about}`: what the script says of them, or fields; `film.role {name, voice}`      | `render_image` of each from the front                                |
+| Costumes        | `film.costume {scene, who, wears: "striped pyjamas"}` for each of the breakdown's `costumes`              | `render_image` after `character.outfit {character, name, show}`      |
 | Places          | `set.create {kind, variant, light, scene}`; scenes at one place share one: `film.scene {number, set}`     | `render_image` through its `camera_spots`                            |
 | Things          | `film_overview {step: "things"}`: what stands there, what they hold; `set.prop`; `film.scene {only}`      | `render_image`: on the ground, clear of the marks                    |
 | Shots           | `film.shots_from_script`                                                                                  | `film_frames`: everybody on their marks, seen from the right side    |
@@ -842,6 +843,12 @@ from memory what a state still has ([mcp.md](mcp.md#earlier-versions)).
 
 ### Looking
 
+- **Pin what touches before you polish.** Who leans on a table, sits, rows, holds a broom in both
+  hands or holds on to somebody has contacts. In a film `anim.reach`, `action.together` and
+  `film.perform` pin those of the hands;
+  `anim.pin {actor, parts: ["foot.L", "foot.R", "hips"], from, until}` adds feet and seat. Then
+  change hips, back and timing as you like: the hands stay
+  ([film-animation.md](film-animation.md#contacts)).
 - **Look after every step, not at the end.** A sheet of all shots costs a few seconds a picture and
   shows at once who stands with their back to us. The line under each picture says what the shot is
   to show: judge the picture by that sentence.
@@ -897,6 +904,7 @@ a shot is done.
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Somebody does not do what the script says | `film.perform` tells it in `not_acted`: the library has no such movement, or the set has no such thing. Use another verb, make the thing, or add the movement with `action.apply` |
 | Rain or fireflies in every scene          | An effect without `scene` belongs to all of them: `fx.update {effect, scene}`                                                                                                     |
+| Somebody sleeps in their boots            | `film.costume {scene, who, wears}` says what is worn in a scene, with `shots` from where a coat is put on. `character.update {clothes}` would change all of them                  |
 | A thing of one scene stands in another    | `film.scene {number, only: [...]}` keeps it to its scene                                                                                                                          |
 | The camera of a shot you framed is gone   | `film.shots_from_script {replace: true}` made it anew. `film.conform` fits a rewritten script into the shots there are                                                            |
 | Faces too dark at night                   | Light them, not the scene: `light_rig.auto` again after a change, or `light_rig.add {rig, subject, shot}` for one person                                                          |

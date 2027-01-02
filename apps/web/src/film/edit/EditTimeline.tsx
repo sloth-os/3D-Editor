@@ -6,6 +6,7 @@ import {
   markerFilmFrame,
   type FilmStrip,
   type StripData,
+  plateStale,
 } from '@3d-editor/core';
 import { importFiles } from '../../io/import-export';
 import { run } from '../../editor/editor';
@@ -74,6 +75,7 @@ import {
   withPoint,
 } from './model';
 import { cutsMenu } from './other-cuts';
+import { sceneRevisionOf } from '../../project/revisions';
 import { markId, paintShots, paintStrip } from './paint';
 import { SoundPicker } from './SoundPicker';
 import { NOTHING, chooseMark, chooseShots, chooseStrips, editStateOf, type Chosen } from './state';
@@ -148,6 +150,11 @@ export function EditTimeline({ s }: PanelProps) {
     }
     return { start, end: end + film.fps };
   }, [strips, range.end, film.fps]);
+  const changed = sceneRevisionOf(s).value;
+  const stale = useMemo(
+    () => new Set(film.shots.filter((x) => x.film.plate && plateStale(s.doc, x)).map((x) => x.shot.id)),
+    [s, film, changed],
+  );
   // the panel paints anew when a picture or a waveform came
   void thumbs.revision.value;
   void preview.revision.value;
@@ -200,6 +207,7 @@ export function EditTimeline({ s }: PanelProps) {
       lifted: live.current.lifted ?? null,
       thumb: (x) => thumbs.get(x),
       aspect: Math.min(2.4, aspect),
+      stale,
       fades: live.current.fades ?? settings,
       hover: hover.current,
       mark: chosen.mark,
@@ -211,6 +219,7 @@ export function EditTimeline({ s }: PanelProps) {
       fps: film.fps,
       peaks: (id: string) => t.peaks(id),
       picture: (x: StripData) => (x.image ? thumbs.image(x.image) : null),
+      clipPicture: (x: StripData, at: number) => thumbs.clip(x, at),
     };
     const moving = live.current.strips;
     for (const late of moving ? [false, true] : [false])

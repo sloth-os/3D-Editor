@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskMove } from '../doc/types';
+import { outfitCost } from '../character/costs';
 import { cameraMoveKeys } from '../desk/moves';
 import { getShots, MAX_SHOTS } from '../desk/shots';
 import {
@@ -220,16 +221,37 @@ const checkCost: OperatorCosts['estimates'][string] = (ctx) => ({
   lower: 'the shots checked (shots, scene)',
 });
 
+/** People get at most one outfit for scenes, and one for what is worn in each scene the shots belong to. */
+const costumeCost: Estimator = (ctx, p) => {
+  const { cast } = ctx.doc.getFilm();
+  const who = (Array.isArray(p.who) ? p.who : [p.who]).map(
+    (ref: unknown) => cast.find((r) => r.name === ref)?.actor ?? ref,
+  );
+  const shots = Array.isArray(p.shots) ? p.shots.length : 1;
+  return outfitCost(ctx.doc, who, p.wears === null ? 0 : Math.min(shots, 4), 'who');
+};
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
 const READS = 'reads the document, changes nothing';
+const MOVING = 'a fact about files that lie beside the project: its pictures are not in the document';
+const SHARE = 'a share of the frame, not a count';
+/** The fields of a CLIP strip that only look like counts. */
+const clipGrowth = (op: string): Record<string, string> => ({
+  [`${op}.keys`]: 'at most 200, a few numbers each',
+  [`${op}.keys.frame`]: PLACE,
+  ...Object.fromEntries(
+    ['window.width', 'window.height', 'keys.width', 'keys.height'].map((k) => [`${op}.${k}`, SHARE]),
+  ),
+});
 
 export const FILM_COSTS: OperatorCosts = {
   estimates: {
     'film.shots_from_script': shotsFromScriptCost,
     'film.conform': conformCost,
     'film.stage': stageCost,
+    'film.costume': costumeCost,
     'film.camera': cameraCost,
     'film.camera_mark': cameraMarkCost,
     'film.perform': performCost,
@@ -257,6 +279,13 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.media', reason: READS },
     { match: 'film.media_set', reason: 'names a file of the project or takes files out' },
     { match: 'film.strip_add', reason: 'adds one strip that points to a sound or an image' },
+    { match: 'film.split_screen', reason: 'adds two strips, and copies of those with the sound of a shot' },
+    {
+      match: 'film.movie_add',
+      reason: 'adds one record with at most 58 KB of colours; the pictures lie outside of the project',
+    },
+    { match: 'film.movie_update', reason: FEW_VALUES },
+    { match: 'film.screen', reason: 'adds a sheet of one face, its material and a lamp' },
     { match: 'film.strip_update', reason: FEW_VALUES },
     { match: 'film.strip_move', reason: FEW_VALUES },
     { match: 'film.strip_split', reason: 'adds one strip' },
@@ -306,9 +335,15 @@ export const FILM_COSTS: OperatorCosts = {
     'film.credits.sections.entries.names': 'the lines of one title',
     'film.credits.length': LENGTH,
     'film.marker_set.frame': PLACE,
+    'film.movie_add.frames': MOVING,
+    'film.movie_add.width': MOVING,
+    'film.movie_add.height': MOVING,
     'film.note_set.frame': PLACE,
     'film.note_set.drawing.width': 'how thick a line is drawn',
     'film.note_set.drawing.points': 'kept as they come; the parameter says how many there may be',
+    'film.split_screen.wipe_frames': LENGTH,
+    ...clipGrowth('film.strip_add'),
+    ...clipGrowth('film.strip_update'),
     'film.strip_add.frame_start': PLACE,
     'film.strip_add.frame_length': LENGTH,
     'film.strip_split.frame': PLACE,

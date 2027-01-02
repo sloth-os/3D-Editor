@@ -66,7 +66,7 @@ beforeEach(async () => {
     log: silentLog,
     registry,
     config: {},
-    film: service(['overview', 'look', 'listen', 'check', 'media']),
+    film: service(['overview', 'look', 'listen', 'check', 'received', 'media', 'movie']),
     exports: service(['startFilm', 'publish']),
     rooms: { listProjects: async () => [{ id: 'p1', name: 'Demo' }] },
     agent: {
@@ -351,6 +351,7 @@ describe('film_library', () => {
 
 describe('media_import', () => {
   it('runs the operator the file ends in, with what the caller adds', async () => {
+    answers.received = () => ({ bytes: new TextEncoder().encode('INT. HALL - DAY'), file: '' });
     answers.media = () => ({
       kind: 'script',
       operator: 'film.script_set',
@@ -366,12 +367,12 @@ describe('media_import', () => {
       use: expect.stringMatching(/film_overview/),
     });
     expect(doc.getScript()).toContain('A clock.');
-    // the project is no matter of the file
+    // the project is no matter of the file, which is fetched before it is told what it is
     expect(asked[0][1]).toEqual({ text: 'INT. HALL - DAY\n\nA clock.\n' });
   });
 
   it('fails with the code of what went wrong', async () => {
-    answers.media = () => {
+    answers.received = () => {
       throw new ToolError('Could not download it', 'NOT_DOWNLOADABLE');
     };
     const r = await call('media_import', { project: 'p1', url: 'https://files.example/a.png' });

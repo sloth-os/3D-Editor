@@ -1,12 +1,15 @@
 import path from 'node:path';
 import { crc32 } from 'node:zlib';
-import type {
-  FilmExportPlan,
-  FilmLayer,
-  FilmLayerFrame,
-  FilmLayerShot,
-  LayerCamera,
-  SceneDoc,
+import {
+  getShots,
+  shownParts,
+  type FilmExportPlan,
+  type FilmLayer,
+  type FilmLayerFrame,
+  type FilmLayerShot,
+  type LayerCamera,
+  type SceneDoc,
+  type ShownPart,
 } from '@3d-editor/core';
 import type { FilmLayersResult } from '../render/film';
 import type { ExportFile } from './index';
@@ -39,12 +42,16 @@ export function layerPictures(shots: readonly FilmLayerShot[]): LayerPicture[] {
 /** Room shot.json takes in an archive for every frame, and for the rest of it. */
 const ABOUT_FRAME = 400;
 const ABOUT_SHOT = 4096;
+/** And for every part of what the shot shows. */
+const ABOUT_PART = 200;
 
 interface Archive {
   shot: FilmLayerShot;
   part: number;
   name: string;
   zip: ZipFile;
+  /** What the shot shows now: by this the film sees later whether its finished pictures are still of it. */
+  shown: ShownPart[];
   frames: (LayerCamera & { file: string; film_frame: number; scene_frame: number })[];
 }
 
@@ -69,7 +76,10 @@ export class LayerArchives {
   async add({ shot, frames }: LayerPicture, picture: FilmLayersResult): Promise<void> {
     const { data, crc, camera } = picture;
     for (const f of frames) {
-      const about = ABOUT_SHOT + ABOUT_FRAME * ((this.open?.frames.length ?? 0) + 1);
+      const about =
+        ABOUT_SHOT +
+        ABOUT_PART * (this.open?.shown.length ?? 0) +
+        ABOUT_FRAME * ((this.open?.frames.length ?? 0) + 1);
       const full = this.open?.shot === shot && !this.open.zip.fits(data.length + about);
       const part = full ? this.open!.part + 1 : 1;
       if (full || this.open?.shot !== shot) {
@@ -80,6 +90,7 @@ export class LayerArchives {
           part,
           name,
           zip: await ZipFile.create(path.join(this.dir, name), new Date(), this.limit),
+          shown: this.shownIn(shot.id),
           frames: [],
         };
       }
@@ -87,6 +98,11 @@ export class LayerArchives {
       await this.open!.zip.add(file, data, crc);
       this.open!.frames.push({ file, film_frame: f.frame, scene_frame: f.scene_frame, ...camera });
     }
+  }
+
+  private shownIn(id: string): ShownPart[] {
+    const shot = getShots(this.doc).find((s) => s.id === id);
+    return shot ? shownParts(this.doc, shot) : [];
   }
 
   /** Closes the last archive. */
@@ -107,6 +123,7 @@ export class LayerArchives {
       exposure_stops: exposure ?? 0,
       view_transform,
       frames: open.frames,
+      shown: open.shown,
     };
     const text = new TextEncoder().encode(`${JSON.stringify(about, null, 1)}\n`);
     await open.zip.add('shot.json', text, crc32(text));

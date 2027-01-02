@@ -66,6 +66,7 @@ const PICTURE = [
   'lights',
   'cameras',
   'images',
+  'movies',
   'collections',
   'curves',
   'armatures',

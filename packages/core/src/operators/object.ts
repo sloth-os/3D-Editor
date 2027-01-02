@@ -53,6 +53,7 @@ import {
   type ChannelChange,
 } from './transform';
 import { ARMATURE_PARENT_TYPES, armatureParentSet, remapDuplicatedReferences } from './armature';
+import { putAway } from '../character/worn';
 import { copyAnimation } from './anim';
 import {
   applyCurveTransform,
@@ -855,12 +856,12 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'object.hide_view_set',
       label: 'Hide Selected',
-      description: 'Hide the selected (or unselected) objects in the viewport.',
+      description: 'Hide the selected (or unselected) objects in the viewport, a character with its body.',
       category: 'Object',
       schema: z.object({ unselected: z.boolean().default(false) }),
       poll: pollObjectMode,
       execute(ctx, p) {
-        const sel = new Set(ctx.state.selectedIds);
+        const sel = new Set(withParts(ctx.doc, ctx.state.selectedIds, true));
         for (const o of ctx.doc.listObjects())
           if (sel.has(o.id) !== p.unselected) ctx.doc.updateObject(o.id, { hide_viewport: true });
         if (!p.unselected) setSelection(ctx, [], null);
@@ -871,14 +872,15 @@ export function registerObjectOperators(reg: OperatorRegistry): void {
     defineOperator({
       id: 'object.hide_view_clear',
       label: 'Reveal Hidden',
-      description: 'Reveal all hidden objects and select them.',
+      description:
+        'Reveal all hidden objects and select them. Clothes a character does not have on stay away.',
       category: 'Object',
       schema: z.object({ select: z.boolean().default(true) }),
       poll: pollObjectMode,
       execute(ctx, p) {
         const revealed: string[] = [];
         for (const o of ctx.doc.listObjects())
-          if (o.hide_viewport) {
+          if (o.hide_viewport && !putAway(ctx.doc, o)) {
             ctx.doc.updateObject(o.id, { hide_viewport: false });
             revealed.push(o.id);
           }

@@ -39,6 +39,20 @@ const style = (o: Partial<TitleStyle>): TitleStyle => ({
   ...o,
 });
 
+/** A few words in the middle of a grey picture. */
+export function noteLayers(words: readonly string[], width: number, height: number): (Layer | null)[] {
+  const picture: FilmFrame = { aspect: width / height, x0: 0, y0: 0, x1: 1, y1: 1 };
+  return words.map((text, i) => {
+    const st = style({ size: i ? 0.05 : 0.07, align: 'CENTER', x: 0.5, y: 0.45 + i * 0.12 });
+    if (!text.trim()) return null;
+    return drawTitle(
+      { text, style: st, face: SANS_FACE, picture, at: 0, length: 1, fade_in: 0, fps: 24 },
+      width,
+      height,
+    );
+  });
+}
+
 export function slateLayers(
   s: FilmShot,
   fps: number,

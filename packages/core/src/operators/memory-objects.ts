@@ -42,6 +42,7 @@ export type CountedKind =
   | 'armatures'
   | 'sounds'
   | 'fonts'
+  | 'movies'
   | 'strips'
   | 'actions'
   | 'markers';
@@ -55,6 +56,7 @@ const COUNTED_KINDS: readonly CountedKind[] = [
   'armatures',
   'sounds',
   'fonts',
+  'movies',
   'strips',
   'actions',
   'markers',
@@ -76,6 +78,8 @@ export const DATABLOCK_STORED_BYTES: Readonly<Record<CountedKind, number>> = {
   armatures: 4_000,
   sounds: 5_000,
   fonts: 3_000,
+  // (its pictures lie outside of the document; the mean colours of the most it can have are 58 KB)
+  movies: 64_000,
   strips: 13_000,
   actions: 4_500,
   markers: 3_000,
@@ -96,6 +100,7 @@ export const DATABLOCK_ADD_BYTES: Readonly<Record<CountedKind, number>> = {
   armatures: 5_000,
   sounds: 6_500,
   fonts: 4_000,
+  movies: 180_000,
   strips: 16_000,
   actions: 6_000,
   markers: 4_000,
@@ -198,6 +203,7 @@ export const DATABLOCK_BASE_JSON_CHARS: Readonly<Record<Exclude<CountedKind, 'me
   armatures: 400,
   sounds: 250,
   fonts: 150,
+  movies: 58_000,
   strips: 900,
   actions: 200,
   markers: 100,

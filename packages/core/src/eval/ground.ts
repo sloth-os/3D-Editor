@@ -125,10 +125,7 @@ export function groundedWorld(
   const now: GroundState = groundAtFrame(g, frame);
   const fps = doc.getScene().fps || 24;
   if (g.falls) {
-    const falls = fallsAt(doc, frame, shot, (o) => {
-      const rule = view?.hidden(o) ?? null;
-      return !!view?.hides(o) || (rule ?? o.hide_render);
-    });
+    const falls = fallsAt(doc, frame, shot, (o) => !!view?.hides(o) || (view?.hidden(o) ?? o).hide_render);
     for (const f of falls) {
       const left = leftBy(f);
       for (const k of GROUND_PARTS) now[k] = Math.max(now[k], left[k]);

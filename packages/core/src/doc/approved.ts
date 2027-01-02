@@ -18,9 +18,11 @@ const ALL_FILM = [
   'lights',
   'objects',
   'materials',
+  'wears',
   'hour',
   'through_plants',
   'look',
+  'plate',
 ] as const;
 /** What is settled of its place in the scene with ALL, beside its length. */
 const ALL_SHOT = [

@@ -2,6 +2,7 @@ import { libraryModule, pickProjectFile, useLibrary } from '../../library/hook';
 import type { LibraryDialogProps } from '../../library';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, ComponentType } from 'preact';
+import { moviesModule } from '../../io/media-hook';
 import { newFilmModule } from '../../film/story/new-film';
 import { versionsModule } from '../../history/hook';
 import { WebDAVClient, type ExportFormat } from '@3d-editor/core';
@@ -1157,6 +1158,8 @@ export function DialogHost() {
       return <LibraryWindow />;
     case 'new-film':
       return <LoadedWindow key="new-film" load={newFilmModule.load} />;
+    case 'movies':
+      return <LoadedWindow key="movies" load={moviesModule.load} />;
     case 'versions':
       return <LoadedWindow key="versions" load={versionsModule.load} />;
     case 'export-video':

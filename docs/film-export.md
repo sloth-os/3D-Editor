@@ -176,6 +176,11 @@ and aperture where it blurs (`focus_m`, `f_stop`), and which part of a frame the
 same for programs that read it: `pinholeFocalLength`, `focus`, `aperture`, `shutterAngle`,
 `framesPerSecond`, `chromaticities`, and the camera's matrices `worldToCamera` and `worldToNDC`.
 
+The way back is [a shot finished elsewhere](film-editing.md#a-shot-finished-elsewhere): the files go
+into a ZIP under the names they have and stand in for the drawn shot. With `shot.json` beside them
+the film also knows what the shot showed when it was sent out (`shown`), and tells when that has
+changed since.
+
 ### For a festival or a cinema
 
 Every festival has a sheet that says what it takes. Read it before the film is made: an export

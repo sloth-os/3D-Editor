@@ -1,6 +1,7 @@
 import { signal, type Signal } from '@preact/signals';
 import type { ProjectSession } from '../project/session';
 import { revisionOfPictures } from '../project/revisions';
+import { moviesAt } from './movies/page-files';
 import { FramePool } from './frames/pool';
 import type { Picture } from './frames/protocol';
 
@@ -14,11 +15,15 @@ export interface FilmPictures {
 
 const all = new WeakMap<object, FilmPictures>();
 
-export function picturesOf(s: Pick<ProjectSession, 'doc' | 'revision'>): FilmPictures {
+export function picturesOf(s: Pick<ProjectSession, 'id' | 'doc' | 'revision'>): FilmPictures {
   let p = all.get(s);
   if (!p) {
     p = {
-      pool: new FramePool({ doc: s.doc, revision: () => revisionOfPictures(s) }),
+      pool: new FramePool({
+        doc: s.doc,
+        revision: () => revisionOfPictures(s),
+        movies: () => moviesAt(s.id),
+      }),
       exact: signal(null),
     };
     all.set(s, p);

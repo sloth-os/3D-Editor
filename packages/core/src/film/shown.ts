@@ -113,6 +113,8 @@ function plain(v: unknown): unknown {
 
 /** Everything `shot` shows, by parts that have a name. */
 export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
+  // (what is on screens counts by what they name: drawn or not must make no difference)
+  doc.drawnShots.clear();
   const { raw, rawById, curves, drivers, nla } = frameInput(doc);
   const film = doc.getFilm();
   const view = shotScene(doc, shot.id);
@@ -163,7 +165,7 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
   };
   const hiddenAt = (s: FrameState, o: ObjectData): boolean => {
     const now = s.byId.get(o.id) ?? o;
-    return view?.hidden(now) ?? now.hide_render;
+    return (view?.hidden(now) ?? now).hide_render;
   };
   const seen = (o: ObjectData): boolean => there(o) && states.some((s) => !hiddenAt(s, o));
 

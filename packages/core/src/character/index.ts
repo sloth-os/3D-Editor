@@ -26,6 +26,10 @@ export {
 } from './face-controls';
 export { FACE_KEYS } from './face-keys';
 export { characterSkeleton, type CharacterSkeleton } from './skeleton';
+export { wardrobeMeshes, type WardrobeMeshes, type WardrobePart } from './wardrobe';
+export { USUAL_OUTFIT, WORN_PROP, outfitsOf, shownOutfit, wornWith } from './worn';
+export { clothesNamed, meantToWear, outfitNamed, whereWorn, type MeantToWear } from './outfits';
+export { READY_OUTFITS, type ReadyOutfit } from './ready-outfits';
 export * from './face-actions';
 export { FACE_EVENT_LIMIT, FILM_FACE_PROP, faceEvents } from './face-curves';
 export {

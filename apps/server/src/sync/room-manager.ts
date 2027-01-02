@@ -587,6 +587,11 @@ export class RoomManager {
     );
   }
 
+  /** The document a project is stored with, without loading the project; null when there is none. Throws when it cannot be read. */
+  async storedUpdate(id: string): Promise<Uint8Array | null> {
+    return (await this.store?.loadDocument(id, { etag: false }))?.update ?? null;
+  }
+
   /** {@link exists}, without waiting for a deletion of the project in progress (deleteProject's). */
   private async found(id: string): Promise<boolean> {
     const live = this.get(id);

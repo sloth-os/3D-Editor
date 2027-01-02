@@ -36,8 +36,7 @@ export function shotEffort(doc: SceneDoc, shotId: string, look: LookSettings): S
   let glowing = 0;
   const glows = new Map<string, boolean>();
   for (const o of doc.listObjects()) {
-    const hidden = view?.hides(o) || (view?.hidden(o) ?? o.hide_render);
-    if (hidden) continue;
+    if (view?.hides(o) || (view?.hidden(o) ?? o).hide_render) continue;
     objects++;
     if (o.type === 'LIGHT' && o.data) {
       const light = doc.getLight(o.data);

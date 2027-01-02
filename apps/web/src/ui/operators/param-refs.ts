@@ -2,15 +2,19 @@ import {
   ANIMAL_CLIPS,
   DESK_PROPS,
   HUMAN_CLIPS,
+  READY_OUTFITS,
   SET_KINDS,
   SET_PROPS,
   SOUND_GENERATORS,
+  USUAL_OUTFIT,
   filmScenes,
   getShots,
   isOwnModel,
   listSets,
   objectsOfSet,
   oceanOf,
+  readCharacterSpec,
+  roleActor,
   swarmOf,
   type ObjectData,
   type SceneDoc,
@@ -29,6 +33,8 @@ export type RefKind =
   | 'object'
   | 'actor'
   | 'character'
+  | 'outfit'
+  | 'costume'
   | 'armature'
   | 'camera'
   | 'mesh'
@@ -183,8 +189,12 @@ const BY_OPERATOR: Readonly<Record<string, RefKind | null>> = {
   'armature.bone_add.parent': 'bone',
   'armature.bone_update.parent': 'bone',
   'armature.chain_add.parent': 'bone',
+  'character.outfit.name': 'outfit',
+  'character.outfit.over': 'outfit',
+  'character.outfit.words': 'costume',
   'collection.create.parent': 'collection',
   'film.camera_mark.on': null,
+  'film.costume.wears': 'costume',
   'film.shot_split.on': null,
   'film.scene.number': 'scene',
   'film.stage.who': 'role',
@@ -307,6 +317,42 @@ function seconds(n: number): string {
     : `${+n.toFixed(1)} s`;
 }
 
+const inWords = (items: readonly { item: string }[]): string =>
+  items.map((c) => tidy(c.item).toLowerCase()).join(', ');
+
+/** The outfits there is a word for, to be made for anybody. */
+export const readyOutfits = (): RefChoice[] =>
+  READY_OUTFITS.map((o) => ({ value: o.name, label: tidy(o.name) }));
+
+/** What people can wear: their own outfits, and with `ready` those there is a word for. */
+function outfits(ctx: RefContext, ready: boolean): RefChoice[] {
+  const { doc } = ctx;
+  const said = [ctx.values.character, ctx.values.who].flat().map(words).filter(Boolean);
+  const people = (said.length ? said : (ctx.selected ?? []).slice(0, 1)).flatMap((ref) => {
+    const o = doc.resolveObject(roleActor(doc, ref) ?? ref);
+    return (o && readCharacterSpec(o.custom_props)) || [];
+  });
+  const own = new Map(people.flatMap((spec) => Object.entries(spec.outfits ?? {})));
+  return [
+    {
+      value: USUAL_OUTFIT,
+      label: 'Usual clothes',
+      hint: people.length === 1 ? inWords(people[0].clothes ?? []) : undefined,
+    },
+    ...[...own].map(([name, o]) => ({
+      value: name,
+      label: name,
+      group: 'Has already',
+      hint: inWords(o.clothes),
+    })),
+    ...(ready
+      ? readyOutfits()
+          .filter((o) => !own.has(o.value))
+          .map((o) => ({ ...o, group: 'To be made; colours and garments can be typed too' }))
+      : []),
+  ];
+}
+
 /** What there is to choose from for a parameter that names something of the project. */
 export function refChoices(kind: RefKind, key: string, ctx: RefContext): RefChoice[] {
   const { doc } = ctx;
@@ -317,6 +363,10 @@ export function refChoices(kind: RefKind, key: string, ctx: RefContext): RefChoi
       return objects(ctx, isActorRoot).map((c) => ({ ...c, group: undefined }));
     case 'character':
       return objects(ctx, isActorRoot).map((c) => ({ ...c, group: undefined }));
+    case 'outfit':
+      return outfits(ctx, false);
+    case 'costume':
+      return outfits(ctx, true);
     case 'armature':
       return objects(ctx, (o) => o.type === 'ARMATURE');
     case 'camera':

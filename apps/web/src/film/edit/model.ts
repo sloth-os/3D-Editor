@@ -45,7 +45,13 @@ export const ROW_HEIGHT: Readonly<Record<RowKind, number>> = {
   SOUND: 38,
 };
 const BUS_NAMES = { DIALOGUE: 'Dialogue', EFFECTS: 'Effects', AMBIENCE: 'Ambience', MUSIC: 'Music' } as const;
-const TYPE_NAMES = { TITLE: 'Titles', IMAGE: 'Images', COLOR: 'Colour', ADJUSTMENT: 'Look' } as const;
+const TYPE_NAMES = {
+  TITLE: 'Titles',
+  IMAGE: 'Images',
+  CLIP: 'Clips',
+  COLOR: 'Colour',
+  ADJUSTMENT: 'Look',
+} as const;
 
 export const kindOf = (s: Pick<StripData, 'type'>): Exclude<RowKind, 'SHOTS'> =>
   s.type === 'SOUND' ? 'SOUND' : s.type === 'SUBTITLE' ? 'SUBTITLE' : 'PICTURE';

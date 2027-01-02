@@ -5,6 +5,7 @@ import {
   type FilmFramePlan,
   type FilmShot,
   type FilmTimeline,
+  shotsDrawn,
 } from '@3d-editor/core';
 import type { ProjectSession } from '../project/session';
 import { filmRevisionOf } from '../project/revisions';
@@ -58,7 +59,7 @@ export function previewKey(
   shots: ReadonlyMap<string, FilmShot>,
   whole: boolean,
 ): PreviewKey | null {
-  if (!plan.shots.some((s) => s.source === 'SHOT')) return null;
+  if (!shotsDrawn(plan).length) return null;
   if (whole) return { key: `whole ${plan.key}`, whole };
   const s = plan.shots[0];
   const x = shots.get(s.shot);

@@ -201,6 +201,13 @@ function materialPictureBytes(
       add(s.image, (colour ? 'colour' : channel === 'normal' ? channel : 'data') + cut + at);
     }
   let bytes = 0;
+  // of a moving picture two at most are open at a time: with motion blur, where one goes over into the next
+  for (const m of materials)
+    for (const s of Object.values(m.textures ?? {}) as TextureSlot[]) {
+      if (!s?.moving) continue;
+      const movie = s.moving.movie ? doc.getMovie(s.moving.movie) : null;
+      bytes += Math.ceil((movie ? movie.width * movie.height : 640 * 640) * 4 * (4 / 3) * 2);
+    }
   for (const [image, list] of uses) {
     const file = doc.getImageBytes(image);
     const info = file && readImageInfo(file);

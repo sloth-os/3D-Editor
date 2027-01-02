@@ -261,6 +261,7 @@ export function autoCredits(doc: SceneDoc, o: { characters?: readonly string[] }
     ['Sound and music', by('SOUND')],
     ['Models', by('MODEL')],
     ['Typefaces', by('FONT')],
+    ['Moving pictures', by('MOVIE')],
   ];
   for (const [heading, list] of kinds) if (list.length) out.push({ heading, entries: [{ names: list }] });
   return out;
@@ -268,7 +269,7 @@ export function autoCredits(doc: SceneDoc, o: { characters?: readonly string[] }
 
 /** Something in the project whose maker or licence is to be named. */
 export interface OwedCredit {
-  kind: 'SOUND' | 'FONT' | 'MODEL';
+  kind: 'SOUND' | 'FONT' | 'MOVIE' | 'MODEL';
   id: string;
   name: string;
   /** The words for the credits. */
@@ -282,6 +283,8 @@ export function creditsOwed(doc: SceneDoc): OwedCredit[] {
   const out: OwedCredit[] = [];
   for (const s of doc.listSounds())
     if (s.credit.trim()) out.push({ kind: 'SOUND', id: s.id, name: s.name, credit: s.credit.trim() });
+  for (const m of doc.listMovies())
+    if (m.credit.trim()) out.push({ kind: 'MOVIE', id: m.id, name: m.name, credit: m.credit.trim() });
   for (const f of doc.listFonts())
     if (f.credit.trim()) out.push({ kind: 'FONT', id: f.id, name: f.name, credit: f.credit.trim() });
   const seen = new Set<string>();

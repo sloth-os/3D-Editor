@@ -19,6 +19,7 @@ import {
   lookFace,
 } from '../character/face-actions';
 import { applyAnimalClip } from '../clips/act/animals';
+import { pinContacts, type Contact } from '../clips/pins';
 import { applyClip, writeValues, type AppliedClip, type ApplyClipOptions } from '../clips/act/apply';
 import { setStanceEvents, STANCE_LIMIT, stanceEvents, type StanceEvent } from '../clips/act/posture';
 import type { StyleMix } from '../desk/characters/gait-styles';
@@ -33,7 +34,8 @@ import { actBody, type ActBody } from '../clips/act/body';
 import { speechClip, strokeOf, tableClip } from '../clips/speech';
 import { invert4 } from '../math/mat4';
 import { transformPoint3 } from '../math/vec3';
-import type { SolidCaster } from '../sets/space';
+import { groundFeet } from '../clips/ground';
+import { underFoot, type SolidCaster } from '../sets/space';
 import { idleClip, INTO, OUT_OF, poseOf } from './perform-clips';
 import { tableBefore, tableHeights } from './perform-table';
 import {
@@ -148,6 +150,11 @@ export class PerformWriter {
   /** What was heard of what they did. */
   readonly touches: SceneTouch[] = [];
   private acts: readonly Act[] = [];
+  /** What hands rest on, by whose they are. */
+  private readonly contacts = new Map<string, Contact[]>();
+  private readonly rests = (arm: string, list: readonly Contact[]): void => {
+    this.contacts.set(arm, [...(this.contacts.get(arm) ?? []), ...list]);
+  };
 
   constructor(
     private readonly doc: SceneDoc,
@@ -185,6 +192,11 @@ export class PerformWriter {
   ): void {
     for (const { frame, what } of hits)
       this.touches.push({ who, object, frame, what, clip, ...(thing ? { thing } : {}), text: a.text });
+  }
+
+  /** Pins what rests on something, once everybody and everything is where it is: what came after may have moved it. */
+  pin(): void {
+    for (const [arm, list] of this.contacts) pinContacts(this.doc, arm, list);
   }
 
   // ------------------------------------------------------------------------------------- the body
@@ -452,8 +464,29 @@ export class PerformWriter {
       if (r.sudden && p.floor !== null && r.free === (p.frame ?? span.from)) this.restAt(p, r.free);
       r.sudden = false;
       // one that does not go round is over sooner
+      const from = r.free;
       r.free = clip.loop ? until : Math.max(r.free + 1, frames[1]);
+      if (r.stance === 'stand') this.standsOn(r, from, r.free);
     }
+  }
+
+  /** Sets the feet of somebody who stands on what is there: a slope, two treads of a stair. */
+  private standsOn(r: BodyRun, from: number, to: number): void {
+    if (!this.room || !r.person) return;
+    const [a, b] = [Math.ceil(from), Math.floor(Math.min(to, this.span.to))];
+    if (b - a < 2) return;
+    const under = underFoot(this.room(a));
+    const state = new FrameState(this.doc, a);
+    const z = state.world(r.p.actor)![14];
+    const flat = ['L', 'R'].every((S) => {
+      const m = state.boneMatrix(r.p.actor, `foot.${S}`)?.matrix;
+      return [0, 0.6 * 0.15 * r.p.height].every((k) => {
+        const h = m && under(m[12] + m[4] * k, m[13] + m[5] * k, z);
+        return h === undefined || h === null || Math.abs(h - z) < 0.006;
+      });
+    });
+    if (flat) return;
+    groundFeet(this.doc, r.meta, { from: a, to: b, under, uneven: true, hold: true, slide: 0.9, ease: 4 });
   }
 
   /** Something that takes somebody's whole body. */
@@ -478,6 +511,7 @@ export class PerformWriter {
             end_pose: 'stand',
             ...(a.style ? { style: a.style } : {}),
             ...(a.backwards ? { face_path: false } : {}),
+            ...(this.room ? { ground: underFoot(this.room(sets)) } : {}),
           });
           refreshAttached(doc, id);
           r.free = Math.ceil(w.frame_settled);
@@ -517,6 +551,8 @@ export class PerformWriter {
           break;
         case 'CLIP':
           r.free = this.clip(r.meta, a, person, r.stance);
+          if (r.stance === 'stand' && (libraryClip(a.clip)?.to ?? 'stand') === 'stand')
+            this.standsOn(r, from, r.free);
           r.stance = (person && libraryClip(a.clip)?.to) || r.stance;
           break;
         case 'DOOR':
@@ -581,6 +617,7 @@ export class PerformWriter {
         frame: from,
         approach: 'first',
         kneel: 'auto',
+        pin: this.rests,
         ...(a.what === 'hug' ? { until: from + Math.round(a.seconds * this.times.fps) } : {}),
       });
       const [begins, ends] = done.touch;
@@ -799,7 +836,7 @@ export class PerformWriter {
   ): AppliedClip {
     // a hug knows where the arms go
     if (!to || !clip.contacts?.length || to.actor) return applyClip(this.doc, id, clip, o);
-    const r = applyClipAt(this.doc, id, clip, o, { ...to, look: 0 });
+    const r = applyClipAt(this.doc, id, clip, o, { ...to, look: 0, pin: this.rests });
     this.short(a, r.reach.hands);
     return r;
   }
@@ -820,6 +857,7 @@ export class PerformWriter {
       come,
       go,
       look: 0,
+      pin: this.rests,
       ...(a.at?.back && to.object ? { takes: this.carried(id, to.object, there) } : {}),
     });
     this.short(a, hands);

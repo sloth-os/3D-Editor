@@ -29,6 +29,7 @@ export const STRIP_COLORS = {
   TITLE: '#7d5ba6',
   SUBTITLE: '#56687c',
   IMAGE: '#3f7f7b',
+  CLIP: '#2f6f93',
   COLOR: '#6b6b6b',
   ADJUSTMENT: '#96763a',
   DIALOGUE: '#3d6ea5',
@@ -81,6 +82,8 @@ export interface ShotPaint {
   transition: string | null;
   thumb(shot: FilmShot): CanvasImageSource | null;
   aspect: number;
+  /** The shots that were changed since their finished pictures went out. */
+  stale: ReadonlySet<string>;
   fades: { fade_in: number; fade_out: number };
   /** Draws the handles of what can be dragged. */
   hover: string | null;
@@ -178,6 +181,19 @@ export function paintShots(
       g.lineWidth = s.film.approved.what === 'ALL' ? 2.2 : 1.2;
       g.stroke();
       room -= 14;
+    }
+    if (s.film.plate && room > 40) {
+      // a little frame: finished pictures stand here; with an exclamation mark when the shot is another now
+      const old = o.stale.has(s.shot.id);
+      const [bx, by] = [tx + room - 11, y + 2 + SHOT_BAR / 2 - 4];
+      g.strokeStyle = g.fillStyle = old ? '#ffb347' : '#9fd6ff';
+      g.lineWidth = 1.4;
+      g.strokeRect(bx, by, 10, 8);
+      if (old) {
+        g.fillRect(bx + 4.2, by + 1.6, 1.6, 2.8);
+        g.fillRect(bx + 4.2, by + 5.2, 1.6, 1.4);
+      } else g.fillRect(bx + 2, by + 2, 6, 4);
+      room -= 16;
     }
     g.font = FONT;
     g.fillStyle = '#f3f6fb';
@@ -383,6 +399,8 @@ export interface StripPaint {
   fps: number;
   peaks(sound: string): Peaks | null;
   picture(strip: StripData): CanvasImageSource | null;
+  /** What a clip shows so many frames after its beginning, and how wide that is for its height; null: not yet. */
+  clipPicture(strip: StripData, at: number): { image: CanvasImageSource; aspect: number } | null;
 }
 
 export function paintStrip(
@@ -438,6 +456,7 @@ export function paintStrip(
   g.font = s.type === 'SOUND' ? SMALL : FONT;
   let tx = Math.max(4, x0 + 6);
   if (s.type === 'COLOR') tx += 16;
+  if (s.type === 'CLIP' && w > 30) tx = paintClip(g, m, f, x0, x1, top + 2, h - 4, o.clipPicture) ?? tx;
   const picture = s.type === 'IMAGE' && w > 30 ? o.picture(s) : null;
   if (picture) {
     g.drawImage(picture, x0 + 3, top + 2, (h - 4) * 1.5, h - 4);
@@ -471,6 +490,29 @@ export function paintStrip(
     if (Number.isFinite(f.length)) dot(g, x1 - Math.max(4, fout), top + 5, o.hover === s.id);
   }
   g.restore();
+}
+
+/** Small pictures at the beginning and the end of a clip, as far as there is room; where its name begins. */
+function paintClip(
+  g: CanvasRenderingContext2D,
+  m: TimeMap,
+  f: FilmStrip,
+  x0: number,
+  x1: number,
+  y: number,
+  h: number,
+  of: (strip: StripData, at: number) => { image: CanvasImageSource; aspect: number } | null,
+): number | null {
+  const first = of(f.strip, 0);
+  if (!first) return null;
+  const w = h * Math.min(2.4, Math.max(0.5, first.aspect));
+  if (x1 - x0 < w + 8) return null;
+  g.drawImage(first.image, x0 + 3, y, w, h);
+  if (Number.isFinite(f.length) && x1 - x0 > 3 * w + 40 && x1 - w - 3 < m.width) {
+    const last = of(f.strip, Math.max(0, Math.round(f.length) - 1));
+    if (last) g.drawImage(last.image, x1 - w - 3, y, w, h);
+  }
+  return Math.max(4, x0 + w + 8);
 }
 
 /** The waveform as it will be heard: with the strip's level, its changes and its fades. */

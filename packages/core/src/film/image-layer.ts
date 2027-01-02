@@ -106,9 +106,18 @@ export interface ImagePlace {
   shift: readonly [number, number];
 }
 
-/** An image in the picture `rect` of a frame `height` pixels high. Null when nothing of it shows. */
-export function imageLayer(im: ImageLevels, at: ImagePlace, rect: PixelRect, height: number): Layer | null {
-  const [W, H] = [rect.x1 - rect.x0, rect.y1 - rect.y0];
+/**
+ * An image in the picture `rect` of a frame `height` pixels high, fitted into `box` (default: that picture).
+ * Null when nothing of it shows.
+ */
+export function imageLayer(
+  im: ImageLevels,
+  at: ImagePlace,
+  rect: PixelRect,
+  height: number,
+  box: PixelRect = rect,
+): Layer | null {
+  const [W, H] = [box.x1 - box.x0, box.y1 - box.y0];
   let w = W;
   let h = H;
   if (at.fit !== 'STRETCH') {
@@ -120,8 +129,8 @@ export function imageLayer(im: ImageLevels, at: ImagePlace, rect: PixelRect, hei
   w *= at.scale;
   h *= at.scale;
   // a hair off the full size would leave a seam at the edges
-  const x = (rect.x0 + rect.x1 - w) / 2 + at.shift[0] * height;
-  const y = (rect.y0 + rect.y1 - h) / 2 - at.shift[1] * height;
+  const x = (box.x0 + box.x1 - w) / 2 + at.shift[0] * height;
+  const y = (box.y0 + box.y1 - h) / 2 - at.shift[1] * height;
   const x0 = Math.max(rect.x0, Math.floor(x + 1e-6));
   const y0 = Math.max(rect.y0, Math.floor(y + 1e-6));
   const x1 = Math.min(rect.x1, Math.ceil(x + w - 1e-6));

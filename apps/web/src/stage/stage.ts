@@ -34,6 +34,8 @@ import { paintSpots } from './sets/paint-spots';
 import { spotsShown } from './sets/places';
 import { paintWind, windShown } from './effects/wind-arrows';
 import { chooseBones, clearPose, copyPose, keyPose, pastePose, unkeyPose } from './pose-actions';
+import { PinMarks, PinTransform, type PinMark } from './pin-marks';
+import { chosenPin } from '../ui/time/pins';
 import { PoseTransform, editPose, plantedByDefault } from './pose-modal';
 import { poseClipboard, poseStateOf } from './pose-state';
 import { endTake } from './record/recorder';
@@ -66,6 +68,9 @@ class Stage implements StageTools {
   /** The shapes of the evaluated scene drawn last. */
   private shapes: { of: unknown; list: BoneShape[]; follows: Map<string, string> } | null = null;
   private pixels: ProjectedShape[] = [];
+  private readonly pinMarks: PinMarks;
+  /** The mark of a pin under the last press. */
+  private held: PinMark | null = null;
   /** The bone under the last press. */
   private grabbed: string | null = null;
   private readonly weights = new WeakMap<object, Float32Array>();
@@ -82,6 +87,7 @@ class Stage implements StageTools {
     host.append(canvas);
     this.ghosts = new Ghosts(session.doc);
     this.paths = new Paths(session.doc);
+    this.pinMarks = new PinMarks(session);
     engine.overlay.add(this.ghosts.group);
     engine.onAfterRender.add(this.paint);
 
@@ -89,6 +95,11 @@ class Stage implements StageTools {
     const pose = poseStateOf(s);
     this.disposers.push(
       () => engine.onAfterRender.delete(this.paint),
+      // a pin that was dragged needs no panel over the character either
+      effect(() => {
+        if (s.state.$mode.value === 'POSE' && lastOperator.value?.id.startsWith('anim.pin'))
+          lastOperator.value = null;
+      }),
       // Pose Mode is for the active armature: another object made active ends it, a part of a character
       // makes that character's rig the one that is posed
       effect(() => {
@@ -121,6 +132,7 @@ class Stage implements StageTools {
         void pose.bones.value;
         void pose.hover.value;
         void pose.pins.value;
+        void chosenPin(s).value;
         void pose.show.value;
         void s.state.$mode.value;
         void s.state.$autoKeying.value;
@@ -246,6 +258,9 @@ class Stage implements StageTools {
         pinned: this.pins(),
       });
     }
+    const rig = this.posing && !playing ? this.rig() : null;
+    if (rig) this.pinMarks.paint(g, rig.id, project);
+    else this.pinMarks.clear();
     const spots = spotsShown(s.view).peek();
     const filming = s.view.filmPicture.peek() !== null || s.view.finder.peek();
     const set = spots && !playing && !filming ? readSet(s.doc, spots.set) : null;
@@ -262,6 +277,9 @@ class Stage implements StageTools {
     const at = active && (/^(hand|foot|hips)/i.test(active.name) ? active.head : active.tail);
     if (at) canvas.dataset.active = `${Math.round(at.x)},${Math.round(at.y)}`;
     else delete canvas.dataset.active;
+    const pin = this.pinMarks.place(chosenPin(s).peek()?.id);
+    if (pin) canvas.dataset.pin = `${Math.round(pin.x)},${Math.round(pin.y)}`;
+    else delete canvas.dataset.pin;
   };
 
   /** What the paths follow: hands and feet at the wrist and ankle, other bones at their tip, objects. */
@@ -375,6 +393,12 @@ class Stage implements StageTools {
 
   grabs(p: ScreenPoint, touch: boolean): boolean {
     this.grabbed = null;
+    this.held = this.pinMarks.hit(p, touch);
+    if (this.held) {
+      // a finger takes hold of the chosen one only: else it turns the view
+      const chosen = chosenPin(this.session).peek();
+      return !touch || (chosen?.arm === this.held.arm && chosen.id === this.held.id);
+    }
     const hit = this.at(p, touch);
     if (!hit) return false;
     const mine = hit.rig.id === this.session.state.$activeId.peek();
@@ -386,6 +410,10 @@ class Stage implements StageTools {
 
   click(p: ScreenPoint, extend: boolean, touch: boolean): void {
     this.grabbed = null;
+    this.held = null;
+    const mark = this.pinMarks.hit(p, touch);
+    chosenPin(this.session).value = mark && { arm: mark.arm, id: mark.id };
+    if (mark) return;
     const hit = this.at(p, touch);
     const state = poseStateOf(this.session);
     if (!hit) {
@@ -436,6 +464,12 @@ class Stage implements StageTools {
     const rig = this.rig();
     const { bones, mixing } = poseStateOf(this.session);
     mixing.value = null;
+    const { held } = this;
+    this.held = null;
+    if (held) {
+      chosenPin(this.session).value = { arm: held.arm, id: held.id };
+      return new PinTransform(this.engine, this.session, this.pinMarks, held, mouse);
+    }
     if (this.grabbed && !bones.peek().includes(this.grabbed)) bones.value = [this.grabbed];
     // the bone under the pointer leads: its place is the pivot
     else if (this.grabbed) bones.value = [...bones.peek().filter((b) => b !== this.grabbed), this.grabbed];

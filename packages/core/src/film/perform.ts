@@ -262,6 +262,7 @@ function performOnGround(
     );
     // eyes and faces once everybody is where they are
     for (const p of cast) writer.face(p, mine(p));
+    writer.pin();
     restore();
     const faults = [
       ...(info?.acting?.faults ?? []).filter((f) => f.who && !plays.has(f.who)),

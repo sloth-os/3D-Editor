@@ -922,7 +922,7 @@ export function registerKeyOperators(reg: OperatorRegistry): void {
             "Say where the pose goes: 'to_frame', 'to_objects' or 'mirror'",
             'INVALID_PARAMS',
           );
-        const pose = new FrameState(doc, frame).get<ObjectData>('object', o.id)?.pose?.bones ?? {};
+        const pose = new FrameState(doc, frame).posedBones(o.id);
         const unknown = (p.bones ?? []).filter((b) => !pose[b]);
         if (unknown.length)
           throw new OperatorError(

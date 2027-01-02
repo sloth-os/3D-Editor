@@ -45,6 +45,7 @@ that names it.
 | `character.from_model` | Makes a character of a figure that was modelled and rigged in another program            |
 | `character.dress`      | Turns an actor that is in the scene already into a character; its animation stays        |
 | `character.update`     | Changes single fields of a character; ids, keys and materials changed by hand stay       |
+| `character.outfit`     | Gives it another outfit beside its usual clothes, from words or piece by piece           |
 | `character.hands`      | Gives one or both hands a shape, keyed at a frame or as the unkeyed pose                 |
 | `character.expression` | Gives the face an expression from a frame on                                             |
 | `character.face_key`   | Sets single controls of the face at a frame                                              |
@@ -122,6 +123,7 @@ were given (`spec`) and with every open one filled in (`resolved`).
 | `eyes`    | the kind's                  | Colour, size and shape of the eyes, see below                                       |
 | `face`    | the kind's                  | Shape of the head, nose, mouth and brows, see below                                 |
 | `clothes` | T-shirt, trousers, sneakers | What is worn, see [Clothes](#clothes)                                               |
+| `outfits` | none                        | Other outfits by their names, see [Outfits](#outfits)                               |
 | `habit`   | by kind and build           | How they walk and stand in every scene, see [Habit](#habit)                         |
 | `detail`  | 1                           | Fineness of the meshes: 0 for crowds, 1, 2 for close-ups                            |
 | `seed`    | 0                           | Seed of what is left to chance: how the locks fall                                  |
@@ -254,12 +256,92 @@ holds a second one.
 }
 ```
 
-Not so a coat or a sweater: what lies under it is cut away and would show a hole. **Other clothes in
-another scene** are a second figure: the same `character.create` under another name with other
-`clothes`, or a copy of the figure and `character.update {clothes}`.
-`film.role {name: "ANNA", actor: "Anna at home"}` before `film.perform {scene}` has that one act the
-scene; each belongs into the collection of its own set, so that it does not stand in the other's
-pictures ([How a character fits the desk](#how-a-character-fits-the-desk), "In one set only").
+Not so a coat or a sweater: what lies under it is cut away and would show a hole. A figure without
+its coat is the same one in another [outfit](#outfits).
+
+### Outfits
+
+A character has its usual clothes and up to twelve outfits beside them: pyjamas for the night, a
+coat for the storm. It stays one person, with one face that keeps its expressions and its speech,
+one skeleton with its walks and poses, one name for scripts, cameras and looks. What comes out the
+same in two outfits (the face, mostly the hair, the boots worn with both) is there once; what
+differs is a part for each: `Mila.Coat (storm)` hangs beside `Mila.T-shirt`, and only what is worn
+is seen. Hiding the character (H) hides it in whatever it wears, and revealing it (Alt+H) brings
+back no other clothes than those.
+
+**Where which one is worn** say the scenes and the shots of the film: `film.costume`
+([Costumes](film-editing.md#costumes)). It makes outfits from the words of the script by itself, so
+`character.outfit` is for making them piece by piece, changing and looking at them:
+
+```json
+[
+  { "op": "character.create", "params": { "preset": "mila", "name": "Mila" } },
+  {
+    "op": "character.outfit",
+    "params": { "character": "Mila", "name": "night", "words": "striped pyjamas" }
+  },
+  {
+    "op": "character.outfit",
+    "params": { "character": "Mila", "words": "a red coat and boots", "over": "night" }
+  },
+  {
+    "op": "character.outfit",
+    "params": {
+      "character": "Mila",
+      "name": "party",
+      "clothes": [
+        { "item": "dress", "color": "#c8322d" },
+        { "item": "sneakers", "color": "#ffffff" }
+      ],
+      "hair": { "style": "braids" },
+      "show": true
+    }
+  }
+]
+```
+
+| Parameter | Meaning                                                                                       |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `name`    | What scenes call the outfit, without it its words. The name of one it has changes that one    |
+| `words`   | The outfit as a script says it, see below                                                     |
+| `over`    | What single garments of `words` go over: an outfit by its name, without it the usual clothes  |
+| `clothes` | Instead of words: everything that is worn, items of the table [Clothes](#clothes)             |
+| `hair`    | What is other about the hair in this outfit: a cut, a length, a colour                        |
+| `show`    | Have it on in the scene itself too, to see it there; `{name: "usual", show: true}` takes back |
+| `rename`  | Another name for the outfit `name`, in scenes and shots too                                   |
+| `remove`  | Take the outfit `name` away: where it was worn it is the usual clothes again                  |
+
+With `character` alone it answers what there is to wear, and in which scenes and shots.
+
+**Words.** Some outfits there is a word for. Colours, patterns and cloth said before it are taken
+over (`blue striped pyjamas`, `a black suit`), the rest goes by the person: a dress or a suit for
+`best clothes`, colours that differ from one to the next.
+
+| Words                                         | What is worn                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `pyjamas`                                     | A striped top with long sleeves and trousers, bare feet                      |
+| `nightgown`                                   | A long, light dress, bare feet                                               |
+| `dressing gown`                               | A wide coat over a light top and trousers, bare feet                         |
+| `swimsuit`, `swimming trunks`                 | A tank top and shorts of one colour, bare feet                               |
+| `winter clothes`                              | Coat, sweater, trousers, boots; scarf, beanie and gloves of one colour       |
+| `rain gear`                                   | Raincoat, sou'wester and wellies over what is worn as a rule                 |
+| `party dress`, `best clothes`, `suit`         | A dress with light shoes, or jacket, shirt and trousers                      |
+| `summer clothes`, `sports clothes`            | T-shirt and shorts with light shoes                                          |
+| `tracksuit`                                   | Hoodie and trousers of one colour with light shoes                           |
+| `work clothes`                                | Dungarees over a T-shirt, boots, gloves                                      |
+| `school uniform`                              | Jacket and shirt with a skirt, trousers or shorts                            |
+| `space suit`, `armour`                        | Those of the presets `astronaut` and `knight`, with the helmet               |
+| `a knight`, `a sailor` …                      | The clothes of a trade, as in [In words](#in-words)                          |
+| `a red coat and boots`                        | Single garments, over what is worn and in place of what covers the same part |
+| `without her hat`, `barefoot`, `in his socks` | What is worn, without that                                                   |
+| `with her hair in braids`                     | What is worn, with another cut                                               |
+
+What the wardrobe has nothing for (a crown, a mask, a tie) is told in the warnings; such things are
+made and held or parented like any prop.
+
+**The person** is the same in all of them: `character.update` with `skin`, `face`, `build` or `hair`
+changes every outfit, with `clothes` the usual one. Each further outfit takes as long to build as
+the figure itself, and makes the project larger by what is other in it: about half a figure.
 
 ### Creatures
 
@@ -606,7 +688,8 @@ coat. Posing, shaping and binding takes about 5 milliseconds a frame for each ch
 - A short sleeve shows a sharp crease under an arm that is stretched forward.
 - What swings is made for the movement there is; after a change `film.check` says `swing_outdated`.
 - Whiskers throw thin shadows on the face in hard light.
-- Hands hold one prop each; a prop held by two hands follows the hand it was given to.
+- Hands hold one prop each. A prop in both hands follows the one it was given to; the other is
+  pinned to it (`desk.actor_hold` with `both_hands`, [Contacts](film-animation.md#contacts)).
 - A cape and long hair lie on the ground and on a seat only once they swing (`film.perform`,
   `anim.follow_through`); walls and things they go through. Long skirts keep their round form when
   somebody crouches or lies.

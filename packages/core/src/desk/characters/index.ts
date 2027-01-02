@@ -2,12 +2,14 @@ import type { Vec3 } from '../../math/types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import type { FrameState } from '../../eval/frame-state';
 import { OperatorError } from '../../operators/context';
+import { filmGround } from '../../sets/footing';
 import { DESK_PROPS } from '../props';
 import { buildActor, keyPose } from './actor';
 import { holdObject, lookAtObject, mountActor, refreshDismounts, refreshReleases } from './attach';
 import { cutActor as cut, uncutActor as uncut, type ActorCut } from './cut';
 import { attachedTo } from './estimate';
 import { keypointsOf, measureActor } from './keypoints';
+import { letGoOfCircles, letGoToWalk } from '../../clips/pins';
 import type { Manner } from '../../clips/act/walks';
 import { actorPosition, moveActor, turnActor, yawOf, type MoveResult } from './locomotion';
 import type { ActorInfo, ActorKeypoints, CreateActorOptions, PoseLayer } from './types';
@@ -144,14 +146,17 @@ export function moveAlongPath(
     face_path?: boolean;
     end_pose?: string;
   } & Manner,
-): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> {
-  const r = moveActor(doc, actorId, points, o);
+): Pick<MoveResult, 'frame_end' | 'length_m' | 'frame_settled' | 'frame_closed'> & { let_go?: string[] } {
+  const ground = filmGround(doc, o.frame_start);
+  const r = moveActor(doc, actorId, points, { ...o, ...(ground && { ground }) });
+  const gone = letGoToWalk(doc, actorId, o.frame_start, r.frame_settled);
   refreshAttached(doc, actorId);
   return {
     frame_end: r.frame_end,
     length_m: r.length_m,
     frame_settled: r.frame_settled,
     frame_closed: r.frame_closed,
+    ...(gone.length ? { let_go: gone } : {}),
   };
 }
 
@@ -174,6 +179,7 @@ export function faceTo(
     yaw = (o.facing_deg * Math.PI) / 180;
   else throw new OperatorError('Give facing_deg or target', 'INVALID_PARAMS');
   turnActor(doc, actorId, { yaw, frame: o.frame, turnFrames });
+  letGoToWalk(doc, actorId, o.frame - turnFrames, o.frame);
   refreshAttached(doc, actorId);
 }
 
@@ -203,6 +209,7 @@ export function holdProp(
   o: { hand?: 'right' | 'left'; frame: number; release_frame?: number },
 ): void {
   holdObject(doc, actorId, propId, o);
+  letGoOfCircles(doc, actorId, o.frame);
   refreshAttached(doc, actorId);
 }
 

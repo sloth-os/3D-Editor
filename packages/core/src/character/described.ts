@@ -1,16 +1,17 @@
 import { seedOf } from '../audio/picture/cue';
 import { COLOR_WORDS } from '../desk/brief/plan';
 import type { HumanoidKind } from '../desk/characters/mannequin';
+import { BEFORE, clothesIn, CLOTH, colourIn } from './clothes-words';
 import { sexOf } from './he-she';
 import { CHARACTER_PRESETS, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
+import { clothesOf, readyOutfitIn } from './ready-outfits';
 import {
   CLOTHES_SLOT,
   mergeCharacterSpec,
   type BeardStyle,
   type CharacterClothes,
   type CharacterSpec,
-  type ClothesItem,
   type ClothesSlot,
   type HairStyle,
 } from './spec';
@@ -21,26 +22,6 @@ import type { Species } from './species';
  * from tables; what they leave open is left to chance (random.ts), by the name.
  */
 
-/** Colours of cloth that are no colours of paint. */
-const CLOTH: Readonly<Record<string, string>> = {
-  ...COLOR_WORDS,
-  scarlet: '#c8322d',
-  maroon: '#6b1f2a',
-  burgundy: '#6b1f2a',
-  mustard: '#c99a2e',
-  cream: '#f1e6cc',
-  beige: '#d9c6a0',
-  khaki: '#8f8458',
-  olive: '#6b6f3a',
-  emerald: '#1f8a5b',
-  teal: '#24706f',
-  turquoise: '#35a8a0',
-  indigo: '#3b3a7a',
-  lilac: '#b79ad0',
-  denim: '#3b5680',
-  leather: '#6b4630',
-  straw: '#d9b96a',
-};
 const HAIR: Readonly<Record<string, string>> = {
   ...COLOR_WORDS,
   blond: '#e2b878',
@@ -59,45 +40,6 @@ const HAIR: Readonly<Record<string, string>> = {
   silver: '#c4c0b8',
   white: '#ece6da',
 };
-/** Words for a pattern of cloth. */
-const PATTERNS: readonly (readonly [RegExp, NonNullable<CharacterClothes['pattern']>])[] = [
-  [/^strip(?:ed|y)$/, 'stripes'],
-  [/^(?:check(?:ed|ered)|tartan|plaid)$/, 'checks'],
-  [/^(?:spotted|dotted|polka-dot(?:ted)?)$/, 'dots'],
-];
-
-/** What the clothes of a script are here, the longer words before those they end in. */
-const CLOTHES: readonly (readonly [string, ClothesItem])[] = [
-  ['raincoats?|oilskins?|slicker|mackintosh', 'raincoat'],
-  ['(?:over|great|rain|lab )?coat|parka|anorak|robe', 'coat'],
-  ['jacket|blazer|waistcoat', 'jacket'],
-  ['hoodie|hooded sweater', 'hoodie'],
-  ['sweater|jumper|pullover|cardigan|jersey', 'sweater'],
-  ['t-shirt|tee', 'tshirt'],
-  ['tank top|vest', 'tank'],
-  ['shirt|blouse', 'shirt'],
-  ['dress|gown|frock|nightgown', 'dress'],
-  ['skirt', 'skirt'],
-  ['dungarees|overalls', 'dungarees'],
-  ['shorts', 'shorts'],
-  ['trousers|jeans|pants|breeches', 'trousers'],
-  ['apron', 'apron'],
-  ['wellies|wellingtons|(?:rubber|rain|wellington) boots', 'wellies'],
-  ['boots', 'boots'],
-  ['sneakers|trainers', 'sneakers'],
-  ['gloves|mittens', 'gloves'],
-  ['backpack|rucksack|knapsack', 'backpack'],
-  ['cape|cloak', 'cape'],
-  ['scarf|shawl', 'scarf'],
-  ['glasses|spectacles', 'glasses'],
-  ['headband', 'headband'],
-  ["sou'wester", 'sou_wester'],
-  ['beanie|(?:woolly|woollen|wool|knitted) (?:hat|cap)', 'beanie'],
-  ['cap', 'cap'],
-  ['hat', 'hat'],
-  ['helmet', 'helmet'],
-];
-
 const STYLES: readonly (readonly [RegExp, HairStyle])[] = [
   [/\bbalding\b/, 'wreath'],
   [/\bbald\b/, 'none'],
@@ -147,12 +89,11 @@ const TRADES: readonly (readonly [RegExp, CharacterPresetName])[] = [
   [/\bmusician\b/, 'musician'],
 ];
 
-/** Where the words that belong to an item begin. */
-const STOPS =
-  'a|an|the|his|her|their|its|in|with|and|or|of|at|on|for|who|has|wear(?:s|ing)|dressed|wrapped|man|woman|boy|girl|' +
-  'child|lady|person';
-const BEFORE = `((?:(?!(?:${STOPS})\\b)[a-z'-]+\\s+){0,4})`;
-const NOT = '\\b(?:(no|without)\\s+(?:an?\\s+|any\\s+)?)?';
+/** The clothes of the trade the words speak of: a sailor's, a knight's; null: none. */
+export function tradeClothes(words: string): readonly CharacterClothes[] | null {
+  const trade = TRADES.find(([re]) => re.test(words));
+  return trade ? CHARACTER_PRESETS[trade[1]].spec.clothes! : null;
+}
 
 /** Parts of the body nobody has on what no words speak of. */
 const SAID_ONLY: ReadonlySet<ClothesSlot> = new Set(['head', 'eyes', 'neck', 'back', 'cape', 'hands']);
@@ -160,33 +101,6 @@ const GREYS_AT = 55;
 const BEARD_AT = 21;
 /** How far the numbers of one name lie apart. */
 const SEED_STEP = 7919;
-
-const colourIn = (words: string, table: Readonly<Record<string, string>>): string | undefined =>
-  words
-    .split(/\s+/)
-    .reverse()
-    .map((w) => table[w])
-    .find(Boolean);
-
-/** One piece of clothing with the words before it: 'long red'. */
-function piece(item: ClothesItem, words: string): CharacterClothes {
-  const list = words.trim().split(/\s+/);
-  const color = colourIn(words, CLOTH);
-  const pattern = PATTERNS.find(([re]) => list.some((w) => re.test(w)))?.[1];
-  const fit = /\b(?:large|big|oversized|baggy|loose)\b/.test(words)
-    ? 0.7
-    : /\bthick|heavy\b/.test(words)
-      ? 0.35
-      : 0;
-  const length = list.includes('long') ? 0.6 : list.includes('short') ? -0.6 : 0;
-  return {
-    item,
-    ...(color ? { color } : {}),
-    ...(pattern ? { pattern } : {}),
-    ...(fit ? { fit } : {}),
-    ...(length ? { length } : {}),
-  };
-}
 
 const CREATURES: readonly (readonly [RegExp, Species])[] = [
   [/\b(?:cat|kitten|tomcat)$/, 'cat'],
@@ -225,28 +139,6 @@ export function kindInWords(about: string, age: number | null = null): HumanoidK
   return sex ? (sex === 'she' ? 'woman' : 'man') : undefined;
 }
 
-/** The clothes the words speak of, the parts of the body they leave bare, and the other words. */
-function clothesIn(words: string): {
-  worn: Map<ClothesSlot, CharacterClothes>;
-  bare: Set<ClothesSlot>;
-  left: string;
-} {
-  const worn = new Map<ClothesSlot, CharacterClothes>();
-  const bare = new Set<ClothesSlot>();
-  let left = words;
-  for (const [names, item] of CLOTHES)
-    left = left.replace(
-      new RegExp(`${NOT}${BEFORE}(?:${names})\\b`, 'g'),
-      (_, no: string, before: string) => {
-        const slot = CLOTHES_SLOT[item];
-        if (no) bare.add(slot);
-        else if (!worn.has(slot)) worn.set(slot, piece(item, before));
-        return ' ,';
-      },
-    );
-  return { worn, bare, left };
-}
-
 /** A creature has the coat of its kind, unless a colour is said of it, and wears what is said. */
 function describedCreature(species: Species, words: string, kind?: HumanoidKind): CharacterSpec {
   const { worn, left } = clothesIn(words);
@@ -277,10 +169,22 @@ export function describedCharacterSpec(
   if (species) return describedCreature(species, rest, o.kind);
   const seed = (seedOf((o.name ?? about).toLowerCase()) + (o.seed ?? 0) * SEED_STEP) >>> 0;
   const chosen = o.base ?? randomCharacterSpec(seed, kind, sexOf(rest) ?? undefined);
-  const trade = TRADES.find(([re]) => re.test(rest));
-  const outfit = trade
-    ? CHARACTER_PRESETS[trade[1]].spec.clothes!
-    : (chosen.clothes ?? []).filter((c) => o.base || !SAID_ONLY.has(CLOTHES_SLOT[c.item]));
+  const trade = tradeClothes(rest);
+  /** An outfit there is one word for: 'in a black suit'. */
+  const meant = readyOutfitIn(rest);
+  const sex = chosen.kind === 'woman' ? 'she' : (sexOf(rest) ?? null);
+  const outfit = meant
+    ? clothesOf(
+        meant,
+        { her: sex && sex === 'she', kind: kind ?? 'adult', usual: chosen.clothes ?? [] },
+        seedOf((o.name ?? about).toLowerCase()),
+      )
+    : trade
+      ? trade
+      : (chosen.clothes ?? []).filter((c) => o.base || !SAID_ONLY.has(CLOTHES_SLOT[c.item]));
+  if (meant) rest = rest.replace(meant.text, ' ,');
+  /** Whose clothes hang together: nothing of them is left to chance. */
+  const whole = !!(trade || meant || o.base);
 
   // hair and beard, before the clothes: 'a short grey beard'
   const hair: NonNullable<CharacterSpec['hair']> = {};
@@ -328,7 +232,7 @@ export function describedCharacterSpec(
     const slot = CLOTHES_SLOT[c.item];
     if (worn.has(slot) || bare.has(slot)) return false;
     // nothing by chance over what is told
-    if (slot === 'outer' && worn.has('top') && !trade && !o.base) return false;
+    if (slot === 'outer' && worn.has('top') && !whole) return false;
     if (slot === 'head' && style && !o.base) return false;
     return !(slot === 'bottom' && dressed('top') === 'dress') && !(c.item === 'dress' && worn.has('bottom'));
   });

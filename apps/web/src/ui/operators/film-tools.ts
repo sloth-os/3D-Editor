@@ -71,6 +71,14 @@ const SCRIPT: OperatorGroup = {
       verb: 'Set',
     },
     {
+      id: 'film.costume',
+      title: 'What they wear',
+      hint: 'In a scene or in single shots: an outfit by its name, or words one is made from.',
+      only: ['scene', 'shots', 'who', 'wears'],
+      labels: { shots: 'Or only these shots' },
+      verb: 'Put on',
+    },
+    {
       id: 'film.shots_from_script',
       title: 'Shots from the script',
       hint: 'Cuts each scene into shots with cameras that see who speaks and acts.',
@@ -269,6 +277,15 @@ const PEOPLE: OperatorGroup = {
       units: { height: ' m' },
       start: who('character'),
       verb: 'Change',
+    },
+    {
+      id: 'character.outfit',
+      title: 'Another outfit',
+      hint: 'Beside the usual clothes: scenes and shots say where it is worn.',
+      only: ['character', 'name', 'words', 'over', 'clothes', 'hair', 'show'],
+      labels: { words: 'In words', show: 'Put it on here' },
+      start: who('character'),
+      verb: 'Make',
     },
     {
       id: 'character.dress',
