@@ -10,6 +10,7 @@ import {
   createGrid,
   createSculptCache,
   createUVSphere,
+  decodeFloat32,
   type OperatorContext,
 } from '../src';
 
@@ -123,5 +124,31 @@ describe('sculpt operators (headless / MCP)', () => {
     expect(doc.getMesh(meshId)!.colors).not.toBeNull();
     expect(reg.run(ctx, 'paint.vertex_color_set', { clear: true }).ok).toBe(true);
     expect(doc.getMesh(meshId)!.colors).toBeNull();
+  });
+
+  it('let the shape keys of a mesh move it by as much as they did before', () => {
+    const doc = SceneDoc.create({ empty: true });
+    const reg = createOperatorRegistry();
+    const state = createEditorState();
+    const run = (id: string, params: object) => {
+      const r = reg.run({ doc, state, origin: doc.origin, source: 'test', report: () => {} }, id, params);
+      if (!r.ok) throw new Error(`${id}: ${r.error}`);
+    };
+    run('mesh.primitive_uv_sphere_add', { location: [0, 0, 0] });
+    const meshId = doc.getObject(state.activeId!)!.data!;
+    const at = () => doc.getMesh(meshId)!.positions;
+    for (const name of ['Basis', 'Smile']) run('object.shape_key_add', { name });
+    const wide = Array.from({ length: at().length / 3 }, (_, v) => [0.5 * at()[v * 3], 0, 0]);
+    run('object.shape_key_set_positions', { key: 'Smile', offsets: wide });
+    /** By how much a key moves each vertex. */
+    const by = (name: string): number[] => {
+      const key = doc.getShapeKeys(meshId).find((k) => k.name === name)!;
+      return [...decodeFloat32(key.data)].map((x, i) => x - at()[i]);
+    };
+    const [was, smile] = [[...at()], by('Smile')];
+    run('sculpt.brush_stroke', { brush: 'INFLATE', points: [[0, 0, 1]], radius: 0.6, strength: 1 });
+    expect(Math.max(...at().map((x, i) => Math.abs(x - was[i])))).toBeGreaterThan(0.01);
+    expect(Math.max(...by('Smile').map((d, i) => Math.abs(d - smile[i])))).toBeLessThan(1e-6);
+    expect(Math.max(...by('Basis').map(Math.abs))).toBeLessThan(1e-6);
   });
 });

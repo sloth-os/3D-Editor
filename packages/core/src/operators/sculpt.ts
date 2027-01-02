@@ -12,7 +12,7 @@ import {
 } from '../mesh/sculpt';
 import { defineOperator, type OperatorRegistry } from './registry';
 import { OperatorError, type OperatorContext } from './context';
-import { vec3 } from './helpers';
+import { setMovedMesh, vec3 } from './helpers';
 import { FrameState } from '../eval/frame-state';
 
 function target(ctx: OperatorContext, ref?: string) {
@@ -141,7 +141,7 @@ export function registerSculptOperators(reg: OperatorRegistry): void {
               invert: p.invert,
               symmetryX: p.symmetry_x,
             });
-        ctx.doc.setMesh(t.o.data!, m);
+        setMovedMesh(ctx.doc, t.o.data!, m);
         return { affected: n };
       },
     }),

@@ -6,6 +6,7 @@ import {
   defineOperator,
   keyChannelChanges,
   parseEdgeKey,
+  setMovedMesh,
   type OperatorRegistry,
 } from '@3d-editor/core';
 import { filmModule } from '../playback/hooks';
@@ -757,7 +758,7 @@ export function registerUiOperators(reg: OperatorRegistry): void {
       execute(ctx) {
         const s = takePendingStroke();
         if (!s) throw new Error('No stroke to commit');
-        ctx.doc.setMesh(s.meshId, s.mesh);
+        setMovedMesh(ctx.doc, s.meshId, s.mesh);
       },
     }),
   );

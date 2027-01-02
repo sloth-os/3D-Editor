@@ -4,6 +4,7 @@ import { invert4, multiply4 } from '../math/mat4';
 import { transformDirection3, transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ObjectData } from '../doc/types';
+import { decodeFloat32, encodeFloat32 } from '../mesh/shape-keys';
 import type { MeshData } from '../mesh/types';
 import { vertexCount } from '../mesh/types';
 import type { MeshSelection } from '../mesh/selection';
@@ -152,6 +153,27 @@ export function setEditedMesh(doc: SceneDoc, meshId: string, before: MeshData, m
   const layers = layersFor(doc, meshId, before, mesh);
   doc.setMesh(meshId, mesh);
   layers(meshId);
+}
+
+/**
+ * Stores a mesh whose vertices were moved and are the same ones otherwise: its shape keys keep their distance to it, as
+ * in Blender, so that an expression changes a sculpted face by as much as it changed the one before.
+ */
+export function setMovedMesh(doc: SceneDoc, meshId: string, mesh: MeshData): void {
+  const before = doc.getMesh(meshId)!.positions;
+  const by = before.length === mesh.positions.length ? mesh.positions.map((x, i) => x - before[i]) : [];
+  const keys = by.some((d) => d !== 0) ? doc.getShapeKeys(meshId) : [];
+  doc.transact(() => {
+    doc.setMesh(meshId, mesh);
+    if (!keys.length) return;
+    doc.setShapeKeys(
+      meshId,
+      keys.map((k) => {
+        const at = decodeFloat32(k.data);
+        return at.length === by.length ? { ...k, data: encodeFloat32(at.map((x, i) => x + by[i])) } : k;
+      }),
+    );
+  });
 }
 
 /** Stores a part a tool took off a mesh as a mesh of its own, with its weights and shape keys. */

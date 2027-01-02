@@ -257,9 +257,10 @@ Each agent has its own selection, active object and mode, separate from every hu
   the cutter, as the orrery's gear windows do).
 - **Joining and shading**: `object.join` merges the selected meshes into the active one;
   `object.shade_smooth` / `object.shade_auto_smooth {angle}` or a `SMOOTH_BY_ANGLE` modifier.
-- **Sculpting numerically**: `sculpt.brush_stroke {object, brush, points, radius, strength}`
-  applies dabs at world-space points. `GRAB` with `grab_delta` is the precise brush for shaping
-  terrain; `FLATTEN` converges to the average plane of the area, which can be tilted.
+- **Sculpting numerically**: `sculpt.brush_stroke {object, brush, points, radius, strength}` applies
+  dabs at world-space points. `GRAB` with `grab_delta` is the precise brush for shaping terrain;
+  `FLATTEN` converges to the average plane of the area, which can be tilted. Shape keys go along: an
+  expression moves a sculpted face by as much as it did before.
 
 ## Materials
 
