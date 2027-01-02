@@ -475,7 +475,7 @@ describe('film.conform', () => {
   });
 
   it('gives a new picture the time its size needs', () => {
-    const { doc, ok } = covered(HARBOUR, { style: 'COMEDY' });
+    const { doc, ok } = covered(HARBOUR, { style: 'COMEDY', pace: 2 });
     const sails = 'The wind takes the sail.';
     ok('film.script_set', { text: edited(doc.getScript(), [[sails, `Mila sits down.\n\n${sails}`]]) });
     const [made] = ok('film.conform', { apply: true }).scenes[0].made;
