@@ -499,7 +499,8 @@ it was; in the browser it is _File → Versions…_. Both use the same service
 
 `:state` is an id, a name or `last`. With `patch: true` the server changes nothing and answers with
 the change (core `readPatch`), which the browser writes into its own document, so that its own undo
-knows it.
+knows it. A change names its project and carries a hash: one that is damaged, or for another project,
+is not written at all.
 
 **File → Versions…** lists the states by day, with why, who and how much there was; those that stay
 are bold. Choose one to see what is otherwise now, a row for each shot, person and thing, with _Look_

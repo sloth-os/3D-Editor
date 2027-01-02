@@ -19,6 +19,7 @@ import {
   restoreState,
   stateCounts,
   takeBack,
+  type DocPatch,
   type TakeBack,
 } from '../src';
 import { FaceTimeline, type IdleEvent } from '../src/character/face-track';
@@ -124,11 +125,36 @@ describe('the difference between two states', () => {
     ok('object.delete', { objects: [ana] });
     const patch = diffDocs(doc, old);
     expect(patchIsEmpty(patch)).toBe(false);
-    const { patch: back, told } = readPatch(packPatch(patch, { taken: ['x'] }));
+    const { patch: back, told } = readPatch(packPatch(patch, { taken: ['x'] }, 'p'), 'p');
     expect(told).toEqual({ taken: ['x'] });
     applyPatch(doc, back);
     expect(patchIsEmpty(diffDocs(doc, old))).toBe(true);
     expect(doc.toSnapshot()).toEqual(old.toSnapshot());
+  });
+
+  it('is not read when it is for another project, cut short, changed on the way or no such thing', () => {
+    const old = kept();
+    ok('light.properties_set', { object: lamp, energy: 900 });
+    ok('film.settings', { fade_in: 9 });
+    const bytes = packPatch(diffDocs(doc, old), null, 'p');
+    expect(() => readPatch(bytes, 'q')).toThrow(/for another project/);
+    for (let n = 0; n < bytes.length; n++) expect(() => readPatch(bytes.slice(0, n), 'p')).toThrow();
+    for (let i = 0; i < bytes.length; i++) {
+      const other = bytes.slice();
+      other[i] = other[i]! ^ 5;
+      expect(() => readPatch(other, 'p')).toThrow();
+    }
+    expect(() => readPatch(new TextEncoder().encode('<!doctype html>'), 'p')).toThrow(/load the page/);
+    // whole, and yet nothing that can be written
+    const wrong = [
+      { keys: { film: { set: {} } }, blocks: {} },
+      { keys: { nothing: { set: {}, clear: [] } }, blocks: {} },
+      { keys: { meta: { set: { name: 'x' }, clear: [] } }, blocks: {} },
+      { keys: {}, blocks: { objects: { a: 'gone' } } },
+      { keys: {}, blocks: {}, script: 5 },
+    ];
+    for (const w of wrong)
+      expect(() => readPatch(packPatch(w as unknown as DocPatch, null, 'p'), 'p')).toThrow(/arrive whole/);
   });
 
   it('counts a state', () => {

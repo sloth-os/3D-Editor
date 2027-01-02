@@ -104,7 +104,7 @@ export async function goBack(s: ProjectSession, v: string, what: GoBack): Promis
         body: JSON.stringify({ ...body, patch: true, who: nameOf(s) }),
       });
       if (!res.ok) throw await responseError(res, 'Going back');
-      const r = readPatch<Told>(new Uint8Array(await res.arrayBuffer()));
+      const r = readPatch<Told>(new Uint8Array(await res.arrayBuffer()), s.id);
       // somebody changed the same part of the project meanwhile: what was worked out would take that away
       if (meanwhile.meets(r.patch)) continue;
       write(s, r.patch);

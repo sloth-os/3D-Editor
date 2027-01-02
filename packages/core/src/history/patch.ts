@@ -1,6 +1,7 @@
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as Y from 'yjs';
+import { z } from 'zod';
 import {
   BLOCK_KINDS,
   CURVE_MAPS,
@@ -11,6 +12,7 @@ import {
 } from '../doc/scene-doc';
 import type { DatablockKind } from '../doc/types';
 import { sameFields } from '../library/records';
+import { ContentHash } from '../util/content-hash';
 import { cloneJson } from '../util/json';
 import { uniqueName } from '../util/names';
 
@@ -165,20 +167,57 @@ function applyBlocks(doc: SceneDoc, kind: DatablockKind, changes: Record<string,
 
 // ---------------------------------------------------------------- as bytes
 
-const VERSION = 1;
+const VERSION = 2;
 
-/** A patch with what is to be told of it, as bytes: a mesh in them is no longer than it is. */
-export function packPatch(patch: DocPatch, told: unknown = null): Uint8Array {
-  return encoding.encode((enc) => {
-    encoding.writeVarUint(enc, VERSION);
+const keysSchema = z.strictObject({ set: z.record(z.string(), z.unknown()), clear: z.array(z.string()) });
+const blockSchema = z.union([
+  z.null(),
+  z.strictObject({ add: z.record(z.string(), z.unknown()) }),
+  keysSchema,
+]);
+const patchSchema = z.strictObject({
+  keys: z.partialRecord(z.enum(PLAIN_MAPS.filter((m) => m !== 'meta')), keysSchema),
+  blocks: z.partialRecord(z.enum(BLOCK_KINDS), z.record(z.string(), blockSchema)),
+  script: z.string().optional(),
+});
+
+/** A patch of `project` with what is to be told of it, as bytes: a mesh in them is no longer than it is. */
+export function packPatch(patch: DocPatch, told: unknown, project: string): Uint8Array {
+  const content = encoding.encode((enc) => {
     encoding.writeAny(enc, cloneJson(patch) as never);
     encoding.writeAny(enc, cloneJson(told) as never);
   });
+  return encoding.encode((enc) => {
+    encoding.writeVarUint(enc, VERSION);
+    encoding.writeVarString(enc, project);
+    encoding.writeVarString(enc, new ContentHash().bytes(content).digest());
+    encoding.writeVarUint8Array(enc, content);
+  });
 }
 
-export function readPatch<T = unknown>(bytes: Uint8Array): { patch: DocPatch; told: T } {
+/** What packPatch wrote for `project`; throws when it is damaged, or for another one, as it must not be written. */
+export function readPatch<T = unknown>(bytes: Uint8Array, project: string): { patch: DocPatch; told: T } {
+  if (!bytes.length) throw new Error(DAMAGED);
   const dec = decoding.createDecoder(bytes);
   if (decoding.readVarUint(dec) !== VERSION)
     throw new Error('This change was written by another version of the editor: load the page again');
-  return { patch: decoding.readAny(dec) as unknown as DocPatch, told: decoding.readAny(dec) as T };
+  let of: string;
+  let patch: DocPatch;
+  let told: T;
+  try {
+    of = decoding.readVarString(dec);
+    const hash = decoding.readVarString(dec);
+    const content = decoding.readVarUint8Array(dec);
+    if (decoding.hasContent(dec) || new ContentHash().bytes(content).digest() !== hash)
+      throw new Error(DAMAGED);
+    const inner = decoding.createDecoder(content);
+    patch = patchSchema.parse(decoding.readAny(inner)) as DocPatch;
+    told = decoding.readAny(inner) as T;
+  } catch {
+    throw new Error(DAMAGED);
+  }
+  if (of !== project) throw new Error('This change is for another project: nothing was written');
+  return { patch, told };
 }
+
+const DAMAGED = 'The change did not arrive whole: nothing was written, try again';

@@ -314,13 +314,13 @@ export class HistoryService {
         ? await this.work(
             'Going back to the version',
             project,
-            { do: 'restore', state: files, approved: what.restore.approved === true },
+            { do: 'restore', state: files, project: room.id, approved: what.restore.approved === true },
             signal,
           )
         : await this.work(
             'Taking it from the version',
             project,
-            { do: 'take', state: files, ...what.take },
+            { do: 'take', state: files, project: room.id, ...what.take },
             signal,
           );
     return { ...r, state: view(line) };
@@ -353,7 +353,7 @@ export class HistoryService {
         meanwhile.start();
         const r = await this.workOut(room, state, what, signal);
         if (room.destroyed) throw new ToolError('The project was closed meanwhile', 'UNAVAILABLE');
-        const { patch } = readPatch(r.patch);
+        const { patch } = readPatch(r.patch, room.id);
         if (!meanwhile.meets(patch)) return use(patch, r, tries);
       }
     } finally {

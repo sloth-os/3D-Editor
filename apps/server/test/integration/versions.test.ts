@@ -181,7 +181,7 @@ describe.each([
       body: JSON.stringify({ patch: true, who: 'Ana P.' }),
     });
     expect(res.status).toBe(200);
-    const { patch, told } = readPatch(new Uint8Array(await res.arrayBuffer()));
+    const { patch, told } = readPatch(new Uint8Array(await res.arrayBuffer()), id);
     expect(told).toMatchObject({ approved: [] });
     applyPatch(people[0]!.scene, patch, people[0]!.scene.origin);
     // in the other browser and on the server, one change

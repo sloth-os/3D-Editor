@@ -43,7 +43,7 @@ function serviceWith(old: SceneDoc, during: (tries: number) => void) {
       const r = takeBack(doc, old, 'take' in what ? what.take : {}, open);
       await Promise.resolve();
       during(++tries);
-      return { patch: packPatch(r.patch, r.told), told: r.told, state: { id: 'then' } };
+      return { patch: packPatch(r.patch, r.told, 'p'), told: r.told, state: { id: 'then' } };
     },
   });
   const room = { id: 'p', scene: doc, destroyed: false } as unknown as Room;

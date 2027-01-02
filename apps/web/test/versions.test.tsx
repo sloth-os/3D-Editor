@@ -139,7 +139,7 @@ describe('the window', () => {
         return Promise.resolve(Response.json({ ...compareFilms(was, s.doc), from: v }));
       if (pathname.endsWith('/take')) {
         const r = takeBack(s.doc, was, { things: ['Mila'] }, (u) => SceneDoc.fromUpdate(u));
-        return Promise.resolve(new Response(packPatch(r.patch, r.told) as Uint8Array<ArrayBuffer>));
+        return Promise.resolve(new Response(packPatch(r.patch, r.told, s.id) as Uint8Array<ArrayBuffer>));
       }
       return Promise.resolve(Response.json({ states: [v], total: 1 }));
     });
@@ -172,7 +172,7 @@ describe('the window', () => {
     vi.stubGlobal('fetch', () => {
       const r = takeBack(s.doc, was, { things: ['Mila'] }, (u) => SceneDoc.fromUpdate(u));
       if (++asked <= most) s.doc.updateObject(mila, { location: [1 + asked, 0, 0] });
-      return Promise.resolve(new Response(packPatch(r.patch, r.told) as Uint8Array<ArrayBuffer>));
+      return Promise.resolve(new Response(packPatch(r.patch, r.told, s.id) as Uint8Array<ArrayBuffer>));
     });
     await expect(goBack(s, 'then', { take: { things: ['Mila'] } })).rejects.toThrow(/Nothing was written/);
     expect(asked).toBe(3);

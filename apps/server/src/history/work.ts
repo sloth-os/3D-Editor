@@ -28,8 +28,9 @@ export type HistoryWork =
   | { do: 'open'; state: StateFiles }
   /** From a state to another one, or to the project as it is. */
   | { do: 'compare'; state: StateFiles; with?: StateFiles }
-  | { do: 'restore'; state: StateFiles; approved: boolean }
-  | ({ do: 'take'; state: StateFiles } & TakeBack);
+  /** `project`: whose change it is, by id. */
+  | { do: 'restore'; state: StateFiles; project: string; approved: boolean }
+  | ({ do: 'take'; state: StateFiles; project: string } & TakeBack);
 
 export interface HistoryAnswers {
   open: { update: Uint8Array; name: string };
@@ -69,11 +70,11 @@ export async function historyWork(project: SceneDoc | null, work: HistoryWork): 
         return compareFilms(then, other ?? now());
       case 'restore': {
         const r = restoreState(now(), then, { approved: work.approved });
-        return { patch: packPatch(r.patch, r.told), told: r.told };
+        return { patch: packPatch(r.patch, r.told, work.project), told: r.told };
       }
       default: {
         const r = takeBack(now(), then, work, (u) => SceneDoc.fromUpdate(u));
-        return { patch: packPatch(r.patch, r.told), told: r.told };
+        return { patch: packPatch(r.patch, r.told, work.project), told: r.told };
       }
     }
   } catch (err) {
