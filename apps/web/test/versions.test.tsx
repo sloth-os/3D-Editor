@@ -9,7 +9,7 @@ import { FILE_MENU, availableItems } from '../src/editor/menus';
 import { runOperator } from '../src/editor/runner';
 import { VersionsDialog } from '../src/history/VersionsDialog';
 import { registerVersionsUi } from '../src/history/ui-operators';
-import type { Version } from '../src/history/versions';
+import { goBack, type Version } from '../src/history/versions';
 import { dayLabel, differences, reason } from '../src/history/words';
 import type { ProjectSession } from '../src/project/session';
 import { filmSession } from './film-session';
@@ -158,5 +158,27 @@ describe('the window', () => {
     expect(names(s)).not.toContain('Mila');
     s.undo.redo();
     expect(names(s)).toContain('Mila');
+  });
+
+  it('gives way to somebody who changes the same part of the project all the time', async () => {
+    const s = filmSession(SceneDoc.create({ name: 'Film', empty: true }));
+    connected(s);
+    run(s, 'desk.actor_add', { kind: 'woman', name: 'Mila' });
+    const was = SceneDoc.fromUpdate(s.doc.encodeState());
+    const mila = s.doc.listObjects().find((o) => o.name === 'Mila')!.id;
+    s.doc.updateObject(mila, { location: [1, 0, 0] });
+    let asked = 0;
+    let most = Infinity;
+    vi.stubGlobal('fetch', () => {
+      const r = takeBack(s.doc, was, { things: ['Mila'] }, (u) => SceneDoc.fromUpdate(u));
+      if (++asked <= most) s.doc.updateObject(mila, { location: [1 + asked, 0, 0] });
+      return Promise.resolve(new Response(packPatch(r.patch, r.told) as Uint8Array<ArrayBuffer>));
+    });
+    await expect(goBack(s, 'then', { take: { things: ['Mila'] } })).rejects.toThrow(/Nothing was written/);
+    expect(asked).toBe(3);
+    expect(s.doc.getObject(mila)!.location).toEqual([4, 0, 0]);
+    most = asked + 1;
+    expect((await goBack(s, 'then', { take: { things: ['Mila'] } })).taken).toEqual(['Mila']);
+    expect(s.doc.getObject(mila)!.location).toEqual([0, 0, 0]);
   });
 });

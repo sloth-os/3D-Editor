@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import {
+  Meanwhile,
   applyPatch,
   patchIsEmpty,
   readPatch,
@@ -91,15 +92,12 @@ const nameOf = (s: ProjectSession): string | undefined =>
 
 /** Brings all of a version back, or some of it, as one step of this tab's undo. */
 export async function goBack(s: ProjectSession, v: string, what: GoBack): Promise<Told> {
-  const { ydoc } = s.doc;
   const [kind, body] = 'restore' in what ? ['/restore', what.restore] : ['/take', what.take];
-  let changed: boolean;
-  const note = () => (changed = true);
-  ydoc.on('update', note);
+  const meanwhile = new Meanwhile(s.doc);
   try {
-    for (let tries = 1; ; tries++) {
+    for (let tries = 1; tries <= TRIES; tries++) {
       await told(s);
-      changed = false;
+      meanwhile.start();
       const res = await fetch(apiUrl(of(s, v, kind)), {
         method: 'POST',
         headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -107,14 +105,17 @@ export async function goBack(s: ProjectSession, v: string, what: GoBack): Promis
       });
       if (!res.ok) throw await responseError(res, 'Going back');
       const r = readPatch<Told>(new Uint8Array(await res.arrayBuffer()));
-      // somebody changed the project meanwhile: what was worked out would take that away
-      if (changed && tries < TRIES) continue;
+      // somebody changed the same part of the project meanwhile: what was worked out would take that away
+      if (meanwhile.meets(r.patch)) continue;
       write(s, r.patch);
       return r.told;
     }
   } finally {
-    ydoc.off('update', note);
+    meanwhile.stop();
   }
+  throw new Error(
+    'Somebody is changing the same part of the project right now, and going back would undo that. Nothing was written: try again in a moment',
+  );
 }
 
 function write(s: ProjectSession, patch: DocPatch): void {

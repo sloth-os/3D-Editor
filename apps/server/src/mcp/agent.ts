@@ -37,8 +37,8 @@ export type ErrorCode = OperatorError['code'];
  * video export without ffmpeg (FFMPEG_UNAVAILABLE), a model store provider that needs an API key
  * the server does not have (NEEDS_KEY), a model whose licence or provider does not allow
  * downloading it (NOT_DOWNLOADABLE), a full export queue (QUEUE_FULL) and an outside service (a
- * model provider) that failed or did not answer (UPSTREAM), and moving pictures for which there is no more room
- * (MOVIES_FULL).
+ * model provider) that failed or did not answer (UPSTREAM), moving pictures for which there is no more room
+ * (MOVIES_FULL), and a change that others were in the way of: nothing was written (CHANGED_MEANWHILE).
  */
 export type ServiceErrorCode =
   | 'UNAVAILABLE'
@@ -47,7 +47,8 @@ export type ServiceErrorCode =
   | 'NOT_DOWNLOADABLE'
   | 'QUEUE_FULL'
   | 'UPSTREAM'
-  | 'MOVIES_FULL';
+  | 'MOVIES_FULL'
+  | 'CHANGED_MEANWHILE';
 
 /** The code of a {@link ToolError}: an operator failure's kind or a service's. */
 export type ToolErrorCode = ErrorCode | ServiceErrorCode;
@@ -61,6 +62,7 @@ export const SERVICE_ERROR_CODES: readonly ServiceErrorCode[] = [
   'QUEUE_FULL',
   'UPSTREAM',
   'MOVIES_FULL',
+  'CHANGED_MEANWHILE',
 ];
 
 export function isServiceErrorCode(code: unknown): code is ServiceErrorCode {

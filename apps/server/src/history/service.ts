@@ -1,4 +1,5 @@
 import {
+  Meanwhile,
   applyPatch,
   patchIsEmpty,
   patchSize,
@@ -335,6 +336,39 @@ export class HistoryService {
     return { id: state.id, before };
   }
 
+  /**
+   * Works out what goes back and has `use` take it while the project is as it was made for; anew when others changed
+   * something of it meanwhile, as it would undo that. When they do so every time it is refused.
+   */
+  private async settled<T>(
+    room: Room,
+    state: string,
+    what: BackTo,
+    signal: AbortSignal | undefined,
+    use: (patch: DocPatch, r: BackPatch, tries: number) => T,
+  ): Promise<T> {
+    const meanwhile = new Meanwhile(room.scene);
+    try {
+      for (let tries = 1; tries <= TRIES; tries++) {
+        meanwhile.start();
+        const r = await this.workOut(room, state, what, signal);
+        if (room.destroyed) throw new ToolError('The project was closed meanwhile', 'UNAVAILABLE');
+        const { patch } = readPatch(r.patch);
+        if (!meanwhile.meets(patch)) return use(patch, r, tries);
+      }
+    } finally {
+      meanwhile.stop();
+    }
+    this.ctx.log.info(
+      { project: room.id, state, tries: TRIES },
+      'going back to a version gave way to others',
+    );
+    throw new ToolError(
+      'Somebody is changing the same part of the project right now, and going back would undo that. Nothing was written: try again in a moment',
+      'CHANGED_MEANWHILE',
+    );
+  }
+
   /** What goes back, for a browser to write into its own document; the project is kept as it is before. */
   async goBackPatch(
     room: Room,
@@ -343,13 +377,10 @@ export class HistoryService {
     o: { who?: string; signal?: AbortSignal } = {},
   ): Promise<BackPatch> {
     const { id } = await this.keptBefore(room, ref, what, o.who);
-    return this.workOut(room, id, what, o.signal);
+    return this.settled(room, id, what, o.signal, (_patch, r) => r);
   }
 
-  /**
-   * Keeps the project as it is, works out what goes back and has `write` write it; once more when somebody changed
-   * the project meanwhile, as what was worked out would undo that.
-   */
+  /** Keeps the project as it is, works out what goes back and has `write` write it. */
   async goBack(
     room: Room,
     ref: string,
@@ -358,28 +389,16 @@ export class HistoryService {
     o: { who?: string; signal?: AbortSignal } = {},
   ): Promise<BackDone> {
     const { id, before } = await this.keptBefore(room, ref, what, o.who);
-    let changed: boolean;
-    const note = () => (changed = true);
-    room.scene.ydoc.on('update', note);
-    try {
-      for (let tries = 1; ; tries++) {
-        changed = false;
-        const r = await this.workOut(room, id, what, o.signal);
-        if (room.destroyed) throw new ToolError('The project was closed meanwhile', 'UNAVAILABLE');
-        if (changed && tries < TRIES) continue;
-        const { patch } = readPatch(r.patch);
-        const full = growthCheck(room.scene, r.patch.length, r.patch.length);
-        if (full) throw new ToolError(`What comes back does not fit: ${full}`, 'OUT_OF_MEMORY');
-        if (!patchIsEmpty(patch)) write(patch);
-        this.ctx.log.info(
-          { project: room.id, state: id, taken: r.told.taken.length, ...patchSize(patch), tries },
-          'restore' in what ? 'project restored to a version' : 'taken back from a version',
-        );
-        return { ...r.told, state: r.state, before: before?.id ?? null, changed: patchSize(patch) };
-      }
-    } finally {
-      room.scene.ydoc.off('update', note);
-    }
+    return this.settled(room, id, what, o.signal, (patch, r, tries) => {
+      const full = growthCheck(room.scene, r.patch.length, r.patch.length);
+      if (full) throw new ToolError(`What comes back does not fit: ${full}`, 'OUT_OF_MEMORY');
+      if (!patchIsEmpty(patch)) write(patch);
+      this.ctx.log.info(
+        { project: room.id, state: id, taken: r.told.taken.length, ...patchSize(patch), tries },
+        'restore' in what ? 'project restored to a version' : 'taken back from a version',
+      );
+      return { ...r.told, state: r.state, before: before?.id ?? null, changed: patchSize(patch) };
+    });
   }
 
   /** {@link goBack} written by the server itself, for somebody without a document of his own. */

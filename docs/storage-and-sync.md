@@ -461,6 +461,10 @@ before. The answer says what was replaced and what is still otherwise. Nothing i
 that is approved, and a restore that would change one is refused until it is told that the approval
 goes (`approved: true`). [Cuts](film-editing.md#other-cuts) put aside since stay.
 
+What others change while it is worked out stays. When it is something that goes back as well, a shot
+that is added to the list of shots for one, it is worked out again; after the third time nothing is
+written, and the answer says so (code `CHANGED_MEANWHILE`, HTTP 409).
+
 **A thing comes back alone.** What it hangs from, lies in or shares with others stays as it is now,
 and so do people who hang from it: a hat does not bring back what its wearer did, nor a boat what
 somebody does on board. What it hung from is added only when it is gone, and a hat whose wearer is

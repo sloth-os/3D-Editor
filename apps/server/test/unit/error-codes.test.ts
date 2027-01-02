@@ -34,6 +34,7 @@ describe('REST status of the error codes', () => {
       FFMPEG_UNAVAILABLE: 503,
       UPSTREAM: 503,
       MOVIES_FULL: 507,
+      CHANGED_MEANWHILE: 409,
       QUEUE_FULL: 409,
       NOT_DOWNLOADABLE: 409,
       NEEDS_KEY: 400,

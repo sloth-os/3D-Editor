@@ -17,6 +17,7 @@ export const SERVICE_ERROR_STATUS: Readonly<Record<ServiceErrorCode, number>> = 
   NOT_DOWNLOADABLE: 409,
   NEEDS_KEY: 400,
   MOVIES_FULL: 507,
+  CHANGED_MEANWHILE: 409,
 };
 
 /**
