@@ -296,7 +296,7 @@ function writeParts(
   const old = characterParts(doc, actor);
   const were = new Map([...old].map(([part, id]) => [part, doc.getObject(id)!]));
   const kept = new Map([...were].map(([part, o]) => [part, o.surfaces]));
-  // (read before the first one is written: what splits off from a part begins with what that was)
+  // (parts and materials are read before the first one is written: what splits off begins with what there was)
   const stored = new Map([...were].map(([part, o]) => [part, o.data ? storedPart(doc, o.data) : null]));
   const beside = usedBeside(doc, new Set(old.values()));
   // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
@@ -304,6 +304,7 @@ function writeParts(
   const shown = outfitsOf(doc, actor).includes(has) ? has : USUAL_OUTFIT;
   const on = figureHidden(wornParts(doc, actor));
   const known = materialsOf(doc, old.values(), before);
+  const madeOf = new Map([...known.values()].map((id) => [id, doc.getMaterial(id)!]));
   const nameWas = (outfit: string): string => (outfit === renamed?.to ? renamed.from : outfit);
   const looks = before && looksFrom(before, meshes, known, nameWas);
   const lookWas = new Map(before?.materials.map((m) => [m.key, m]));
@@ -331,7 +332,7 @@ function writeParts(
     };
     const changes = Object.keys(change).length > 0;
     if (!from.same || (changes && beside.has(have))) {
-      const { id: _, ...as } = doc.getMaterial(have)!;
+      const { id: _, ...as } = madeOf.get(have)!;
       ids.set(m.key, doc.addMaterial({ ...as, ...change, name: `${name} ${m.label}` }));
       continue;
     }

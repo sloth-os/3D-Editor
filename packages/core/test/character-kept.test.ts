@@ -234,6 +234,24 @@ describe('the clothes of an outfit', () => {
   });
 });
 
+describe('a coat two outfits share', () => {
+  it('is in each of its own colour once they differ', () => {
+    const coat = { item: 'coat', color: '#203050' };
+    const { doc, run, kid } = dressed(
+      { slippers: { clothes: [coat, { item: 'trousers' }] } },
+      { ...KID, clothes: [coat, { item: 'trousers' }, { item: 'boots' }] },
+    );
+    const blue = cloth(doc, kid, 'Coat').base_color;
+    run('material.update', { material: part(doc, kid, 'Coat').material_slots[0]!, roughness: 0.11 });
+    run('character.update', {
+      character: 'Mila',
+      clothes: [{ ...coat, color: '#c8322d' }, { item: 'trousers' }, { item: 'boots' }],
+    });
+    expect(cloth(doc, kid, 'Coat').base_color).not.toEqual(blue);
+    expect(cloth(doc, kid, 'Coat (slippers)')).toMatchObject({ base_color: blue, roughness: 0.11 });
+  });
+});
+
 describe('the body two outfits share', () => {
   /** What is not as it would be if somebody had no other outfit than this one: a part, and by how much. */
   const otherwise = (doc: SceneDoc, kid: string, outfit: string): string[] => {
