@@ -45,6 +45,8 @@ export interface ScriptChange {
   was?: string;
   /** It is no action but words on the picture ('SUPER: Three years later'). */
   title?: true;
+  /** The shots have it in another order than the script and know that: it was told once. */
+  aside?: true;
   /** Where shots have it, the first one first; empty: nowhere. */
   places: ScriptPartPlace[];
 }
@@ -329,8 +331,8 @@ export function sceneChanges(
     if (now) Object.assign(now, { is: 'KEPT', places: g.places });
     return !now;
   });
-  if (!sameOrder(known.lines, lines) || (known.beats && !sameOrder(known.beats, beats)))
-    outOfOrder(parts, shots);
+  const other = !sameOrder(known.lines, lines) || (!!known.beats && !sameOrder(known.beats, beats));
+  if (other || titles.length) outOfOrder(parts, shots, other);
   if (titles.length) strayTitles(parts, shots);
   for (const g of left) {
     // where it stood: after the last one that is heard or done before it
@@ -412,32 +414,74 @@ function laid(
 
 /**
  * Tells as moved what the shots have in another order than the script, the fewest that are: in the order of their time
- * and, where a scene is told otherwise than it happens, in that of the cut.
+ * and, where a scene is told otherwise than it happens, in that of the cut. `tell`: false when the shots know this order
+ * already: then no title goes by their pictures, and that is all.
  */
-function outOfOrder(parts: readonly ScriptChange[], shots: readonly PlannedShot[]): void {
+function outOfOrder(parts: readonly ScriptChange[], shots: readonly PlannedShot[], tell: boolean): void {
   const cut = new Map(shots.map((s) => [s.shot.id, s.cut]));
   const placed = parts.filter((p) => p.places.length > 0 && !p.title);
   const time = aside(placed.map((p) => [p.places[0].from, 0]));
   const told = aside(placed.map((p) => [cut.get(p.places[0].shot) ?? 0, p.places[0].from]));
   for (const i of told.length < time.length ? told : time)
-    if (placed[i].is === 'KEPT') (placed[i] as ScriptChange).is = 'MOVED';
+    if (placed[i].is === 'KEPT') {
+      const p = placed[i] as ScriptChange;
+      if (tell) p.is = 'MOVED';
+      else p.aside = true;
+    }
+}
+
+/** What a title stands between in the script: the parts beside it that have a picture. */
+export function besideTitle(
+  parts: readonly ScriptChange[],
+  at: number,
+  has: (p: ScriptChange) => boolean,
+): { before: ScriptChange | undefined; after: ScriptChange | undefined } {
+  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.is !== 'GONE' && !p.aside && has(p);
+  // the words on the picture of a sentence stay with it, wherever it is
+  const own = parts[at - 1];
+  const with_ = own?.what === 'BEAT' && !own.title && own.index === parts[at].index && has(own);
+  return {
+    before: with_ ? own : parts.slice(0, at).findLast(stands),
+    after: parts.slice(at + 1).find(stands),
+  };
 }
 
 /**
- * Tells titles as moved whose picture is none between what comes before them in the script and what comes after, or
- * one beside these: one that found no room on a picture is on the next that began (film/coverage.ts).
+ * Whether the picture of a title is none between what comes before it in the script and what comes after, or one beside
+ * these: one that found no room on a picture is on the next that began (film/coverage.ts). `turns`: the first and the
+ * last picture of a part, as places in the order of the scene's `count`.
  */
+export function strayTitle(
+  parts: readonly ScriptChange[],
+  at: number,
+  turns: (p: ScriptChange) => readonly [number, number] | null,
+  count: number,
+): boolean {
+  const own = turns(parts[at])?.[0];
+  if (own === undefined) return false;
+  const { before, after } = besideTitle(parts, at, (p) => turns(p) !== null);
+  const [first, next] = (before && turns(before)) ?? [0, 0];
+  const end = after ? turns(after)![1] : count;
+  return own < first - 1 || own > Math.max(next + 1, end);
+}
+
+/** The picture a title goes on: what comes before it in the script, unless that has one and what comes after has none. */
+export const titlePicture = (
+  before: string | undefined,
+  after: string | undefined,
+  taken: ReadonlySet<string>,
+): string | undefined =>
+  before !== undefined && after !== undefined && taken.has(before) && !taken.has(after)
+    ? after
+    : (before ?? after);
+
+/** Tells titles as moved whose picture is elsewhere than they are in the script. */
 function strayTitles(parts: readonly ScriptChange[], shots: readonly PlannedShot[]): void {
   const turn = new Map(shots.map((s, i) => [s.shot.id, i]));
-  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.places.length > 0;
+  const turns = ({ places }: ScriptChange) =>
+    places.length ? ([turn.get(places[0].shot)!, turn.get(places[places.length - 1].shot)!] as const) : null;
   parts.forEach((p, i) => {
-    if (!p.title || p.is !== 'KEPT') return;
-    const own = turn.get(p.places[0].shot)!;
-    const before = parts.findLast((x, k) => k < i && stands(x));
-    const after = parts.find((x, k) => k > i && stands(x));
-    const first = before ? turn.get(before.places[0].shot)! : 0;
-    const [next, end] = [before, after].map((x) => (x ? turn.get(x.places[x.places.length - 1].shot)! : 0));
-    if (own < first - 1 || own > Math.max(next + 1, after ? end : shots.length)) p.is = 'MOVED';
+    if (p.title && p.is === 'KEPT' && strayTitle(parts, i, turns, shots.length)) p.is = 'MOVED';
   });
 }
 
@@ -459,6 +503,34 @@ function aside(at: readonly (readonly [number, number])[]): number[] {
   return at.flatMap((_x, i) => (run.has(i) ? [] : [i]));
 }
 
+/** So little of what its shots show is left of a scene that is no longer the same one, of at least so many parts. */
+const ANOTHER_SCENE = 0.15;
+const ENOUGH_PARTS = 4;
+/** A line or sentence that reads otherwise is still the same when it shares so many of its words. */
+const SAME_WORDS = 0.5;
+
+/** Whether a scene is hardly the one its shots were made for: another one that got its number, more likely. */
+export function looksLikeAnother({ parts }: SceneChanges): boolean {
+  const known = parts.filter((p) => !p.title && p.is !== 'NEW');
+  // (one that was emptied is no other one)
+  if (known.length < ENOUGH_PARTS || parts.every((p) => p.index === null)) return false;
+  const words = (text: string, p: ScriptChange) => wordsOf(spokenKey('', text), p.what === 'BEAT');
+  const left = known.filter(
+    (p) =>
+      p.is === 'KEPT' ||
+      p.is === 'MOVED' ||
+      (p.is === 'REWORDED' && alikeWords(words(p.was ?? p.text, p), words(p.text, p)) >= SAME_WORDS),
+  );
+  return left.length < ANOTHER_SCENE * known.length;
+}
+
+/** The scenes that have a number another one has too. */
+export const sharedNumbers = (scenes: readonly ScriptScene[]): ReadonlyMap<string, ScriptScene[]> => {
+  const by = new Map<string, ScriptScene[]>();
+  for (const s of scenes) by.set(s.number, [...(by.get(s.number) ?? []), s]);
+  return new Map([...by].filter(([, list]) => list.length > 1));
+};
+
 /** What a rewritten scene lacks, as film.check and the steps of a film tell it. */
 export interface SceneLack {
   scene: ScriptScene;
@@ -467,6 +539,11 @@ export interface SceneLack {
   unheard: ScriptChange[];
   /** What else is not as the script has it now; a scene that only tells it in another order lacks nothing. */
   other: ScriptChange[];
+  /**
+   * Why its shots are not to be fitted to it as it stands: two scenes have its number, or it looks like another scene
+   * than theirs.
+   */
+  doubt?: 'TWICE' | 'ANOTHER';
 }
 
 export function lackingScenes(
@@ -474,12 +551,18 @@ export function lackingScenes(
   scenes: readonly ScriptScene[],
   all: readonly ShotData[] = getShots(doc),
 ): SceneLack[] {
+  const twice = sharedNumbers(scenes);
   return rewrittenScenes(doc, scenes, all).flatMap(({ scene, changes }) => {
+    const doubt = twice.has(scene.number)
+      ? ({ doubt: 'TWICE' } as const)
+      : looksLikeAnother(changes)
+        ? ({ doubt: 'ANOTHER' } as const)
+        : {};
     const unheard = changes.parts.filter((p) => p.what === 'LINE' && p.is === 'NEW');
     const other = changes.parts.filter(
       (p) => p.is !== 'KEPT' && (p.is !== 'MOVED' || p.title) && !unheard.includes(p),
     );
-    return unheard.length || other.length ? [{ scene, changes, unheard, other }] : [];
+    return unheard.length || other.length ? [{ scene, changes, unheard, other, ...doubt }] : [];
   });
 }
 

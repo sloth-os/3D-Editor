@@ -387,7 +387,10 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
         `${changing.length ? `; not yet changed: ${few(changing.map((c) => `${c.who} from ${c.shots![0].shot.name} on (${c.wears})`))}` : ''}`,
       [
         ...missing.map((s) => filmCall('film.shots_from_script', { scene: s.number })),
-        ...other.map((scene) => filmCall('film.conform', { scene, apply: true })),
+        // (where it looks like another scene it is only told what would become of the shots)
+        ...lacking.flatMap(({ scene: { number: scene }, doubt }) =>
+          doubt === 'TWICE' ? [] : [filmCall('film.conform', doubt ? { scene } : { scene, apply: true })],
+        ),
         ...(blind.length
           ? [filmCall('desk.shot_solve', { shots: blind.slice(0, 50).map((s) => s.shot.id) })]
           : []),

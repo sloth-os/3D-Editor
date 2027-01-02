@@ -5,6 +5,7 @@ import type { ShotData, StripData } from '../doc/types';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { cueInShot, wordsOfShot } from './camera-marks';
 import { movedPlan, splitShot, stripsAfterTrim, trimShot, TRIM_MODES } from './cut';
+import { keepingDirections } from './direction-times';
 import { freeStripChannel, MAX_CHANNEL, MAX_STRIPS } from './edit';
 import { asList, filmFrame, listed, refs, refuse, shotOf } from './params';
 import { leavingActing } from './perform';
@@ -77,9 +78,11 @@ const trimOp = defineOperator({
     keepApproved(doc, changed(cut.shots, r.shots), 'TIMING', 'its frames stay');
     const placed = !outdatedStagings(doc).length;
     const moved = leavingActing(doc, () => {
-      setShots(
-        doc,
-        r.shots.map((x) => x.shot),
+      keepingDirections(doc, () =>
+        setShots(
+          doc,
+          r.shots.map((x) => x.shot),
+        ),
       );
       const last = Math.max(...r.shots.filter((x) => x.shot.enabled).map((x) => x.shot.frame_end));
       if (last > doc.getScene().frame_end) doc.updateScene({ frame_end: last });

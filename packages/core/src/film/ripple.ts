@@ -27,6 +27,7 @@ import { OperatorError } from '../operators/context';
 import { cameraMark, markCamera, marksStand, movedMarks, placedByProgram } from './camera-mark';
 import { layMarksAgain } from './camera-marks';
 import { followsAction } from './cut';
+import { movedDirections, sceneBeginnings } from './direction-times';
 import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
 import { keepApproved } from './settled';
@@ -450,10 +451,14 @@ function movedShotFilm(
   const patch: Partial<ShotFilmData> = {};
   const { plan } = film;
   const speed = film.speed > 0 ? film.speed : 1;
+  // what begins before its shot or goes on after it lies on that side as far from it as before
+  const [first, last] = [was.frame_start, was.frame_end];
+  const within = (f: number, to: (f: number) => number) =>
+    f < first ? map.start(first) + f - first : f > last ? map.end(last) + f - last : to(f);
   const place = <T extends { frame: number; length: number }>(list: readonly T[]): T[] =>
     list.map((x) => {
-      const a = map.start(was.frame_start + x.frame) - now.frame_start;
-      const b = map.end(was.frame_start + x.frame + x.length - 1) - now.frame_start;
+      const a = within(first + x.frame, map.start) - now.frame_start;
+      const b = within(first + x.frame + x.length - 1, map.end) - now.frame_start;
       return a === x.frame && b - a + 1 === x.length ? x : { ...x, frame: a, length: Math.max(1, b - a + 1) };
     });
   if (plan)
@@ -503,9 +508,17 @@ const movedGround = (g: GroundState, at: (frame: number) => number): GroundState
 });
 
 /** The places and the acting of a scene after the edit. */
-function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof frameMap>): FilmSceneInfo {
-  const { staging, acting } = info;
+function movedScene(
+  info: FilmSceneInfo,
+  fps: number,
+  map: ReturnType<typeof frameMap>,
+  begins: { was?: number; now?: number; parted: boolean },
+): FilmSceneInfo {
+  const { staging, acting, directions } = info;
   const out = { ...info };
+  const { was, now, parted } = begins;
+  if (directions && was !== undefined && now !== undefined)
+    out.directions = movedDirections(directions, was, now, fps, map, parted);
   if (staging) {
     const { start, frame } = staging;
     const at = (f: number | null) => (f === null ? null : map.start(f));
@@ -578,14 +591,8 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
   const marked = new Map(
     getShots(doc).flatMap((s) => (marksStand(doc, s) ? [[s.id, s.frame_end - s.frame_start] as const] : [])),
   );
-  const designed = new Set(
-    (info.sound_design?.strips ?? []).filter((d) => {
-      const s = doc.getStrip(d.strip);
-      return s && stripMark(s) === d.mark;
-    }),
-  );
   const aside = savedCameraMarks(doc);
-  const out = change();
+  const out = keepingDesign(doc, change);
   for (const s of getShots(doc)) {
     if (placed.includes(s.id)) markCamera(doc, s);
     const { camera_marks } = doc.getShotFilm(s.id);
@@ -601,18 +608,30 @@ export function keepingMarks<T>(doc: SceneDoc, change: () => T): T {
       ? parts.map((p) => (kept.has(p.object) ? { ...p, mark: doneInSpan(doc, p.object, span) ?? '' } : p))
       : parts;
   });
-  if (designed.size) {
-    const { sound_design } = doc.getFilm();
+  aside();
+  return out;
+}
+
+/** Changes the cut and keeps what is told of designed sounds by marks: which of them are still as they were made. */
+export function keepingDesign<T>(doc: SceneDoc, change: () => T): T {
+  const strips = doc.getFilm().sound_design?.strips ?? [];
+  const designed = new Set(
+    strips.filter((d) => {
+      const s = doc.getStrip(d.strip);
+      return s && stripMark(s) === d.mark;
+    }),
+  );
+  const out = change();
+  const { sound_design } = doc.getFilm();
+  if (designed.size && sound_design)
     doc.updateFilm({
       sound_design: {
-        ...sound_design!,
-        strips: info.sound_design!.strips.map((d) =>
+        ...sound_design,
+        strips: strips.map((d) =>
           designed.has(d) && doc.getStrip(d.strip) ? { ...d, mark: stripMark(doc.getStrip(d.strip)!) } : d,
         ),
       },
     });
-  }
-  aside();
   return out;
 }
 
@@ -630,6 +649,7 @@ export function rippleFilm(
   const { fps } = filmTimeline(doc);
   const before = filmTimeline(doc);
   const shotsWere = getShots(doc);
+  const began = sceneBeginnings(doc);
   const info = doc.getFilm();
   const length = (from: number, to: number) => Math.round(to) - Math.round(from);
   keepApproved(
@@ -650,7 +670,9 @@ export function rippleFilm(
   const beside = handlesBeside(doc, edit);
 
   const warnings =
-    'after' in edit ? insertSceneTime(doc, edit.after, edit.delta) : deleteSceneRanges(doc, edit.cut);
+    'after' in edit
+      ? insertSceneTime(doc, edit.after, edit.delta, { noise: true })
+      : deleteSceneRanges(doc, edit.cut, { noise: true });
 
   settleBeside(doc, beside, map.start);
   for (const c of stretch?.curves ?? []) {
@@ -677,10 +699,14 @@ export function rippleFilm(
     const patch = movedShotFilm(doc.getShotFilm(now.id), was, now, map);
     if (Object.keys(patch).length) doc.updateShotFilm(now.id, patch);
   }
+  const begin = sceneBeginnings(doc);
   const scenes = Object.fromEntries(
-    Object.entries(info.scenes).map(([n, s]) => [n, movedScene(s, fps, map)]),
+    Object.entries(info.scenes).map(([n, s]) => [
+      n,
+      movedScene(s, fps, map, { was: began.get(n), now: begin.get(n), parted: 'after' in edit }),
+    ]),
   );
-  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground))
+  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground || s.directions))
     doc.updateFilm({ scenes });
   const ground = doc.getWorld().ground;
   if (ground?.keys || ground?.panes) doc.updateWorld({ ground: movedGround(ground, map.start) });
@@ -793,9 +819,59 @@ function spreadCurves(
 /** Scene frames of a film frame within a shot. */
 const inShot = (s: FilmShot, frame: number): number => s.shot.frame_start + (frame - s.start) * s.speed;
 
+/** Whether a strip is a bed or a cover that lasts as long as the pictures it lies with. */
+export const isBed = (strip: StripData): boolean =>
+  strip.loop ||
+  strip.bus === 'AMBIENCE' ||
+  (strip.type !== 'SOUND' && strip.type !== 'TITLE' && strip.type !== 'SUBTITLE');
+
+/** Where the moments of a cut are in the one it became when shots came into it or went out of it (film frames). */
+export function filmFrameAfter(
+  before: FilmTimeline,
+  after: FilmTimeline,
+  map: ReturnType<typeof frameMap> = { start: (f) => f, end: (f) => f },
+): (frame: number) => number {
+  const now = new Map(after.shots.map((s) => [s.shot.id, s]));
+  const old = new Set(before.shots.map((s) => s.shot.id));
+  const end = after.length - after.tail;
+  /** A scene whose shots others came for, as it was and as it is. */
+  const anew = (scene: string | null) => {
+    const come = scene ? after.shots.filter((s) => s.film.scene === scene && !old.has(s.shot.id)) : [];
+    if (!come.length) return null;
+    const last = come[come.length - 1];
+    return {
+      was: before.shots.find((s) => s.film.scene === scene)!.start,
+      from: come[0].start,
+      to: last.start + last.length,
+    };
+  };
+  return (frame) => {
+    const s = before.shots.findLast((x) => x.start <= frame) ?? before.shots[0];
+    if (!s) return frame;
+    const into = frame - s.start;
+    if (into < 0) return frame;
+    const t = now.get(s.shot.id);
+    if (!t) {
+      const other = anew(s.film.scene);
+      if (other && into < s.length) return Math.min(other.to - 1, other.from + frame - other.was);
+      // a moment of a shot that is gone is where the next one begins
+      const next = before.shots.slice(s.index + 1).find((x) => now.has(x.shot.id));
+      if (next) {
+        const begins = now.get(next.shot.id)!.start;
+        return frame < next.start - next.gap ? begins - next.gap : begins - (next.start - frame);
+      }
+      return s.index === before.shots.length - 1 && into >= s.length ? end + into - s.length : end;
+    }
+    const played = s.length - s.hold;
+    if (into >= played) return t.start + t.length - (s.length - into);
+    return t.start + Math.round((map.start(inShot(s, frame)) - t.shot.frame_start) / t.speed);
+  };
+}
+
 /**
- * After shots came into the cut: what lies on the film by itself goes on with its moment, and what lies under the whole
- * scene lies under them too. `before`: the film as it was. Gives the names of music that was made for it.
+ * After shots came into the cut or went out of it: what lies on the film by itself goes on with its moment, and what
+ * lies under the whole scene lies under them too. `before`: the film as it was. Gives the names of music that was made
+ * for it.
  */
 export function followCut(doc: SceneDoc, before: FilmTimeline): string[] {
   const after = layFilm(filmCut(doc));
@@ -820,17 +896,7 @@ function moveStrips(
     const next = after.shots.slice(i + 1).find((x) => old.has(x.shot.id));
     return [{ start: next ? old.get(next.shot.id)!.start : before.length, length: 0 }];
   });
-  /** Where a film frame of the old film is in the new one. */
-  const goes = (frame: number): number => {
-    const s = before.shots.findLast((x) => x.start <= frame) ?? before.shots[0];
-    const t = s && now.get(s.shot.id);
-    if (!t) return frame;
-    const into = frame - s.start;
-    if (into < 0) return frame;
-    const played = s.length - s.hold;
-    if (into >= played) return t.start + t.length - (s.length - into);
-    return t.start + Math.round((map.start(inShot(s, frame)) - t.shot.frame_start) / t.speed);
-  };
+  const goes = filmFrameAfter(before, after, map);
   const changed = before.shots.filter((s) => now.get(s.shot.id)?.length !== s.length);
   let moved = 0;
   const sounds: string[] = [];
@@ -839,6 +905,7 @@ function moveStrips(
     if (strip.lock) continue;
     const own = strip.shot ? before.shots.find((s) => s.shot.id === strip.shot) : undefined;
     const t = own && now.get(own.shot.id);
+    if (own && !t) continue;
     const beside = own && t ? strip.frame_start >= own.length : false;
     const over = !own && strip.type !== 'SOUND';
     const withPicture = followsAction(strip) ? start >= (own?.start ?? 0) : beside || (over && start > 0);
@@ -851,13 +918,9 @@ function moveStrips(
     const last = start + length;
     const across = [...changed, ...came].filter((s) => start < s.start + s.length && last > s.start);
     if (across.length && Number.isFinite(length)) {
-      const beds =
-        strip.loop ||
-        strip.bus === 'AMBIENCE' ||
-        (strip.type !== 'SOUND' && strip.type !== 'TITLE' && strip.type !== 'SUBTITLE');
       const wholly = across.every((s) => start <= s.start && last >= s.start + s.length);
       const speech = strip.sound ? doc.getSound(strip.sound)?.speech : null;
-      if (beds && wholly && strip.frame_length > 0) {
+      if (isBed(strip) && wholly && strip.frame_length > 0) {
         const more = Math.max(1, goes(last) - begins);
         if (more !== strip.frame_length) patch.frame_length = more;
         const shift = <T extends [number, number]>(list: readonly T[]) =>
@@ -902,6 +965,7 @@ function moveMarkers(
   map: ReturnType<typeof frameMap>,
 ): number {
   let n = 0;
+  const goes = filmFrameAfter(before, after, map);
   for (const m of doc.listMarkers()) {
     let frame = m.frame;
     if (m.space === 'SCENE') frame = map.start(m.frame);
@@ -913,6 +977,7 @@ function moveMarkers(
           m.frame - s.start >= s.length
             ? t.start + t.length + (m.frame - s.start - s.length)
             : t.start + Math.round((map.start(inShot(s, m.frame)) - t.shot.frame_start) / t.speed);
+      else if (s) frame = Math.max(0, goes(m.frame));
     }
     if (frame === m.frame) continue;
     doc.updateMarker(m.id, { frame });

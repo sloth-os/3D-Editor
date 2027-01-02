@@ -185,12 +185,13 @@ describe('marks beside what the shots do not have yet', () => {
     };
     run('film.script_set', { text: SCRIPT });
     run('film.shots_from_script', { cameras: 'NONE', stage: 'NONE' });
-    const text = edits.reduce((t, [was, now]) => t.replace(was, () => now), SCRIPT);
-    run('film.script_set', { text });
+    run('film.script_set', { text: edits.reduce((t, [was, now]) => t.replace(was, () => now), SCRIPT) });
+    // the page shows what the film has: its headings have the numbers of their scenes
+    const text = doc.getScript();
     const lines = text.split('\n');
     return [...pageMarks(text, rewrittenScenes(doc, filmBreakdown(doc).scenes))]
       .sort(([a], [b]) => a - b)
-      .map(([i, m]) => [lines[i], m.kind, m.note]);
+      .map(([i, m]) => [lines[i].replace(/ #\d+#$/, ''), m.kind, m.note]);
   }
 
   it('are none while the shots have all of it', () => {

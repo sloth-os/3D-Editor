@@ -53,7 +53,15 @@ interface Remap {
   cut: { from: number; to: number } | null;
   /** Whether frame `f` is moved at all (curves and objects without such frames are left alone). */
   touches: (f: number) => boolean;
+  /** A noise limited to frames keeps its pattern when these move: it goes by the frame of the scene otherwise. */
+  noise: boolean;
   what: string;
+}
+
+/** What an edit may keep beside the frames themselves. */
+export interface TimeEditOptions {
+  /** Shakes and idle movement within a range look the same at its new place. */
+  noise?: boolean;
 }
 
 /**
@@ -62,7 +70,12 @@ interface Remap {
  * curves holding over the new frames the value they had at `after`. Returns warnings (drivers that
  * read the frame number).
  */
-export function insertSceneTime(doc: SceneDoc, after: number, delta: number): string[] {
+export function insertSceneTime(
+  doc: SceneDoc,
+  after: number,
+  delta: number,
+  o: TimeEditOptions = {},
+): string[] {
   if (!(delta > 0)) return [];
   const move = (f: number) => (f > after + EPS ? f + delta : f);
   return remapSceneTime(doc, {
@@ -72,6 +85,7 @@ export function insertSceneTime(doc: SceneDoc, after: number, delta: number): st
     insert: { after, delta },
     cut: null,
     touches: (f) => f > after + EPS,
+    noise: !!o.noise,
     what: `the ${delta} frame${delta > 1 ? 's' : ''} inserted after frame ${after}`,
   });
 }
@@ -83,7 +97,7 @@ export function insertSceneTime(doc: SceneDoc, after: number, delta: number): st
  * inside them goes (a shot leaves the cut, an F-curve modifier limited to them is removed). Returns
  * warnings.
  */
-export function deleteSceneTime(doc: SceneDoc, from: number, to: number): string[] {
+export function deleteSceneTime(doc: SceneDoc, from: number, to: number, o: TimeEditOptions = {}): string[] {
   if (!(to >= from)) return [];
   const n = to - from + 1;
   const inside = (f: number) => f >= from - EPS && f <= to + EPS;
@@ -95,6 +109,7 @@ export function deleteSceneTime(doc: SceneDoc, from: number, to: number): string
     insert: null,
     cut: { from, to },
     touches: (f) => f >= from - EPS,
+    noise: !!o.noise,
     what: `the ${n} frame${n > 1 ? 's' : ''} deleted from frame ${from}`,
   });
 }
@@ -133,7 +148,11 @@ export function uncoveredRanges(spans: readonly FrameRange[], from: number, to: 
  * Deletes frame ranges (overlapping or touching ones merged), the latest first so that the earlier
  * ones keep their frames. Returns the warnings, each once.
  */
-export function deleteSceneRanges(doc: SceneDoc, ranges: readonly FrameRange[]): string[] {
+export function deleteSceneRanges(
+  doc: SceneDoc,
+  ranges: readonly FrameRange[],
+  o: TimeEditOptions = {},
+): string[] {
   const merged: FrameRange[] = [];
   for (const r of [...ranges].filter((x) => x.to >= x.from).sort((a, b) => a.from - b.from)) {
     const last = merged.at(-1);
@@ -141,7 +160,7 @@ export function deleteSceneRanges(doc: SceneDoc, ranges: readonly FrameRange[]):
     else merged.push({ ...r });
   }
   const warnings = new Set<string>();
-  for (const r of merged.reverse()) for (const w of deleteSceneTime(doc, r.from, r.to)) warnings.add(w);
+  for (const r of merged.reverse()) for (const w of deleteSceneTime(doc, r.from, r.to, o)) warnings.add(w);
   return [...warnings];
 }
 
@@ -244,6 +263,10 @@ function remapSceneTime(doc: SceneDoc, r: Remap): string[] {
         for (const p of MODIFIER_FRAMES)
           if (typeof params[p] === 'number')
             params[p] = p === 'frame_end' ? r.end(params[p] as number) : r.start(params[p] as number);
+        if (r.noise && m.type === 'NOISE' && params.use_restricted_range === true) {
+          const by = Number(params.frame_start) - Number(m.params.frame_start);
+          if (by) params.offset = Number(params.offset ?? 0) + by;
+        }
         const { frame_start: a, frame_end: b } = params;
         if (typeof a === 'number' && typeof b === 'number' && b < a) {
           // a range the cut swallowed: a modifier limited to it acts nowhere any more

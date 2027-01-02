@@ -3,14 +3,24 @@ import { clearFace } from '../character/face-actions';
 import { subtitlesOf } from '../audio/voice/take-follow';
 import { getShots, MAX_SHOTS, newShotId, setShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { ShotBeat, ShotData, ShotFilmData, ShotLine, ShotPlan } from '../doc/types';
+import type { ShotBeat, ShotData, ShotFilmData, ShotLine, ShotPlan, StripData } from '../doc/types';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { jsonEqual } from '../util/json';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { filmCall, type FilmCall } from './calls';
-import { planConform, type ComesIn, type ConformPlan, type ConformStep } from './conform-plan';
+import {
+  OVERLAP_S,
+  overlapAt,
+  planConform,
+  type ComesIn,
+  type ConformPlan,
+  type ConformStep,
+} from './conform-plan';
 import type { CoverageStyle } from './coverage';
-import { splitShot } from './cut';
+import { listed } from './params';
+import { movedPlan, splitShot, stripsAfterTrim } from './cut';
+import { cutOutOf, takeShotsOut } from './cut-out';
+import { keepingDirections } from './direction-times';
 import { MAX_STRIPS } from './edit';
 import { presenceOf } from './going';
 import { performScene, untouchedActing } from './perform';
@@ -19,28 +29,33 @@ import { sceneSpan } from './scene-keys';
 import { sceneTimes } from './scene-times';
 import type { ScriptScene } from './scenes';
 import {
+  besideTitle,
   captionName,
   captionsOf,
   captionStrips,
+  looksLikeAnother,
   looseCaptions,
   rewrittenScenes,
   sceneChanges,
+  sharedNumbers,
+  titlePicture,
   type ScriptPartPlace,
   type ScriptChange,
   type ScriptChangeKind,
 } from './script-changes';
+import { forgetHeadings, scriptDiffers, type ScriptDiffers } from './script-differs';
+import { settledInScene } from './settled';
 import {
   addCaption,
   GIVEN_S,
   MISSED_S,
-  removeFilmShots,
   reportOf,
   sceneLabel,
   scenesAsked,
   type ShotReport,
 } from './shots-from-script';
 import { camerasOfScene, describePlan, roleActor, shotsOfPlan } from './stage-shots';
-import { openEarlier, refreshStaging, stageForShots, type Rewritten } from './staging';
+import { openEarlier, refreshStaging, sceneCast, stageForShots, type Rewritten } from './staging';
 import { filmTimeline } from './timeline';
 import { filmFrameShape, presetTitle } from './titles';
 
@@ -90,8 +105,12 @@ export interface ConformedScene {
   /** How long it lasts in the film (s), and how much longer that is than before; without apply: would be. */
   seconds: number;
   longer: number;
+  /** Without apply: new action whose people may need more time than that, which only acting it out tells. */
+  may_take_longer?: string[];
   /** What finishes the scene. */
   next: FilmCall[];
+  /** Approved shots for whose sake its people are not acted anew (film.perform refuses while they are). */
+  approved?: string[];
 }
 
 export interface ConformResult {
@@ -101,6 +120,10 @@ export interface ConformResult {
   /** Names of sounds made to the steps of a movement, and of music, that have another length to fill now. */
   sounds: string[];
   music: string[];
+  /** Names of the strips that go with the shots taken out, and the shot of each. */
+  went: { strip: string; shot: string }[];
+  /** Where the film is another one than the script beside the lines and actions of its scenes. */
+  differs: ScriptDiffers;
   warnings: string[];
 }
 
@@ -124,7 +147,36 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
   if (!all.length)
     throw new OperatorError('The film has no script yet: write one with film.script_set', 'POLL_FAILED');
   const asked = o.scenes?.length ? scenesAsked(all, o.scenes) : null;
-  const scenes = asked ?? rewrittenScenes(doc, all).map((r) => r.scene);
+  const twice = sharedNumbers(all);
+  const double = [...twice].filter(([n]) => asked?.some((s) => s.number === n));
+  if (double.length)
+    throw new OperatorError(
+      double
+        .map(
+          ([n, list]) => `Scene ${n} is there ${list.length} times: ${listed(list.map((s) => s.heading))}. `,
+        )
+        .join('') +
+        'Give all but the one the shots were made for another number between # marks in the heading, then call this again',
+      'POLL_FAILED',
+    );
+  const warnings: string[] = [];
+  const scenes =
+    asked ??
+    rewrittenScenes(doc, all).flatMap(({ scene, changes }) => {
+      const { number } = scene;
+      if (twice.has(number)) {
+        warnings.push(
+          `Scene ${number} is left as it is: ${listed(twice.get(number)!.map((s) => s.heading))} both have this number`,
+        );
+        return [];
+      }
+      if (!o.apply || !looksLikeAnother(changes)) return [scene];
+      warnings.push(
+        `Scene ${number} is left as it is: it looks like another scene than the one its shots were made for. ` +
+          `If its shots are to show this, film.conform {"scene": "${number}", "apply": true} does it`,
+      );
+      return [];
+    });
   const plans = scenes.map((scene) => {
     const plan = planConform(doc, all, scene, coveredAs(doc, scene.number, o));
     if (plan) return plan;
@@ -143,10 +195,24 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
       `That would make ${getShots(doc).length + more} shots; a project holds at most ${MAX_SHOTS}`,
       'INVALID_PARAMS',
     );
+  if (!o.apply || asked)
+    for (const p of plans)
+      if (looksLikeAnother(p.changes))
+        warnings.push(
+          `Hardly anything of scene ${sceneLabel(p.scene)} is what its shots show: it looks like another scene. If it ` +
+            'is, give the scene of these shots its number back between # marks in its heading',
+        );
   const before = new Map(plans.map((p) => [p, secondsOf(doc, p.scene)]));
   const work = new Conformer(ctx, all, plans, o);
   if (o.apply && plans.some((p) => p.changes.changed)) work.run();
+  else if (o.remove) work.tellWhatGoes();
   const film = filmTimeline(doc);
+  const differs = scriptDiffers(doc, all, o.scenes?.length ? scenes.map((s) => s.number) : undefined);
+  if (o.apply)
+    forgetHeadings(
+      doc,
+      differs.headings.map((h) => h.scene),
+    );
   return {
     applied: o.apply,
     scenes: plans.map((p) => {
@@ -157,7 +223,9 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
     film_seconds: round(film.length / film.fps),
     sounds: [...work.sounds],
     music: [...work.music],
-    warnings: [...work.warnings],
+    went: work.went,
+    differs,
+    warnings: [...new Set(warnings), ...work.warnings],
   };
 }
 
@@ -198,6 +266,7 @@ class Conformer {
   readonly sounds = new Set<string>();
   readonly music = new Set<string>();
   readonly warnings = new Set<string>();
+  went: ConformResult['went'] = [];
   private readonly doc: SceneDoc;
   /** What was done to the scene's time so far: the frames of a plan are those before. */
   private readonly edits: TimeEdit[] = [];
@@ -241,7 +310,7 @@ class Conformer {
         this.carryOut(step, of);
       // (one that goes to another picture can have been the neighbour of the next)
       for (const p of plans) for (let k = 0; k < ROUNDS && this.title(p); k++);
-      if (this.o.remove) for (const p of plans) this.takeOut(p);
+      if (this.o.remove) this.takeOut();
       stageForShots(
         doc,
         filmed.map((p) => p.scene),
@@ -284,6 +353,12 @@ class Conformer {
     return {
       was: (who) => names.has(who) || told.some((t) => t.includes(who)),
       came: (who) => came.has(who),
+      stays: (who) => {
+        const beat = presenceOf(p.scene).comes(who);
+        return p.changes.parts.some(
+          (x) => x.what === 'BEAT' && !x.title && x.index === beat && (x.is === 'KEPT' || x.is === 'MOVED'),
+        );
+      },
     };
   }
 
@@ -461,19 +536,18 @@ class Conformer {
     const titles = parts.filter((x) => x.title);
     if (titles.every((x) => x.is === 'KEPT')) return false;
     const now = new Map<string, string[]>(titles.flatMap((x) => x.places.map((y) => [y.shot, []])));
-    const on = (x: ScriptChange) => !x.title && x.is !== 'GONE' && x.places.length > 0;
+    const taken = new Set(
+      titles.flatMap((x) => (x.is === 'KEPT' || x.is === 'REWORDED' ? [x.places[0].shot] : [])),
+    );
     for (const x of titles) {
       if (x.is === 'GONE') continue;
       let shot = x.places[0]?.shot;
       if (x.is === 'NEW' || x.is === 'MOVED') {
-        // over what comes before it in the script, else over what comes after
-        const at = parts.indexOf(x);
-        const before = parts.findLast((y, i) => i < at && on(y));
-        const after = parts.find((y, i) => i > at && on(y));
+        const { before, after } = besideTitle(parts, parts.indexOf(x), (y) => y.places.length > 0);
         shot =
-          before?.places[before.places.length - 1].shot ??
-          after?.places[0].shot ??
+          titlePicture(before?.places[before.places.length - 1].shot, after?.places[0].shot, taken) ??
           (p.shots.find((m) => !p.leftOver.includes(m)) ?? p.shots[0]).shot.id;
+        taken.add(shot);
       }
       if (shot) now.set(shot, [...(now.get(shot) ?? []), p.scene.beats[x.index!].super]);
     }
@@ -491,11 +565,22 @@ class Conformer {
       captions.find((s) => s.shot === shot && s.text === text) ??
       captions.find((s) => text && s.text === text && caption.get(s.shot ?? '') !== text) ??
       captions.find((s) => s.shot === shot && ![...caption].some(([id, x]) => id !== shot && x === s.text));
-    for (const [shot, texts] of now) {
-      const was = caption.get(shot)!;
-      const text = texts.join('\n');
-      if (text === was) continue;
-      const strip = captionOn(shot, was);
+    const goes = new Map([...now].map(([shot, texts]) => [shot, texts.join('\n')]));
+    // a title that goes to another picture as it is keeps whatever was set on it
+    const given = new Map<string, string>();
+    for (const [shot, text] of goes) {
+      if (!text || caption.get(shot)) continue;
+      const from = [...goes].find(([id, t]) => caption.get(id) === text && t !== text && !given.has(id))?.[0];
+      const strip = from && captionOn(from, text);
+      if (!strip) continue;
+      given.set(from, shot);
+      if (strip.shot === from) doc.updateStrip(strip.id, { shot });
+    }
+    const takenOver = new Set(given.values());
+    for (const [shot, text] of goes) {
+      const was = given.has(shot) ? '' : caption.get(shot)!;
+      if (text === was && !given.has(shot)) continue;
+      const strip = given.has(shot) ? undefined : captionOn(shot, was);
       if (strip && text) {
         const { frame_length } = presetTitle('CAPTION', text, { frame: filmFrameShape(doc), fps });
         doc.updateStrip(strip.id, {
@@ -504,7 +589,7 @@ class Conformer {
           frame_length: Math.max(strip.frame_length, frame_length),
         });
       } else if (strip) doc.removeStrip(strip.id);
-      else if (!was && wanted) addCaption(doc, shot, text, fps);
+      else if (!was && text && wanted && !takenOver.has(shot)) addCaption(doc, shot, text, fps);
       this.plan(shot, ({ caption: _was, ...plan }) => (text ? { ...plan, caption: text } : plan));
     }
     return true;
@@ -646,15 +731,18 @@ class Conformer {
       fps,
     );
     const end = staged[staged.length - 1].shot.frame_end;
+    for (const x of getShots(doc)) if (x.enabled) this.giveUp(x, after);
     this.ripple({ after, delta: end - after });
     const before = filmTimeline(doc);
     const list = getShots(doc);
     const first = list.findIndex((x) => x.id === next);
     const at = first >= 0 ? first : list.findIndex((x) => x.id === s.behind) + 1;
     if (s.behind) staged[0].shot.continuity = 'continuous';
-    setShots(doc, [...list.slice(0, at), ...staged.map((x) => x.shot), ...list.slice(at)]);
     const own = this.shared(s.behind, next);
-    for (const x of staged) doc.updateShotFilm(x.shot.id, { scene: p.scene.number, plan: x.plan, ...own });
+    keepingDirections(doc, () => {
+      setShots(doc, [...list.slice(0, at), ...staged.map((x) => x.shot), ...list.slice(at)]);
+      for (const x of staged) doc.updateShotFilm(x.shot.id, { scene: p.scene.number, plan: x.plan, ...own });
+    });
     if (!s.behind) openEarlier(doc, p.scene.number, end - after);
     // who opens the scene now opens it as the one before did
     if (!s.behind && next && !doc.approvedShots().has(next)) {
@@ -665,6 +753,30 @@ class Conformer {
     if (end > doc.getScene().frame_end) doc.updateScene({ frame_end: end });
     for (const name of followCut(doc, before)) this.music.add(name);
     this.made.set(p, [...(this.made.get(p) ?? []), ...staged.map((x) => x.shot.id)]);
+  }
+
+  /** A shot that is on before and after new ones gives up the few frames it has on one side: they would part it. */
+  private giveUp(shot: ShotData, after: number): void {
+    const { doc } = this;
+    const film = doc.getShotFilm(shot.id);
+    const speed = film.speed > 0 ? film.speed : 1;
+    const over = overlapAt(shot, after);
+    if (!over || over.frames > doc.getScene().fps * speed * OVERLAP_S) return;
+    const now = over.side === 'START' ? { frame_start: after + 1 } : { frame_end: after };
+    keepingDirections(doc, () =>
+      setShots(
+        doc,
+        getShots(doc).map((x) => (x.id === shot.id ? { ...x, ...now } : x)),
+      ),
+    );
+    if (over.side === 'END') return;
+    doc.updateShotFilm(shot.id, movedPlan(film, -over.frames));
+    const moves = new Map([[shot.id, -Math.round(over.frames / speed)]]);
+    for (const [id, frame_start] of stripsAfterTrim(
+      doc.listStrips().filter((s) => !s.lock),
+      moves,
+    ))
+      doc.updateStrip(id, { frame_start });
   }
 
   /** What two neighbours have of their own, as far as it is the same. */
@@ -679,14 +791,36 @@ class Conformer {
     );
   }
 
-  private takeOut(p: ConformPlan): void {
+  /** The shots of which nothing is left, without those somebody has approved. */
+  private leftOver(): { plan: ConformPlan; shot: ShotData }[] {
     const approved = this.doc.approvedShots();
-    const gone = p.leftOver.filter((m) => !approved.has(m.shot.id));
+    return this.plans.flatMap((plan) =>
+      plan.leftOver.flatMap(({ shot }) => (approved.has(shot.id) ? [] : [{ plan, shot }])),
+    );
+  }
+
+  private takeOut(): void {
+    const gone = this.leftOver();
     if (!gone.length) return;
-    removeFilmShots(this.doc, new Set(gone.map((m) => m.shot.id)));
-    this.removed.set(
-      p,
-      gone.map((m) => m.shot.name),
+    const names = new Map(gone.map(({ shot }) => [shot.id, shot.name]));
+    const r = takeShotsOut(this.doc, new Set(names.keys()), { cameras: true });
+    for (const x of r.music) this.music.add(x);
+    this.went = wentWith(r.goes, names);
+    for (const { plan, shot } of gone) this.removed.set(plan, [...(this.removed.get(plan) ?? []), shot.name]);
+  }
+
+  /** What apply would take out with the shots of which nothing is left. */
+  tellWhatGoes(): void {
+    const names = new Map(this.leftOver().map(({ shot }) => [shot.id, shot.name]));
+    const old = new Set(
+      this.plans.flatMap((p) =>
+        p.changes.parts.flatMap((x) => (x.is === 'KEPT' ? [] : (p.voices.get(x)?.strip ?? []))),
+      ),
+    );
+    const { goes } = cutOutOf(this.doc, new Set(names.keys()));
+    this.went = wentWith(
+      goes.filter((s) => !old.has(s.id)),
+      names,
     );
   }
 
@@ -746,6 +880,10 @@ class Conformer {
     const made = new Set(this.made.get(p));
     const removed = this.removed.get(p) ?? [];
     const shots = getShots(doc).filter((s) => made.has(s.id));
+    const next = this.next(p);
+    const settled = next.some((c) => c.operator === 'film.perform')
+      ? settledInScene(doc, p.scene.number)
+      : [];
     return {
       number: p.scene.number,
       heading: p.scene.heading,
@@ -763,8 +901,26 @@ class Conformer {
       })),
       left_over: p.leftOver.map((m) => m.shot.name).filter((n) => !removed.includes(n)),
       removed,
-      next: this.next(p),
+      next,
+      ...this.unsure(p),
+      ...(settled.length ? { approved: settled.map((id) => this.shot(id).name) } : {}),
     };
+  }
+
+  /** New action with somebody who goes or reaches: with apply it gets the time they turn out to need (giveTime). */
+  private unsure(p: ConformPlan): Pick<ConformedScene, 'may_take_longer'> {
+    if (this.o.apply) return {};
+    const cast = new Set(sceneCast(this.doc, p.scene).flatMap((x) => (x.actor ? [x.who] : [])));
+    const list = p.changes.parts.filter((x) => {
+      if (x.what !== 'BEAT' || x.title || !(x.is === 'NEW' || x.is === 'REWORDED') || p.stays.has(x))
+        return false;
+      const { by, with: others, deeds } = p.scene.beats[x.index!];
+      return (
+        [by, ...others].some((n) => !!n && cast.has(n)) &&
+        deeds.some((d) => d.kind !== 'LOOK' && d.kind !== 'FACE')
+      );
+    });
+    return list.length ? { may_take_longer: list.map((x) => x.text) } : {};
   }
 
   /** The calls that finish a scene: voices for what is said, acting, subtitles; only what the film has already. */
@@ -784,6 +940,9 @@ class Conformer {
     return out;
   }
 }
+
+const wentWith = (strips: readonly StripData[], shots: ReadonlyMap<string, string>): ConformResult['went'] =>
+  strips.map((s) => ({ strip: s.name, shot: shots.get(s.shot!) ?? '' }));
 
 function toldPart(p: ConformPlan, x: ScriptChange): ConformedPart {
   const stays = p.stays.get(x);

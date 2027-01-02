@@ -123,6 +123,37 @@ describe('who is there when', () => {
     expect(p.comes('ANNA')).toBeNull();
     expect(presenceOf(sceneOf('BEN leaves. Ben returns.')).comes('BEN')).toBeNull();
   });
+
+  it.each([
+    'BEN comes down the pier with a rope.',
+    'BEN walks up the path.',
+    'BEN runs over the sand.',
+    'BEN comes along the beach.',
+    'BEN comes running.',
+    'BEN walks down the steps to Anna.',
+  ])('%s: has come when the scene went on without them before', (text) => {
+    const s = sceneOf(`ANNA waits. ${text} Ben sits down.`, 'EXT. HARBOUR - DAY');
+    const p = presenceOf(s);
+    expect(p.comes('BEN')).toBe(1);
+    expect(p.passage('BEN', s.beats[1].deeds[0])).toBe('IN');
+    expect(s.parts.map((_x, i) => p.at(i).has('BEN'))).toEqual([false, true, true]);
+  });
+
+  it.each([
+    // the first one the scene tells of
+    'Waves. BEN comes down the pier.',
+    // somebody who is there already goes somewhere
+    'ANNA looks at Ben. BEN walks down the pier.',
+    'ANNA waits. BEN looks up. Ben comes down the pier.',
+    'ANNA waits. BEN walks over to Anna.',
+    'ANNA waits. BEN runs to the window.',
+    'ANNA waits. BEN walks up and down the pier.',
+    'ANNA waits. BEN comes closer.',
+    'ANNA waits. BEN goes down the stairs.',
+    'ANNA waits.\n\nBEN\nHello.\n\nBEN walks up the path.',
+  ])('%s: was there from the start', (text) => {
+    expect(presenceOf(sceneOf(text, 'EXT. HARBOUR - DAY')).comes('BEN')).toBeNull();
+  });
 });
 
 describe('who is met', () => {

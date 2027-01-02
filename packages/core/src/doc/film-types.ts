@@ -998,6 +998,8 @@ export interface FilmSceneInfo {
   set: string | null;
   /** How its shots were planned (film.shots_from_script); absent: CLASSIC at a pace of 1, or not at all. */
   covered?: { style: string; pace: number };
+  /** The heading its shots were made for, while the script has another one (film.conform tells it). */
+  made_for?: string;
   mood: string;
   /** Its colours, '#rrggbb' (the film's colour script). */
   palette: string[];

@@ -152,6 +152,33 @@ export type Passage = 'IN' | 'OUT' | null;
 
 type PlaceOfScene = Pick<ScriptScene, 'place' | 'area' | 'int_ext'>;
 
+/** What leads from somewhere outside a picture into it. */
+const ROUTES =
+  /\b(?:path|road|street|lane|alley|track|trail|drive(?:way)?|avenue|pavement|sidewalk|pier|jetty|dock|quay|bridge|beach|sand|shore|dunes?|hill(?:side)?|slope|bank|field|meadow|grass|snow|ice|stairs?|stairway|steps|corridor|hall(?:way)?|passage|tunnel)\b/i;
+
+/**
+ * Whether somebody of whom a scene tells only later than of others arrives by what they do first: 'comes down the
+ * pier', 'comes running', 'walks up the path', 'runs over the sand'.
+ */
+function arrives(d: ScriptDeed, next: ScriptDeed | undefined): boolean {
+  if (d.kind !== 'MOVE') return false;
+  const [way] = d.ways;
+  const comes = d.verb === 'come';
+  if (!way) return comes && !d.object && !d.particle && next?.kind === 'MOVE';
+  if (!way.where || way.who) return false;
+  if (comes)
+    return (
+      /^(?:down|up|along|over|across|around|through|by|past)$/.test(way.how) &&
+      /^(?:the|an?|his|her|their|its)\b/i.test(way.where)
+    );
+  return (
+    (Object.hasOwn(GOES, d.verb) || Object.hasOwn(WITH_A_WAY, d.verb)) &&
+    !/^(?:go|climb|pace|pass|cross)$/.test(d.verb) &&
+    /^(?:down|up|along|over)$/.test(way.how) &&
+    ROUTES.test(way.where)
+  );
+}
+
 /** What the words of a deed alone say; `there`: whether they were there before it. */
 function saidPassage(d: ScriptDeed, scene: PlaceOfScene, there: boolean): Passage {
   const [way] = d.ways;
@@ -220,10 +247,11 @@ export class ScenePresence {
       const opens =
         !!first?.deed && worksDoor(first.deed) === 'open' && !!second && first.part === second.part;
       const comes = opens ? second : first;
-      if (comes && said(comes, false) === 'IN') since = -1;
+      const arrival = !opens && !!first?.deed && isArrival(scene, who, first, second);
+      if ((comes && said(comes, false) === 'IN') || arrival) since = -1;
       const from = since;
       doing.forEach((x, i) => {
-        const goes = said(x, since >= 0);
+        const goes = i === 0 && arrival ? 'IN' : said(x, since >= 0);
         const next = doing[i + 1];
         if (from < 0 && opens && i < 2) {
           since = x.part;
@@ -260,6 +288,24 @@ export class ScenePresence {
   comes(who: string): number | null {
     return this.first.get(who) ?? null;
   }
+}
+
+/** Whether the first thing somebody does has them come to others the scene has told of before, without them. */
+function isArrival(scene: PresenceScene, who: string, first: Doing, second: Doing | undefined): boolean {
+  if (
+    !first.deed ||
+    !arrives(first.deed, second?.part === first.part ? (second.deed ?? undefined) : undefined)
+  )
+    return false;
+  const before = scene.parts.slice(0, first.part);
+  const others = before.some((p) =>
+    p.type === 'LINE' ? !p.line.off : p.beat.by !== null && p.beat.by !== '' && p.beat.by !== who,
+  );
+  const name = new RegExp(
+    `(?<![\\p{L}\\p{N}])${who.replace(/[^\p{L}\p{N} ]/gu, '.')}(?![\\p{L}\\p{N}])`,
+    'iu',
+  );
+  return others && !before.some((p) => p.type === 'BEAT' && name.test(p.beat.text));
 }
 
 const known = new WeakMap<readonly unknown[], ScenePresence>();

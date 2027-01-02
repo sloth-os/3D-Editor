@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   faceEvents,
+  filmChecks,
   filmTimeline,
   FrameState,
   getShots,
@@ -133,6 +134,20 @@ describe('film.shot_time', () => {
 
     undo.undo();
     expect(snapshot(doc)).toEqual(text);
+  });
+
+  it('has people idle and swing in later scenes just as before', () => {
+    const { doc } = y;
+    const stale = () => filmChecks(doc).filter((f) => f.code === 'swing_outdated').length;
+    expect(doc.listActions().filter((a) => a.follow?.scene === '2').length).toBeGreaterThan(0);
+    expect(stale()).toBe(0);
+    const of2 = () => shots(doc).filter((s) => doc.getShotFilm(s.id).scene === '2');
+    const poses = () => of2().map((s) => pose(doc, s.frame_start + 20, s.camera));
+    const was = poses();
+    y.ok('film.shot_time', { shot: shots(doc)[1].name, by: 1.5 });
+    poses().forEach((p, i) => expect(far(p, was[i])).toBeLessThan(0.0015));
+    const scenes = filmChecks(doc).filter((f) => f.code === 'swing_outdated' && !/scene 1 /.test(f.message));
+    expect(scenes).toEqual([]);
   });
 
   it('keeps the mouth on its line when the time goes in before it', () => {

@@ -7,7 +7,7 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { giveTime, partWay, planCoverage, type CoverageStyle, type CoverageShot } from './coverage';
 import { freeStripChannel, MAX_STRIPS } from './edit';
-import { savedCameras } from './other-cuts';
+import { dropShots, replaceShots } from './cut-out';
 import { clearActing, performScene } from './perform';
 import type { ScriptScene } from './scenes';
 import { sceneTimes } from './scene-times';
@@ -100,24 +100,6 @@ function byScene(doc: SceneDoc, shots: readonly ShotData[]): Map<string, ShotDat
     if (n) out.set(n, [...(out.get(n) ?? []), s]);
   }
   return out;
-}
-
-/** Takes shots out of the film, with their cameras and the strips that lie on them. */
-export function removeFilmShots(doc: SceneDoc, ids: ReadonlySet<string>): { shots: number; strips: number } {
-  const all = getShots(doc);
-  const gone = all.filter((s) => ids.has(s.id));
-  const kept = all.filter((s) => !ids.has(s.id));
-  const used = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
-  setShots(doc, kept);
-  doc.removeObjects([...new Set(gone.map((s) => s.camera).filter((c): c is string => !!c && !used.has(c)))]);
-  let strips = 0;
-  for (const s of doc.listStrips())
-    if (s.shot && ids.has(s.shot)) {
-      doc.removeStrip(s.id);
-      strips++;
-    }
-  for (const id of ids) doc.removeShotFilm(id);
-  return { shots: gone.length, strips };
 }
 
 /** Names '4-010', '4-020' … that no shot has yet. */
@@ -247,7 +229,7 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
   // people act on the frames of their shots: with others they act anew
   const still = scenes.filter((s) => existing.get(s.number)?.length && plans.has(s.number));
   const stopped = still.filter((s) => clearActing(doc, s.number).length).map((s) => s.number);
-  if (removed.size) removeFilmShots(doc, removed);
+  const settle = removed.size ? replaceShots(doc, removed) : null;
   const why = new Map<string, string>();
   const place = new Map(all.map((s) => [s.number, s.index]));
   /** The shots made, by the number of their scene. */
@@ -319,11 +301,12 @@ export function shotsFromScript(ctx: OperatorContext, o: ShotsFromScriptOptions)
     k < ROUNDS && takeTheirTime(doc, scenes, plans, o.pace, k < ANEW ? planOf : null, known);
     k++
   ) {
-    removeFilmShots(doc, new Set([...made.values()].flat()));
+    dropShots(doc, new Set([...made.values()].flat()));
     put();
     comeWithShots(doc, scenes, (number, who) => found.has(`${number} ${who}`));
     refreshStaging(doc);
   }
+  settle?.();
 
   const cameras = new Set<string>();
   const blocked = new Set<string>();
@@ -401,9 +384,10 @@ function rememberCoverage(
   const covered = style === 'CLASSIC' && pace === 1 ? undefined : { style, pace };
   let some = false;
   for (const n of numbers) {
-    const { covered: was, ...info } = scenes[n] ?? defaultSceneInfo();
+    const { covered: was, made_for, ...info } = scenes[n] ?? defaultSceneInfo();
     const paused = info.directions?.some((d) => d.paused);
-    if (was?.style === covered?.style && was?.pace === covered?.pace && !paused) continue;
+    if (was?.style === covered?.style && was?.pace === covered?.pace && !paused && made_for === undefined)
+      continue;
     scenes[n] = {
       ...info,
       ...(covered ? { covered } : {}),

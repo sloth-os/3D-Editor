@@ -227,12 +227,13 @@ export function toldOfScene(
 
   const told = placed.flatMap((p): ToldAct[] => {
     const { d } = p;
-    if (p.lost || d.line) return [];
+    // (a time before the first picture, since the scene begins later, is nobody's)
+    if (p.lost || d.line || (d.to !== undefined && d.to <= 0)) return [];
     const b = p.beat === null ? null : scene.beats[p.beat];
     const time = p.beat === null ? null : times.beats[p.beat];
     const { energy, tempo, ...rest } = asLine(d);
     if (!b && typeof rest.hands !== 'object' && !rest.look && !rest.face && !rest.posture) return [];
-    const from = time ? time.from : at(d.from ?? 0);
+    const from = time ? time.from : at(Math.max(0, d.from ?? 0));
     const to = time
       ? Math.max(time.to, time.from + times.fps)
       : d.to === undefined

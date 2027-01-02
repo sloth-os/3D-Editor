@@ -313,8 +313,10 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         {},
         filmCall('film.shots_from_script', {}),
       );
-    for (const { scene, changes, unheard, other } of lackingScenes(doc, script.scenes, all)) {
+    for (const { scene, changes, unheard, other, doubt } of lackingScenes(doc, script.scenes, all)) {
       const { number } = scene;
+      // (scene_number_twice tells it: which of the two its shots belong to is for somebody to say)
+      if (doubt === 'TWICE') continue;
       const call = filmCall('film.conform', { scene: number, apply: true });
       /** Where a change is told: at its shot, else at the one of what stands before it in the script. */
       const where = (p: ScriptChange) => {
@@ -325,6 +327,16 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           film.shots.find((s) => s.shot.id === id) ?? film.shots.find((s) => s.film.scene === number);
         return on ? { shot: on.shot.id, frame: on.start } : {};
       };
+      if (doubt) {
+        add(
+          'scene_rewritten',
+          `Hardly anything of scene ${number} (${scene.heading}) is what its shots show: it looks like another scene`,
+          'If it is, give the scene of these shots its number back between # marks in its heading, or the shots to ' +
+            `their scene with film.shot {"scene"}. film.conform {"scene": "${number}"} tells what would become of them`,
+          where(changes.parts[0]),
+        );
+        continue;
+      }
       if (unheard.length)
         add(
           'line_without_shot',

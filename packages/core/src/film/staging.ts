@@ -134,6 +134,8 @@ export interface Rewritten {
   was(who: string): boolean;
   /** Who came in later by a sentence that is gone: they are there from the beginning now. */
   came(who: string): boolean;
+  /** Who was there from the beginning and comes by a sentence nobody changed: what was put before it lets them stay. */
+  stays(who: string): boolean;
 }
 
 /** Somebody of a scene in what was planned. */
@@ -312,6 +314,8 @@ function planOnGround(doc: SceneDoc, scene: ScriptScene, o: StageOptions): Stage
       !was &&
       frames &&
       !o.placed?.has(b.actor) &&
+      // (somebody new to a scene that has its shots comes from where the scene has them come from)
+      !(o.rewritten && !o.rewritten.was(b.who) && presenceOf(scene).comes(b.who) !== null) &&
       (standsThere(doc, desk, room, b, frames, bodies) ||
         (o.rewritten?.was(b.who) && !justMade(doc, b.actor)))
     ) {
@@ -335,7 +339,12 @@ function planOnGround(doc: SceneDoc, scene: ScriptScene, o: StageOptions): Stage
       const { shot: _with, ...rest } = p;
       return { ...rest, from: 0, kept: false };
     }
-    const enters = p.kept && !p.shot && p.from === 0 && presenceOf(scene).comes(p.who) !== null;
+    const enters =
+      p.kept &&
+      !p.shot &&
+      p.from === 0 &&
+      presenceOf(scene).comes(p.who) !== null &&
+      !o.rewritten?.stays(p.who);
     const with_ = enters ? comes(p.who) : null;
     return with_ ? { ...p, ...with_, kept: false } : p;
   });
@@ -615,9 +624,9 @@ const inOrder = (s: SceneStaging) => [
 /** Who was given a place just now that is not keyed yet, by scene; the others of these scenes have their keys. */
 type FreshPlaces = ReadonlyMap<string, ReadonlySet<string>>;
 
-/** Who of a scene that got more people has the keys already that they should have. */
-function keyedRight({ now, want }: WantedStaging, fresh: ReadonlySet<string> | undefined): Set<string> {
-  if (!fresh || !now || !want || now.frame === null) return new Set();
+/** Who of a scene has the keys already that they should have: others came into it, or are away in it now. */
+function keyedRight({ now, want }: WantedStaging, fresh = NOBODY): Set<string> {
+  if (!now || !want || now.frame === null) return new Set();
   if (now.frame !== want.frame || now.start !== want.start) return new Set();
   const same = (p: ScenePlace) =>
     !fresh.has(p.actor) &&

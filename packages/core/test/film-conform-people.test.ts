@@ -214,6 +214,16 @@ describe('what stays when a scene is conformed', () => {
     expect(s.next.map((c) => c.operator)).toEqual(['sound.speak_script', 'film.perform', 'film.subtitles']);
   });
 
+  it('may get longer than told when somebody has to walk, and says so', () => {
+    rewrite(['Mila points at the horizon.', 'Mila walks to Otto.\n\nMila points at the horizon.']);
+    const [told] = e.ok('film.conform', { scene: '1' }).scenes as ConformedScene[];
+    expect(told.may_take_longer).toEqual(['Mila walks to Otto.']);
+    expect(e.reports.join()).toMatch(/longer than this tells.*Mila walks to Otto/);
+    const done = conform();
+    expect(done.longer).toBeGreaterThanOrEqual(told.longer);
+    expect(done).not.toHaveProperty('may_take_longer');
+  });
+
   it('finishes the scene when it is to', () => {
     rewrite([ASKS, ASKS_NOW], [SNOW, SNOW_NOW]);
     const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
@@ -234,5 +244,91 @@ describe('what stays when a scene is conformed', () => {
       expect(voice!.shot).toBe(shot.shot.id);
     }
     expect(places).toHaveLength(6);
+  });
+
+  it('is done as far as it can be while a shot is approved, and says what is not', () => {
+    e.ok('film.approve', { shots: ['1-130'] });
+    rewrite([ASKS, ASKS_NOW], [SNOW, SNOW_NOW]);
+    const before = JSON.stringify(doc.toSnapshot());
+    const plan = e.ok('film.conform', { scene: '1' });
+    expect(plan.scenes[0].approved).toEqual(['1-130']);
+    expect(e.reports.join()).toMatch(/1-130 is approved/);
+    expect(JSON.stringify(doc.toSnapshot())).toBe(before);
+    e.reports.length = 0;
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    const ran = new Map(
+      r.ran.map((x: { operator: string; failed?: string }) => [x.operator, x.failed ?? 'done']),
+    );
+    expect(ran.get('sound.speak_script')).toBe('done');
+    expect(ran.get('film.perform')).toMatch(/1-130 is approved/);
+    expect(ran.get('film.subtitles')).toBe('done');
+    expect(r.scenes[0].next.map((c: { operator: string }) => c.operator)).toEqual(['film.perform']);
+  });
+
+  it.each([0, 20])('is every picture from before somebody made at %s m comes down the pier', (x) => {
+    e.ok('desk.actor_add', { kind: 'woman', name: 'Carla', location: [x, 0, 0] });
+    e.ok('film.role', { name: 'CARLA', actor: 'Carla' });
+    rewrite([
+      `OTTO\n${ASKS}`,
+      `CARLA (50) comes down the pier with a rope.\n\nCARLA\nIs that my paper?\n\nOTTO\n${ASKS}`,
+    ]);
+    const before = ['1-010', '1-020', '1-030', '1-060', '1-090'];
+    const pictures = () =>
+      before.map((n) => {
+        const { subjects, camera } = shotNamed(n);
+        return [n, subjects, camera && cameraOf(n).location];
+      });
+    const were = pictures();
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    const [made] = r.scenes[0].made.map((m: { name: string }) => m.name);
+    const desk = new DeskScene(doc);
+    for (const n of before) expect(desk.hidden(id('Carla'), shotNamed(n).frame_start), n).toBe(true);
+    expect(desk.hidden(id('Carla'), shotNamed(made).frame_end)).toBe(false);
+    expect(pictures()).toEqual(were);
+    // she is in the wide picture after it, and the answer says so
+    expect(shotNamed('1-140').subjects).toContain(id('Carla'));
+    expect(r.cameras_anew).toContain('1-140');
+    for (const n of [...before, BY_HAND, made]) expect(r.cameras_anew).not.toContain(n);
+    expect(e.reports.join()).toMatch(/placed anew.*1-140/);
+  });
+
+  it('is what people do in scenes nobody rewrote, when somebody new is away there', () => {
+    e.ok('film.shots_from_script', { scene: '2', cameras: 'NONE' });
+    e.ok('film.stage', { scene: '2', keep: false });
+    e.ok('film.perform', { scene: '2', replace: true });
+    e.ok('desk.actor_add', { kind: 'man', name: 'Ben' });
+    const start = (n: string) =>
+      Math.min(
+        ...getShots(doc)
+          .filter((s) => doc.getShotFilm(s.id).scene === n)
+          .map((s) => s.frame_start),
+      );
+    /** The keys of Mila and Otto from the cut to scene 2 on, by the frames of the scene; eyes blink over the cut. */
+    const keys = () => {
+      const from = start('2');
+      const people = [id('Mila'), id('Otto')];
+      return doc
+        .listFCurves()
+        .filter((c) => people.includes(c.target_id) && !c.path.includes('eye.'))
+        .map((c) => [
+          `${c.target_id} ${c.path} ${c.index}`,
+          c.keyframes
+            .filter((k) => k.frame >= from - 6)
+            .map((k) => [Math.round((k.frame - from) * 100) / 100, k.value]),
+        ])
+        .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+    };
+    const were = keys();
+    rewrite([
+      "Come. I'll show you something.\n",
+      "Come. I'll show you something.\n\nBEN (40) comes in.\n\nBEN\nIs there room for one more?\n",
+    ]);
+    e.ok('film.role', { name: 'BEN', actor: 'Ben' });
+    conform();
+    expect(doc.getFilm().scenes['2'].staging!.away).toContain(id('Ben'));
+    expect(keys()).toEqual(were);
+    e.reports.length = 0;
+    const r = e.ok('film.perform', { scene: '2' });
+    expect(r.scenes[0].left_as_they_are).toEqual([]);
   });
 });

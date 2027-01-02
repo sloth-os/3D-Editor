@@ -24,7 +24,15 @@ import { untouchedActing } from './perform';
 import { shotStillness, stillFrames, whereStill, type ShotStillness, type TimeEdit } from './ripple';
 import { sceneSpan } from './scene-keys';
 import type { ScriptScene } from './scenes';
-import { sceneChanges, type ScriptPartPlace, type SceneChanges, type ScriptChange } from './script-changes';
+import {
+  besideTitle,
+  sceneChanges,
+  strayTitle,
+  titlePicture,
+  type ScriptPartPlace,
+  type SceneChanges,
+  type ScriptChange,
+} from './script-changes';
 import { SceneVoices } from './script-lines';
 import { scriptWords } from './script-words';
 import { coverageOf } from './shots-from-script';
@@ -155,6 +163,19 @@ const FACES = 110;
 /** Fewer frames than these are not worth a cut. */
 const FEW = 3;
 
+/** A shot that shares no more than this with its neighbour gives it up when something comes between them (s). */
+export const OVERLAP_S = 1;
+
+/** The smaller part of a shot that is on both at a scene frame and after it; null: it is not. */
+export function overlapAt(
+  s: Pick<ShotData, 'frame_start' | 'frame_end'>,
+  after: number,
+): { side: 'START' | 'END'; frames: number } | null {
+  const [a, b] = [after - s.frame_start + 1, s.frame_end - after];
+  if (a < 1 || b < 1) return null;
+  return a <= b ? { side: 'START', frames: a } : { side: 'END', frames: b };
+}
+
 const last = <T>(list: readonly T[]): T => list[list.length - 1];
 const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
 const silentShot = (d: CoverageShot | undefined): boolean => !!d && !d.lines.length && !d.beats.length;
@@ -280,10 +301,8 @@ class Planner {
       this.takeOut();
       this.bringIn();
       this.giveBack();
-      for (const p of changes.parts) {
-        if (p.title && p.is !== 'KEPT') this.does.set(p, this.titled(p));
-        else if (p.is === 'MOVED') this.does.set(p, this.moved(p));
-      }
+      this.titles();
+      for (const p of changes.parts) if (!p.title && p.is === 'MOVED') this.does.set(p, this.moved(p));
       for (const p of changes.parts)
         if (p.places.length && !this.goes.has(p)) this.goes.set(p, this.namesThen(p));
     }
@@ -460,6 +479,7 @@ class Planner {
       const step = { at: from, turn: this.turn(p), do: 'TIME', shot: m.shot.id, part: p, place: at } as const;
       this.step([p], { ...step, edit, length, skip });
       this.grow(m, by);
+      if (words === '' && !by) said.push(`nothing of it is left in ${m.shot.name}`);
       if (by) said.push(`${m.shot.name} gets ${seconds(by / m.rate)} ${by > 0 ? 'longer' : 'shorter'}`);
     });
     const names = namesOf(own);
@@ -481,7 +501,11 @@ class Planner {
     const had = first.map((x) => (x.to - x.from) / this.now(x.shot).rate);
     const planned = had.reduce((a, b) => a + b, 0);
     const lasted = voice && !voice.now ? voice.length / this.fps : planned;
-    const texts = portions(p.text, had);
+    // words that end in an earlier picture leave nothing to the later ones
+    const pace = planned ? lasted / planned : 1;
+    let [speaks, until] = [0, 0];
+    while (speaks < had.length && (!speaks || wanted > until + LACKS_S)) until += had[speaks++] * pace;
+    const texts = [...portions(p.text, had.slice(0, speaks)), ...had.slice(speaks).map(() => '')];
     const letters = texts.reduce((n, t) => n + t.length, 0) || 1;
     const more = wanted - lasted;
     const change = more > LACKS_S || more < -LEAVES_S;
@@ -490,8 +514,11 @@ class Planner {
       const { rate } = this.now(x.shot);
       const words = texts[i];
       const length = Math.max(1, Math.round(wanted * (words.length / letters) * rate));
-      if (!change) return { by: 0, length: x.to - x.from, words };
-      const by = Math.round(length - had[i] * (planned ? lasted / planned : 1) * rate);
+      const { plan } = this.now(x.shot);
+      // (a picture with nothing else to show is left over as it is)
+      const alone = !words && plan!.lines.length + (plan!.beats?.length ?? 0) < 2;
+      if (!change || alone) return { by: 0, length: x.to - x.from, words };
+      const by = Math.round(length - had[i] * pace * rate);
       // (its voice was longer than planned: what was behind it in the picture is used up)
       const over = x.from + length - (this.now(x.shot).shot.frame_end + 1);
       return { by: by > 0 ? Math.max(by, over) : by, length, words };
@@ -933,14 +960,16 @@ class Planner {
       parts: made,
     });
     if (!done) return;
-    this.longer += shots.reduce((n, d) => n + d.seconds, 0);
+    const lasts = shots.reduce((n, d) => n + d.seconds, 0);
+    this.longer += lasts;
+    const others = this.others(frame, lasts, split === null ? null : behind);
     for (const p of made) {
       const own = names.filter((_n, i) => inShot(shots[i], p));
       const of = shots.find((d) => inShot(d, p))!;
       const shows = [SIZES[of.framing], of.who.join(' and ') || of.what].filter(Boolean).join(', ');
       this.does.set(
         p,
-        `gets ${own.join(', ')} (${shows})${split === null ? '' : `; ${behind!.shot.name} is parted for it`}`,
+        `gets ${own.join(', ')} (${shows})${split === null ? '' : `; ${behind!.shot.name} is parted for it`}${others}`,
       );
       this.goes.set(p, own);
     }
@@ -950,6 +979,23 @@ class Planner {
   private neighbours(behind: ShotNow | null, split: number | null): { shot: string | null } {
     if (split === null || !behind) return { shot: null };
     return { shot: this.shots[this.shots.indexOf(behind) + 1]?.shot.name ?? null };
+  }
+
+  /** What becomes of shots that are on both before and after the time that comes in, in words; their time is counted. */
+  private others(after: number, seconds: number, but: ShotNow | null): string {
+    return getShots(this.doc)
+      .flatMap((shot) => {
+        const over = shot.enabled && shot.id !== but?.shot.id ? overlapAt(shot, after) : null;
+        if (!over) return [];
+        const { speed } = this.doc.getShotFilm(shot.id);
+        const rate = this.fps * (speed > 0 ? speed : 1);
+        const gives = over.frames <= rate * OVERLAP_S;
+        this.longer += gives ? -over.frames / rate : seconds;
+        return gives
+          ? `; ${shot.name} gives the ${over.frames} frame${over.frames > 1 ? 's' : ''} up that two shots had`
+          : `; ${shot.name}, which is on before it and after it, gets as much longer`;
+      })
+      .join('');
   }
 
   /** The last scene frame before new shots: where the fewest others are on that would get longer with them. */
@@ -984,9 +1030,14 @@ class Planner {
     });
   }
 
+  /** How much faster than usual the scene is cut. */
+  private get quick(): number {
+    return Math.sqrt(Math.min(4, Math.max(0.25, this.o.pace)));
+  }
+
   /** A planned shot with some of its parts, which keep their distances. */
   private timed(d: CoverageShot, only: Pick<CoverageShot, 'lines' | 'beats'>): CoverageShot {
-    const slow = Math.sqrt(Math.min(4, Math.max(0.25, this.o.pace)));
+    const slow = this.quick;
     const all = [...d.lines, ...d.beats].sort((a, b) => a.at - b.at);
     const mine = all.filter(
       (x) => (only.lines as unknown[]).includes(x) || (only.beats as unknown[]).includes(x),
@@ -1070,8 +1121,12 @@ class Planner {
       const pick = nearSize(d.framing, beside.framing)
         ? otherSize(d, beside.framing, other?.main === own.main ? other.framing : null)
         : d.framing;
-      if (pick) d.framing = pick;
-      else d.angle = d.angle === 'front' ? 'toward' : 'front';
+      if (pick) {
+        d.framing = pick;
+        // an eye needs longer for a wider picture; the pieces of one line have the time of its words
+        const pieces = d.lines.some((l) => l.skip > 0) || (shots[i + 1]?.lines[0]?.skip ?? 0) > 0;
+        if (!pieces) d.seconds = Math.max(d.seconds, READ_SECONDS[pick] / this.quick);
+      } else d.angle = d.angle === 'front' ? 'toward' : 'front';
     });
   }
 
@@ -1089,20 +1144,57 @@ class Planner {
 
   // ------------------------------------------------------------------ words on the picture
 
+  /** The names of the scene's shots in their order when all is done. */
+  private order(): string[] {
+    const names = this.shots.map((m) => m.shot.name);
+    const at = (id: string | null) => (id === null ? -1 : names.indexOf(this.now(id).shot.name));
+    // in the order of the scene: what is made later in it stands behind what was made before it
+    for (const s of this.steps.toSorted((a, b) => a.at - b.at || a.turn - b.turn)) {
+      if (s.do !== 'MAKE') continue;
+      const next = s.split === null ? at(s.before) : -1;
+      const more = s.split === null ? s.names : [...s.names, s.rest];
+      names.splice(next >= 0 ? next : at(s.behind) + 1, 0, ...more);
+    }
+    return names;
+  }
+
+  /** What becomes of the texts on the pictures: one whose words stay moves too when new shots come before its own. */
+  private titles(): void {
+    const { parts } = this.changes;
+    if (!parts.some((p) => p.title)) return;
+    const order = this.order();
+    const shown = (p: ScriptChange) => this.goes.get(p) ?? this.namesThen(p);
+    const turns = (p: ScriptChange) => {
+      const names = shown(p);
+      return names.length ? ([order.indexOf(names[0]), order.indexOf(last(names))] as const) : null;
+    };
+    parts.forEach((p, i) => {
+      if (p.title && p.is === 'KEPT' && strayTitle(parts, i, turns, order.length)) p.is = 'MOVED';
+    });
+    /** Pictures that have a text already. */
+    const taken = new Set(
+      parts.flatMap((p) => (p.title && (p.is === 'KEPT' || p.is === 'REWORDED') ? shown(p) : [])),
+    );
+    for (const p of parts) if (p.title && p.is !== 'KEPT') this.does.set(p, this.titled(p, taken));
+  }
+
   /** The shot a new text on the picture goes on: that of what comes before it in the script, else after it. */
-  private titled(p: ScriptChange): string {
+  private titled(p: ScriptChange, taken: Set<string>): string {
     if (p.is === 'GONE') return 'its title goes';
     if (p.is === 'REWORDED') return 'its title says so';
     const { parts } = this.changes;
-    const at = parts.indexOf(p);
-    const on = (x: ScriptChange) => !x.title && x.is !== 'GONE' && (this.goes.has(x) || x.places.length > 0);
-    const before = parts.slice(0, at).findLast(on);
-    const beside = before ?? parts.slice(at + 1).find(on);
+    const { before, after } = besideTitle(
+      parts,
+      parts.indexOf(p),
+      (x) => this.goes.has(x) || x.places.length > 0,
+    );
     const own = this.shots.find((m) => !this.leftOver.has(m)) ?? this.shots[0];
-    const names = beside ? (this.goes.get(beside) ?? this.namesThen(beside)) : [own.shot.name];
+    const names = (x: ScriptChange) => this.goes.get(x) ?? this.namesThen(x);
     // (with words of the script on it a shot is there for them)
-    if (!beside) this.leftOver.delete(own);
-    const name = before ? last(names) : names[0];
+    if (!before && !after) this.leftOver.delete(own);
+    const name =
+      titlePicture(before && last(names(before)), after && names(after)[0], taken) ?? own.shot.name;
+    taken.add(name);
     this.goes.set(p, [name]);
     return p.is === 'MOVED' ? `its title goes to ${name}` : `gets a title on ${name}`;
   }

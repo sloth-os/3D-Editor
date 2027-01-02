@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { SpeechData, StripData, VoiceSettings } from '../../doc/film-types';
 import type { SceneDoc } from '../../doc/scene-doc';
 import { filmBreakdown } from '../../film/breakdown';
+import { sceneChanges } from '../../film/script-changes';
 import { scriptLinePlaces, unheardLines } from '../../film/script-lines';
 import { filmStrips, filmTimecode, filmTimeline, stripStart, type FilmTimeline } from '../../film/timeline';
 import { OperatorError, type OperatorContext } from '../../operators/context';
@@ -423,21 +424,49 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
   });
   const sceneOf = new Map(broken.scenes.map((s) => [s.number, s]));
   const { fps } = film;
+  const inScene = (s: { start: number; strip: { shot: string | null } }, scene: string) =>
+    film.shots.some(
+      (x) =>
+        x.film.scene === scene &&
+        (x.shot.id === s.strip.shot || (s.start >= x.start - fps && s.start < x.start + x.length + fps)),
+    );
+  // the same line may be said twice in a scene: each strip counts for one of them
+  const voiceThere = chosen.map((l) => {
+    const s = spoken.find(
+      (x) => !x.used && x.speech.speaker === l.speaker && x.speech.text === l.text && inScene(x, l.scene),
+    );
+    if (s) s.used = true;
+    return s;
+  });
+  /** What lines said that read otherwise since their shots were made. */
+  const before = new Map(
+    [...new Set(chosen.map((l) => l.scene))].flatMap((n) =>
+      (sceneChanges(doc, sceneOf.get(n)!)?.parts ?? []).flatMap((x) =>
+        x.what === 'LINE' && x.was !== undefined ? [[`${n}#${x.index}`, x.was] as const] : [],
+      ),
+    ),
+  );
+  /** The voice of a line in the words it had: what its shots know of it, else what its speaker says in its time. */
+  const voiceBefore = (l: (typeof chosen)[number]) => {
+    const was = before.get(`${l.scene}#${l.line}`);
+    const now = new Set(sceneOf.get(l.scene)!.lines.map((x) => x.text));
+    const old = spoken
+      .filter((s) => {
+        if (s.used || s.speech.speaker !== l.speaker || doc.getSound(s.strip.sound!)?.take) return false;
+        return was !== undefined && s.speech.text === was
+          ? inScene(s, l.scene)
+          : !now.has(s.speech.text) && s.start < l.start + l.length && s.start + s.length > l.start;
+      })
+      .sort((a, b) => Math.abs(a.start - l.start) - Math.abs(b.start - l.start))[0];
+    if (old) old.used = true;
+    return old;
+  };
   let busyUntil = -Infinity;
   let began = -Infinity;
-  const lines = chosen.map((l) => {
+  const lines = chosen.map((l, index) => {
     const scene = sceneOf.get(l.scene)!;
     const line = scene.lines[l.line];
-    const shots = film.shots.filter((s) => s.film.scene === l.scene);
-    const near = (s: { start: number; strip: { shot: string | null } }) =>
-      shots.some(
-        (x) => x.shot.id === s.strip.shot || (s.start >= x.start - fps && s.start < x.start + x.length + fps),
-      );
-    // the same line may be said twice in a scene: each strip counts for one of them
-    const there = spoken.find(
-      (s) => !s.used && s.speech.speaker === l.speaker && s.speech.text === l.text && near(s),
-    );
-    if (there) there.used = true;
+    const there = voiceThere[index];
     const take = recorded.get(`${l.scene}#${l.line + 1}`);
     if (take?.voice === 'TAKE') {
       busyUntil = Math.max(busyUntil, take.strip!.start + take.strip!.length);
@@ -464,7 +493,10 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
         kept: true,
       };
     }
+    // one line has one voice: that of its old words goes
+    const old = there ? undefined : voiceBefore(l);
     if (take && !there) {
+      if (old) doc.removeStrip(old.strip.id);
       const from = l.dual ? Math.max(l.start, began) : Math.max(l.start, busyUntil + p.gap * fps);
       const last = take.takes[take.takes.length - 1];
       const id = sayWith(ctx, take, last.sound, (from - l.start) / fps)!;
@@ -492,18 +524,20 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     });
     if (!planLine(o).words.length) {
       warnings.push(`'${titleOf(l.speaker, l.text)}' has no words a voice can read: it was left out.`);
+      if (old) doc.removeStrip(old.strip.id);
       return { ...about(l), skipped: true };
     }
     const made = soundOfLine(doc, l.speaker, o, p.seed);
     const planned = l.start;
     const start = l.dual ? Math.max(planned, began) : Math.max(planned, busyUntil + p.gap * fps);
     const place = placeAt(film, start, l.parts[0]?.shot ?? null);
-    if (there) {
+    const stood = there ?? old;
+    if (stood) {
       // another voice or another word: how the strip was mixed stays
-      const { room, lowpass, pan_curve, envelope, fade_in, fade_out } = there.strip;
-      doc.removeStrip(there.strip.id);
+      const { room, lowpass, pan_curve, envelope, fade_in, fade_out } = stood.strip;
+      doc.removeStrip(stood.strip.id);
       return finish(
-        { gain_db: there.strip.gain_db, pan: there.strip.pan, channel: there.strip.channel },
+        { gain_db: stood.strip.gain_db, pan: stood.strip.pan, channel: stood.strip.channel },
         {
           envelope,
           fade_in,
@@ -516,10 +550,10 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     }
     return finish({}, lineSpace(line, scene, o.delivery));
 
-    function finish(old: Partial<StripData>, heard: Partial<StripData> | null) {
+    function finish(mixed: Partial<StripData>, heard: Partial<StripData> | null) {
       const { strips } = placeSound(
         ctx,
-        PLACE_SCHEMA.parse({ ...place, sound: made.id, bus: 'DIALOGUE', gain_db: 0, ...old }),
+        PLACE_SCHEMA.parse({ ...place, sound: made.id, bus: 'DIALOGUE', gain_db: 0, ...mixed }),
       ) as { strips: { strip: string; film_frame: number; timecode: string; frames: number }[] };
       const [s] = strips;
       if (heard) doc.updateStrip(s.strip, heard);
@@ -534,6 +568,7 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
         frames: s.frames,
         emotion: o.feeling,
         delivery: o.delivery,
+        ...(old ? { instead_of: old.speech.text } : {}),
         ...(heard?.room ? { room: heard.room.type } : {}),
         ...(heard?.lowpass ? { lowpass: heard.lowpass } : {}),
         ...(start - planned > 1 ? { moved_by: round(start - planned) } : {}),
@@ -553,6 +588,15 @@ function speakScript(ctx: OperatorContext, p: z.infer<typeof scriptSchema>): Rec
     if (i < lines.length - 1 && l.film_frame + l.frames > last + 0.3 * fps)
       warnings.push(
         `'${titleOf(l.speaker, l.text)}' goes on ${round(l.film_frame + l.frames - last)} frames after scene ${l.scene}.`,
+      );
+    // the line after it stays where it was heard
+    const next = lines[i + 1];
+    const over =
+      next && 'kept' in next && !chosen[i + 1].dual ? l.film_frame + l.frames - next.film_frame : 0;
+    if (over > 1)
+      warnings.push(
+        `'${titleOf(l.speaker, l.text)}' goes on ${round(over)} frames into '${titleOf(next.speaker, next.text)}': ` +
+          'film.shot_time gives its shot time, sound.speak_script with again speaks both anew.',
       );
   }
   return {

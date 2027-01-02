@@ -381,6 +381,27 @@ describe('film.conform', () => {
     expect(told(doc)).toEqual([]);
   });
 
+  it('tells a title whose words stay when it goes to another picture, and keeps what was set on it', () => {
+    const e = covered(LAMP);
+    const titles = () =>
+      e.doc
+        .listStrips()
+        .filter((s) => s.type === 'TITLE')
+        .map((s) => `${getShots(e.doc).find((x) => x.id === s.shot)!.name} ${s.text}`);
+    expect(titles()).toEqual(['1-020 Three years later', '1-030 Autumn']);
+    const autumn = e.doc.listStrips().find((s) => s.text === 'Autumn')!;
+    e.doc.updateStrip(autumn.id, { frame_length: 77 });
+    const sits = 'BEN (40) sits by the stove.';
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [[sits, `Ben laughs.\n\n${sits}`]]) });
+    const plan = e.ok('film.conform').scenes[0] as ConformedScene;
+    const r = e.ok('film.conform', { apply: true }).scenes[0] as ConformedScene;
+    for (const s of [plan, r])
+      expect(partOf(s, 'Autumn')).toMatchObject({ is: 'MOVED', does: 'its title goes to 1-025' });
+    expect(titles()).toEqual(['1-020 Three years later', '1-025 Autumn']);
+    expect(e.doc.getStrip(autumn.id)).toMatchObject({ frame_length: 77 });
+    expect(rewrittenScenes(e.doc, filmBreakdown(e.doc).scenes)).toEqual([]);
+  });
+
   it('keeps approved shots as long as they are, and says what it cannot do', () => {
     const { doc, ok } = covered(HARBOUR);
     ok('film.approve', { shots: ['1-100'], what: 'TIMING', by: 'Ada' });
@@ -419,6 +440,49 @@ describe('film.conform', () => {
     expect(getShots(doc).map((s) => s.name)).toContain('1-135');
   });
 
+  it('leaves a title on its picture when a sentence from elsewhere comes before it in the script', () => {
+    const { doc, ok } = covered(LAMP);
+    const takes = 'Anna takes a letter out of the box.';
+    const on = (text: string) =>
+      getShots(doc).find((s) => s.id === doc.listStrips().find((x) => x.text === text)!.shot)!.name;
+    const was = on('Autumn');
+    expect(was).not.toBe(on('Three years later'));
+    const text = doc.getScript().replace(`${takes}\n`, '');
+    ok('film.script_set', { text: edited(text, [['SUPER: Autumn', `${takes}\n\nSUPER: Autumn`]]) });
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(s.parts.map((p: { is: string; text: string }) => [p.is, p.text])).toEqual([['MOVED', takes]]);
+    expect(on('Autumn')).toBe(was);
+    // and later, when something else of the scene is written anew
+    ok('film.script_set', { text: edited(doc.getScript(), [['Only what was yours.', 'No.']]) });
+    ok('film.conform', { apply: true });
+    expect(on('Autumn')).toBe(was);
+  });
+
+  it('leaves the second picture of a line over when its words end in the first', () => {
+    const { doc, ok, reports } = covered(HARBOUR);
+    ok('film.shot_split', { shot: '1-130', on: 'He said' });
+    const length = lengths(doc).get('1-130');
+    ok('film.script_set', {
+      text: edited(doc.getScript(), [["Out there. He said he'd be back before the snow.", 'Out there.']]),
+    });
+    const told = ok('film.conform', { scene: '1' }).scenes[0];
+    expect(told.left_over).toEqual(['1-130 (2)']);
+    ok('film.conform', { scene: '1', apply: true });
+    expect(planOf(doc, '1-130').lines.map((l) => l.text)).toEqual(['Out there.']);
+    expect(lengths(doc).get('1-130')).toBe(length);
+    expect(planOf(doc, '1-130 (2)').lines).toEqual([]);
+    expect(reports.join()).toMatch(/nothing is left of 1-130 \(2\); .*desk\.shot_remove \{"shots":/);
+  });
+
+  it('gives a new picture the time its size needs', () => {
+    const { doc, ok } = covered(HARBOUR, { style: 'COMEDY', pace: 2 });
+    const sails = 'The wind takes the sail.';
+    ok('film.script_set', { text: edited(doc.getScript(), [[sails, `Mila sits down.\n\n${sails}`]]) });
+    const [made] = ok('film.conform', { apply: true }).scenes[0].made;
+    const short = filmChecks(doc).filter((f) => f.code === 'shot_too_short');
+    expect(short.map((f) => f.message).filter((m) => m.includes(made.name))).toEqual([]);
+  });
+
   it('holds for scripts that are rewritten at random', () => {
     let seed = 0;
     const rnd = (n: number): number => {
@@ -455,7 +519,12 @@ describe('film.conform', () => {
           lengths(doc).get(doc ? getShots(doc).find((s) => s.id === id)!.name : ''),
         ]),
       );
+      const plan = ok('film.conform');
       const r = ok('film.conform', { apply: true });
+      // what is told before is what is done
+      r.scenes.forEach((s: ConformedScene, i: number) =>
+        expect(Math.abs(s.longer - plan.scenes[i].longer), `run ${run} ${style}`).toBeLessThan(0.05),
+      );
       const open = new Set(
         r.scenes.flatMap((s: ConformedScene) => s.parts.filter((p) => p.not_done).map((p) => p.text)),
       );
@@ -561,5 +630,284 @@ describe('what else tells of a rewritten scene', () => {
     expect(now.get(ASKS[1])).toEqual(was.get(ASKS[0]));
     expect(now.has('The snow is early this year.')).toBe(false);
     for (const [text, shots] of was) if (text !== ASKS[0]) expect(now.get(text), text).toEqual(shots);
+  });
+});
+
+describe('time that comes into a scene', () => {
+  const after = "He said he'd be back before the snow.\n";
+  const snow = [after, `${after}\nOTTO\nThe snow is early this year.\n`] as const;
+  const filmEnd = (doc: SceneDoc) => filmTimeline(doc).length;
+
+  it('does not part a shot that shows some frames of the one before', () => {
+    const e = covered(HARBOUR);
+    e.ok('film.trim', { shot: '1-130', end_by: 6 });
+    const had = lengths(e.doc);
+    const long = filmEnd(e.doc);
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [snow]) });
+    const plan = e.ok('film.conform', { scene: '1' }).scenes[0] as ConformedScene;
+    const r = e.ok('film.conform', { scene: '1', apply: true }).scenes[0] as ConformedScene;
+    const [made] = r.made.map((m) => m.name);
+    const now = lengths(e.doc);
+    expect(filmEnd(e.doc) - long).toBe(now.get(made)! - 6);
+    expect(Math.abs(plan.longer * 24 - (now.get(made)! - 6))).toBeLessThan(2);
+    now.delete(made);
+    expect(now).toEqual(had.set('1-140', had.get('1-140')! - 6));
+    expect(partOf(plan, 'early this year').does).toMatch(/1-140 gives the 6 frames up/);
+  });
+
+  it('leaves a line that begins before its shot as long as it was, and where it was', () => {
+    const e = covered(HARBOUR);
+    e.ok('film.trim', { shot: '1-100', start_by: 14, mode: 'ROLL' });
+    const was = planOf(e.doc, '1-100').lines;
+    expect(was[0].frame).toBe(-9);
+    const dad = 'OTTO\nAnd where is your dad?';
+    e.ok('film.script_set', {
+      text: edited(e.doc.getScript(), [[dad, `MILA\nIt swims!\n\n${dad}`]]),
+    });
+    const r = e.ok('film.conform', { scene: '1', apply: true }).scenes[0] as ConformedScene;
+    expect(r.made.map((m) => m.name)).toEqual(['1-095']);
+    const at = (l: { frame: number; length: number; text: string }) => [l.frame, l.length, l.text];
+    expect(planOf(e.doc, '1-100').lines.map(at)).toEqual(was.map(at));
+  });
+
+  it('takes the directions for a time along with their moment', () => {
+    const e = covered(HARBOUR);
+    const { doc, ok } = e;
+    const begins = () =>
+      Math.min(
+        ...getShots(doc)
+          .filter((s) => doc.getShotFilm(s.id).scene === '1')
+          .map((s) => s.frame_start),
+      );
+    /** The seconds of a shot in its scene, and those of the direction that was given for it. */
+    const both = () => {
+      const s = shotNamed(doc, '1-130');
+      const [d] = doc.getFilm().scenes['1'].directions!;
+      return [s.frame_start - begins(), s.frame_end + 1 - begins(), d.from! * 24, d.to! * 24];
+    };
+    const same = () => {
+      const [a, b, from, to] = both();
+      expect(Math.abs(from - a), `from ${from}, the shot ${a}`).toBeLessThan(1.5);
+      expect(Math.abs(to - b), `to ${to}, the shot ${b}`).toBeLessThan(1.5);
+    };
+    const [a, b] = [shotNamed(doc, '1-130').frame_start, shotNamed(doc, '1-130').frame_end + 1];
+    const s = (f: number) => Math.round(((f - begins()) / 24) * 10) / 10;
+    ok('film.direction', { scene: '1', direct: [{ who: 'MILA', from: s(a), to: s(b), hands: 'still' }] });
+    same();
+
+    const first = filmBreakdown(doc).scenes[0].beats[0].text;
+    for (const text of [
+      // a shot of its own right before it, one at the beginning of the scene, and time in a shot before it
+      [
+        "Out there. He said he'd be back",
+        "Wait.\n\nOTTO\nFor whom?\n\nMILA\nOut there. He said he'd be back",
+      ],
+      [first, `A dog barks behind the nets.\n\n${first}`],
+      [
+        'It only has to get to my dad.',
+        'It only has to get to my dad, over there, behind all of that water.',
+      ],
+    ] as const) {
+      const long = filmEnd(doc);
+      ok('film.script_set', { text: edited(doc.getScript(), [text]) });
+      ok('film.conform', { scene: '1', apply: true });
+      expect(filmEnd(doc)).toBeGreaterThan(long);
+      same();
+    }
+    ok('film.shot_time', { shot: '1-070', by: 1 });
+    same();
+    ok('film.trim', { shot: getShots(doc)[0].name, start_by: 10 });
+    same();
+    ok('film.shot_split', { shot: '1-100', time: 0.5 });
+    same();
+    ok('desk.shot_remove', { shots: [getShots(doc)[0].id] });
+    same();
+  });
+});
+
+describe('the voice of a line that reads otherwise', () => {
+  /** What is said in scene 1, as strips that lie in the film. */
+  const said = (doc: SceneDoc) =>
+    filmTimeline(doc)
+      .shots.filter((s) => s.film.scene === '1')
+      .flatMap((s) => doc.listStrips().filter((x) => x.shot === s.shot.id && x.type === 'SOUND'))
+      .map((x) => doc.getSound(x.sound!)!.speech!.text);
+  const WERE = ["That won't get far.", 'It only has to get to my dad.', 'And where is your dad?'];
+  const LATER = ["Out there. He said he'd be back before the snow.", "Come. I'll show you something."];
+  const reword = (e: FilmEditor, was: string, now: string) =>
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [[was, now]]) });
+
+  it('takes the place of the one with the old words, and is mixed like it', () => {
+    const e = covered(HARBOUR);
+    e.ok('sound.speak_script', { scene: '1' });
+    expect(said(e.doc)).toEqual([...WERE, ...LATER]);
+    const old = e.doc.listStrips().find((x) => e.doc.getSound(x.sound!)!.speech!.text === WERE[2])!;
+    e.doc.updateStrip(old.id, { gain_db: -4, pan: 0.3 });
+    reword(e, WERE[2], 'And where is he now?');
+    const r = e.ok('sound.speak_script', { scene: '1' });
+    expect(said(e.doc)).toEqual([...WERE.slice(0, 2), 'And where is he now?', ...LATER]);
+    expect(r).toMatchObject({ spoken: 1, kept: 4 });
+    expect(r.lines[2]).toMatchObject({ instead_of: WERE[2] });
+    expect(e.doc.getStrip(r.lines[2].strip)).toMatchObject({ gain_db: -4, pan: 0.3 });
+    expect((r.warnings ?? []).join()).not.toMatch(/goes on/);
+
+    reword(
+      e,
+      'And where is he now?',
+      'And where is he now, this dad of yours, who went out on the ice alone?',
+    );
+    expect(e.ok('sound.speak_script', { scene: '1' }).warnings.join()).toMatch(
+      /frames into 'MILA: Out there\./,
+    );
+  });
+
+  it('is one voice also where an approval keeps the shot as it is', () => {
+    const e = covered(HARBOUR);
+    e.ok('sound.speak_script', { scene: '1' });
+    const place = scriptLinePlaces(e.doc).find((l) => l.text === WERE[2])!;
+    e.ok('film.approve', { shots: [place.parts[0].shot], what: 'TIMING', by: 'Ada' });
+    const now = 'And where is he now, this dad of yours?';
+    reword(e, WERE[2], now);
+    const come = "Come. I'll show you something in my shed.";
+    reword(e, LATER[1], come);
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    expect(partOf(r.scenes[0], 'this dad of yours').not_done).toMatch(/approved/);
+    expect(said(e.doc)).toEqual([...WERE.slice(0, 2), now, LATER[0], come]);
+  });
+});
+
+describe('a script that comes back without the numbers of its scenes', () => {
+  const split = (t: string) => {
+    const i = t.search(/^(INT|EXT)\./m);
+    return { head: t.slice(0, i), parts: t.slice(i).split(/(?=^(?:INT|EXT)\.)/m) };
+  };
+  const SEA = 'EXT. SEA - NIGHT\n\nA boat in the dark. MILA sleeps in it.\n\nMILA\nPapa?\n\n';
+  const numbers = (doc: SceneDoc) => filmBreakdown(doc).scenes.map((s) => `${s.number} ${s.place}`);
+  const check = (doc: SceneDoc) =>
+    filmChecks(doc).filter((f) => /scene_rewritten|line_without|scene_number|unknown_scene/.test(f.code));
+
+  it('gives them back, and a scene put in gets one of its own', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR);
+    const r = e.ok('film.script_set', { text: head + SEA + parts.join('') });
+    expect(numbers(e.doc)).toEqual(['A1 SEA', '1 HARBOUR', "2 OTTO'S SHED", '3 HARBOUR']);
+    expect(r.numbers_given_back.map((s: { number: string }) => s.number)).toEqual(['1', '2', '3']);
+    expect(r.new_scenes).toMatchObject([{ number: 'A1' }]);
+    expect(r.shots_without_scene).toEqual([]);
+    expect(check(e.doc)).toEqual([]);
+  });
+
+  it('follows scenes that changed places and were rewritten a little', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR.replace('Did you make it?', 'Did you make this yourself?'));
+    e.ok('film.script_set', { text: head + parts[1] + parts[0] + SEA + parts[2] });
+    expect(numbers(e.doc)).toEqual(["2 OTTO'S SHED", '1 HARBOUR', '1A SEA', '3 HARBOUR']);
+    expect(check(e.doc).map((f) => f.code)).toEqual(['scene_rewritten']);
+  });
+
+  it('gives the number of a scene that was cut to no other, and names its shots', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(HARBOUR);
+    const r = e.ok('film.script_set', { text: head + parts[0] + SEA + parts[2] });
+    expect(numbers(e.doc)).toEqual(['1 HARBOUR', '1A SEA', '3 HARBOUR']);
+    expect(r.shots_without_scene[0]).toBe('2-010');
+    // also when the other one comes later
+    const f = covered(HARBOUR);
+    const kept = split(f.doc.getScript());
+    f.ok('film.script_set', { text: kept.head + kept.parts[0] + kept.parts[2] });
+    f.ok('film.script_set', { text: kept.head + kept.parts[0] + SEA + kept.parts[2] });
+    expect(numbers(f.doc)).toEqual(['1 HARBOUR', '1A SEA', '3 HARBOUR']);
+  });
+
+  it('leaves a script alone whose numbers nobody took', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const text = head + parts[0] + SEA + parts[1] + parts[2];
+    e.ok('film.script_set', { text });
+    expect(e.doc.getScript()).toBe(text);
+    // a story that has no shots yet begins anew with 1
+    const f = filmEditor();
+    f.ok('film.script_set', { text: HARBOUR });
+    f.ok('film.script_breakdown', { apply: true });
+    f.ok('film.script_set', { text: LAMP });
+    expect(numbers(f.doc)).toEqual(['1 ATTIC']);
+  });
+
+  it('never proposes to fit shots to a scene that is another one', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const heads = parts.map((p) => p.split('\n')[0]);
+    const body = (i: number) => parts[i].slice(heads[i].length);
+    e.ok('film.script_set', { text: head + heads[0] + body(1) + heads[1] + body(0) + parts[2] });
+    const found = check(e.doc);
+    expect(found.map((f) => f.code)).toEqual(['scene_rewritten', 'scene_rewritten']);
+    expect(found.every((f) => !f.call && /another scene/.test(f.message))).toBe(true);
+    const calls = filmSteps(e.doc).flatMap((s) => s.calls);
+    expect(calls.some((c) => c.operator === 'film.conform' && c.params.apply)).toBe(false);
+    const before = JSON.stringify(e.doc.toSnapshot());
+    const r = e.ok('film.conform', { apply: true });
+    expect(r.scenes).toEqual([]);
+    expect(e.reports.join()).toMatch(/another scene/);
+    expect(JSON.stringify(e.doc.toSnapshot())).toBe(before);
+    expect(e.ok('film.conform', { scene: '1' }).scenes[0].parts.length).toBeGreaterThan(5);
+  });
+
+  it('tells what else the film has otherwise than the script', () => {
+    const scenesOf = (d: SceneDoc) => [...new Set(filmTimeline(d).shots.map((s) => s.film.scene))].join(' ');
+    const e = covered(HARBOUR);
+    const { doc } = e;
+    expect(e.ok('film.conform')).not.toHaveProperty('other_order');
+    expect(e.reports.splice(0).join()).toMatch(/lines and actions .* are as it has them$/);
+    const { head, parts } = split(doc.getScript());
+
+    // scenes in another order
+    e.ok('film.script_set', { text: head + parts[2] + parts[1] + parts[0] });
+    const { other_order } = e.ok('film.conform');
+    expect(e.reports.splice(0).join()).toMatch(/another order than the script.*film\.reorder/);
+    for (const { call } of other_order) e.ok(call.operator, call.params);
+    expect(scenesOf(doc)).toBe('3 2 1');
+    expect(e.ok('film.conform')).not.toHaveProperty('other_order');
+
+    // a scene that is cut out
+    e.ok('film.script_set', { text: head + parts[2] + parts[0] });
+    e.reports.length = 0;
+    const [gone] = e.ok('film.conform').scenes_gone;
+    expect(gone.scene).toBe('2');
+    expect(e.reports.join()).toMatch(/no scene 2 any more.*2-010.*desk\.shot_remove/);
+    e.ok('desk.shot_remove', { shots: gone.shots });
+    expect(e.ok('film.conform')).not.toHaveProperty('scenes_gone');
+  });
+
+  it('tells a heading that names another place or hour until the scene is conformed', () => {
+    const e = covered(HARBOUR);
+    const { doc } = e;
+    const [was, now] = ["INT. OTTO'S SHED - CONTINUOUS", 'EXT. LIGHTHOUSE - NIGHT'];
+    const write = (a: string, b: string) =>
+      e.ok('film.script_set', { text: edited(doc.getScript(), [[a, b]]) });
+    expect(write(was, now).changed_headings).toEqual([{ scene: '2', was, heading: now }]);
+    write(now, was);
+    expect(e.ok('film.conform')).not.toHaveProperty('changed_headings');
+
+    write(was, 'EXT. LIGHT');
+    write('EXT. LIGHT', now);
+    e.reports.length = 0;
+    expect(e.ok('film.conform').changed_headings).toEqual([{ scene: '2', was, heading: now, place: true }]);
+    expect(e.reports.join()).toMatch(/Scene 2: .*SHED.*LIGHTHOUSE.*film\.scene/);
+    expect(e.ok('film.conform', { scene: '1' })).not.toHaveProperty('changed_headings');
+    expect(e.ok('film.conform', { scene: '2', apply: true })).toHaveProperty('changed_headings');
+    expect(e.ok('film.conform')).not.toHaveProperty('changed_headings');
+  });
+
+  it('conforms none of two scenes with one number', () => {
+    const e = covered(HARBOUR);
+    const { head, parts } = split(e.doc.getScript());
+    const copy = parts[1].replace("OTTO'S SHED", 'BOAT HOUSE').replace('Did you make it?', 'Is that yours?');
+    e.ok('film.script_set', { text: head + parts[0] + parts[1] + copy + parts[2] });
+    expect(check(e.doc).map((f) => [f.code, !!f.call])).toEqual([['scene_number_twice', false]]);
+    expect(e.no('film.conform', { scene: '2', apply: true })).toMatch(/SHED.*BOAT HOUSE/);
+    const before = JSON.stringify(e.doc.toSnapshot());
+    e.ok('film.conform', { apply: true });
+    expect(e.reports.join()).toMatch(/SHED.*BOAT HOUSE/);
+    expect(JSON.stringify(e.doc.toSnapshot())).toBe(before);
   });
 });

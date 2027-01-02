@@ -639,7 +639,8 @@ What stands in brackets round a line says where it comes from, and its strip is 
 | `BEN (V.O.)`, `NARRATOR`                           | in no room                                 |
 
 `room` and `lowpass` in the answer tell it; `sound.space` changes it. A line spoken `again` keeps
-the level, room and pan its strip was given.
+the level, room and pan its strip was given. So does a line that reads otherwise since it was
+spoken: its new voice takes the place of the one with the old words, which `instead_of` tells.
 
 `sound.align`
 
