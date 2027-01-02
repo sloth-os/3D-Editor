@@ -581,6 +581,7 @@ dragged; under it are the whole figure, the bust or the face, and an expression 
 | Part             | What it has                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | Whom             | **New character**, or one of the scene; **Back** takes a step of the draft back          |
+| What it has on   | Which of its [outfits](#outfits) you see and change                                      |
 | Begin with       | Everybody the library has, and **By chance**: anybody, or only body, face, hair, clothes |
 | Body             | Kind or species, height, skin or coat, build                                             |
 | Face             | Shape, nose, mouth, the eyes' size and colour, brows, freckles, make-up                  |
@@ -591,6 +592,19 @@ dragged; under it are the whole figure, the bust or the face, and an expression 
 **Change** writes what differs to the character of the scene (`character.update`): its poses, keys
 and place stay. **Play** puts a film character in the place of a mannequin of the Director
 (`character.dress`), which keeps its blocking. **As a new one** begins another character from it.
+
+### Outfits
+
+Beside its usual clothes somebody can have other [outfits](film-characters.md#outfits). **Another
+outfit…** makes one: choose one of the list, such as pyjamas or rain gear, or type what it is to be,
+`a red coat and boots`. Single garments go over what the picture shows at that moment, so a coat
+typed while you look at the pyjamas is worn over them.
+
+With an outfit chosen, **Clothes** and **Hair and beard** change that outfit alone, and say so in
+their titles; body, face and a beard are those of the person in all of them. A new outfit is there
+once **Change** has written it. Another name for it is known at once in the scenes that have it
+worn. **Put it on** has it on in the 3D view while you work; what a shot of the film shows is chosen
+with its scene ([What they wear](#what-they-wear)).
 
 ### Figures from other programs
 
@@ -860,6 +874,21 @@ it, its lines spoken, its people acting. Its shots stand below; a click shows on
 **Cast** has a line for each role: the colour of its lines, who plays it, its voice, and a button
 that says a line of the script with that voice. Names of the script that are no roles yet are added
 with one click.
+
+### What they wear
+
+**What they wear** in the same panel has a line for each character of the scene: the usual clothes,
+an outfit they have, or another one of the list, made when it is chosen. Words do it too:
+`striped pyjamas`, `a red coat`, `without her hat` ([Costumes](film-editing.md#costumes)).
+
+- Where the script has somebody in other clothes than the film does, its sentence stands below, with
+  **Put on** beside it.
+- **+** has them wear something else from one of the shots on, to the end of the scene or to where
+  that changes again. Such shots stand in a line of their own; a click on their names shows the
+  first, and the cross has them as in the rest of the scene.
+
+An outfit that has to be made first takes a few seconds in the background, one that is there shows
+at once.
 
 ## Recording the voices
 

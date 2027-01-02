@@ -20,6 +20,7 @@ import type { OperatorOutcome, OperatorProgress, OperatorRequest } from './proto
 const SLOW: ReadonlySet<string> = new Set([
   'film.quickstart',
   'film.conform',
+  'film.costume',
   'film.perform',
   'film.take_use',
   'film.shots_from_script',
