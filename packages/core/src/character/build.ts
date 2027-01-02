@@ -19,6 +19,8 @@ import { alongChain, tailRoot } from './chains';
 import { bodyCoat, coatBase, coatPaint, tailCoat, tailLine, tailSurface, type CoatTone } from './creature';
 import { formOf } from './species';
 import type { HairHold } from './hair-lock';
+import { strandKindOf } from './hair-styles';
+import type { StrandKind } from './strand-pictures';
 import { bodyField, bodyShape, loftOf, neckSeam, pastNeck, type BodyShape } from './shape';
 import { CLOTHES_SLOT, type CharacterDesign, type ClothesItem, type ClothesSlot } from './spec';
 import { hatOf, wornSurface } from './wear';
@@ -38,6 +40,8 @@ export interface CharacterMaterial {
   roughness: number;
   /** Light it gives off by itself (a glint in the eye). */
   glow?: number;
+  /** It is the material of ribbons with strands: the kind of hair whose picture they bear. */
+  strands?: StrandKind;
   /** What the film camera sees of it besides: light under the skin, wet eyes, the shine of hair. */
   film?: FilmLook;
 }
@@ -66,6 +70,7 @@ const BODY_LOOKS: Record<string, FilmLook> = {
   pupil: { coat_weight: 1, coat_roughness: 0.06 },
   hair: { strand_shine: 0.8 },
   hair_roots: { strand_shine: 0.4 },
+  hair_strands: { strand_shine: 0.9 },
   brows: { strand_shine: 0.3 },
   beard: { strand_shine: 0.5, sheen_weight: 0.2 },
 };
@@ -356,6 +361,11 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       materials.push({ key, label, color, roughness, ...(BODY_LOOKS[key] && { film: BODY_LOOKS[key] }) });
     return key;
   };
+  const strandsOf = (key: string, label: string, color: string, kind: StrandKind): string => {
+    material(key, label, color, 0.5);
+    materials.find((x) => x.key === key)!.strands = kind;
+    return key;
+  };
   const put = (
     name: string,
     s: Surface,
@@ -364,6 +374,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     weights: readonly (readonly [string, Float32Array])[],
     colors: number[] | null = null,
     uv: number[] | null = null,
+    normals?: number[],
   ): void => {
     strongestFour(weights);
     // slots nothing uses are left out
@@ -377,6 +388,7 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
         faceSmooth: s.faces.map(() => true),
         colors,
         uvs: uv && s.faces.map((f) => f.flatMap((v) => [uv[v * 2], uv[v * 2 + 1]])),
+        ...(normals && { normals: normals.map((x) => Math.round(x * 127) / 127) }),
       }),
       groups: weights.map(([bone, w]) => ({ name: bone, weights: encodeFloat32(w) })),
       materials: used.map((x) => mats[x]),
@@ -544,11 +556,15 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
           hair.shaved ? blended(design.hair.color, design.skin, 0.4) : design.hair.color,
           0.9,
         ),
+        hair.ribbons
+          ? strandsOf('hair_strands', 'Hair Strands', design.hair.color, strandKindOf(design.hair.style))
+          : '',
       ],
       hair.surface.positions,
       swingGroups(shape, hair.surface.positions, hair.holds, 'head'),
       hair.colors,
       hair.along,
+      hair.normals,
     );
 
   for (const c of design.clothes) {

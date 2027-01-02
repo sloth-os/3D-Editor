@@ -45,6 +45,8 @@ export interface FilmSurface {
   hg: number;
   hb: number;
   strand: number;
+  /** Ribbons of hair: a head before the light glows at its edge. */
+  hair: boolean;
   /** Leaves cut out of cards: the cards have normals of the crown, which may turn away from the eye. */
   card: boolean;
 }
@@ -52,6 +54,11 @@ export interface FilmSurface {
 /** How deep light goes into a crown (metres), and how far round its edge. */
 const CROWN_REACH = 0.9;
 const CROWN_WRAP = 0.3;
+
+/** How deep light goes into hair (metres), and how far round its edge. */
+const HAIR_REACH = 0.012;
+const HAIR_WRAP = 0.35;
+const HAIR_TAP = 0.005;
 
 const share = (x: number | undefined) => (typeof x === 'number' && x > 0 ? Math.min(1, x) : 0);
 
@@ -81,6 +88,7 @@ export function filmSurface(m: MaterialData): FilmSurface | null {
     hg: Math.max(0, t[1]),
     hb: Math.max(0, t[2]),
     strand,
+    hair: strand > 0 && m.strands === true,
     card: translucency > 0 && !!m.textures?.alpha?.image,
   };
 }
@@ -423,6 +431,35 @@ export class FilmShader {
           if (c === 0) r += er * dr * add;
           else if (c === 1) g += eg * dg * add;
           else b += eb * db * add;
+        }
+      }
+      if (strand > 0 && s!.hair && ndl < HAIR_WRAP) {
+        // light from behind comes through the outermost hairs, most of it straight on, in their own colour
+        const film = maps?.[i]?.film;
+        // (a few places across the way of the light: the steps of its map would show)
+        let thin = 0;
+        if (film) {
+          const [ux, uy, uz] = Math.abs(lz) < 0.9 ? [-ly, lx, 0] : [0, -lz, ly];
+          const ul = HAIR_TAP / (Math.hypot(ux, uy, uz) || 1);
+          const [wx, wy, wz] = [ly * uz - lz * uy, lz * ux - lx * uz, lx * uy - ly * ux];
+          for (let q = 0; q < 5; q++) {
+            const a = ul * (q === 1 ? 1 : q === 2 ? -1 : 0);
+            const c = ul * (q === 3 ? 1 : q === 4 ? -1 : 0);
+            const t = film.ahead(
+              p.px + nx * HAIR_TAP + ux * a + wx * c,
+              p.py + ny * HAIR_TAP + uy * a + wy * c,
+              p.pz + nz * HAIR_TAP + uz * a + wz * c,
+            );
+            if (t < 6 * HAIR_REACH) thin += 0.2 * Math.exp(-t / HAIR_REACH);
+          }
+        }
+        if (thin > 0) {
+          const ahead = -(vx * lx + vy * ly + vz * lz);
+          const on = ahead > 0 ? ahead * ahead * ahead : 0;
+          const k = thin * smooth(HAIR_WRAP, -0.4, ndl) * INV_PI;
+          r += er * k * (0.55 * dr + 1.1 * on * Math.sqrt(dr) * (0.25 + dr));
+          g += eg * k * (0.55 * dg + 1.1 * on * Math.sqrt(dg) * (0.25 + dg));
+          b += eb * k * (0.55 * db + 1.1 * on * Math.sqrt(db) * (0.25 + db));
         }
       }
       if (strand > 0) {

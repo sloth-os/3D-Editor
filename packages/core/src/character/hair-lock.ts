@@ -5,6 +5,7 @@ import { headField } from './face';
 import { ShapeField } from './field';
 import { massOf, type BodyShape } from './shape';
 import type { Surface } from './surface';
+import { dressTube, type Ribbons, type TubeDress, type TubeRow } from './strand-cards';
 
 /*
  * Locks of hair: tapering bodies with a ridge that run along a line over the head and hang off it.
@@ -62,6 +63,8 @@ export interface Lock {
   hold?: number;
   /** Material slot. */
   mat?: number;
+  /** How its ribbons of strands lie where that differs from other locks (lengths in head heights). */
+  dress?: Partial<TubeDress>;
 }
 
 /** What a vertex of the hair hangs on: the chains with their shares, the rest is the head's. */
@@ -78,6 +81,10 @@ export interface HairSurface {
    * tip (0). What shines on hair runs along the second.
    */
   along?: number[];
+  /** Normals of its own per vertex (0, 0, 0: as the faces give them): ribbons of strands have those of the head. */
+  normals?: number[];
+  /** Ribbons of strands that lie on it, for hair that is no sculpture (character/strand-cards.ts). */
+  ribbons?: Ribbons;
   /** The sides are shaved: skin shines through the layer under the locks. */
   shaved?: boolean;
 }
@@ -287,12 +294,16 @@ export function addLock(
       : tip + (1 - tip) * (1 - ((t - belly) / (1 - belly)) ** 2.3);
   const bright = k.shade ?? 1;
   const across = grain.across;
+  // (under ribbons of strands it is the dark one sees between them)
+  const { ribbons } = h;
+  const [slim, low, dim] = ribbons ? [0.72, 0.62, 0.55] : [1, 1, 1];
   for (let q = 0; q < strands; q++) {
     // the middle strand lies on top and is the longest; the others lie beside it
     const o = strands === 1 ? 0 : (2 * q) / (strands - 1) - 1;
     const own = strands === 1 ? 1 : 0.66;
     const end = strands === 1 ? 1 : 1 - 0.17 * Math.abs(o) - 0.05 * (q % 2);
     const first = s.positions.length / 3;
+    const tube: TubeRow[] = [];
     for (let i = 0; i <= rows; i++) {
       const t = (i / rows) * end;
       const g = t * rows;
@@ -317,23 +328,45 @@ export function addLock(
       // thin at the tip as it is narrow
       const point = i === rows ? 0.35 : Math.min(1, 0.25 + 2.5 * wide(i / rows));
       const high = k.thick * H * (0.35 + 0.65 * wide(i / rows)) * point * (strands === 1 ? 1 : 0.85);
+      const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
+      const hold = swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null;
+      const root = roots?.[Math.min(rows, Math.round(g))];
+      if (ribbons) {
+        const bend = (flat * 0.5 * shift * shift) / (0.45 * H);
+        const at = [0, 1, 2].map((d) => p[d] + side[d] * shift + up[d] * (lift - bend)) as Vec3;
+        tube.push({ t: i / rows, p: at, side, up, half, high, hold, ...(root && { root }) });
+      }
       for (let e = 0; e < across; e++) {
         const f = (2 * Math.PI * e) / across;
         const [c, z] = [Math.cos(f), Math.sin(f)];
-        const x = shift + c * half;
-        const y = lift + (z > 0 ? high * z ** 0.8 : (0.3 + 0.7 * (1 - flat)) * high * z);
+        const x = shift + c * half * slim * (ribbons ? ease(-0.12, 0.2, t) * (1 - 0.85 * ease(0.6, 0.97, t)) : 1);
+        const y = lift + low * (z > 0 ? high * z ** 0.8 : (0.3 + 0.7 * (1 - flat)) * high * z);
         // its edges follow the curve of the head
         const bend = (flat * 0.5 * (x * x)) / (0.45 * H);
         for (let d = 0; d < 3; d++) s.positions.push(p[d] + side[d] * x + up[d] * (y - bend));
         const deep = strands === 1 ? 1 : 1 - 0.1 * Math.abs(o);
-        const v = bright * deep * (0.66 + 0.34 * Math.max(0, z)) * (0.8 + 0.3 * ease(0.05, 0.8, t));
+        const v = bright * deep * (0.66 + 0.34 * Math.max(0, z)) * (0.8 + 0.3 * ease(0.05, 0.8, t)) * dim;
         h.colors.push(v, v, v, 1);
         h.along?.push((q + e / across) / strands, 1 - t);
-        if (roots) h.roots!.push(roots[Math.min(rows, Math.round(g))]);
-        const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
-        h.holds.push(swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null);
+        if (root) h.roots!.push(root);
+        h.holds.push(hold);
       }
     }
+    if (ribbons)
+      dressTube(ribbons, tube, {
+        count: 7,
+        round: 0.5 + 0.5 * (1 - flat),
+        half: Math.max(0.42 * own * w0, 0.013 * H),
+        over: 0.06,
+        part: 0.5 * (1 + fan),
+        stray: 1.2,
+        away: 0.06 * H,
+        shade: bright * (strands === 1 ? 1 : 1 - 0.08 * Math.abs(o)),
+        roots: 0.4,
+        clear: (x, gap) => scalp.clear(x, gap),
+        gap: 0.006 * H,
+        ...dressOf(k, H),
+      });
     const put = (f: number[]) => {
       s.faces.push(f);
       s.materials.push(k.mat ?? 0);
@@ -348,6 +381,15 @@ export function addLock(
     put(Array.from({ length: across }, (_, j) => first + rows * across + across - 1 - j));
   }
 }
+
+const dressOf = (k: Lock, H: number): Partial<TubeDress> =>
+  k.dress
+    ? {
+        ...k.dress,
+        ...(k.dress.half !== undefined && { half: k.dress.half * H }),
+        ...(k.dress.away !== undefined && { away: k.dress.away * H }),
+      }
+    : {};
 
 /** What a hat does to the hair: how far a place lies under it (m, negative outside) and the room it leaves. */
 export interface HatRoom {

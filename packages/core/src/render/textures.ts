@@ -712,7 +712,8 @@ export function surfaceMaps(
     roughness: get('roughness', 'data', 1),
     normal: (m.normal_strength ?? 1) > 0 ? get('normal', 'normal') : null,
     emission: (m.emission_strength ?? 0) > 0 ? get('emission', 'colour') : null,
-    alpha: blend ? get('alpha', blend === 1 ? 'mask' : 'data', 1) : null,
+    // (hair gets paler with distance; what is cut out keeps its area)
+    alpha: blend ? get('alpha', blend === 1 && !m.strands ? 'mask' : 'data', 1) : null,
     occlusion: get('occlusion', 'data', 0),
     normalStrength: 0,
     box: false,

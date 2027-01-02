@@ -61,6 +61,7 @@ export function createMesh(init: Partial<MeshData> = {}): MeshData {
     colors: init.colors ?? null,
     edgeAttrs: init.edgeAttrs ?? {},
     looseEdges: init.looseEdges ?? [],
+    ...(init.normals ? { normals: init.normals } : {}),
   };
 }
 

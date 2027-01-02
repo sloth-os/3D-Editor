@@ -643,6 +643,11 @@ export interface MaterialData {
   translucency?: number;
   /** The two shines along strands, as hair has (0…1); they run along v of the UV map, else down the object. */
   strand_shine?: number;
+  /**
+   * Ribbons with a picture of strands (character/strand-cards.ts): hair thinner than a pixel is drawn paler, not
+   * left out, and fewer ribbons are drawn the smaller the thing is in the picture.
+   */
+  strands?: boolean;
 }
 
 export interface ImageData {

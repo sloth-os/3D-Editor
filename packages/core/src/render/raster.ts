@@ -1,3 +1,4 @@
+import { STRAND_COUNTS, StrandCover, strandFade, strandGain, strandShare, withoutStrands } from './strand-cover';
 import type { PaneShade } from './film-drops';
 import type { GroundShade } from './film-ground';
 import type { PrintShade } from './film-prints';
@@ -161,6 +162,8 @@ export interface SurfaceMaterial {
   film?: FilmSurface | null;
   /** The painting of the mesh (`MeshData.paint`) lies over the base colour. */
   painted?: boolean;
+  /** Ribbons with pictures of strands (strand-cover.ts): `maps.alpha` is how much of a place is hair. */
+  strands?: boolean;
   /** It stands in the sky itself: the sky's clouds pass before it. */
   behindClouds?: boolean;
   /** Number of the material among those of the picture (1…255), for `Rasterizer.parts`. */
@@ -236,6 +239,9 @@ function coverageOf(level: MipLevel): Uint8Array {
   }
   return out;
 }
+
+/** Ribbons of hair in shadow maps and on a first look: the share of them that is drawn there. */
+const STRANDS_AS_LIGHT = 0.5;
 
 /** The one picture that cuts a material out, where nothing else has a say in it. */
 export function leafCut(m: SurfaceMaterial): SurfaceMap | null {
@@ -469,7 +475,13 @@ export class Rasterizer {
     tri: number;
     unlit: Uint8Array | null;
     paint: SurfaceMaps | null;
+    /** Of ribbons of hair: which way the strands run at the corners (film), and how much of the ribbon is there. */
+    way: Float64Array | null;
+    share: number;
   }[] = [];
+  /** How much of the ribbon of hair being filled is there: the last of those drawn fade (`strandShare`). */
+  private strandThere = 1;
+  private readonly strandCover = new StrandCover();
   /** Unit face normal (world, on the viewer's side) of the triangle being filled (shadow lookups). */
   private faceNx = 0;
   private faceNy = 0;
@@ -631,15 +643,30 @@ export class Rasterizer {
   }
 
   /** The triangles of a mesh, or of its stand-in (`lodCells`). */
-  private buffersOf(mesh: MeshData, world: Mat4): RenderBuffers {
+  private buffersOf(
+    mesh: MeshData,
+    world: Mat4,
+    materials: readonly (SurfaceMaterial | null)[],
+  ): RenderBuffers {
     let rb = this.bufferCache?.get(mesh);
     if (!rb) {
       rb = buildRenderBuffers(mesh);
       this.bufferCache?.set(mesh, rb);
     }
+    // (coarse pictures and plain ones show hair as the locks under its strands)
+    if (materials.some((m) => m?.strands) && (this.lodCells > 0 || !this.showsStrands(materials)))
+      rb = withoutStrands(rb, materials);
     return this.lodCells > 0 && !(this.wireHalfWidth > 0) && rb.indices.length > 3 * this.lodLeast
       ? lodRenderBuffers(rb, rb.ownNormals ? this.crownCells(mesh, world) : this.lodCells)
       : rb;
+  }
+
+  private showsStrands(materials: readonly (SurfaceMaterial | null)[]): boolean {
+    return (
+      this.mode !== SHADE_SOLID &&
+      !(this.wireHalfWidth > 0) &&
+      materials.every((m) => !m?.strands || (!!m.maps?.alpha && !m.maps.alpha.box))
+    );
   }
 
   /** A crown needs no more cells than it has pixels (the far trees of a wood have few on the face of a probe). */
@@ -655,6 +682,23 @@ export class Rasterizer {
     return Math.min(this.lodCells, Math.max(8, 2 ** Math.ceil(Math.log2(cells))));
   }
 
+  /** What share of its ribbons of hair a mesh shows, by how large it is in the picture. */
+  private strandShareOf(mesh: MeshData, M: Mat4): number {
+    const { eye, proj, ortho } = this.view;
+    const box = meshBounds(mesh);
+    if (!box) return 1;
+    const r =
+      (Math.hypot(M[0], M[1], M[2]) * Math.hypot(...box.max.map((v, k) => v - box.min[k]))) / 2;
+    let far = 1;
+    if (!ortho) {
+      const c = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
+      const at = [0, 1, 2].map((k) => M[k] * c[0] + M[4 + k] * c[1] + M[8 + k] * c[2] + M[12 + k] - eye[k]);
+      far = Math.hypot(at[0], at[1], at[2]) - r;
+      if (!(far > 0)) return 1;
+    }
+    return strandShare((r * proj[5] * this.height) / Math.max(1, this.shadingBlock | 0) / far);
+  }
+
   /** Draws the depths of a solid mesh without more (quick-depths.ts); false where that cannot be done. */
   private drawnQuickly(
     mesh: MeshData,
@@ -663,7 +707,7 @@ export class Rasterizer {
     fallback: SurfaceMaterial,
   ): boolean {
     if (this.wireHalfWidth > 0 || this.breeze) return false;
-    const rb = this.buffersOf(mesh, world);
+    const rb = this.buffersOf(mesh, world, materials);
     const how: number[] = [];
     for (const g of rb.groups) {
       const mat = materials[g.materialIndex] ?? fallback;
@@ -730,7 +774,7 @@ export class Rasterizer {
     this.curState = procedural
       ? { invWorld: this.invWorld, texMin: this.texMin, texSize: this.texSize }
       : null;
-    const rb = this.buffersOf(mesh, world);
+    const rb = this.buffersOf(mesh, world, materials);
     const nv = rb.positions.length / 3;
     const tris = rb.indices.length / 3;
     if (!tris) return;
@@ -821,6 +865,10 @@ export class Rasterizer {
     const groupMats: SurfaceMaterial[] = rb.groups.map((g) => materials[g.materialIndex] ?? fallback);
     const triGroup = scratchU32(own + 'triGroup', tris);
     rb.groups.forEach((g, gi) => triGroup.fill(gi, g.start / 3, (g.start + g.count) / 3));
+    /** Of ribbons of hair, how many are drawn: of every group the first share of its triangles. */
+    const strandy = rb.ownNormals === true && groupMats.some((m) => m.strands);
+    const shown = strandy ? (this.asLight ? STRANDS_AS_LIGHT : this.strandShareOf(mesh, world)) : 1;
+    this.strandCover.boost = strandGain(shown);
     const edges = this.wireHalfWidth > 0 ? wireEdgeFlags(mesh, rb) : null;
     const idx = rb.indices;
     const persp = !this.view.ortho;
@@ -856,8 +904,8 @@ export class Rasterizer {
     const colors = rb.colors;
     const uvs = rb.uvs;
     // (normals a mesh brings along are those of what its cards stand for: no side is the wrong one)
-    const turns = !rb.ownNormals;
-    this.leafy = !turns;
+    const turns = !rb.ownNormals || strandy;
+    this.leafy = rb.ownNormals === true;
     const spots = rb.paintUvs;
     this.paint =
       spots && this.mode === SHADE_MATERIAL && (fallback.painted || materials.some((m) => m?.painted))
@@ -894,6 +942,12 @@ export class Rasterizer {
           continue;
       }
       const mat = groupMats[triGroup[t]];
+      const ribbon = strandy && mat.strands === true;
+      if (ribbon) {
+        const g = rb.groups[triGroup[t]];
+        this.strandThere = strandFade((t - g.start / 3) / (g.count / 3), shown);
+        if (!(this.strandThere > 0)) continue;
+      }
       // facing from world-space geometry (robust for clipped triangles and mirrored objects)
       const ax = wp[i1 * 3] - wp[i0 * 3];
       const ay = wp[i1 * 3 + 1] - wp[i0 * 3 + 1];
@@ -922,7 +976,7 @@ export class Rasterizer {
         this.faceNz = fz * s;
         if (film) {
           const T = this.corners;
-          const turn = back && turns ? -1 : 1;
+          const turn = back && turns && !ribbon ? -1 : 1;
           for (let k = 0; k < 3; k++) {
             const v = idx[t * 3 + k] * 3;
             T[k * 6] = wp[v];
@@ -945,13 +999,16 @@ export class Rasterizer {
       this.triIndex = t;
       // alpha-blended and transmissive surfaces wait for the sorted transparent pass
       const deferred = this.mode === SHADE_MATERIAL && (mat.blend === 2 || (mat.transmission ?? 0) > 0);
+      // (ribbons of hair: what is thick is drawn now, and what is thin is blended over what lies behind it)
+      const both = ribbon && this.mode === SHADE_MATERIAL;
+      const turned = back && turns && !ribbon;
       if (!clipped) {
         this.loadScreen(0, i0, cl, wn, wp, colors, uvs, og, on);
         this.loadScreen(1, i1, cl, wn, wp, colors, uvs, og, on);
         this.loadScreen(2, i2, cl, wn, wp, colors, uvs, og, on);
         if (this.paint) placeOnPaint(this.scr, spots!, i0, i1, i2);
-        if (deferred) this.defer(0, 1, 2, mat, back && turns, wire);
-        else this.fill(0, 1, 2, mat, back && turns, wire);
+        if (deferred || both) this.defer(0, 1, 2, mat, turned, wire);
+        if (!deferred) this.fill(0, 1, 2, mat, turned, wire);
       } else {
         const A = this.clipA;
         loadClip(A, 0, i0, cl, wn, wp, colors, uvs, og, on);
@@ -960,9 +1017,10 @@ export class Rasterizer {
         if (this.paint) placeOnPaint(A, spots!, i0, i1, i2);
         const n2 = this.clipPolygon(3);
         for (let j = 0; j < n2; j++) this.projectClip(j);
+        if (both) for (let j = 1; j + 1 < n2; j++) this.defer(0, j, j + 1, mat, false, 0);
         for (let j = 1; j + 1 < n2; j++)
-          if (deferred) this.defer(0, j, j + 1, mat, back && turns, 0);
-          else this.fill(0, j, j + 1, mat, back && turns, 0);
+          if (deferred) this.defer(0, j, j + 1, mat, turned, 0);
+          else this.fill(0, j, j + 1, mat, turned, 0);
       }
     }
   }
@@ -1011,6 +1069,8 @@ export class Rasterizer {
       tri: this.triIndex,
       unlit: this.unlit,
       paint: this.paint,
+      way: mat.strands && this.hasStrands ? this.strands.slice() : null,
+      share: this.strandThere,
     });
     this.tCount++;
   }
@@ -1066,6 +1126,11 @@ export class Rasterizer {
         this.triIndex = info.tri;
         this.unlit = info.unlit;
         this.paint = info.paint;
+        if (info.mat.strands) {
+          this.hasStrands = info.way !== null;
+          if (info.way) this.strands.set(info.way);
+          this.strandThere = info.share;
+        }
         this.fill(0, 1, 2, info.mat, info.back, info.wire);
       }
     } finally {
@@ -1426,7 +1491,10 @@ export class Rasterizer {
     if ((this.quickDepths || this.depthsFirst) && this.mode === SHADE_DEPTH && mat.blend !== 1)
       return this.fillDepth(oa, ob, oc, 1 / area, minX, maxX, minY, maxY);
     const inv = 1 / area;
-    const cut = this.leafy && mat.blend === 1 ? this.cutOf(mat, oa, ob, oc, area) : null;
+    const strandy = mat.strands === true;
+    // (the light takes ribbons of hair as it takes leaves; the camera sees more of them)
+    const seen = strandy && (this.depthsFirst || this.mode !== SHADE_DEPTH);
+    const cut = this.leafy && mat.blend === 1 && !seen ? this.cutOf(mat, oa, ob, oc, area) : null;
     if (cut && this.mode === SHADE_DEPTH) return this.fillCut(cut, oa, ob, oc, inv, minX, maxX, minY, maxY);
     // normalized barycentric edge functions: w0 = E12 / area, ...
     const a0 = -(y2 - y1) * inv;
@@ -1447,6 +1515,8 @@ export class Rasterizer {
     const wc = this.wireColor;
     const flip = back ? -1 : 1;
     const zMin = this.zMin;
+    const hair = seen ? this.strandCover : null;
+    hair?.triangle(mat.maps!.alpha!, S, oa, ob, oc, a0, a1, a2, inv, this.strandThere);
     // barycentric increments per pixel row (neighbour pixels for the procedural bump)
     const b0 = (x2 - x1) * inv;
     const b1 = (x0 - x2) * inv;
@@ -1497,7 +1567,7 @@ export class Rasterizer {
     // the samples' alpha decides their coverage (clip, or blend in the transparent pass)
     const needAlpha = blend === 1 || (blend === 2 && this.blendPass);
     const amb = this.blendPass ? null : this.ambientShare;
-    const parts = this.blendPass && !this.partsBlended ? null : this.parts;
+    const parts = this.blendPass && !this.partsBlended && !strandy ? null : this.parts;
     const partOf = this.itemIndex * 256 + (mat.number ?? 0);
     const occluded = maps?.occlusion ?? null;
     this.trackAmbient = amb !== null || occluded !== null;
@@ -1514,7 +1584,7 @@ export class Rasterizer {
     const itemIndex = this.itemIndex;
     const shadowed = this.shadowMaps !== null || this.skyShade !== null;
     /** The first pass has found the samples that lie on this leaf. */
-    const sifted = cut !== null && this.depthsDrawn && !this.blendPass;
+    const sifted = (cut !== null || hair !== null) && this.depthsDrawn && !this.blendPass;
     // top-left fill rule: a sample exactly on an edge shared by two triangles belongs to one of
     // them only (blended surfaces must not be drawn twice along their triangulation diagonals)
     const e0 = a0 > 0 || (a0 === 0 && b0 > 0) ? -1e-7 : 1e-7;
@@ -1534,6 +1604,16 @@ export class Rasterizer {
         if (w0 < e0 || w1 < e1 || w2 < e2) continue;
         const z = w0 * z0 + w1 * z1 + w2 * z2;
         if (z <= depth[row] || z < zMin || (sifted && depth[row] < z * DRAWN_FIRST)) continue;
+        let hairy = 0;
+        if (hair !== null) {
+          hairy = hair.at(w0 * q0, w1 * q1, w2 * q2);
+          // (the first pass stays a hair behind, as for everything solid)
+          if (this.blendPass ? hairy >= 1 || hairy < 0.01 : hairy < 1) continue;
+          if (depthOnly) {
+            depth[row] = z * FIRST_BEHIND;
+            continue;
+          }
+        }
         // output pixel column of this sample
         const slot = blk > 1 ? (px / blk) | 0 : px;
         const hit = msaa && shTri[slot] === shSerial && shRow[slot] === rowBlk;
@@ -1610,7 +1690,7 @@ export class Rasterizer {
               mapsReady = true;
               ms.triangle(maps, S, oa, ob, oc, q0, q1, q2, a0, a1, a2, b0, b1, b2);
             }
-            if (needAlpha && (maps.base || maps.alpha)) {
+            if (needAlpha && hair === null && (maps.base || maps.alpha)) {
               // (per sample: a cut-out's outline is as smooth as a triangle's)
               if (!cut) ca *= ms.opacity(l0, l1, l2);
               else if (!sifted && this.cutAt(cut, l0, l1, l2) < cut.least) continue;
@@ -1619,7 +1699,8 @@ export class Rasterizer {
         }
         // coverage: alpha clip (binary) or, in the transparent pass, alpha blending
         let a = 1;
-        if (blend === 1) {
+        if (hair !== null) a = this.blendPass ? hairy : 1;
+        else if (blend === 1) {
           if (mat.alpha * ca < mat.threshold) continue;
           if (
             mat.water?.dry(
@@ -1986,9 +2067,10 @@ export class Rasterizer {
           color[o3 + 2] = a * b + color[o3 + 2] * (1 - a + a * tb);
           const opacity = a * (1 - (0.2126 * tr + 0.7152 * tg + 0.0722 * tb));
           cov[row] = opacity + cov[row] * (1 - opacity);
-          if (pix && (pixTri ? opacity : a) >= this.pixelsBlendAlpha)
+          if (pix && (hair !== null ? a >= STRAND_COUNTS : (pixTri ? opacity : a) >= this.pixelsBlendAlpha))
             this.coverPixel(pix, pixRow + slot, z, nx, ny, nz);
-          if (parts !== null && opacity >= this.pixelsBlendAlpha) parts[row] = partOf;
+          if (parts !== null && opacity >= (hair !== null ? STRAND_COUNTS : this.pixelsBlendAlpha))
+            parts[row] = partOf;
           continue;
         }
         color[row * 3] = r;

@@ -301,3 +301,45 @@ export function boundBones(
 export function meshToArmatureSpace(meshWorld: Readonly<Mat4>, armatureWorld: Readonly<Mat4>): Mat4 {
   return multiply4(invert4(armatureWorld), meshWorld);
 }
+
+/**
+ * Normals a mesh brings along (`MeshData.normals`, flat xyz in its own space; 0, 0, 0: none), turned with the bones
+ * its vertices follow. `toArm` leads from the mesh to the armature.
+ */
+export function skinNormals(
+  normals: ArrayLike<number>,
+  weights: SkinWeights,
+  bones: readonly PoseBoneMatrix[],
+  toArm: Readonly<Mat4>,
+  mask: ArrayLike<number> | null = null,
+): number[] {
+  const out = Array.from(normals) as number[];
+  const back = invert4(toArm as Mat4);
+  const turns = bones.map((b) => multiply4(multiply4(back, prepareBone(b, false).deform), toArm as Mat4));
+  const { offsets, bones: bi, weights: bw } = weights;
+  for (let v = 0; v < out.length / 3; v++) {
+    const [x, y, z] = [out[v * 3], out[v * 3 + 1], out[v * 3 + 2]];
+    if (x === 0 && y === 0 && z === 0) continue;
+    const s = offsets[v];
+    const e = offsets[v + 1];
+    let total = 0;
+    for (let i = s; i < e; i++) total += bw[i];
+    if (!(total > MIN_CONTRIB) || (mask && !(mask[v] > 0))) continue;
+    let rx = 0;
+    let ry = 0;
+    let rz = 0;
+    for (let i = s; i < e; i++) {
+      const m = turns[bi[i]];
+      const w = bw[i] / total;
+      rx += w * (m[0] * x + m[4] * y + m[8] * z);
+      ry += w * (m[1] * x + m[5] * y + m[9] * z);
+      rz += w * (m[2] * x + m[6] * y + m[10] * z);
+    }
+    const l = Math.hypot(rx, ry, rz);
+    if (!(l > 1e-9)) continue;
+    out[v * 3] = rx / l;
+    out[v * 3 + 1] = ry / l;
+    out[v * 3 + 2] = rz / l;
+  }
+  return out;
+}

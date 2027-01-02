@@ -8,6 +8,7 @@ import {
   deformBones,
   denseToSkinWeights,
   meshToArmatureSpace,
+  skinNormals,
   skinPositions,
   type SkinWeights,
 } from '../armature/skinning';
@@ -143,6 +144,9 @@ export const armatureModifier: ModifierDef<typeof schema> = {
       preserveVolume: p.use_deform_preserve_volume,
       mask,
     });
-    return withPositions(mesh, transformPositions(skinned, invert4(toArm)));
+    const bent = withPositions(mesh, transformPositions(skinned, invert4(toArm)));
+    if (mesh.normals?.length === n * 3)
+      bent.normals = skinNormals(mesh.normals, weights, bones, toArm, mask);
+    return bent;
   },
 };

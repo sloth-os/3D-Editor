@@ -196,6 +196,10 @@ export const characterEyesSchema = z.object({
 });
 export type CharacterEyes = z.infer<typeof characterEyesSchema>;
 
+/** How hair is made: single hairs on the locks, or the locks alone. */
+export const HAIR_LOOKS = ['STRANDS', 'SCULPTED'] as const;
+export type HairLook = (typeof HAIR_LOOKS)[number];
+
 export const characterHairSchema = z.object({
   style: z
     .enum(HAIR_STYLES)
@@ -212,6 +216,12 @@ export const characterHairSchema = z.object({
     .describe(`Beard: ${BEARDS.join(', ')}`),
   beard_color: colour('Beard (default: the hair)').optional(),
   tie: colour('Bands that hold a ponytail, a bun or braids').optional(),
+  look: z
+    .enum(HAIR_LOOKS)
+    .optional()
+    .describe(
+      'STRANDS: single hairs on every lock, beard, brow and coat of fur (new characters); SCULPTED: smooth locks, for drawn looks',
+    ),
 });
 
 /** Most outfits of a character beside its usual clothes. */
@@ -226,7 +236,7 @@ export const characterOutfitSchema = z.object({
       'What is worn with this outfit, one item for each part of the body; the usual clothes come off',
     ),
   hair: characterHairSchema
-    .omit({ beard: true, beard_color: true })
+    .omit({ beard: true, beard_color: true, look: true })
     .optional()
     .describe('The hair for it where it is done otherwise: {style: "braids"} for the night'),
 });
@@ -336,6 +346,7 @@ export interface CharacterDesign {
     beard: BeardStyle;
     beard_color: string;
     tie: string;
+    look: HairLook;
   };
   face: Required<CharacterFace>;
   eyes: Required<CharacterEyes>;
@@ -602,6 +613,8 @@ export function resolveCharacter(spec: CharacterSpec): CharacterDesign {
       beard: form ? 'none' : (spec.hair?.beard ?? 'none'),
       beard_color: (spec.hair?.beard_color ?? spec.hair?.color ?? '#5b3a29').toLowerCase(),
       tie: (spec.hair?.tie ?? '#c8453b').toLowerCase(),
+      // (who was made before there were strands stays as he is)
+      look: spec.hair?.look ?? 'SCULPTED',
     },
     face: { ...face, lip_color: face.lip_color.toLowerCase() },
     eyes: { ...eyes, color: eyes.color.toLowerCase() },

@@ -28,6 +28,7 @@ import { CHARACTER_PART_PROP, characterParts } from './parts';
 import { FOLLOW_PROP } from '../clips/follow';
 import { skirtHang } from './chains';
 import type { BodyShape } from './shape';
+import { strandLook } from './strand-pictures';
 import { LID_FOLLOWS } from './face-skin';
 import { readModelRecord, writeModelRecord } from './model-record';
 import { feetSlide, refitHips, travels } from './refit';
@@ -54,6 +55,7 @@ import {
   type CharacterDesign,
   type CharacterSpec,
   type ClothesSlot,
+  type HairLook,
 } from './spec';
 
 /*
@@ -272,6 +274,7 @@ function writeParts(
   const on = figureHidden(wornParts(doc, actor));
   const known = materialsOf(doc, old.values(), before);
   const colourWas = new Map(before?.materials.map((m) => [m.key, m.color]));
+  const strandsWere = new Map(before?.materials.map((m) => [m.key, m.strands]));
   const ids = new Map<string, string>();
   for (const m of meshes.materials) {
     const have = known.get(m.key);
@@ -279,12 +282,15 @@ function writeParts(
       base_color: hexToLinear(m.color),
       roughness: m.roughness,
       ...m.film,
+      ...(m.strands && strandLook(doc, m.strands)),
       ...(m.glow ? { emission_color: [1, 1, 1] as Vec3, emission_strength: m.glow } : {}),
     };
     if (!have) ids.set(m.key, doc.addMaterial({ name: `${name} ${m.label}`, ...look }));
     else {
       // what was changed on the material by hand stays
       if (colourWas.get(m.key) !== m.color) doc.updateMaterial(have, { base_color: look.base_color });
+      if (m.strands && m.strands !== strandsWere.get(m.key))
+        doc.updateMaterial(have, { textures: look.textures });
       ids.set(m.key, have);
     }
   }
@@ -360,24 +366,35 @@ export interface CreateCharacterOptions {
   pose?: string;
 }
 
+/**
+ * A spec with its hair in strands or sculpted as it is meant for this film, where it does not say so: a drawn look
+ * has sculpted hair. Written down, so that a figure stays what it is when the look changes.
+ */
+function withHairLook(doc: SceneDoc, spec: CharacterSpec, was?: HairLook): CharacterSpec {
+  if (spec.hair?.look) return spec;
+  const look = was ?? (doc.getFilm().look.toon >= 2 ? 'SCULPTED' : 'STRANDS');
+  return { ...spec, hair: { ...spec.hair, look } };
+}
+
 /** Makes a character from a spec: an actor of the desk with skinned parts. */
 export function createCharacter(
   doc: SceneDoc,
-  spec: CharacterSpec,
+  wanted: CharacterSpec,
   o: CreateCharacterOptions = {},
 ): CharacterObjects {
-  checkCharacterSpec(spec);
+  checkCharacterSpec(wanted);
+  const spec = withHairLook(doc, wanted);
   const design = resolveCharacter(spec);
   const pose = requirePose(design.kind, o.pose ?? 'stand');
   const meshes = wardrobeMeshes(spec);
   const sk = meshes.shape.skeleton;
   return doc.transact(() => {
-    const wanted = o.name?.trim() || design.kind.charAt(0).toUpperCase() + design.kind.slice(1);
-    const data = doc.addArmature({ name: wanted, bones: bonesOf(sk), display_type: 'STICK' });
+    const called = o.name?.trim() || design.kind.charAt(0).toUpperCase() + design.kind.slice(1);
+    const data = doc.addArmature({ name: called, bones: bonesOf(sk), display_type: 'STICK' });
     const loc = o.location ?? [0, 0, 0];
     const id = doc.addObject({
       type: 'ARMATURE',
-      name: wanted,
+      name: called,
       data,
       location: [loc[0], loc[1], loc[2]],
       rotation_euler: [0, 0, (o.facing_deg ?? 0) * DEG],
@@ -514,12 +531,17 @@ export function dressActor(
       `'${meta.name}' is a ${meta.kind.replace(/_/g, ' ')}: a character of this kind has the bones of a person. Choose an actor that is one`,
       'INVALID_PARAMS',
     );
-  const full: CharacterSpec = { kind: meta.kind as HumanoidKind, ...definedOf(spec) };
+  const was = meta.film ? readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film }) : null;
+  // (who is there already with sculpted hair keeps it until somebody asks for the other)
+  const full: CharacterSpec = withHairLook(
+    doc,
+    { kind: meta.kind as HumanoidKind, ...definedOf(spec) },
+    was ? (was.hair?.look ?? 'SCULPTED') : undefined,
+  );
   if (keepHeight && sameLegs(full.kind!, meta.kind as HumanoidKind)) full.height = meta.height;
   checkCharacterSpec(full);
   return doc.transact(() => {
     let out!: DressResult;
-    const was = meta.film ? readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film }) : null;
     if (was) out = putOn(doc, meta, full, wardrobeMeshes(was));
     else {
       const kept = replaceLook(doc, meta, () => {

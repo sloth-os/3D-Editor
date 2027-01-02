@@ -1,4 +1,5 @@
 import type { HairStyle } from './spec';
+import type { StrandKind } from './strand-pictures';
 import { chance, ease, type Lock, type LockPoint } from './hair-lock';
 
 /*
@@ -9,6 +10,21 @@ import { chance, ease, type Lock, type LockPoint } from './hair-lock';
 
 /** The hairline: heights over the chin (head heights) by the angle round the head, 0 front … 180 back. */
 export type Hairline = readonly (readonly [number, number])[];
+
+/** The picture of strands that goes with a cut. */
+export function strandKindOf(style: HairStyle): StrandKind {
+  switch (style) {
+    case 'afro':
+      return 'FRIZZY';
+    case 'curls':
+      return 'CURLY';
+    case 'tousled':
+    case 'wreath':
+      return 'WAVY';
+    default:
+      return 'STRAIGHT';
+  }
+}
 
 export interface HairPlan {
   /** The layer under the locks: where it ends below and (a bald crown) above, how thick it is, how bright. */
@@ -794,6 +810,7 @@ const STYLES: Record<Exclude<HairStyle, 'none'>, Make> = {
         tip: 0.25,
         belly: 0.5,
         curl: { r: 0.042, turns: 1.5, phase: d.u },
+        dress: { count: 4, half: 0.024, stray: 1, over: 0.15 },
         shade: 1 + 0.12 * d.j,
         ...(up < 45 ? { chain: b < 60 ? forehead() : swings(a), hold: 0.4 } : {}),
       });

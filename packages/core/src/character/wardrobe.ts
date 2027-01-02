@@ -32,6 +32,7 @@ function wordOf(p: CharacterPart, materials: ReadonlyMap<string, CharacterMateri
   h.numbers(p.mesh.positions).numbers(p.mesh.faceMaterials);
   for (const f of p.mesh.faces) h.numbers(f);
   if (p.mesh.colors) h.numbers(p.mesh.colors);
+  if (p.mesh.normals) h.numbers(p.mesh.normals);
   for (const uv of p.mesh.uvs ?? []) h.numbers(uv);
   for (const g of p.groups) h.text(g.name).bytes(g.weights);
   return h.value(p.materials.map((k) => materials.get(k) ?? k)).digest();

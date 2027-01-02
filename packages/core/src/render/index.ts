@@ -554,6 +554,7 @@ function surfaceFromMaterial(
     ior: Number.isFinite(m.ior) ? Math.max(1, m.ior) : 1.5,
     maps,
     film: textures ? filmSurface(m) : null,
+    ...(m.strands && clip ? { strands: true } : {}),
   };
 }
 
@@ -1214,7 +1215,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           ...[0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2),
           Math.hypot(box[0], box[1], box[2]) / 2,
         ] as [number, number, number, number];
-        return [{ d, mesh: d.mesh, matrix, ball, box, plant: !!d.o.upright || !!d.mesh.normals }];
+        return [{ d, mesh: d.mesh, matrix, ball, box, plant: !!d.o.upright || isCrown(d) }];
       })
       // (always in the same order, whatever the camera stands nearest to)
       .sort((a, b) => (a.d.o.id < b.d.o.id ? -1 : a.d.o.id > b.d.o.id ? 1 : 0));
@@ -1363,7 +1364,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           ras.worldCache = worldCache;
           const all = casting(v);
           // (woods: the sun's map keeps the trees, and what moves is drawn over them)
-          const trees = !lamp && all.some((d) => d.mesh.normals);
+          const trees = !lamp && all.some(isCrown);
           if (!trees) {
             for (const d of all) drawItem(ras, d);
             return ras.depth;
@@ -1375,7 +1376,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
           const still = all.filter((d) => {
             // (a bush is seen upright, as the light of the sky sees it)
             const marks =
-              moving.has(d.o) || (d.o.upright && !d.mesh.normals) ? null : shadeMarks(d.mats, d.fallback);
+              moving.has(d.o) || (d.o.upright && !isCrown(d)) ? null : shadeMarks(d.mats, d.fallback);
             if (marks) what.push(d.mesh, ...(d.o.upright ?? d.o.worldMatrix), ...marks);
             else rest.push(d);
             return !!marks;
@@ -1408,7 +1409,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     const sizes = filmShadowSizes(opts.filmLight ?? 'standard', lamps.length);
     let boxes: Bounds[] | null = null;
     // (grass that sways at the edge of a wood does not turn all its maps into others)
-    const lit = bounds && draws.some((d) => d.mesh.normals) ? steadyBounds(bounds, true) : bounds;
+    const lit = bounds && draws.some(isCrown) ? steadyBounds(bounds, true) : bounds;
     const maps = lights.casters.map((c, i) => {
       if (!c || (shadowMode === 'scene' && !c.use)) return null;
       if (c.kind === 'lamp')
@@ -2014,6 +2015,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   return image;
 }
 
+/** Whether a mesh bears leaves: its cards have normals of their own (and are no hair). */
+const isCrown = (d: { mesh: MeshData; mats: readonly (SurfaceMaterial | null)[] }): boolean =>
+  !!d.mesh.normals && !d.mats.some((m) => m?.strands);
+
 /** What is smaller than this (half its size, metres) lets the light that comes back pass. */
 const WALL = 0.6;
 
@@ -2329,7 +2334,13 @@ function filmShadowMapBytes(
   // (where trees stand, the maps of the sun and of spots are kept once more without what moves)
   const trees = doc
     .listObjects()
-    .some((o) => o.type === 'MESH' && !!o.data && !!doc.getMesh(o.data)?.normals);
+    .some(
+      (o) =>
+        o.type === 'MESH' &&
+        !!o.data &&
+        !!doc.getMesh(o.data)?.normals &&
+        !o.material_slots.some((m) => m && doc.getMaterial(m)?.strands),
+    );
   const again = trees ? seen.filter((k) => k === 'SUN' || k === 'SPOT') : [];
   return lit + again.reduce((sum, k) => sum + filmShadowBytes(k, sizes), 0);
 }
