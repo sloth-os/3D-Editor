@@ -99,6 +99,7 @@ const use = defineOperator({
     const as = p.present_as ?? presentCut(doc);
     if (same(as, cut.name) || others.some((c) => same(c.name, as)))
       refuse(`There is a cut '${as}' already: give the present one another name with \`present_as\``);
+    if (!same(as, presentCut(doc))) dropCut(doc, presentCut(doc));
     keepCut(doc, readCut(doc, as));
     const miss = enterCut(doc, cut);
     if (miss.cameras.length)

@@ -11,7 +11,9 @@ import { filmTimeline } from './timeline';
  * Other cuts of the film over the same scene (docs/film-editing.md "Other cuts"): the shots, what the film keeps of
  * them, strips and markers, put aside under a name. Cameras, people and their acting are the scene's, and there once.
  * One cut is in the film; the others lie beside the film's settings, each under a key of its own, so that two people
- * who put one aside at the same time both have theirs.
+ * who put one aside at the same time both have theirs. The cut in the film keeps its entry as it was when it was taken
+ * into use, which nothing here shows: when two people take two cuts at once, one of them is in the film, and the other
+ * one is aside again.
  */
 
 const KEY = 'cut:';
@@ -38,8 +40,9 @@ const keyOf = (name: string): string => KEY + name.toLowerCase();
 
 /** The cuts that are put aside, by name. */
 export function savedCuts(doc: SceneDoc): SavedCut[] {
+  const present = keyOf(presentCut(doc));
   return [...doc.map('film').entries()]
-    .filter(([k]) => k.startsWith(KEY))
+    .filter(([k]) => k.startsWith(KEY) && k !== present)
     .map(([, v]) => cloneJson(v) as SavedCut)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -69,8 +72,11 @@ export const playedSounds = (doc: SceneDoc): Set<string> =>
     ...savedUses(doc).keys(),
   ]);
 
+/** A cut that is put aside. */
 export const findCut = (doc: SceneDoc, name: string): SavedCut | null =>
-  (cloneJson(doc.map('film').get(keyOf(name)) ?? null) as SavedCut | null) ?? null;
+  keyOf(name) === keyOf(presentCut(doc))
+    ? null
+    : ((cloneJson(doc.map('film').get(keyOf(name)) ?? null) as SavedCut | null) ?? null);
 
 /** What the cut in the film is called. */
 export const presentCut = (doc: SceneDoc): string =>
@@ -123,7 +129,6 @@ export function enterCut(doc: SceneDoc, cut: SavedCut): { cameras: string[]; sou
     if (cut.sound_design) doc.updateFilm({ sound_design: cut.sound_design });
     else doc.map('film').delete('sound_design');
     doc.map('film').set(PRESENT, cut.name);
-    doc.map('film').delete(keyOf(cut.name));
   });
   return {
     cameras: cut.shots.filter((s) => s.camera && !doc.getObject(s.camera)).map((s) => s.name),

@@ -341,3 +341,46 @@ describe('another cut', () => {
     expect(marksStand(y.doc, take())).toBe(true);
   });
 });
+
+describe('two people who take two cuts into use at the same time', () => {
+  it('leave one of them in the film and the other one aside', () => {
+    for (const name of ['A', 'B']) run('film.cut_save', { name });
+    run('film.cut_use', { name: 'A' });
+    run('film.reorder', { shots: ['3'], before: '1' });
+    const a = order();
+    run('film.cut_use', { name: 'B' });
+    run('desk.shot_remove', { shots: ['1'] });
+    const b = order();
+    run('film.cut_use', { name: 'Main' });
+    const [one, two] = [doc.encodeState(), doc.encodeState()].map((u) => SceneDoc.fromUpdate(u));
+    for (const [d, name] of [
+      [one!, 'A'],
+      [two!, 'B'],
+    ] as const) {
+      doc = d;
+      run('film.cut_use', { name });
+      expect(savedCuts(d).map((c) => c.name)).toEqual([name === 'A' ? 'B' : 'A', 'Main']);
+    }
+    const [u, v] = [one!.encodeState(), two!.encodeState()];
+    one!.applyUpdate(v, 'other');
+    two!.applyUpdate(u, 'other');
+    for (const d of [one!, two!]) {
+      const present = presentCut(d);
+      expect(savedCuts(d).map((c) => c.name)).toEqual([present === 'A' ? 'B' : 'A', 'Main']);
+      doc = d;
+      run('film.cut_use', { name: present === 'A' ? 'B' : 'A' });
+      expect(order()).toEqual(present === 'A' ? b : a);
+    }
+  });
+
+  it('do not see the entry of the cut in the film, also when it gets another name', () => {
+    run('film.cut_save', { name: 'A' });
+    run('film.cut_use', { name: 'A' });
+    expect(tryRun('film.cut_use', { name: 'a' }).error).toMatch(/in the film already/);
+    expect(tryRun('film.cut_remove', { name: 'A' }).error).toMatch(/cut in the film/);
+    run('film.cut_use', { name: 'Main', present_as: 'Long' });
+    expect(savedCuts(doc).map((c) => c.name)).toEqual(['Long']);
+    run('film.cut_use', { name: 'Long' });
+    expect(savedCuts(doc).map((c) => c.name)).toEqual(['Main']);
+  });
+});
