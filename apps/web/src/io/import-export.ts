@@ -52,6 +52,11 @@ export async function importFiles(files: File[], target?: MediaTarget): Promise<
   if (project) openDialog('library', { view: 'open', file: project });
   files = files.filter((f) => f !== project);
   if (!session.value) return;
+  if (mediaImport.load && !target?.as && files.length) {
+    // films and numbered pictures go together, before each file is looked at on its own
+    const movies = await import('./movies').catch(() => null);
+    if (movies) files = await movies.importMovies(files, target?.frame);
+  }
   // what the page refuses, said once for all the files it refuses it for
   const told = new Set<string>();
   // the models first: what they take with them is no file of its own

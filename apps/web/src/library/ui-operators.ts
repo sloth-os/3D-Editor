@@ -52,6 +52,12 @@ export function registerLibraryUi(reg: OperatorRegistry): void {
       execute() {
         const s = session.peek()!;
         toast('Saving the project as a file…');
+        if (s.doc.hasMovies())
+          toast(
+            'The pictures of its films are not in the file: they stay on this server. Opened on another one, the project shows grey cards there until the films are brought in again',
+            'warning',
+            10_000,
+          );
         void openLibrary().then((m) => m?.saveCopy(s));
       },
     }),

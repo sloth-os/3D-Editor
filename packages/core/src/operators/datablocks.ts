@@ -30,6 +30,7 @@ export const KIND_LABEL: Record<DatablockKind, string> = {
   armatures: 'armature',
   sounds: 'sound',
   fonts: 'font',
+  movies: 'moving picture',
   strips: 'strip',
   actions: 'action',
   markers: 'marker',
@@ -59,6 +60,8 @@ function blockList(doc: SceneDoc, kind: DatablockKind): { id: string; name: stri
       return doc.listSounds();
     case 'fonts':
       return doc.listFonts();
+    case 'movies':
+      return doc.listMovies();
     case 'strips':
       return doc.listStrips();
     case 'actions':

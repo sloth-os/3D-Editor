@@ -15,5 +15,6 @@ export * from './picture';
 export * from './presets';
 export * from './settings';
 export * from './shot-light';
+export { drawShownShots } from './shown-shots';
 export * from './words';
 export * from './effort';

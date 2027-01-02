@@ -6,11 +6,11 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { blockOf } from './params';
 
 /*
- * The files a project carries: pictures, sounds and typefaces. What uses each of them, their names, and
+ * The files a project carries: pictures, sounds, typefaces, and the moving pictures beside it. What uses each of them, their names, and
  * taking out what nothing uses.
  */
 
-export const MEDIA_KINDS = ['IMAGE', 'SOUND', 'FONT'] as const;
+export const MEDIA_KINDS = ['IMAGE', 'SOUND', 'FONT', 'MOVIE'] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 export interface MediaItem {
@@ -18,13 +18,15 @@ export interface MediaItem {
   kind: MediaKind;
   name: string;
   mime: string;
-  /** Bytes in the project (0: a sound made by a generator, which is a recipe). */
+  /** Bytes in the project (0: a sound made by a generator, which is a recipe); of a moving picture, beside it. */
   bytes: number;
   /** Pixels of a picture. */
   width?: number;
   height?: number;
-  /** Seconds of a sound. */
+  /** Seconds of a sound or a moving picture, and how many pictures that one has, at what rate. */
   seconds?: number;
+  frames?: number;
+  fps?: number;
   credit?: string;
   /** What uses it, in words ("material Wood", "strip Door"); empty: nothing does. */
   used_by: string[];
@@ -46,7 +48,7 @@ function note(uses: Map<string, Set<string>>, value: unknown, user: string, dept
 /** What uses each picture, sound and typeface of the project, by id. */
 export function mediaUses(doc: SceneDoc): Map<string, string[]> {
   const uses = new Map<string, Set<string>>();
-  for (const list of [doc.listImages(), doc.listSounds(), doc.listFonts()])
+  for (const list of [doc.listImages(), doc.listSounds(), doc.listFonts(), doc.listMovies()])
     for (const x of list) uses.set(x.id, new Set());
   if (!uses.size) return new Map();
   for (const m of doc.listMaterials()) note(uses, m, `material ${m.name}`);
@@ -58,6 +60,7 @@ export function mediaUses(doc: SceneDoc): Map<string, string[]> {
   const { scenes, ...film } = doc.getFilm();
   note(uses, film, 'the film');
   for (const [n, scene] of Object.entries(scenes)) note(uses, scene, `scene ${n}`);
+  for (const m of doc.listMovies()) if (m.sound) uses.get(m.sound)?.add(`moving picture ${m.name}`);
   const names = new Map(getShots(doc).map((s) => [s.id, s.name]));
   for (const id of doc.shotFilmIds())
     if (names.has(id)) note(uses, doc.getShotFilm(id), `shot ${names.get(id)}`);
@@ -97,16 +100,33 @@ export function listMedia(doc: SceneDoc): MediaItem[] {
       ...(x.credit ? { credit: x.credit } : {}),
       used_by: uses.get(x.id) ?? [],
     })),
+    ...doc.listMovies().map((x): MediaItem => ({
+      id: x.id,
+      kind: 'MOVIE',
+      name: x.name,
+      mime: x.type === 'PNG' ? 'image/png' : 'image/jpeg',
+      bytes: x.bytes,
+      width: x.width,
+      height: x.height,
+      seconds: x.frames / x.fps,
+      frames: x.frames,
+      fps: x.fps,
+      ...(x.credit ? { credit: x.credit } : {}),
+      used_by: uses.get(x.id) ?? [],
+    })),
   ];
 }
 
-const kindParam = z.enum(MEDIA_KINDS).optional().describe('Only pictures, only sounds or only typefaces');
+const kindParam = z
+  .enum(MEDIA_KINDS)
+  .optional()
+  .describe('Only pictures, sounds, typefaces or moving pictures');
 
 const describe = defineOperator({
   id: 'film.media',
   label: 'List Media',
   description:
-    'The pictures, sounds and typefaces of the project: name, size, length, and what uses each of them (materials, strips, shots, the world).',
+    'The pictures, sounds, typefaces and moving pictures of the project: name, size, length, and what uses each of them (materials, strips, shots, the world).',
   category: 'Film',
   undo: false,
   schema: z.object({
@@ -162,7 +182,9 @@ const change = defineOperator({
         ? doc.removeImage(x.id)
         : x.kind === 'SOUND'
           ? doc.removeSound(x.id)
-          : doc.removeFont(x.id);
+          : x.kind === 'MOVIE'
+            ? doc.removeMovie(x.id)
+            : doc.removeFont(x.id);
     if (!p.item) {
       if (!p.remove || p.name !== undefined || p.credit !== undefined)
         throw new OperatorError(
@@ -203,6 +225,7 @@ const change = defineOperator({
         ...(p.credit !== undefined ? { credit: p.credit } : {}),
       };
       if (item.kind === 'SOUND') doc.updateSound(id, patch);
+      else if (item.kind === 'MOVIE') doc.updateMovie(id, patch);
       else doc.updateFont(id, patch);
     }
     return {

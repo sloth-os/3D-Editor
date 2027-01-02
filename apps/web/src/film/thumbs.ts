@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
-import type { FilmShot } from '@3d-editor/core';
+import { moviePictureAt, type FilmShot, type StripData } from '@3d-editor/core';
 import type { ProjectSession } from '../project/session';
 import { sceneRevisionOf } from '../project/revisions';
 import { Dropped, URGENCY } from './frames/pool';
+import { pageMoviesOf } from './movies/page-files';
 import { picturesOf } from './pictures';
+import { transportOf } from '../playback/transport';
 
 /*
  * The shots' little pictures, and those of the marks their cameras go through: drawn in workers when something
@@ -47,7 +49,9 @@ export class ShotThumbs {
   constructor(
     private readonly s: ProjectSession,
     private readonly height = HEIGHT,
-  ) {}
+  ) {
+    pageMoviesOf(s).revision.subscribe((n) => n && this.revision.value++);
+  }
 
   private keyOf({ shot: x, moment }: Wanted): string {
     const { frame_start, frame_end, camera } = x.shot;
@@ -74,9 +78,11 @@ export class ShotThumbs {
   image(id: string): ImageBitmap | null {
     const had = this.images.get(id);
     if (had !== undefined) return had;
-    this.images.set(id, null);
     const info = this.s.doc.getImage(id);
     const bytes = this.s.doc.getImageBytes(id);
+    // (a picture of a movie may still come)
+    if (!bytes && id.startsWith('movie:')) return null;
+    this.images.set(id, null);
     if (info && bytes)
       createImageBitmap(new Blob([bytes as BlobPart], { type: info.mime })).then(
         (b) => {
@@ -86,6 +92,25 @@ export class ShotThumbs {
         () => undefined,
       );
     return null;
+  }
+
+  /** What a clip shows so many film frames after it begins, and how wide that is for its height. */
+  clip(strip: StripData, at: number): { image: CanvasImageSource; aspect: number } | null {
+    const c = strip.clip;
+    const { doc } = this.s;
+    if (c?.shot) {
+      const shot = transportOf(this.s)
+        .cut.peek()
+        .film.shots.find((x) => x.shot.id === c.shot);
+      const image = shot && this.get(shot);
+      return image ? { image, aspect: image.width / image.height } : null;
+    }
+    const m = c?.movie ? doc.getMovie(c.movie) : null;
+    if (!m) return null;
+    const seconds = strip.offset + (at / doc.getScene().fps) * strip.speed;
+    const n = moviePictureAt(m, seconds, c!.end);
+    const image = n === null ? null : this.image(`movie:${m.id}:${n}`);
+    return image ? { image, aspect: m.width / m.height } : null;
   }
 
   private later(ms: number): void {

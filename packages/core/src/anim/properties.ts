@@ -80,7 +80,8 @@ const PATTERNS: Partial<Record<AnimTargetType, RegExp[]>> = {
   ],
   mesh: [/^shape_keys\[(["']).+\1\]\.value$/],
   curve: [/^splines\[\d+\]\.points\[\d+\]\.(co|handle_left|handle_right|radius|tilt|weight)$/],
-  material: [/^textures\.\w+\.procedural\.\w+$/],
+  // how a picture lies on the surface: a landscape that passes, a conveyor belt
+  material: [/^textures\.\w+\.procedural\.\w+$/, /^textures\.\w+\.(scale|offset|rotation)$/],
   // what it shines through (a keyed speed would make it jump: how far it has moved is time × speed)
   light: [/^pattern\.(size|strength|turn)$/],
   world: [/^sun_pattern\.(size|strength|turn)$/],

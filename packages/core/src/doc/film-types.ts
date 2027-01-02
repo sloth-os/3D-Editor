@@ -137,9 +137,118 @@ export interface FontData {
   credit: string;
 }
 
+// ---------------------------------------------------------------------------- moving pictures
+
+/**
+ * A moving picture: pictures one after the other at their own rate. They lie beside the project, not in it
+ * (doc/moving.ts): a file each, numbered from 0, in a folder named by what is in them.
+ */
+export interface MovieData {
+  id: string;
+  name: string;
+  /** The folder of its pictures: 32 hexadecimal digits. */
+  files: string;
+  frames: number;
+  /** Pictures a second, as the file had them (29.97 is 30000 / 1001). */
+  fps: number;
+  width: number;
+  height: number;
+  /** Parts of its pictures are clear. */
+  alpha: boolean;
+  /** What a picture's file is. */
+  type: 'JPEG' | 'PNG';
+  /** Beside each of them lies its scene-linear light as OpenEXR (absent: none). */
+  light?: boolean;
+  /** Mean colour of each picture: three sRGB bytes, packed as base64. What lamps in its colour shine with. */
+  means: string;
+  /** Bytes of its files. */
+  bytes: number;
+  /** The sound that came with it (a datablock of its own). */
+  sound?: string | null;
+  /** Where it comes from and its licence (listed by the film's credits). */
+  credit: string;
+}
+
+export const MOVING_ENDS = ['HOLD', 'LOOP', 'BLANK'] as const;
+/** After its last picture, and before its first: the nearest one stays, it goes round, or nothing shows. */
+export type MovingEnd = (typeof MOVING_ENDS)[number];
+
+/** A moving picture where it is shown: an imported one, or a shot of this film as its own camera sees it. */
+export interface MovingSource {
+  movie?: string;
+  shot?: string;
+  end: MovingEnd;
+}
+
+/** A moving picture on a surface, or as the colour of a lamp. */
+export interface MovingPicture extends MovingSource {
+  /** The scene frame at which it begins. */
+  start: number;
+  /** Seconds left out at its beginning. */
+  offset: number;
+  speed: number;
+}
+
+export const CLIP_WINDOWS = ['RECTANGLE', 'ELLIPSE', 'LINE'] as const;
+
+/**
+ * The part of the frame a clip shows in. Places and sizes are shares of the frame's width and height.
+ * LINE: the side of a line through its middle that `angle` points to (0 = to the right of it, 180 = to the
+ * left, 90 = above).
+ */
+export interface ClipWindow {
+  shape: (typeof CLIP_WINDOWS)[number];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Degrees, counter-clockwise. */
+  angle: number;
+  /** Width of its soft edge, a share of the frame's height. */
+  soft: number;
+  /** A line drawn along its edge: its width (share of the frame's height; 0 = none) and colour. */
+  line: number;
+  line_color: Vec4;
+}
+
+/** Where a clip is at a frame counted from its strip's start; between two keys it goes softly. */
+export interface ClipKey {
+  frame: number;
+  scale?: number;
+  shift?: [number, number];
+  turn?: number;
+  opacity?: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  angle?: number;
+}
+
+/** What a CLIP strip shows, besides the fields it has in common with an image. */
+export interface StripClip extends MovingSource {
+  /** Degrees, counter-clockwise. */
+  turn: number;
+  window?: ClipWindow | null;
+  keys?: ClipKey[];
+}
+
+/** A finished picture of a shot that stands in place of the drawn one (film/plates.ts). */
+export interface ShotPlate {
+  movie: string;
+  /** Number of the picture (from 0) that the shot's first scene frame shows; may be negative or a fraction. */
+  from: number;
+  /** Scene frames from one picture to the next: the speed of the shot when they went out. */
+  step: number;
+  /** DONE: shown as it is. APPLY: its scene-linear light goes through the look of the shot. */
+  look: 'APPLY' | 'DONE';
+  /** What the shot showed when its pictures went out to be finished (film/shown.ts). */
+  shown?: ShownPart[];
+}
+
 // ---------------------------------------------------------------------------- the edit
 
-export const STRIP_TYPES = ['SOUND', 'TITLE', 'SUBTITLE', 'IMAGE', 'COLOR', 'ADJUSTMENT'] as const;
+export const STRIP_TYPES = ['SOUND', 'TITLE', 'SUBTITLE', 'IMAGE', 'COLOR', 'ADJUSTMENT', 'CLIP'] as const;
 export type StripType = (typeof STRIP_TYPES)[number];
 
 export const STRIP_BLENDS = ['OVER', 'ADD', 'MULTIPLY', 'SCREEN'] as const;
@@ -176,8 +285,8 @@ export interface TitleStyle {
 
 /**
  * A strip of the edit, over the cut the shots make. SOUND plays a sound; TITLE and SUBTITLE draw
- * text; IMAGE lays an image over the picture; COLOR a flat colour; ADJUSTMENT changes the look of the
- * picture under it. Fields a type does not use keep their defaults.
+ * text; IMAGE lays an image over the picture, CLIP a moving one or another shot; COLOR a flat colour;
+ * ADJUSTMENT changes the look of the picture under it. Fields a type does not use keep their defaults.
  */
 export interface StripData {
   id: string;
@@ -233,6 +342,8 @@ export interface StripData {
   shift: [number, number];
   /** IMAGE: a slow pan or zoom: the scale and shift it ends with (absent or null: it stands still). */
   motion?: { scale: number; shift: [number, number] } | null;
+  /** CLIP: what it shows, from `offset` seconds on at its `speed` (absent for other types). */
+  clip?: StripClip;
   color: Vec4;
   /** ADJUSTMENT: what of the look it changes (mixed in by its opacity and fades). */
   look: Partial<LookSettings> | null;
@@ -595,9 +706,12 @@ export interface ShotApproval {
   note?: string;
   /** Film frames it had then. */
   frames: number;
-  /** With ALL, what it showed then, part by part: id, name, and a word for its contents (film/shown.ts). */
-  shown?: [id: string, name: string, contents: string][];
+  /** With ALL, what it showed then, part by part. */
+  shown?: ShownPart[];
 }
+
+/** A part of what a shot shows: id, name, and a word for its contents (film/shown.ts). */
+export type ShownPart = [id: string, name: string, contents: string];
 
 /** What a shot does to one light: off, dimmed or brightened, coloured. */
 export interface ShotLight {
@@ -785,6 +899,8 @@ export interface ShotFilmData {
   approved?: ShotApproval | null;
   /** The marks its camera goes through (film/camera-marks.ts); absent or null: it has one place and a move. */
   camera_marks?: CameraMarks | null;
+  /** Finished pictures shown instead of drawing it (absent or null: it is drawn). */
+  plate?: ShotPlate | null;
 }
 
 /** What a camera does once it is at a mark. */

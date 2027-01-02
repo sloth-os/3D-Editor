@@ -134,16 +134,18 @@ selected in the viewport is filled in. Rows whose operator the editor does not h
 
 Drop files anywhere on the page, or use **File**, **Import…**; several at once are fine.
 
-| Files                                | Become                                             | Largest | Operator                |
-| ------------------------------------ | -------------------------------------------------- | ------- | ----------------------- |
-| .glb .gltf .vrm .fbx .obj .stl .ply  | objects of the scene, figures with their skeletons |         | `import_scene.gltf` …   |
-| .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit       | 32 MB   | `texture.image_import`  |
-| .hdr .exr                            | the light of the world: a round picture of a place | 128 MB  | `world.environment_set` |
-| .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                            | 48 MB   | `sound.import`          |
-| .ttf .otf .ttc .woff                 | a typeface for titles                              | 32 MB   | `film.font_import`      |
-| .fountain .txt                       | the film's script, in place of the one before      | 4 MB    | `film.script_set`       |
-| .srt .vtt                            | the film's subtitles, in place of those before     | 4 MB    | `film.subtitles`        |
-| .cube                                | a look-up table for the look                       | 12 MB   | `look.lut_import`       |
+| Files                                | Become                                               | Largest | Operator                |
+| ------------------------------------ | ---------------------------------------------------- | ------- | ----------------------- |
+| .glb .gltf .vrm .fbx .obj .stl .ply  | objects of the scene, figures with their skeletons   |         | `import_scene.gltf` …   |
+| .png .jpg .webp .gif .avif .bmp      | a picture for surfaces, the sky and the edit         | 32 MB   | `texture.image_import`  |
+| .hdr .exr                            | the light of the world: a round picture of a place   | 128 MB  | `world.environment_set` |
+| .wav .mp3 .ogg .opus .flac .m4a .aac | a sound                                              | 48 MB   | `sound.import`          |
+| .ttf .otf .ttc .woff                 | a typeface for titles                                | 32 MB   | `film.font_import`      |
+| .fountain .txt                       | the film's script, in place of the one before        | 4 MB    | `film.script_set`       |
+| .srt .vtt                            | the film's subtitles, in place of those before       | 4 MB    | `film.subtitles`        |
+| .cube                                | a look-up table for the look                         | 12 MB   | `look.lut_import`       |
+| .mp4 .mov .m4v .webm, a moving .gif  | [a moving picture](#moving-pictures), with its sound | 8 GB    | `film.movie_add`        |
+| .zip, five numbered pictures or more | a moving picture, or finished shots                  | 8 GB    | `film.movie_add`        |
 
 - A figure with a skeleton keeps it, its blend shapes and its clips; the Creator makes an actor of
   it ([figures from other programs](#figures-from-other-programs)). An FBX file with motion and no
@@ -151,7 +153,7 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 - On the edit timeline a sound or a picture lands at the frame under the pointer; the file and its
   strip are one step of the undo. Pictures stand three seconds.
 - PNG and upright JPEG files are kept as they are. Other pictures, and photographs that were taken
-  with the camera turned, are made into PNG; of a moving picture its first one is taken.
+  with the camera turned, are made into PNG; of a moving WebP or PNG its first picture is taken.
 - A .txt file is a script when it has a scene heading ("INT. KITCHEN - DAY"). Texts may be UTF-8,
   UTF-16 or what older Windows programs write.
 - Subtitles lie over the shots: the film needs one before them. Styles and positions of the file are
@@ -159,14 +161,46 @@ Drop files anywhere on the page, or use **File**, **Import…**; several at once
 - A file that is too large, empty or of a kind the editor does not take is refused with a sentence
   that says what to do. WOFF2 fonts are not read: use the font's .ttf, .otf or .woff file.
 
+### Moving pictures
+
+The server takes a film apart into its pictures, so it has to be within reach; the page brings the
+result into the project as one undo step, with the sound as a sound of its own. Dropped on the edit
+timeline, the film lies there as a clip with its sound under it.
+
+Numbered pictures, dropped together or in a ZIP archive, open a window first. It asks what they are:
+
+- **A moving picture**: its name, and how many pictures a second it has. The film's own rate is set.
+- **Finished shots**: each row of pictures goes back to the shot it is named after
+  ([a shot finished elsewhere](film-editing.md#a-shot-finished-elsewhere)). Under **Look** you say
+  whether they are finished, or light that still goes through the look of the shot.
+
+| Where                          | What it does                                                        |
+| ------------------------------ | ------------------------------------------------------------------- |
+| **Media**, **Moving**          | Lists them; move the pointer over one to go through it              |
+| **To film**                    | Lays it at the playhead as a clip                                   |
+| **On a screen**                | Shows it on a thing of the scene: a television, a telephone, a wall |
+| **Add**, **Moving picture**    | The same from the edit timeline, or another shot inside of this one |
+| **Add**, **Split screen…**     | Two to four shots side by side                                      |
+| **Clip**, **Finished picture** | Gives a shot its finished pictures, and the drawn shot back         |
+
+A shot with finished pictures has a small blue frame on its clip. The frame turns orange, with an
+exclamation mark, when the shot was changed after they went out; **Clip** says what changed.
+**They still fit** settles it, **Draw the shot** shows the scene again.
+
+The page plays small copies, at most 640 pixels wide; exact frames and the finished film take the
+full pictures. A frame that shows several shots at once cannot be drawn by the viewport, which has
+one camera: the film's renderer draws it beside, and the viewport says so until it is there. The
+same goes for finished pictures in light, which the look of the shot goes over; while they play,
+their small copies show without it. **Preview** draws a whole stretch ahead and plays it smoothly.
+
 ## The media browser
 
-**Media** shows the pictures, sounds and fonts the project carries, each with a preview, its size or
-length, and what uses it (point at it for the whole list). Click a sound to hear it, a name to
-change it. **To film** lays a sound or a picture at the playhead, **On surface** puts a picture on a
-material, **New title** makes a title in the font. What is used cannot be removed; **Remove unused**
-takes out everything else of the kinds shown and says how much smaller the project becomes. The undo
-brings it back.
+**Media** shows the pictures, moving pictures, sounds and fonts the project carries, each with a
+preview, its size or length, and what uses it (point at it for the whole list). Click a sound to
+hear it, a name to change it. **To film** lays a sound or a picture at the playhead, **On surface**
+puts a picture on a material, **New title** makes a title in the font. What is used cannot be
+removed; **Remove unused** takes out everything else of the kinds shown and says how much smaller
+the project becomes. The undo brings it back.
 
 Scripts and agents do the same with `film.media {kind?, unused?}` and
 `film.media_set {item, name?, credit?, remove?}`.
@@ -1098,13 +1132,13 @@ timecode.
 Anywhere else the finger moves the view, and two fingers zoom.
 
 The panel **Clip** holds every value of what is chosen: text, letters and place of a title, level,
-pan and bus of a sound, camera, speed, hold, gap, transition and status of a shot; a change goes to
-all chosen strips. **Time in it** gives a shot time where nobody moves or speaks, or takes it out
-there; its frames alone show more or less of the same. **How it ends** lets a shot go into a colour
-by itself: as a fade, a wipe, or a circle that closes, in the middle or on somebody it follows. With
-nothing chosen it shows the settings of the film: title, picture size, bars, frame rate, fades and
-subtitles. **Approved**, for a shot or several, settles the cut or all of it: from then on whatever
-would change that is refused and says who approved it
+pan and bus of a sound, source, place and window of a clip, camera, speed, hold, gap, transition and
+status of a shot; a change goes to all chosen strips. **Time in it** gives a shot time where nobody
+moves or speaks, or takes it out there; its frames alone show more or less of the same. **How it
+ends** lets a shot go into a colour by itself: as a fade, a wipe, or a circle that closes, in the
+middle or on somebody it follows. With nothing chosen it shows the settings of the film: title,
+picture size, bars, frame rate, fades and subtitles. **Approved**, for a shot or several, settles
+the cut or all of it: from then on whatever would change that is refused and says who approved it
 ([film-editing.md](film-editing.md#approved-shots)). A tick on the clip shows it, a thin one when
 the cut alone is approved.
 
@@ -1528,6 +1562,11 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - Of motion capture files, BVH and FBX are read (`mocap.import`; docs/film-animation.md). An FBX
   file dropped with its pictures takes them along; one without a mesh becomes a clip.
 - The media browser hears one sound at a time, whole; it does not cut sounds or pictures.
+- Films and numbered pictures need the editor's server: a page without one refuses them and says so.
+  Offline, pictures that were not shown before are grey cards.
+- The viewport shows films on things of the scene. Another shot on a screen is drawn by the film's
+  renderer only: in **Exact frame**, in the preview and in the finished film. In the viewport that
+  screen is a plain grey blue.
 - A setting that takes values of several quite different shapes is a text field for JSON; it says
   when what is typed cannot be read yet.
 - The Dope Sheet moves, scales and deletes keys. Values and handles are the Graph Editor's.

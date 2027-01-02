@@ -27,6 +27,7 @@ import {
 } from '@3d-editor/core';
 import type { ShadingMode } from '../editor/state';
 import type { ProjectSession } from '../project/session';
+import { pageMoviesOf } from '../film/movies/page-files';
 import { sceneRevisionOf } from '../project/revisions';
 import { followedCameraId, followedShot, shotPin } from './follow-shots';
 import {
@@ -687,6 +688,8 @@ export class ViewportEngine {
       effect(() => {
         // (a change of the script, a strip or a sound is not seen: no sync for it)
         void sceneRevisionOf(s).value;
+        // (from here on the document has the pictures of its movies)
+        if (s.doc.hasMovies()) void pageMoviesOf(s).revision.value;
         void st.$frame.value;
         void st.$selectedIds.value;
         void st.$activeId.value;

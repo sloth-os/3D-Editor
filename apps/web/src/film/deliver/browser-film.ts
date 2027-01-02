@@ -36,6 +36,7 @@ import { toI420 } from '../../export/yuv';
 import type { MixBlock } from '../../playback/protocol';
 import { decodeSoundFile } from '../../playback/sound-player';
 import { SoundThread, type SoundWorkerFactory } from '../../playback/sound-thread';
+import type { MoviesAt } from '../movies/picture-files';
 import { FramePool, URGENCY, type FramePoolOptions } from '../frames/pool';
 
 /*
@@ -108,7 +109,12 @@ export function drawingThreads(
 export async function makeBrowserFilm(
   source: SceneDoc,
   input: FilmExportInput,
-  o: { signal?: AbortSignal; onProgress?: (p: FilmProgress) => void; parts?: BrowserFilmParts } = {},
+  o: {
+    signal?: AbortSignal;
+    onProgress?: (p: FilmProgress) => void;
+    parts?: BrowserFilmParts;
+    movies?: MoviesAt | null;
+  } = {},
 ): Promise<BrowserFilm> {
   const { signal, onProgress, parts = {} } = o;
   const stop = (): void => {
@@ -149,7 +155,10 @@ export async function makeBrowserFilm(
   const sound = new SoundThread('film-export-sound', parts.decode ?? decodeSoundFile, parts.sound);
   const need =
     estimateRenderMemory(doc).bytes + estimateFilmFrameBytes(doc, { width, height, quality: params.quality });
-  const pool = new FramePool({ doc, revision: () => 1 }, { threads: drawingThreads(need), ...parts.frames });
+  const pool = new FramePool(
+    { doc, revision: () => 1, movies: () => o.movies ?? null },
+    { threads: drawingThreads(need), ...parts.frames },
+  );
   const awake = keepAwake();
   let encoder: StreamEncoder | null = null;
   let muxer: FilmMuxer | null = null;

@@ -92,6 +92,10 @@ export interface ServerConfig {
   filmCacheDir: string;
   /** Most bytes they may take on disk (`FILM_CACHE_MB`, default 20480 MB; 0 keeps none). */
   filmCacheMaxBytes: number;
+  /** Where the single pictures of moving ones lie (`<DATA_DIR>/movies`). */
+  moviesDir: string;
+  /** Most bytes they may take on disk (`MOVIES_MB`, default 20480 MB; 0 takes none in). */
+  moviesMaxBytes: number;
   /** Whether earlier states of projects are kept (`HISTORY`, default on). */
   history: boolean;
   /** Most bytes the kept states of one project may take (`HISTORY_MB`, default 1024 MB). */
@@ -209,6 +213,7 @@ const envSchema = z.object({
   EXPORT_DIR: z.string().optional(),
   EXPORT_MAX_MB: z.coerce.number().positive().max(1_048_576).default(20480),
   FILM_CACHE_MB: z.coerce.number().min(0).max(1_048_576).default(20480),
+  MOVIES_MB: z.coerce.number().min(0).max(104_857_600).default(20480),
   HISTORY: boolish.default(true),
   HISTORY_MB: z.coerce.number().positive().max(1_048_576).default(1024),
   EXPORT_TTL_HOURS: z.coerce.number().positive().max(87_600).default(168),
@@ -411,6 +416,8 @@ export function loadConfig(
     history: e.HISTORY,
     historyMaxBytes: Math.round(e.HISTORY_MB * 1024 * 1024),
     filmCacheMaxBytes: Math.round(e.FILM_CACHE_MB * 1024 * 1024),
+    moviesDir: path.join(dataDir, 'movies'),
+    moviesMaxBytes: Math.round(e.MOVIES_MB * 1024 * 1024),
     exportTtlMs: Math.round(e.EXPORT_TTL_HOURS * 3_600_000),
     exportMaxQueued: e.EXPORT_MAX_QUEUED,
     storeProviders,

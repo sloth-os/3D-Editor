@@ -6,6 +6,8 @@ import type { ViewportEngine } from '../viewport/engine';
 import { Icon } from '../ui/icons';
 import { transportOf } from '../playback/transport';
 import { FilmComposer, type Composed } from './composer';
+import { InsideFrames } from './movies/inside-frames';
+import { pageMoviesOf } from './movies/page-files';
 import { Dropped, URGENCY } from './frames/pool';
 import { picturesOf } from './pictures';
 import { previewOf } from './preview';
@@ -27,7 +29,10 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
   const canvas = useRef<HTMLCanvasElement>(null);
   const under = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const [composer] = useState(() => new FilmComposer(s.doc));
+  const movies = pageMoviesOf(s);
+  const redraw = useRef<() => void>(() => undefined);
+  const [inside] = useState(() => new InsideFrames(picturesOf(s).pool, () => redraw.current()));
+  const [composer] = useState(() => new FilmComposer(s.doc, { movies, inside }));
   const t = transportOf(s);
   const picture = s.view.filmPicture.value;
   const playing = s.view.filmPlaying.value;
@@ -142,6 +147,7 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       drawnRevision = sceneRevisionOf(s).peek();
       update();
     };
+    redraw.current = update;
     engine.onAfterRender.add(drawn);
     const stop = [
       showsFilm(s.view, (c, w, h) => {
@@ -160,17 +166,19 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
       }),
       s.view.filmPicture.subscribe(update),
       filmRevisionOf(s).subscribe(update),
+      movies.revision.subscribe(update),
       s.view.filmPlaying.subscribe(update),
     ];
     engine.invalidate();
     return () => {
+      redraw.current = () => undefined;
       engine.onAfterRender.delete(drawn);
       for (const f of stop) f();
       engine.filmSide = 'FROM';
       engine.covered = false;
       engine.invalidate();
     };
-  }, [engine, s, composer, shown, preview, t]);
+  }, [engine, s, composer, shown, preview, t, movies]);
 
   // the frames from the playhead on are drawn first
   useEffect(() => {
@@ -242,6 +250,11 @@ export function FilmView({ s, engine }: { s: ProjectSession; engine: ViewportEng
           </div>
         )}
       </div>
+      {inside.drawing.value && !exact && (
+        <div class="film-hint" data-testid="film-inside">
+          Drawing this frame with the film’s renderer…
+        </div>
+      )}
       {t.player.blocked.value && playing && (
         <div class="film-hint" data-testid="film-click-to-hear">
           <Icon name="play" /> Click to hear the sound

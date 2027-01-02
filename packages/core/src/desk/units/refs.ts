@@ -57,6 +57,7 @@ export type RefSite =
   | 'dof_focus_object'
   | 'texture_image'
   | 'light_image'
+  | 'moving_picture'
   | 'collection_parent';
 
 /** One reference of a record. */
@@ -125,6 +126,13 @@ export const REF_KINDS = [
   'materials',
   'collections',
 ] as const satisfies readonly DatablockKind[];
+
+/** A moving picture by the movie it shows; null when that is gone. A shot of the film is no datablock. */
+function mapMoving(m: Record<string, unknown>, map: RefMap): Record<string, unknown> | null {
+  if (typeof m.movie !== 'string' || !m.movie) return m;
+  const movie = map('movies', m.movie, 'moving_picture');
+  return movie === null ? null : { ...m, movie };
+}
 
 /** The record with every reference mapped through `map` (a new object; the input is not changed). */
 export function mapRecordRefs(kind: DatablockKind, record: UnitRecord, map: RefMap): UnitRecord {
@@ -229,15 +237,19 @@ export function mapRecordRefs(kind: DatablockKind, record: UnitRecord, map: RefM
         const image = map('images', r.pattern.image, 'light_image');
         r.pattern = image === null ? null : { ...r.pattern, image };
       }
+      if (isRecord(r.shows)) r.shows = mapMoving(r.shows, map);
       break;
     case 'materials':
       if (isRecord(r.textures)) {
         const textures: Record<string, unknown> = {};
-        for (const [ch, slot] of Object.entries(r.textures))
-          textures[ch] =
+        for (const [ch, slot] of Object.entries(r.textures)) {
+          const own =
             isRecord(slot) && typeof slot.image === 'string' && slot.image
               ? { ...slot, image: map('images', slot.image, 'texture_image') ?? '' }
               : slot;
+          textures[ch] =
+            isRecord(own) && isRecord(own.moving) ? { ...own, moving: mapMoving(own.moving, map) } : own;
+        }
         r.textures = textures;
       }
       break;

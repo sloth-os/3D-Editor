@@ -269,6 +269,13 @@ export const FILM_COSTS: OperatorCosts = {
     { match: 'film.media', reason: READS },
     { match: 'film.media_set', reason: 'names a file of the project or takes files out' },
     { match: 'film.strip_add', reason: 'adds one strip that points to a sound or an image' },
+    { match: 'film.split_screen', reason: 'adds two strips, and copies of those with the sound of a shot' },
+    {
+      match: 'film.movie_add',
+      reason: 'adds one record with at most 58 KB of colours; the pictures lie outside of the project',
+    },
+    { match: 'film.movie_update', reason: FEW_VALUES },
+    { match: 'film.screen', reason: 'adds a sheet of one face, its material and a lamp' },
     { match: 'film.strip_update', reason: FEW_VALUES },
     { match: 'film.strip_move', reason: FEW_VALUES },
     { match: 'film.strip_split', reason: 'adds one strip' },

@@ -23,6 +23,7 @@ export type DialogKind =
   | 'library'
   | 'new-film'
   | 'versions'
+  | 'movies'
   | null;
 export const dialog = signal<DialogKind>(null);
 export const dialogProps = signal<Record<string, unknown>>({});

@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { FilmExportInput } from '@3d-editor/core';
 import type { ProjectSession } from '../../project/session';
 import { telemetry } from '../../telemetry/telemetry';
+import { moviesAt } from '../movies/page-files';
 import { FilmCancelled, makeBrowserFilm, type BrowserFilm, type FilmProgress } from './browser-film';
 
 /*
@@ -47,6 +48,7 @@ export class LocalFilms {
     try {
       const film = await makeBrowserFilm(this.s.doc, params, {
         signal: ctrl.signal,
+        movies: moviesAt(this.s.id),
         onProgress: (progress) => this.put(id, { progress }),
       });
       const urls: string[] = [];

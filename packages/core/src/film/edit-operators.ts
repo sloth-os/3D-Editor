@@ -24,6 +24,7 @@ import {
   sceneNumberParam,
   shotOf,
 } from './params';
+import { CLIP_FIELDS, clipFields, clipFrames, clipName, clipPatch } from './clip-fields';
 import { scriptLinePlaces, unheardLines } from './script-lines';
 import { makeSubtitles, SUBTITLE_RULES, type SpokenLine } from './subtitles';
 import {
@@ -131,8 +132,18 @@ const fields = {
     .describe('SOUND: what it is in the mix; music goes down under dialogue'),
   gain_db: z.number().min(-96).max(24).optional().describe('SOUND: level in dB'),
   pan: z.number().min(-1).max(1).optional().describe('SOUND: −1 left … 1 right'),
-  offset: z.number().min(0).max(100_000).optional().describe("SOUND: seconds left out at the sound's start"),
-  speed: z.number().min(0.05).max(20).optional().describe('SOUND: playback rate; the pitch goes with it'),
+  offset: z
+    .number()
+    .min(0)
+    .max(100_000)
+    .optional()
+    .describe('SOUND, CLIP: seconds left out at its beginning'),
+  speed: z
+    .number()
+    .min(0.05)
+    .max(20)
+    .optional()
+    .describe('SOUND, CLIP: playback rate; the pitch of a sound goes with it'),
   loop: z.boolean().optional().describe('SOUND: begins again at its end'),
   envelope: z
     .array(z.tuple([z.number().min(0).max(1_000_000), z.number().min(-96).max(24)]))
@@ -155,12 +166,13 @@ const fields = {
   fit: z
     .enum(['CONTAIN', 'COVER', 'STRETCH'])
     .optional()
-    .describe('IMAGE: whole inside the frame, filling it, or stretched'),
-  scale: z.number().min(0.01).max(100).optional().describe('IMAGE: its size, 1 = as it fits'),
+    .describe('IMAGE, CLIP: whole inside the frame, filling it, or stretched'),
+  scale: z.number().min(0.01).max(100).optional().describe('IMAGE, CLIP: its size, 1 = as it fits'),
   shift: z
     .tuple([z.number().min(-10).max(10), z.number().min(-10).max(10)])
     .optional()
-    .describe('IMAGE: moved right and up, shares of the frame’s height'),
+    .describe('IMAGE, CLIP: moved right and up, shares of the frame’s height'),
+  ...clipFields,
   motion: z
     .object({
       scale: z.number().min(0.01).max(100).optional().describe('The size it ends with'),
@@ -188,6 +200,10 @@ const OWN: Readonly<Record<StripType, readonly string[]>> = {
   TITLE: ['text', 'style', ...PICTURE],
   SUBTITLE: ['text', 'speaker', 'style', ...PICTURE],
   IMAGE: ['image', 'fit', 'scale', 'shift', 'motion', ...PICTURE],
+  CLIP: [
+    ...['movie', 'source_shot', 'offset', 'speed', 'end', 'fit', 'scale', 'shift', 'turn', 'window', 'keys'],
+    ...PICTURE,
+  ],
   COLOR: ['color', ...PICTURE],
   ADJUSTMENT: ['look', ...PICTURE],
 };
@@ -222,6 +238,11 @@ function patchOf(doc: SceneDoc, type: StripType, p: FieldParams, old: StripData)
   if (p.color !== undefined) out.color = rgba(p.color);
   if (p.look !== undefined) out.look = mergeLook(old.look, p.look);
   if (p.envelope) out.envelope = [...p.envelope].sort((a, b) => a[0] - b[0]);
+  if (type === 'CLIP') {
+    for (const k of CLIP_FIELDS) delete out[k];
+    const clip = clipPatch(doc, p, old.clip);
+    if (clip) out.clip = clip;
+  }
   return out as Partial<StripData>;
 }
 
@@ -297,7 +318,8 @@ const stripAdd = defineOperator({
   id: 'film.strip_add',
   label: 'Add Strip',
   description:
-    'Lays a strip over the cut: a sound, a title, a subtitle, an image, a flat colour, or a change of the look. With ' +
+    'Lays a strip over the cut: a sound, a title, a subtitle, an image, a moving picture or another shot (CLIP), a flat ' +
+    'colour, or a change of the look. With ' +
     'shot it moves with that shot. film.title, film.credits and film.subtitles make finished ones.',
   category: 'Film',
   redoable: true,
@@ -321,16 +343,23 @@ const stripAdd = defineOperator({
     ).optional(),
     channel: channelParam,
     ...fields,
+    with_sound: z
+      .boolean()
+      .optional()
+      .describe('CLIP: the sound that came with the moving picture is laid at the same place'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
-    room(doc, 1);
+    room(doc, p.with_sound ? 2 : 1);
     const film = filmTimeline(doc);
     const shot = p.shot === undefined ? null : shotOf(doc, p.shot).id;
     const base = defaultStrip(p.type, '', '');
+    if (p.type === 'CLIP') base.fit = 'COVER';
     const patch = patchOf(doc, p.type, p, base);
     if (p.type === 'SOUND' && !patch.sound) refuse('sound is missing: the sound this strip plays');
     if (p.type === 'IMAGE' && !patch.image) refuse('image is missing: the image this strip shows');
+    if (p.type === 'CLIP' && !patch.clip?.movie && !patch.clip?.shot)
+      refuse('movie or source_shot is missing: the moving picture this strip shows (film.media lists them)');
     if ((p.type === 'TITLE' || p.type === 'SUBTITLE') && !patch.text?.trim())
       refuse('text is missing: what it says');
     if (p.type === 'ADJUSTMENT' && !patch.look)
@@ -339,13 +368,16 @@ const stripAdd = defineOperator({
       p.frame_length ??
       (p.type === 'SOUND'
         ? 0
-        : Math.round((patch.text ? Math.max(2, titleReadSeconds(patch.text)) : 2) * film.fps));
+        : patch.clip
+          ? clipFrames(doc, { ...base, ...patch }, film.fps)
+          : Math.round((patch.text ? Math.max(2, titleReadSeconds(patch.text)) : 2) * film.fps));
     if (p.type !== 'SOUND' && length < 1)
       refuse('frame_length must be at least 1: only a sound can run to its own end');
     const sound = patch.sound ? doc.getSound(patch.sound) : null;
     const name =
       patch.name ??
       sound?.name ??
+      clipName(doc, patch.clip) ??
       (patch.text ? titlePlain(patch.text).replace(/\s+/g, ' ').trim().slice(0, 40) : undefined) ??
       p.type.charAt(0) + p.type.slice(1).toLowerCase();
     const init = { ...base, ...patch, name, shot, frame_start: p.frame_start, frame_length: length };
@@ -360,7 +392,21 @@ const stripAdd = defineOperator({
     if (shot && !film.shots.some((s) => s.shot.id === shot))
       ctx.report('WARNING', 'Its shot is not in the film (disabled): the strip shows once it is');
     warnPlace(ctx, film, id);
-    return report(doc, film, id);
+    if (!p.with_sound) return report(doc, film, id);
+    const came = patch.clip?.movie ? doc.getMovie(patch.clip.movie)?.sound : undefined;
+    if (!came || !doc.getSound(came)) return refuse(`${name} came without a sound: leave with_sound out`);
+    const start = { shot, frame_start: p.frame_start, frame_length: length };
+    const { id: _s, ...heard } = defaultStrip('SOUND', '', name);
+    const sounds = doc.addStrip({
+      ...heard,
+      ...start,
+      sound: came,
+      offset: init.offset,
+      speed: init.speed,
+      bus: 'EFFECTS',
+      channel: freeStripChannel(doc, 'SOUND', { start: from, length: lasts }, film),
+    });
+    return { ...report(doc, film, id), sound: report(doc, film, sounds) };
   },
 });
 

@@ -1,5 +1,6 @@
 import type { FilmFrameOptions, FilmQuality, KeptLight } from '@3d-editor/core';
 import type { DocPayload } from '../../render/protocol';
+import type { MoviesAt } from '../movies/picture-files';
 
 /* Messages between the page and the workers that draw pictures of the film (film/frames/pool.ts). */
 
@@ -24,9 +25,10 @@ export interface PictureWish {
 
 export type FrameRequest = { id: number } & (
   | { type: 'doc'; doc: DocPayload }
-  | { type: 'picture'; wish: PictureWish }
+  /** `movies`: where the files of moving pictures are, for a film that has some. */
+  | { type: 'picture'; wish: PictureWish; movies?: MoviesAt }
   /** Looks through the film for what is missing or wrong: FilmFinding[]. */
-  | { type: 'checks' }
+  | { type: 'checks'; movies?: MoviesAt }
   | { type: 'motion' }
 );
 

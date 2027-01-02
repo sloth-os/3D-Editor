@@ -8,6 +8,7 @@ import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { ownScenes } from '../eval/shot-scene';
 import { keepToScenes } from '../fx/home';
+import { plateFor, plateParam, plateTold } from './plate-fields';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { approvalTold } from './approve';
 import { applyBreakdown, filmBreakdown, roleVoice, renameInScript } from './breakdown';
@@ -590,13 +591,15 @@ const CLEAR_SHOT = [
   'speed',
   'hold',
   'board',
+  'plate',
 ] as const;
 const shotOp = defineOperator({
   id: 'film.shot',
   label: 'Film Shot',
   description:
     'Changes what the film knows of one or several shots: script scene, status, sets, light, look, what is taken ' +
-    'out of the picture, the pause before it, slow motion, a held last frame, a storyboard image. Its camera is ' +
+    'out of the picture, the pause before it, slow motion, a held last frame, a storyboard image, ' +
+    'finished pictures from another program in its place. Its camera is ' +
     'film.camera, its scene frames are desk.shot_update, how it begins is film.transition.',
   category: 'Film',
   redoable: true,
@@ -644,7 +647,8 @@ const shotOp = defineOperator({
       .nullable()
       .optional()
       .describe('An image (name or id) that stands for it until it is drawn'),
-    clear: z.array(z.enum(CLEAR_SHOT)).max(12).default([]).describe('Fields to set back first'),
+    plate: plateParam.nullable().optional(),
+    clear: z.array(z.enum(CLEAR_SHOT)).max(13).default([]).describe('Fields to set back first'),
   }),
   execute(ctx, p) {
     const { doc } = ctx;
@@ -680,6 +684,7 @@ const shotOp = defineOperator({
       const patch: Partial<ShotFilmData> = {};
       for (const k of p.clear)
         if (k === 'lines') patch.plan = old.plan ? { ...old.plan, lines: [] } : null;
+        else if (k === 'plate') patch.plate = null;
         else Object.assign(patch, { [k]: d[k] });
       const base = { ...old, ...patch };
       if (p.scene !== undefined) patch.scene = p.scene;
@@ -687,6 +692,7 @@ const shotOp = defineOperator({
         if (p[k] !== undefined) Object.assign(patch, { [k]: p[k] });
       if (sets !== undefined) patch.sets = sets;
       if (board !== undefined) patch.board = board;
+      if (p.plate !== undefined) patch.plate = p.plate && plateFor(doc, s, p.plate, old.plate);
       if (p.world !== undefined) patch.world = mergeWorld(doc, base.world, p.world);
       if (p.lights !== undefined) patch.lights = mergeLights(doc, base.lights, p.lights);
       if (p.look !== undefined) patch.look = mergeLook(base.look, p.look);
@@ -734,6 +740,7 @@ const shotOp = defineOperator({
           name: s.name,
           ...f,
           ...(f.approved ? { approved: approvalTold(f.approved) } : {}),
+          ...(f.plate && at ? { plate: plateTold(doc, at) } : {}),
           notes: f.notes.length,
           film_frames: at ? [at.start, at.start + at.length - 1] : null,
           timecode: at ? filmTimecode(at.start, film.fps) : null,

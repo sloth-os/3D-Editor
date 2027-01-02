@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { MaterialData, MaterialMapChannel, TextureSlot } from '../doc/types';
 import { sniffImageMime } from '../io/image-info';
+import { movingOf, movingParam } from '../film/moving-param';
 import { isOpenEXR, radianceFromOpenEXR } from '../io/openexr-read';
 import { RADIANCE_MIME, decodeRadiance, encodeRadiance, type RadianceImage } from '../io/radiance';
 import { OperatorError, type OperatorContext } from '../operators/context';
@@ -200,7 +201,12 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
       description: `Put an image on a material's channel (${listChannels}), laid by the mesh's UV map or, for things without one, by BOX projection: from the three sides of the object, in metres, sticking to it when it moves and bends. A picture multiplies the material's own value, so that value is set to 1 (white) unless keep_value is true; emission_strength 0 becomes 1, and an alpha picture turns blend_method OPAQUE into CLIP. Give several channels for one picture that packs them (occlusion in red, roughness in green, metallic in blue). A procedural texture in the channel is replaced. An object without a material gets one. Every renderer draws it: film, stills, path tracer. Returns { material, created, channels, metres_per_repeat, changed, objects }.`,
       category: 'Material',
       schema: z.object({
-        image: z.string().min(1).describe('Image id or exact name (texture.image_import, texture.describe).'),
+        image: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Image id or exact name (texture.image_import, texture.describe).'),
+        moving: movingParam.optional(),
         channel: z
           .union([
             z.enum(MATERIAL_MAP_CHANNELS),
@@ -271,7 +277,11 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
         const channels: MaterialMapChannel[] = [
           ...new Set(Array.isArray(p.channel) ? p.channel : [p.channel]),
         ];
-        const image = ordinaryPicture(ctx.doc, resolveImage(ctx, p.image), 'Surfaces');
+        if ((p.image === undefined) === (p.moving === undefined))
+          throw new OperatorError('Give either image or moving: what the surface shows', 'INVALID_PARAMS');
+        const image =
+          p.image === undefined ? '' : ordinaryPicture(ctx.doc, resolveImage(ctx, p.image), 'Surfaces');
+        const moving = p.moving && movingOf(ctx.doc, p.moving);
         if (p.size !== undefined && p.scale !== undefined)
           throw new OperatorError('Give either size (metres) or scale (repeats), not both', 'INVALID_PARAMS');
         const scale =
@@ -307,6 +317,7 @@ export function registerPaintOperators(reg: OperatorRegistry): void {
           ...(p.rotation ? { rotation: p.rotation } : {}),
           ...(p.strength !== 1 ? { strength: p.strength } : {}),
           ...(projection === 'BOX' ? { blend: p.blend } : {}),
+          ...(moving && { moving }),
         };
         const textures: MaterialData['textures'] = { ...material.textures };
         for (const c of channels) {

@@ -12,6 +12,7 @@ import {
   filmCreditsText,
   filmCues,
   filmFramePlan,
+  shotsDrawn,
   filmLayerShots,
   filmSheetFrames,
   filmShotList,
@@ -583,7 +584,7 @@ export async function runFilmExport(env: FilmEnvironment, input: FilmRunInput): 
       name: 'frame',
       count: runs.length,
       itemBytes: width * height * 4,
-      sceneFrames: (i) => runs[i].plan.shots.filter((s) => s.source === 'SHOT').map((s) => s.scene_frame),
+      sceneFrames: (i) => shotsDrawn(runs[i].plan).map((s) => s.scene_frame),
       before: async () => {
         if (!env.pictures) return;
         const room = (await freeDisk(env.pictures.dir)) > MIN_FREE_BYTES;
