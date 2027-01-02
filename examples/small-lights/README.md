@@ -1,6 +1,6 @@
 # Small Lights
 
-An original animated short film of 2 minutes and 25 seconds, with voices, music and sound. An AI
+An original animated short film of 2 minutes and 27 seconds, with voices, music and sound. An AI
 agent made it from nothing, using **only the editor's MCP server**: `build.mjs` calls the same tools
 that any external agent gets, above all `run_operator` with the film operators. Nothing was modelled
 by hand, recorded, downloaded or imported but the script, which lies beside it.
@@ -76,15 +76,16 @@ the [film documentation](../../docs/film.md); what the script says beside them i
 
 On a machine with four cores and no graphics card:
 
-- The build takes about six minutes, from the empty project to the mixed and checked film.
-- The export of the 3,484 frames at 1280 × 720 in standard quality takes about an hour and a half
-  with four render processes (`RENDER_WORKERS=4`), each of which wants about 1.5 GB of memory. An
-  export that is cut off goes on where it stopped when the server starts again.
-- `small-lights.mp4` is 77 MB: H.264 at 24 frames a second with stereo sound at −16 LUFS, with
+- The build takes seven to nine minutes, from the empty project to the mixed and checked film.
+- The export of the 3,520 frames at 1280 × 720 in standard quality took three hours with three
+  render processes (`RENDER_WORKERS=3`) beside other work on the machine; each of them wants about
+  1.5 GB of memory. An export that is cut off goes on where it stopped when the server starts again.
+- `small-lights.mp4` is 84 MB: H.264 at 24 frames a second with stereo sound at −16 LUFS, with
   subtitles beside it.
 
 ## What could be better
 
 - When Mira gets up from the stool in shot 2-030, the seat cuts through the coat for a moment.
-- Hair and beards are made of solid locks, which a close-up such as shot 7-020 shows.
+- In the film these pictures are from, hair and beards are made of solid locks, which a close-up
+  such as shot 7-020 shows. Characters that are made now have strands.
 - The hand lamp covers a part of Mira's face for a moment when she lifts it in shot 2-080.

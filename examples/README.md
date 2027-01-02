@@ -28,7 +28,7 @@ Every other folder contains:
 
 [Project folder](small-lights/) · [All shots](small-lights/contact_sheet.jpg)
 
-An animated short film of 2 minutes and 25 seconds with voices, music and sound: on a storm night
+An animated short film of 2 minutes and 27 seconds with voices, music and sound: on a storm night
 the great lamp of a lighthouse dies while a boat is still out, and the young keeper finds that light
 can be asked for. The build reads the screenplay, casts, builds the places, plans 34 shots, has the
 script acted, directs cameras, effects and light, scores and mixes the film, checks it and exports
