@@ -29,6 +29,7 @@ import { sceneSpan } from './scene-keys';
 import { sceneTimes } from './scene-times';
 import type { ScriptScene } from './scenes';
 import {
+  besideTitle,
   captionName,
   captionsOf,
   captionStrips,
@@ -37,6 +38,7 @@ import {
   rewrittenScenes,
   sceneChanges,
   sharedNumbers,
+  titlePicture,
   type ScriptPartPlace,
   type ScriptChange,
   type ScriptChangeKind,
@@ -516,19 +518,18 @@ class Conformer {
     const titles = parts.filter((x) => x.title);
     if (titles.every((x) => x.is === 'KEPT')) return false;
     const now = new Map<string, string[]>(titles.flatMap((x) => x.places.map((y) => [y.shot, []])));
-    const on = (x: ScriptChange) => !x.title && x.is !== 'GONE' && x.places.length > 0;
+    const taken = new Set(
+      titles.flatMap((x) => (x.is === 'KEPT' || x.is === 'REWORDED' ? [x.places[0].shot] : [])),
+    );
     for (const x of titles) {
       if (x.is === 'GONE') continue;
       let shot = x.places[0]?.shot;
       if (x.is === 'NEW' || x.is === 'MOVED') {
-        // over what comes before it in the script, else over what comes after
-        const at = parts.indexOf(x);
-        const before = parts.findLast((y, i) => i < at && on(y));
-        const after = parts.find((y, i) => i > at && on(y));
+        const { before, after } = besideTitle(parts, parts.indexOf(x), (y) => y.places.length > 0);
         shot =
-          before?.places[before.places.length - 1].shot ??
-          after?.places[0].shot ??
+          titlePicture(before?.places[before.places.length - 1].shot, after?.places[0].shot, taken) ??
           (p.shots.find((m) => !p.leftOver.includes(m)) ?? p.shots[0]).shot.id;
+        taken.add(shot);
       }
       if (shot) now.set(shot, [...(now.get(shot) ?? []), p.scene.beats[x.index!].super]);
     }
@@ -546,11 +547,22 @@ class Conformer {
       captions.find((s) => s.shot === shot && s.text === text) ??
       captions.find((s) => text && s.text === text && caption.get(s.shot ?? '') !== text) ??
       captions.find((s) => s.shot === shot && ![...caption].some(([id, x]) => id !== shot && x === s.text));
-    for (const [shot, texts] of now) {
-      const was = caption.get(shot)!;
-      const text = texts.join('\n');
-      if (text === was) continue;
-      const strip = captionOn(shot, was);
+    const goes = new Map([...now].map(([shot, texts]) => [shot, texts.join('\n')]));
+    // a title that goes to another picture as it is keeps whatever was set on it
+    const given = new Map<string, string>();
+    for (const [shot, text] of goes) {
+      if (!text || caption.get(shot)) continue;
+      const from = [...goes].find(([id, t]) => caption.get(id) === text && t !== text && !given.has(id))?.[0];
+      const strip = from && captionOn(from, text);
+      if (!strip) continue;
+      given.set(from, shot);
+      if (strip.shot === from) doc.updateStrip(strip.id, { shot });
+    }
+    const takenOver = new Set(given.values());
+    for (const [shot, text] of goes) {
+      const was = given.has(shot) ? '' : caption.get(shot)!;
+      if (text === was && !given.has(shot)) continue;
+      const strip = given.has(shot) ? undefined : captionOn(shot, was);
       if (strip && text) {
         const { frame_length } = presetTitle('CAPTION', text, { frame: filmFrameShape(doc), fps });
         doc.updateStrip(strip.id, {
@@ -559,7 +571,7 @@ class Conformer {
           frame_length: Math.max(strip.frame_length, frame_length),
         });
       } else if (strip) doc.removeStrip(strip.id);
-      else if (!was && wanted) addCaption(doc, shot, text, fps);
+      else if (!was && text && wanted && !takenOver.has(shot)) addCaption(doc, shot, text, fps);
       this.plan(shot, ({ caption: _was, ...plan }) => (text ? { ...plan, caption: text } : plan));
     }
     return true;

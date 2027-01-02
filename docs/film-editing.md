@@ -487,8 +487,9 @@ place. Each of them is one of these:
   when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
   in the other scenes of the film only they are put away.
 - A `SUPER:` counts like a sentence: its title gets the new words, comes onto the picture it stands
-  with in the script, or goes. One you laid over another picture stays there. A film whose titles
-  were all taken out gets none.
+  with in the script, or goes. When new shots come between it and its picture it moves to the first
+  of them with whatever you set on it, and the answer tells it as `MOVED`. One you laid over another
+  picture stays there. A film whose titles were all taken out gets none.
 - Time goes in and out as with [`film.shot_time`](#the-time-of-the-film): what comes after moves
   along and stays as it was. A camera that moves all through a shot does so over its new length.
   A shot that shows some frames of its neighbour too (up to a second) gives them up when new shots

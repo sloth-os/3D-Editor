@@ -423,21 +423,52 @@ function outOfOrder(parts: readonly ScriptChange[], shots: readonly PlannedShot[
     if (placed[i].is === 'KEPT') (placed[i] as ScriptChange).is = 'MOVED';
 }
 
+/** What a title stands between in the script: the parts beside it that have a picture. */
+export function besideTitle(
+  parts: readonly ScriptChange[],
+  at: number,
+  has: (p: ScriptChange) => boolean,
+): { before: ScriptChange | undefined; after: ScriptChange | undefined } {
+  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.is !== 'GONE' && has(p);
+  return { before: parts.slice(0, at).findLast(stands), after: parts.slice(at + 1).find(stands) };
+}
+
 /**
- * Tells titles as moved whose picture is none between what comes before them in the script and what comes after, or
- * one beside these: one that found no room on a picture is on the next that began (film/coverage.ts).
+ * Whether the picture of a title is none between what comes before it in the script and what comes after, or one beside
+ * these: one that found no room on a picture is on the next that began (film/coverage.ts). `turns`: the first and the
+ * last picture of a part, as places in the order of the scene's `count`.
  */
+export function strayTitle(
+  parts: readonly ScriptChange[],
+  at: number,
+  turns: (p: ScriptChange) => readonly [number, number] | null,
+  count: number,
+): boolean {
+  const own = turns(parts[at])?.[0];
+  if (own === undefined) return false;
+  const { before, after } = besideTitle(parts, at, (p) => turns(p) !== null);
+  const [first, next] = (before && turns(before)) ?? [0, 0];
+  const end = after ? turns(after)![1] : count;
+  return own < first - 1 || own > Math.max(next + 1, end);
+}
+
+/** The picture a title goes on: what comes before it in the script, unless that has one and what comes after has none. */
+export const titlePicture = (
+  before: string | undefined,
+  after: string | undefined,
+  taken: ReadonlySet<string>,
+): string | undefined =>
+  before !== undefined && after !== undefined && taken.has(before) && !taken.has(after)
+    ? after
+    : (before ?? after);
+
+/** Tells titles as moved whose picture is elsewhere than they are in the script. */
 function strayTitles(parts: readonly ScriptChange[], shots: readonly PlannedShot[]): void {
   const turn = new Map(shots.map((s, i) => [s.shot.id, i]));
-  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.places.length > 0;
+  const turns = ({ places }: ScriptChange) =>
+    places.length ? ([turn.get(places[0].shot)!, turn.get(places[places.length - 1].shot)!] as const) : null;
   parts.forEach((p, i) => {
-    if (!p.title || p.is !== 'KEPT') return;
-    const own = turn.get(p.places[0].shot)!;
-    const before = parts.findLast((x, k) => k < i && stands(x));
-    const after = parts.find((x, k) => k > i && stands(x));
-    const first = before ? turn.get(before.places[0].shot)! : 0;
-    const [next, end] = [before, after].map((x) => (x ? turn.get(x.places[x.places.length - 1].shot)! : 0));
-    if (own < first - 1 || own > Math.max(next + 1, after ? end : shots.length)) p.is = 'MOVED';
+    if (p.title && p.is === 'KEPT' && strayTitle(parts, i, turns, shots.length)) p.is = 'MOVED';
   });
 }
 

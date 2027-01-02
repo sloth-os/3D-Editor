@@ -24,7 +24,15 @@ import { untouchedActing } from './perform';
 import { shotStillness, stillFrames, whereStill, type ShotStillness, type TimeEdit } from './ripple';
 import { sceneSpan } from './scene-keys';
 import type { ScriptScene } from './scenes';
-import { sceneChanges, type ScriptPartPlace, type SceneChanges, type ScriptChange } from './script-changes';
+import {
+  besideTitle,
+  sceneChanges,
+  strayTitle,
+  titlePicture,
+  type ScriptPartPlace,
+  type SceneChanges,
+  type ScriptChange,
+} from './script-changes';
 import { SceneVoices } from './script-lines';
 import { scriptWords } from './script-words';
 import { coverageOf } from './shots-from-script';
@@ -293,10 +301,8 @@ class Planner {
       this.takeOut();
       this.bringIn();
       this.giveBack();
-      for (const p of changes.parts) {
-        if (p.title && p.is !== 'KEPT') this.does.set(p, this.titled(p));
-        else if (p.is === 'MOVED') this.does.set(p, this.moved(p));
-      }
+      this.titles();
+      for (const p of changes.parts) if (!p.title && p.is === 'MOVED') this.does.set(p, this.moved(p));
       for (const p of changes.parts)
         if (p.places.length && !this.goes.has(p)) this.goes.set(p, this.namesThen(p));
     }
@@ -971,7 +977,7 @@ class Planner {
   private others(after: number, seconds: number, but: ShotNow | null): string {
     return getShots(this.doc)
       .flatMap((shot) => {
-        const over = shot.enabled && shot !== but?.shot ? overlapAt(shot, after) : null;
+        const over = shot.enabled && shot.id !== but?.shot.id ? overlapAt(shot, after) : null;
         if (!over) return [];
         const { speed } = this.doc.getShotFilm(shot.id);
         const rate = this.fps * (speed > 0 ? speed : 1);
@@ -1121,20 +1127,57 @@ class Planner {
 
   // ------------------------------------------------------------------ words on the picture
 
+  /** The names of the scene's shots in their order when all is done. */
+  private order(): string[] {
+    const names = this.shots.map((m) => m.shot.name);
+    const at = (id: string | null) => (id === null ? -1 : names.indexOf(this.now(id).shot.name));
+    // in the order of the scene: what is made later in it stands behind what was made before it
+    for (const s of this.steps.toSorted((a, b) => a.at - b.at || a.turn - b.turn)) {
+      if (s.do !== 'MAKE') continue;
+      const next = s.split === null ? at(s.before) : -1;
+      const more = s.split === null ? s.names : [...s.names, s.rest];
+      names.splice(next >= 0 ? next : at(s.behind) + 1, 0, ...more);
+    }
+    return names;
+  }
+
+  /** What becomes of the texts on the pictures: one whose words stay moves too when new shots come before its own. */
+  private titles(): void {
+    const { parts } = this.changes;
+    if (!parts.some((p) => p.title)) return;
+    const order = this.order();
+    const shown = (p: ScriptChange) => this.goes.get(p) ?? this.namesThen(p);
+    const turns = (p: ScriptChange) => {
+      const names = shown(p);
+      return names.length ? ([order.indexOf(names[0]), order.indexOf(last(names))] as const) : null;
+    };
+    parts.forEach((p, i) => {
+      if (p.title && p.is === 'KEPT' && strayTitle(parts, i, turns, order.length)) p.is = 'MOVED';
+    });
+    /** Pictures that have a text already. */
+    const taken = new Set(
+      parts.flatMap((p) => (p.title && (p.is === 'KEPT' || p.is === 'REWORDED') ? shown(p) : [])),
+    );
+    for (const p of parts) if (p.title && p.is !== 'KEPT') this.does.set(p, this.titled(p, taken));
+  }
+
   /** The shot a new text on the picture goes on: that of what comes before it in the script, else after it. */
-  private titled(p: ScriptChange): string {
+  private titled(p: ScriptChange, taken: Set<string>): string {
     if (p.is === 'GONE') return 'its title goes';
     if (p.is === 'REWORDED') return 'its title says so';
     const { parts } = this.changes;
-    const at = parts.indexOf(p);
-    const on = (x: ScriptChange) => !x.title && x.is !== 'GONE' && (this.goes.has(x) || x.places.length > 0);
-    const before = parts.slice(0, at).findLast(on);
-    const beside = before ?? parts.slice(at + 1).find(on);
+    const { before, after } = besideTitle(
+      parts,
+      parts.indexOf(p),
+      (x) => this.goes.has(x) || x.places.length > 0,
+    );
     const own = this.shots.find((m) => !this.leftOver.has(m)) ?? this.shots[0];
-    const names = beside ? (this.goes.get(beside) ?? this.namesThen(beside)) : [own.shot.name];
+    const names = (x: ScriptChange) => this.goes.get(x) ?? this.namesThen(x);
     // (with words of the script on it a shot is there for them)
-    if (!beside) this.leftOver.delete(own);
-    const name = before ? last(names) : names[0];
+    if (!before && !after) this.leftOver.delete(own);
+    const name =
+      titlePicture(before && last(names(before)), after && names(after)[0], taken) ?? own.shot.name;
+    taken.add(name);
     this.goes.set(p, [name]);
     return p.is === 'MOVED' ? `its title goes to ${name}` : `gets a title on ${name}`;
   }

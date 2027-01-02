@@ -381,6 +381,27 @@ describe('film.conform', () => {
     expect(told(doc)).toEqual([]);
   });
 
+  it('tells a title whose words stay when it goes to another picture, and keeps what was set on it', () => {
+    const e = covered(LAMP);
+    const titles = () =>
+      e.doc
+        .listStrips()
+        .filter((s) => s.type === 'TITLE')
+        .map((s) => `${getShots(e.doc).find((x) => x.id === s.shot)!.name} ${s.text}`);
+    expect(titles()).toEqual(['1-020 Three years later', '1-030 Autumn']);
+    const autumn = e.doc.listStrips().find((s) => s.text === 'Autumn')!;
+    e.doc.updateStrip(autumn.id, { frame_length: 77 });
+    const sits = 'BEN (40) sits by the stove.';
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [[sits, `Ben laughs.\n\n${sits}`]]) });
+    const plan = e.ok('film.conform').scenes[0] as ConformedScene;
+    const r = e.ok('film.conform', { apply: true }).scenes[0] as ConformedScene;
+    for (const s of [plan, r])
+      expect(partOf(s, 'Autumn')).toMatchObject({ is: 'MOVED', does: 'its title goes to 1-025' });
+    expect(titles()).toEqual(['1-020 Three years later', '1-025 Autumn']);
+    expect(e.doc.getStrip(autumn.id)).toMatchObject({ frame_length: 77 });
+    expect(rewrittenScenes(e.doc, filmBreakdown(e.doc).scenes)).toEqual([]);
+  });
+
   it('keeps approved shots as long as they are, and says what it cannot do', () => {
     const { doc, ok } = covered(HARBOUR);
     ok('film.approve', { shots: ['1-100'], what: 'TIMING', by: 'Ada' });
