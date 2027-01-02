@@ -230,6 +230,53 @@ for (const [title, viewport] of [
       expect(errors).toEqual([]);
     });
 
+    test('hair stands in strands in the viewport, and becomes smooth locks when asked', async ({
+      page,
+    }, info) => {
+      test.setTimeout(240_000);
+      const errors: string[] = [];
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await start(page);
+      await run(page, 'object.delete', { objects: ['Cube'] });
+      const made = await run(page, 'character.create', {
+        preset: 'mira',
+        name: 'Ida',
+        detail: 0,
+        height: 1.6,
+        location: [0, 0, 0],
+      });
+      expect(made.ok).toBe(true);
+      const names = (r: { result?: Record<string, unknown> }) =>
+        (r.result!.parts as { part: string }[]).map((x) => x.part);
+      expect(names(made)).toContain('Hair');
+      // her head fills the picture
+      await run(page, 'data.set_property', {
+        kind: 'objects',
+        target: 'Camera',
+        values: { location: [0.9, -2.2, 1.4], rotation_euler: [Math.PI / 2, 0, 0.388] },
+      });
+      await run(page, 'view3d.view_camera');
+      await run(page, 'view3d.toggle_shading', { type: 'RENDERED' });
+      await open(page, 'Character', 'creator');
+      const look = page.getByTestId('creator-hair-look');
+      if (!(await look.isVisible())) await page.getByText('Hair and beard', { exact: true }).click();
+      await expect(look).toHaveValue('STRANDS');
+      await drawn(page.getByTestId('creator-preview'));
+      await fits(page, 'creator-panel');
+      const strands = await viewportShot(page);
+      await page.getByTestId('viewport').screenshot({ path: info.outputPath('strands.png') });
+      await look.selectOption('SCULPTED');
+      await page.getByTestId('creator-apply').click();
+      await expect
+        .poll(async () => changedFraction(strands, await viewportShot(page), undefined, 20), {
+          timeout: 60_000,
+        })
+        .toBeGreaterThan(0.004);
+      await page.getByTestId('viewport').screenshot({ path: info.outputPath('sculpted.png') });
+      await expect(look).toHaveValue('SCULPTED');
+      expect(errors).toEqual([]);
+    });
+
     test('a figure from another program becomes an actor with the face it has', async ({ page }) => {
       test.setTimeout(240_000);
       const errors: string[] = [];

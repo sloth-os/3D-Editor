@@ -1,6 +1,6 @@
 import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
-import { sideSign, type Side } from '../desk/characters/rig';
+import { type Side } from '../desk/characters/rig';
 import { onEyeball, type FaceMeasures } from './face-measures';
 import { ease } from './hair-lock';
 import { addTuft, Ribbons, type RibbonRow } from './strand-cards';

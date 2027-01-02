@@ -709,6 +709,11 @@ frame for each character that moves, 60 for twelve of them. The shape keys of th
 megabytes of the saved project (0: 2.2, 2: 5.4), with a full beard or fur up to 9; sculpted 2.6 (0:
 1.4, 2: 4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
 
+Strands cost a film picture about a quarter more time in a close-up, up to four tenths with two
+heads close to the camera, and about a tenth in a medium shot of two. In an empty scene, where
+nothing else is drawn, it is up to six tenths. Ten characters with strands take 390 megabytes of
+memory in the open project, with sculpted hair 230; the saved project has 136 instead of 78.
+
 ## Limits
 
 - The skin has no wrinkles; tears and sweat are not part of the face.

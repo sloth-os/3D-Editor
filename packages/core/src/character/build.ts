@@ -550,7 +550,6 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   const trimmed = (fur: FurPlace | null, p: Readonly<Vec3>, k = furry): FurPlace | null => {
     if (!fur) return null;
     const d = garments.reduce((a, g) => Math.min(a, g.field.value(p[0], p[1], p[2])), h);
-    if (d < -0.004 * h) return null;
     const room = smooth(0, 0.03 * h, d);
     const long = fur.long * k * (0.55 + 0.45 * room);
     return { way: fur.way, long, rise: Math.min(fur.rise * k, 0.006 * h + 0.1 * h * room) };
@@ -756,7 +755,10 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
         const [a, b] = [line[i], line[i + 1]];
         const long = h * (0.018 + 0.03 * t) * (design.species === 'mouse' ? 0.35 : 1);
         const way = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
-        return trimmed({ long, rise: 0.42 * long, way }, blend3(at, v, k));
+        const p = blend3(at, v, k);
+        // (none through the seat of trousers)
+        if (garments.some((g) => g.field.value(p[0], p[1], p[2]) < -0.004 * h)) return null;
+        return trimmed({ long, rise: 0.42 * long, way }, p);
       });
       putBuilt('Tail', furred({ s: tail.surface, mats: [skin], rest: at, weights, colors: tint }, fur));
     }
