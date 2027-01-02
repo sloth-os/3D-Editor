@@ -1,7 +1,8 @@
 import { LOOK_POINT_PROP } from '../character/face-actions';
 import { DESK_PROPS } from '../desk/props';
 import { getShots, setShots } from '../desk/shots';
-import { BLOCK_KINDS, fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import { dataKey, deleteData } from '../desk/units/remove';
+import { BLOCK_KINDS, SETTINGS_KINDS, SHOT_FILM_MAP, fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { ConstraintData, DatablockKind, ObjectData } from '../doc/types';
 import { idsIn } from '../library/ids';
 import type { Thing } from '../library/kinds';
@@ -54,21 +55,67 @@ const isPlace = (b: Bringing, t: Thing): boolean =>
 const partsOf = (b: Bringing, h: Holdings, t: Thing): ObjectData[] =>
   (isPlace(b, t) ? h.content(t.id) : h.family(t.id)).filter((o) => !goesWithSomebody(h, o, t.id));
 
-/** What is the thing's alone, by id: its objects, their data, and no surface that others have too. */
-export function theirOwn(b: Bringing, now: Holdings, t: Thing): Set<string> {
-  const mine = b.ownOf(partsOf(b, b.then, t).map((o) => o.id));
-  const shared = usedElsewhere(b.doc, new Set([...mine, ...partsOf(b, now, t).map((o) => o.id)]));
+/** Everything some things are made of, then and now. */
+export const madeOf = (b: Bringing, now: Holdings, things: readonly Thing[]): Set<string> =>
+  new Set(
+    things.flatMap((t) => [
+      ...b.ownOf(partsOf(b, b.then, t).map((o) => o.id)),
+      ...partsOf(b, now, t).map((o) => o.id),
+    ]),
+  );
+
+/** What is theirs alone, by id: their objects with their data, and no surface that others have too. */
+export function theirOwn(b: Bringing, now: Holdings, things: readonly Thing[]): Set<string> {
+  const mine = new Set(things.flatMap((t) => [...b.ownOf(partsOf(b, b.then, t).map((o) => o.id))]));
+  const shared = usedElsewhere(b.doc, madeOf(b, now, things));
   return new Set([...mine].filter((id) => !shared.has(id)));
 }
 
-export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void {
+/** Kinds that are there only for what uses them. */
+const DATA = ['meshes', 'materials', 'images', 'curves', 'armatures', 'lights', 'cameras'] as const;
+
+/** Data some things have got since the older state: meshes, surfaces, pictures. */
+export function dataSince(b: Bringing, now: Holdings, things: readonly Thing[]): Map<string, DatablockKind> {
+  const fresh = new Map<string, DatablockKind>();
+  for (const k of DATA) for (const id of b.doc.map(k).keys()) if (!b.old.has(k, id)) fresh.set(id, k);
+  const used = new Set<string>();
+  for (const t of things) for (const o of partsOf(b, now, t)) idsIn(o, fresh, used);
+  for (const id of used) idsIn(b.doc.readRecord(fresh.get(id)!, id), fresh, used);
+  return new Map([...fresh].filter(([id]) => used.has(id)));
+}
+
+/** Takes out those of `data` that nothing uses any more, in the film or in a cut put aside. */
+export function sweep(doc: SceneDoc, data: ReadonlyMap<string, DatablockKind>): void {
+  if (!data.size) return;
+  const used = new Set<string>();
+  // (meshes, pictures and sounds name nothing)
+  for (const k of BLOCK_KINDS)
+    if (k !== 'meshes' && k !== 'images' && k !== 'sounds' && k !== 'fonts')
+      for (const id of doc.map(k).keys()) if (!data.has(id)) idsIn(doc.readRecord(k, id), data, used);
+  for (const k of [...SETTINGS_KINDS, 'drivers', SHOT_FILM_MAP] as const)
+    for (const v of doc.map(k).values()) idsIn(v, data, used);
+  for (const id of used) idsIn(doc.readRecord(data.get(id)!, id), data, used);
+  deleteData(
+    doc,
+    [...data].filter(([id, k]) => !used.has(id) && doc.has(k, id)).map(([id, k]) => dataKey(k, id)),
+  );
+}
+
+/** Puts a thing back; `together`: everything that is taken back with it, which shares surfaces with it. */
+export function takeThing(
+  b: Bringing,
+  now: Holdings,
+  t: Thing,
+  out: Told,
+  together: ReadonlySet<string> = madeOf(b, now, [t]),
+): void {
   const { doc, old } = b;
   if (!OBJECT_KINDS.has(t.kind)) return takeLoose(b, t, out);
   const place = isPlace(b, t);
   const holder = place ? undefined : b.holders(t.id).find((id) => isPerson(b.then.byId.get(id)!));
   if (holder && !b.has(holder)) {
     // (somebody comes back whole, and what they wear and hold with them)
-    takeThing(b, now, findThing(old, holder, b.then, b.things), out);
+    takeThing(b, now, findThing(old, holder, b.then, b.things), out, together);
     out.taken.push(t.name);
     return;
   }
@@ -99,8 +146,7 @@ export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void
       `${some(staying.map((o) => o.name))} came to ${t.name} since and ${staying.length > 1 ? 'stay' : 'stays'}`,
     );
 
-  const here = new Set([...objects, ...partsOf(b, now, t).map((o) => o.id)]);
-  const shared = usedElsewhere(doc, here);
+  const shared = usedElsewhere(doc, new Set([...objects, ...together]));
   const fresh = new Set([...ids].filter((id) => !b.has(id)));
   const kept: string[] = [];
   b.addMissing(ids, true);
@@ -125,7 +171,29 @@ export function takeThing(b: Bringing, now: Holdings, t: Thing, out: Told): void
     );
   ties(b, objects);
   inFilm(b, t, place);
-  out.taken.push(t.name);
+  out.taken.push(named(b, t, place, out));
+}
+
+/** What a thing is called now; told when another one has its name, or its part in the film. */
+function named(b: Bringing, t: Thing, place: boolean, out: Told): string {
+  const { doc, old } = b;
+  const name = (place ? doc.getCollection(t.id)?.name : doc.getObject(t.id)?.name) ?? t.name;
+  const roles = old
+    .getFilm()
+    .cast.filter((r) => r.actor === t.id)
+    .flatMap((r) => {
+      const now = doc.getFilm().cast.find((x) => x.name === r.name)?.actor;
+      return now && now !== t.id
+        ? `the role ${r.name} is played by ${doc.getObject(now)?.name ?? 'somebody else'}`
+        : [];
+    });
+  if (name !== t.name && doc.listObjects().some((o) => o.name === t.name))
+    out.left.push(
+      `${t.name} is back beside another ${t.name} that was made since, and is called ${name}` +
+        (roles.length ? `; ${roles.join(', ')}` : ''),
+    );
+  else if (roles.length) out.left.push(`${name} is back, and ${roles.join(', ')} now`);
+  return name;
 }
 
 /**

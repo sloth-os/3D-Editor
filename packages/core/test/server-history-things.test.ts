@@ -258,3 +258,72 @@ describe('a person taken back', () => {
     expect(told.left.join()).toMatch(/ANA stays on Cart/);
   });
 });
+
+describe('what things are made of', () => {
+  const red = (...ids: string[]) => {
+    const material = doc.addMaterial({ name: 'Red', base_color: [1, 0, 0, 1] });
+    for (const id of ids) doc.updateObject(id, { material_slots: [material] });
+    return material;
+  };
+
+  it('comes back when all who share it are taken back together', () => {
+    const [a, b] = [box('Cup', [0, 0, 1]), box('Mug', [1, 0, 1])];
+    const material = red(a, b);
+    const old = kept();
+    doc.updateMaterial(material, { base_color: [0, 0, 1, 1] });
+    expect(take(old, { things: ['Cup'] }).left.join()).toMatch(/Red is used by others too/);
+    expect(doc.getMaterial(material)!.base_color).toEqual([0, 0, 1, 1]);
+    expect(take(old, { things: ['Cup', 'Mug'] }).left).toEqual([]);
+    expect(doc.getMaterial(material)!.base_color).toEqual([1, 0, 0, 1]);
+  });
+
+  it('does not stay when it was made since and nothing uses it any more', () => {
+    const cup = box('Cup', [0, 0, 1]);
+    const old = kept();
+    const count = () => [doc.listMaterials().length, doc.map('meshes').size, doc.listImages().length];
+    const before = count();
+    const image = doc.addImage({
+      name: 'Stripes',
+      mime: 'image/png',
+      width: 1,
+      height: 1,
+      data: new Uint8Array([1, 2, 3]),
+    });
+    const striped = doc.addMaterial({ name: 'Striped' });
+    const material = doc.getMaterial(striped)!;
+    doc.updateMaterial(striped, {
+      textures: { ...material.textures, base_color: { image, scale: [1, 1], offset: [0, 0] } },
+    });
+    doc.updateObject(cup, { material_slots: [striped] });
+    const shared = box('Mug', [1, 0, 1]);
+    const plain = doc.addMaterial({ name: 'Plain' });
+    doc.updateObject(shared, { material_slots: [plain, striped] });
+    take(old, { things: ['Cup'] });
+    expect(doc.getMaterial(striped)).toBeTruthy();
+    expect(doc.getImage(image)).toBeTruthy();
+    doc.updateObject(cup, { material_slots: [striped] });
+    doc.removeObject(shared);
+    take(old, { things: ['Cup'] });
+    expect(doc.getMaterial(striped)).toBeNull();
+    expect(doc.getImage(image)).toBeNull();
+    // (the surface of the mug was never the cup's)
+    expect(count()).toEqual([before[0]! + 1, before[1], before[2]]);
+  });
+});
+
+describe('somebody who was made again since', () => {
+  it('is told by the name they have now, and who has the role', () => {
+    ok('film.role', { name: 'ANA', actor: ana });
+    const old = kept();
+    ok('object.delete', { objects: [ana] });
+    const { actor } = ok('desk.actor_add', { kind: 'woman', name: 'ANA' }) as { actor: string };
+    ok('film.role', { name: 'ANA', actor });
+    const told = take(old, { things: ['ANA'] });
+    const { name } = doc.getObject(ana)!;
+    expect(name).not.toBe('ANA');
+    expect(told.taken).toEqual([name]);
+    expect(told.left).toEqual([
+      `ANA is back beside another ANA that was made since, and is called ${name}; the role ANA is played by ANA`,
+    ]);
+  });
+});

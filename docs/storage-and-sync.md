@@ -477,6 +477,11 @@ Somebody does in each shot what they did in it: when the scene has got time sinc
 goes into what comes back as well, as far as the shots both states have tell where; else the answer
 says so. Who hung from something that is gone by now is back where they stood, without it.
 
+Surfaces and pictures that things of one call share come back with them; what others use too stays
+as it is now, and is named. What a thing has got since and nothing uses any more goes, so the
+project is as large as it was. A thing that was deleted and made again comes back beside the new
+one: the answer gives the name it has now, and says who has its role.
+
 Agents have [`project_history`](mcp.md#earlier-versions), and `film_frames {state}` draws a film as
 it was; in the browser it is _File → Versions…_. Both use the same service
 (`apps/server/src/history`), as do the routes:

@@ -22,7 +22,7 @@ import { diffDocs, type DocPatch } from './patch';
 import { inTimeOf } from './scene-time';
 import { spliceCurve, targetOfCurve } from './stretch';
 import { takeKeys } from './take-keys';
-import { takeThing, theirOwn } from './take-thing';
+import { dataSince, madeOf, sweep, takeThing, theirOwn } from './take-thing';
 
 /*
  * Going back to an older state of a project (docs/storage-and-sync.md "Versions"): all of it, some things as they
@@ -509,29 +509,30 @@ function inPresentTime(b: Bringing, use: (from: Bringing, known: boolean) => voi
 function takeThings(b: Bringing, things: readonly Thing[], out: Told): void {
   if (!things.length) return;
   const timed = [b.old, b.doc].every((d) => getShots(d).length);
+  const now = new Holdings(b.doc);
+  const newer = dataSince(b, now, things);
   inPresentTime(b, (from, known) => {
+    const together = madeOf(from, now, things);
     for (const t of things) {
-      takeThing(from, new Holdings(b.doc), t, out);
+      takeThing(from, new Holdings(b.doc), t, out, together);
       if (!known && timed && b.then.family(t.id).some((o) => b.old.listFCurves(o.id).length))
         out.left.push(
           `The shots do not tell where the scene's time of that state lies now: what ${t.name} does is at the frames it had`,
         );
     }
   });
+  sweep(b.doc, newer);
 }
 
 /** What some things did in some shots, which stay as they are otherwise. */
 function theirPart(b: Bringing, things: readonly Thing[], shots: readonly ShotData[], out: Told): void {
-  const ids = new Set<string>();
-  const present = new Holdings(b.doc);
-  for (const t of things) {
+  for (const t of things)
     if (!b.has(t.id))
       throw new OperatorError(
         `'${t.name}' is no longer in the project: take it back first, without \`shots\``,
         'NOT_FOUND',
       );
-    for (const id of theirOwn(b, present, t)) ids.add(id);
-  }
+  const ids = theirOwn(b, new Holdings(b.doc), things);
   inPresentTime(b, (from, known) => {
     for (const then of shots) {
       const was = getShots(from.old).find((s) => s.id === then.id)!;
