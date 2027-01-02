@@ -1413,9 +1413,9 @@ and another one tried over the same scene.
 ```
 
 The cut in the film is called `Main` until `present_as` gives it another name. Nothing is written
-over: using a cut puts the present one aside first, under its own name. When two people take two cuts
-into use in the same moment, one is in the film afterwards and the other one is aside; look through
-the one in the film then, as strips of both may lie in it.
+over: using a cut puts the present one aside first, under its own name. When two people take two
+cuts into use in the same moment, one is in the film afterwards and the other one is aside; look
+through the one in the film then, as strips of both may lie in it.
 
 - **A cut holds** the shots, their speed, holds, gaps, transitions, looks, plans and notes, the
   strips (sounds, titles, subtitles), and the markers. Approvals belong to the cut they were given
