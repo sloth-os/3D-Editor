@@ -356,9 +356,9 @@ and makes them. The plan is a function of the script and the parameters alone.
   characters (the 180° rule), so everybody keeps looking the same way. Between people at different
   places (one in the lamp room, one out at sea) there is no such line, and a picture from so far
   away that people are dots in it (less than a twentieth of its height) has no side of it.
-- Nobody is seen before the script has them come in; then the picture is cut to them. `comes down
-  the pier` or `runs over the sand` is an entrance too when it is the first the scene tells of them
-  and others were there before. When one gives another something, throws it to them or takes it from
+- Nobody is seen before the script has them come in; then the picture is cut to them.
+  `comes down the pier` or `runs over the sand` is an entrance too when it is the first the scene
+  tells of them and others were there before. When one gives another something, throws it to them or takes it from
   them, both are in the picture.
 - A `SUPER:` lies on the picture of the sentence it stands with, one that stands first on the
   picture that opens the scene. Several after one another go to one picture each; what is left over
