@@ -235,6 +235,16 @@ const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
 const READS = 'reads the document, changes nothing';
+const MOVING = 'a fact about files that lie beside the project: its pictures are not in the document';
+const SHARE = 'a share of the frame, not a count';
+/** The fields of a CLIP strip that only look like counts. */
+const clipGrowth = (op: string): Record<string, string> => ({
+  [`${op}.keys`]: 'at most 200, a few numbers each',
+  [`${op}.keys.frame`]: PLACE,
+  ...Object.fromEntries(
+    ['window.width', 'window.height', 'keys.width', 'keys.height'].map((k) => [`${op}.${k}`, SHARE]),
+  ),
+});
 
 export const FILM_COSTS: OperatorCosts = {
   estimates: {
@@ -325,9 +335,15 @@ export const FILM_COSTS: OperatorCosts = {
     'film.credits.sections.entries.names': 'the lines of one title',
     'film.credits.length': LENGTH,
     'film.marker_set.frame': PLACE,
+    'film.movie_add.frames': MOVING,
+    'film.movie_add.width': MOVING,
+    'film.movie_add.height': MOVING,
     'film.note_set.frame': PLACE,
     'film.note_set.drawing.width': 'how thick a line is drawn',
     'film.note_set.drawing.points': 'kept as they come; the parameter says how many there may be',
+    'film.split_screen.wipe_frames': LENGTH,
+    ...clipGrowth('film.strip_add'),
+    ...clipGrowth('film.strip_update'),
     'film.strip_add.frame_start': PLACE,
     'film.strip_add.frame_length': LENGTH,
     'film.strip_split.frame': PLACE,

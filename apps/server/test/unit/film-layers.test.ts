@@ -125,6 +125,8 @@ describe('the layers of shots', () => {
         ...{ file: `2-010.${1001 + i}.exr`, film_frame: 40 + i, scene_frame },
         ...picture(1).camera,
       })),
+      // (by which a shot that comes back is known to be of an older state)
+      shown: [],
     });
     expect(Object.keys(await read(path.join(dir, 'layers-2-020.zip')))).toEqual([
       '2-020.1005.exr',

@@ -485,10 +485,8 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'anim.noise', reason: 'adds one or two modifiers and at most one key to a channel' },
   ],
   boundedGrowth: {
-    'anim.pin.parts': 'at most nine, one record each',
-    'anim.pin_update.parts': 'picks among the pins there are',
-    'anim.pin_update.pins': 'picks among the pins there are',
     'anim.pin_update.frame': 'a frame, not a count',
+    'anim.pin_remove.frame': 'a frame, not a count',
     'nla.strip_move.frame': 'a frame, not a count',
     'nla.strip_update.frame': 'a frame, not a count',
     'nla.strip_split.frame': 'a frame, not a count: at most three pieces',
