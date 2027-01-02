@@ -147,6 +147,54 @@ seen wherever its set is. The planner looks for the things of a scene among thos
 `hide` takes things of the set out of all shots of the scene, `show` puts them back
 ([what the film adds to a shot](#what-the-film-adds-to-a-shot)).
 
+### Costumes
+
+Nobody wears the same through a whole story. `film.costume {scene | shots, who, wears}` says what
+people have on in a scene of the script, or from one shot of it to another:
+
+```json
+[
+  { "op": "film.costume", "params": { "scene": "2", "who": "MILA", "wears": "striped pyjamas" } },
+  {
+    "op": "film.costume",
+    "params": { "shots": ["2-040", "2-050"], "who": "MILA", "wears": "red coat, boots" }
+  },
+  {
+    "op": "film.costume",
+    "params": { "scene": ["5", "6"], "who": ["MILA", "OTTO"], "wears": "winter clothes" }
+  }
+]
+```
+
+`wears` is the name of an [outfit](film-characters.md#outfits) somebody has, or words of a script,
+from which one is made for who has none like it yet. `usual` are the clothes they wear as a rule.
+Single garments go over what is worn there: in a scene over the usual clothes, in a shot over those
+of its scene, so Mila has her coat over the pyjamas above; `"usual, red coat"` has her in her usual
+clothes and the coat. `null` says nothing any more: a shot then shows what its scene says, a scene
+the usual clothes. Everything else of the people stays as it is, their walks, faces and lines, and
+the cameras.
+
+**From the script.** `film.script_breakdown` tells in `costumes` what the script has people wear:
+
+- `MILA (8), in her nightgown, sits on the bed.` `They all wear winter clothes.` `Otto, barefoot,`:
+  worn from the beginning of the scene.
+- `Mila puts on her red coat.` `Otto takes off his hat.` `Mila gets dressed.`: worn from the shot
+  after the one in which that happens. The change itself is not acted out: it lies in the cut.
+- What somebody has on stays on in the next scene while it plays at the same time of day. At another
+  hour, on another day, in a flashback or a dream they wear the usual clothes until the script says
+  something else.
+
+[The steps](#what-to-do-next) `cast` and `shots` have the calls for what the film does not show yet,
+`film.quickstart` makes them, and `film.check` says `costume_missing`. Once somebody has said what
+is worn in a scene or a shot, `usual` too, that counts. The clothes an introduction tells of
+(`OTTO (70), a sailor in a blue sweater,`) are the usual ones, but for those of the night, the beach
+or the snow, which belong to the scene that speaks of them.
+
+Not understood: a garment that goes from one to another (`puts his coat around her`), and clothes
+that are only spoken of in the dialogue.
+
+### The film's settings
+
 `film.settings` holds the film: `title`, `logline`, `author`, `aspect` (2.39 or `'2.39:1'`, null for
 the whole frame), `fade_in`, `fade_out`, `fade_color`, `fade_shape`, `tail`, `burn_subtitles`,
 `sets` (the collections that are sets).
@@ -1314,6 +1362,7 @@ meant to be as it is can be [accepted](#findings-that-are-meant-so); then no che
 | `acting_outdated`        | warning  | Shots, script, cast or spoken lines of a scene changed after it was acted        |
 | `acting_fault`           | warning  | Acting did not come out as told: a hand stays short of what it takes             |
 | `not_acted`              | info     | What the script says and nobody could do: there is no such thing                 |
+| `costume_missing`        | warning  | Somebody wears something else than the script says, see [Costumes](#costumes)    |
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
@@ -1439,10 +1488,10 @@ first stands in angle brackets (`<title>`). `nextFilmStep(steps)` is the first o
 | `settings`  | Title and shape of the film                                                                     |
 | `script`    | Whether there is one, its scenes and lines                                                      |
 | `breakdown` | Roles and scenes of the script kept in the film                                                 |
-| `cast`      | Roles that nobody plays yet, with a character for each                                          |
+| `cast`      | Roles that nobody plays yet, with a character for each; who wears something else in a scene     |
 | `sets`      | Scenes without a place; scenes at one place share a set                                         |
 | `things`    | What stands there (`sits on a log`), what goes into hands (a lantern); made if it is ready-made |
-| `shots`     | Scenes without shots, shots without a camera                                                    |
+| `shots`     | Scenes without shots, shots without a camera, clothes put on or taken off within a scene        |
 | `voices`    | Lines of the script nobody has spoken                                                           |
 | `acting`    | Scenes in which nobody moves                                                                    |
 | `effects`   | Rain, fire, fireflies, lightning, a crowd, gulls …, in the scenes that speak of them            |

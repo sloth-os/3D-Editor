@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskMove } from '../doc/types';
+import { outfitCost } from '../character/costs';
 import { cameraMoveKeys } from '../desk/moves';
 import { getShots, MAX_SHOTS } from '../desk/shots';
 import {
@@ -220,6 +221,16 @@ const checkCost: OperatorCosts['estimates'][string] = (ctx) => ({
   lower: 'the shots checked (shots, scene)',
 });
 
+/** People get at most one outfit for scenes, and one for what is worn in each scene the shots belong to. */
+const costumeCost: Estimator = (ctx, p) => {
+  const { cast } = ctx.doc.getFilm();
+  const who = (Array.isArray(p.who) ? p.who : [p.who]).map(
+    (ref: unknown) => cast.find((r) => r.name === ref)?.actor ?? ref,
+  );
+  const shots = Array.isArray(p.shots) ? p.shots.length : 1;
+  return outfitCost(ctx.doc, who, p.wears === null ? 0 : Math.min(shots, 4), 'who');
+};
+
 const FEW_VALUES = 'writes a few values of the film, no geometry';
 const PLACE = 'the frame something stands at; nothing is made per frame';
 const LENGTH = 'how long something lasts; nothing is made per frame';
@@ -230,6 +241,7 @@ export const FILM_COSTS: OperatorCosts = {
     'film.shots_from_script': shotsFromScriptCost,
     'film.conform': conformCost,
     'film.stage': stageCost,
+    'film.costume': costumeCost,
     'film.camera': cameraCost,
     'film.camera_mark': cameraMarkCost,
     'film.perform': performCost,

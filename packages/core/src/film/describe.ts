@@ -1,3 +1,4 @@
+import { USUAL_OUTFIT } from '../character/worn';
 import type { SceneDoc } from '../doc/scene-doc';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
@@ -87,6 +88,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
               ...(s.gap ? { gap: s.gap } : {}),
               ...(s.speed !== 1 ? { speed: s.speed } : {}),
               ...(s.hold ? { hold: s.hold } : {}),
+              ...wears(s.film.wears),
               ...(s.film.look ? { own_look: Object.keys(s.film.look) } : {}),
               ...(s.film.world ? { own_world: Object.keys(s.film.world) } : {}),
               ...(s.film.notes.length
@@ -130,6 +132,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
           at: p.at.map(round),
           ...(p.from > 0 ? { comes_in_after_s: p.from } : {}),
         })),
+        ...wears(info?.wears),
         acts: [...new Set((info?.acting?.parts ?? []).map((p) => p.who))],
         away: (info?.staging?.away ?? []).map((id) => object(id) ?? 'somebody who is gone'),
         mood: info?.mood ?? '',
@@ -198,6 +201,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
         `${s.set ? ` Set: ${s.set}.` : ''}${s.mood ? ` Mood: ${s.mood}.` : ''}`,
     );
     if (s.places.length) text.push(`  Begins with ${s.places.map(placeWords).join(', ')}.`);
+    if (s.wears) text.push(`  Worn: ${s.wears.map(wornWords).join('; ')}.`);
     for (const x of shots) if (x.scene === s.number) text.push(shotLine(x));
   }
   const loose = shots.filter((x) => !scenes.some((s) => s.number === x.scene));
@@ -278,6 +282,19 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
     return `${p.who} (${p.pose.replace(/_/g, ' ')}${p.mark ? `, ${p.mark.replace(/_/g, ' ')}` : ''}${late})`;
   }
 
+  /** Who wears what in a scene or a shot, where it says so. */
+  function wears(worn: Record<string, string> | undefined): { wears?: { who: string; outfit: string }[] } {
+    const list = Object.entries(worn ?? {}).flatMap(([id, outfit]) => {
+      const who = object(id);
+      return who ? [{ who, outfit }] : [];
+    });
+    return list.length ? { wears: list } : {};
+  }
+
+  function wornWords(w: { who: string; outfit: string }): string {
+    return `${w.who} ${w.outfit === USUAL_OUTFIT ? 'the usual clothes' : `“${w.outfit}”`}`;
+  }
+
   function shotLine(x: (typeof shots)[number]): string {
     const d = x as typeof x & ShotDetail;
     const picture = [
@@ -287,6 +304,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
       d.speed ? `speed ${d.speed}` : '',
       d.transition ? d.transition.type.toLowerCase().replace(/_/g, ' ') : '',
       d.ending ? `ends with ${d.ending.type.toLowerCase()}` : '',
+      d.wears ? d.wears.map(wornWords).join('; ') : '',
       x.approved
         ? `${x.approved.what === 'TIMING' ? 'timing approved' : 'approved'}${x.approved.by ? ` by ${x.approved.by}` : ''}`
         : '',
@@ -311,6 +329,7 @@ export function describeFilm(doc: SceneDoc, o: { scene?: string; detail?: boolea
 /** What a shot is told with besides, with `detail`. */
 interface ShotDetail {
   move?: string | null;
+  wears?: { who: string; outfit: string }[];
   speed?: number;
   shows?: string;
   lines?: { speaker: string; text: string }[];

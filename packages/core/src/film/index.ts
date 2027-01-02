@@ -57,6 +57,8 @@ export * from './motion-findings';
 export { markAccepted } from './accepted';
 export * from './shots-from-script';
 export * from './script-changes';
+export { missingCostumes, type MissingCostume } from './costume-calls';
+export type { ScriptCostume } from './costumes';
 export * from './conform';
 export * from './describe';
 export * from './fonts/face';

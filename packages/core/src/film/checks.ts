@@ -6,11 +6,13 @@ import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '.
 import { DeskScene } from '../desk/layout';
 import { getShots } from '../desk/shots';
 import { shotSets } from '../eval/shot-scene';
+import { USUAL_OUTFIT } from '../character/worn';
 import { markAccepted } from './accepted';
 import { sinceApproval } from './approve';
 import { filmBreakdown, tellsLine, type ScriptBreakdown } from './breakdown';
 import { isGroupName, isNarratorName } from './beats';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
+import { missingCostumes } from './costume-calls';
 import { cutHeadsTold, turnForHeads } from './cut-heads';
 import { leftBehind } from './aboard';
 import { LONG_SHOT_S, READ_SECONDS } from './coverage';
@@ -69,6 +71,7 @@ export const FILM_ISSUE_SEVERITY = {
   acting_outdated: 'warning',
   acting_fault: 'warning',
   not_acted: 'info',
+  costume_missing: 'warning',
   swing_outdated: 'warning',
   swing_missing: 'info',
   left_behind: 'warning',
@@ -232,6 +235,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
   checkFilmShots();
   checkSceneSets();
   checkPlaces();
+  checkCostumes();
   if (o.desk !== false) {
     checkDesk();
     checkHeads();
@@ -629,6 +633,23 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
           { shot: at?.shot.id, frame: at && at.start + Math.max(0, frame - at.shot.frame_start) },
         );
       }
+    }
+  }
+
+  /** Who wears something else than the script says. */
+  function checkCostumes(): void {
+    for (const c of missingCostumes(doc, script)) {
+      const at = c.shots?.[0] ?? film.shots.find((s) => s.film.scene === c.scene);
+      if (!at) continue;
+      const when = c.shots ? `from shot ${at.shot.name} on` : `in scene ${c.scene}`;
+      const wears = c.wears === USUAL_OUTFIT ? 'the usual clothes' : `“${c.wears}”`;
+      add(
+        'costume_missing',
+        `${c.who} is to wear ${wears} ${when}, and the film does not show it: ${quoted(c.text)}`,
+        `film.costume puts it on and makes it from these words where there is none; {"wears": "usual"} keeps the clothes ${c.who} has`,
+        { shot: at.shot.id, frame: at.start },
+        c.call,
+      );
     }
   }
 

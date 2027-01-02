@@ -64,7 +64,7 @@ export function shotTable(doc: SceneDoc): Table {
   };
 }
 
-/** What every scene needs: its place and hour, who is in it, the things and sounds the script names. */
+/** What every scene needs: its place and hour, who is in it in which clothes, the things and sounds the script names. */
 export function breakdownTables(doc: SceneDoc): Table[] {
   const script = filmBreakdown(doc);
   const film = filmTimeline(doc);
@@ -77,7 +77,19 @@ export function breakdownTables(doc: SceneDoc): Table[] {
       .join(', ');
   const scenes: Table = {
     title: `Scenes of ${title}`,
-    head: ['Scene', 'Heading', 'Set', 'People', 'Lines', 'Things', 'Sounds', 'Script s', 'Shots', 'Film s'],
+    head: [
+      'Scene',
+      'Heading',
+      'Set',
+      'People',
+      'Costumes',
+      'Lines',
+      'Things',
+      'Sounds',
+      'Script s',
+      'Shots',
+      'Film s',
+    ],
     rows: script.scenes
       .filter((s) => s.heading)
       .map((s) => {
@@ -88,6 +100,10 @@ export function breakdownTables(doc: SceneDoc): Table[] {
           s.heading,
           (set && doc.getCollection(set)?.name) || '',
           s.characters.join(', '),
+          script.costumes
+            .filter((c) => c.scene === s.number)
+            .map((c) => `${c.who}: ${c.after === null ? '' : 'later '}${c.wears}`)
+            .join('; '),
           s.lines.length,
           named(script.things, s.number),
           named(script.sounds, s.number),
