@@ -179,7 +179,9 @@ describe('film.shots_from_script', () => {
     expect(now.filter((s) => ids.includes(s.id)).every((s) => s.name.startsWith('2-'))).toBe(true);
     expect(now[0]).toMatchObject({ name: '1-010', frame_start: start['1-010'] });
     expect(doc.listObjects().filter((o) => o.type === 'CAMERA')).toHaveLength(cameras);
-    expect(doc.getStrip(title)).toBeFalsy();
+    // the title of the film is on its first picture again, and nothing hangs on a shot that is gone
+    expect(doc.getStrip(title)).toMatchObject({ shot: now[0].id });
+    expect(doc.listStrips().filter((s) => s.shot && !now.some((x) => x.id === s.shot))).toEqual([]);
   });
 
   it('places the cameras anew after the actors moved, with AGAIN', () => {
