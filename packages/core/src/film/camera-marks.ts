@@ -34,6 +34,7 @@ import {
   type Followed,
 } from './camera-way';
 import { ShotWords, type CameraMarkWords } from './camera-words';
+import { cutHeadsTold } from './cut-heads';
 import { listed, refuse } from './params';
 import { movedTo } from './set-marks';
 import { filmStrips, filmTimeline, type FilmShot } from './timeline';
@@ -1221,6 +1222,10 @@ class Layer {
         f,
       ))
         warnings.push(`at mark ${i + 1} ${why}`);
+      const leaves = this.marks[i + 1] ? this.inShot(this.marks[i + 1].from) : this.end;
+      const rest = { ...shot, frame_start: f, frame_end: Math.max(f, leaves), framing: m.at.framing };
+      const cut = cutHeadsTold(after, rest);
+      if (cut) warnings.push(`at mark ${i + 1} ${cut}`);
       return {
         mark: i + 1,
         leaves_s: this.seconds(m.words.from),

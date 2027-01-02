@@ -1,6 +1,7 @@
 import type { Vec3 } from '../math/types';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { DeskAngle, DeskFraming, DeskHeight, DeskMove, ShotData } from '../doc/types';
+import { headHalf, headMiddle } from './heads';
 import {
   DeskScene,
   toEditor,
@@ -196,6 +197,36 @@ export const PUSH_SHARE = 0.35;
 export const DOLLY_M = 1.5;
 export const ORBIT_DEG = 30;
 export const CRANE_M = 2;
+
+/** Something a camera keeps in its picture, seen from above: where it is from the point the camera is aimed by (m). */
+export interface AcrossPoint {
+  /** To the right of it. */
+  x: number;
+  /** Nearer the camera than it. */
+  near: number;
+  /** How far it reaches to either side. */
+  half: number;
+  /** How far out it may be (share of the picture's half-width). */
+  share: number;
+}
+
+/**
+ * How far to the right of that point a camera `far` from it looks, for the outermost of `points` to have as much room
+ * beside them: who stands nearer takes more of the picture, so the middle in metres puts them at its edge.
+ */
+export function evenRoom(points: readonly AcrossPoint[], far: number): number {
+  const out = (c: number) =>
+    Math.max(...points.map((p) => (Math.abs(p.x - c) + p.half) / (Math.max(0.1, far - p.near) * p.share)));
+  let lo = Math.min(...points.map((p) => p.x - p.half));
+  let hi = Math.max(...points.map((p) => p.x + p.half));
+  // (the widest of them falls toward the best aim from both sides)
+  for (let i = 0; i < 40; i++) {
+    const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
+    if (out(a) < out(b)) hi = b;
+    else lo = a;
+  }
+  return (lo + hi) / 2;
+}
 
 /** A camera placement: where it stands and the point it looks at (editor coordinates). */
 export interface CameraPlacement {
@@ -521,6 +552,8 @@ interface Figure {
   animal: { front: RVec; back: RVec; middle: RVec; chest: RVec } | null;
   /** A flying prop: the camera takes its height from the subjects on the floor while there are some. */
   airborne: boolean;
+  /** In a film, a person's head: its middle, and half of how broad it is (heads.ts). */
+  skull?: { at: RVec; half: number };
   /** A composed over-the-shoulder's far subject who settles in it: its lowest feet and highest head (shoulderAim). */
   span?: readonly [number, number];
 }
@@ -608,6 +641,7 @@ function figureOf(
       ? { front: at(s.extent.front), back: at(s.extent.back), middle: at(s.center), chest: at(s.chest) }
       : null,
     airborne: s.airborne,
+    ...(film && s.actor && !s.extent && { skull: { at: at(headMiddle(s)), half: headHalf(s) } }),
   };
 }
 
@@ -1330,7 +1364,29 @@ export function placeCamera(
   // subjects that stay put keep rideo's target
   const right = norm(cross(mul(dir, -1), UP));
   const start = figures.length > 1 && !sets[0].insert ? targetOf(sets[0]) : null;
-  if (start) {
+  // what a film keeps of a group: their heads too, which are not over their feet when they sit or lean
+  const kept = all.flatMap((s) => [{ at: s.feet, half: GROUP_PAD_M * scale }, ...(s.skull ? [s.skull] : [])]);
+  /** How far from `aim` every subject of a group is inside the picture's width. */
+  const groupFitAt = (aim: RVec): number =>
+    Math.max(
+      ...kept.map(({ at, half }) => {
+        const rel = sub(at, flat(aim));
+        return dot(rel, dir) + ((Math.abs(dot(rel, right)) + half) / tanH) * GROUP_MARGIN;
+      }),
+    );
+  const coverage = frameOf(spec).coverage_m * scale;
+  if (start && spec.stature) {
+    // a film's group stands in the middle as the lens sees it, from as far away as it then is
+    const from = target;
+    const points = kept.map(({ at, half }) => {
+      const rel = sub(at, flat(from));
+      return { x: dot(rel, right), near: dot(rel, dir), half, share: 1 };
+    });
+    for (let i = 0; i < 3; i++) {
+      const far = Math.max(coverage / 2 / tanV, groupFitAt(target), 0.3);
+      target = add(from, mul(right, evenRoom(points, far)));
+    }
+  } else if (start) {
     const k = GROUP_MARGIN / tanH;
     // the lateral offset minimising the distance groupFit asks for (the max of a + k|x − s| over
     // the subjects is least where its two sides meet)
@@ -1350,15 +1406,7 @@ export function placeCamera(
 
   // the distance: the framing's coverage, and every subject of a group inside the frame's width by
   // angle (one nearer the camera than the group's centre covers a wider angle), at every frame
-  const groupFit =
-    figures.length > 1
-      ? Math.max(
-          ...all.map((s) => {
-            const rel = sub(s.feet, flat(target));
-            return dot(rel, dir) + ((Math.abs(dot(rel, right)) + GROUP_PAD_M * scale) / tanH) * GROUP_MARGIN;
-          }),
-        )
-      : 0;
+  const groupFit = figures.length > 1 ? groupFitAt(target) : 0;
   // an animal: far enough back for what the framing shows of it (all of it from a medium out) to
   // fill at most ANIMAL_ROOM of the frame, at every frame
   const animalFit = Math.max(
@@ -1373,7 +1421,6 @@ export function placeCamera(
         : [],
     ),
   );
-  const coverage = frameOf(spec).coverage_m * scale;
   const distance = Math.max(coverage / 2 / tanV, groupFit, animalFit, 0.3);
   const eyes = grounded.length ? Math.max(...grounded.map((s) => s.eyes.y)) : 1.5;
   const head = grounded.length ? Math.max(...grounded.map((s) => s.head.y)) : 1.7;

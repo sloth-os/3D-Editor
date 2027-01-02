@@ -367,6 +367,11 @@ In a [set](film-sets.md#filming-in-a-set) the cameras are placed as a crew would
   beside the subject, and it does not show what lies past the open side of a room. Those who do
   belong into it stand beside each other, not one before the other, as long as the shot lasts, and
   no post or rail crosses a face.
+- Heads are in a picture whole, hair and all, or not at all. In a picture of several the camera aims
+  where there is as much room beside the one at the left as beside the one at the right, as the lens
+  sees them. Beside somebody alone half the face of their neighbour at the edge would be seen before
+  everything else: there the camera turns a little, or takes a slightly longer lens, until the
+  neighbour is in the picture or out of it, and leaves room where a face looks.
 - People are framed as large as they stand: a face is as large in a close-up when they sit. Who lies
   is filmed from the side.
 - What somebody sees is filmed from their eyes, if they see it from where they are; else the thing
@@ -701,17 +706,19 @@ without being told; the answer says so (`aboard`). With `aboard` given, the poin
 and `focus` are those on the thing as it was built, whatever it does in the shot.
 
 Without a place the camera stays where it is, and only what is given changes: `{shot, lens_mm: 85}`
-goes closer by the lens, `{shot, focus: "Otto"}` pulls the focus to Otto. The focus follows whom it
-is on for the whole shot, whatever the two of them do.
+goes closer by the lens, `{shot, focus: "Otto"}` pulls the focus to Otto, and `{shot, x: -0.2}`
+turns it until what was in the middle lies a little to the left. The way it goes over the shot stays
+as it is, also one that was keyed by hand, unless `look`, `move` or `amount` ask for another. The
+focus follows whom it is on for the whole shot, whatever the two of them do.
 
 It answers what the picture then shows at the first and at the last frame of the shot: who is in it,
 `size` (the share of its height they would take standing), where the eyes are (`eyes`, in the same
 measure as `x` and `y`), how far the face is turned from the lens (`face_deg`), and what stands
-before them (`hidden_by`). A warning says when the camera stands in something, or when something
-right before the lens covers the picture. As much of the move is made as the shot has time and room
-for, unless `amount` says how much, with a rest before and after it, as in the shots from the
-script. To hold for longer, or to set off at a certain word, give the camera
-[marks](#several-pictures-in-one-shot).
+before them (`hidden_by`). A warning says when the camera stands in something, when something right
+before the lens covers the picture, or when a side of it cuts through somebody's head, and then how
+far to turn. As much of the move is made as the shot has time and room for, unless `amount` says how
+much, with a rest before and after it, as in the shots from the script. To hold for longer, or to
+set off at a certain word, give the camera [marks](#several-pictures-in-one-shot).
 
 A camera that goes along with somebody (`tracking_follow`, `steadicam_walk`) has the picture asked
 for through the whole shot: put before `who`, it keeps that distance and side; from a point or a
@@ -1416,6 +1423,7 @@ meant to be as it is can be [accepted](#findings-that-are-meant-so); then no che
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                                   |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                           |
 | `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more           |
+| `head_cut`               | warning  | A side of the picture cuts through the head of somebody who stays there                 |
 | `image_missing`          | error    | A board or an image strip names an image that is gone                                   |
 | `movie_missing`          | error    | A [moving picture](#moving-pictures) is gone, or its files are not on the server        |
 | `plate_stale`            | warning  | A scene has changed since its shot was [finished elsewhere](#a-shot-finished-elsewhere) |
