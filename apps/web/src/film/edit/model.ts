@@ -469,10 +469,6 @@ export function snapTargets(
   return sortedFrames(out);
 }
 
-/** The strips a shot carries. */
-export const stripsOfShot = (strips: readonly FilmStrip[], shot: string): FilmStrip[] =>
-  strips.filter((s) => s.strip.shot === shot);
-
 /** Seconds of the document's sounds, read once for a drag. */
 export function soundSeconds(doc: SceneDoc): (sound: string) => number {
   const known = new Map<string, number>();

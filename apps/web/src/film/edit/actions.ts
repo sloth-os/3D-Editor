@@ -19,7 +19,6 @@ import { transportOf } from '../../playback/transport';
 import type { ProjectSession } from '../../project/session';
 import { markHere, takeMarkOut } from './camera-marks';
 import { openOperator } from '../../ui/operators/state';
-import { stripsOfShot } from './model';
 import { chooseShots, chooseStrips, editStateOf, known, NOTHING } from './state';
 
 /* What the edit timeline's keys, buttons and menus do. Each is one step of the undo history. */
@@ -90,13 +89,8 @@ export function remove(s: ProjectSession): void {
   } else if (c.shots.size) {
     const shots = film.shots.filter((x) => c.shots.has(x.shot.id)).map((x) => x.shot.id);
     if (!shots.length) return;
-    // what hangs on a shot goes with it: nothing would show it any more
-    const hung = shots.flatMap((id) => stripsOfShot(strips, id).map((x) => x.strip.id));
-    const ops: Op[] = [
-      ...(hung.length ? [['film.strip_remove', { strip: hung }] as const] : []),
-      ['desk.shot_remove', { shots }],
-    ];
-    if (runTogether(s, ops)) chosen.value = NOTHING;
+    // (what hangs on a shot goes with it, as far as it belongs to its picture)
+    if (run('desk.shot_remove', { shots }, 'ui')) chosen.value = NOTHING;
   } else toast('Choose a strip, a shot or a transition first');
 }
 

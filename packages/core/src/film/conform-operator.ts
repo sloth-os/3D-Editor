@@ -79,17 +79,26 @@ export function registerConform(reg: OperatorRegistry): void {
               `Scene ${s.number}: nothing is left of ${listed(s.left_over)}; remove: true takes ${s.left_over.length > 1 ? 'them' : 'it'} out`,
             );
         }
+        if (r.went.length)
+          ctx.report(
+            'INFO',
+            `${p.apply ? 'Went' : 'Would go'} with the shots taken out: ${listed(
+              r.went.map((x) => `'${x.strip}' (${x.shot})`),
+              6,
+            )}`,
+          );
         const run = new CallRunner(reg, ctx);
         if (p.apply && p.finish) for (const s of some) for (const call of s.next) run.run(call);
         for (const l of run.log) if (l.failed) ctx.report('WARNING', `${l.operator}: ${l.failed}`);
         const done = new Set(run.log.filter((l) => !l.failed).map((l) => `${l.operator} ${l.params.scene}`));
-        const { sounds, music, warnings: _told, ...rest } = r;
+        const { sounds, music, went, warnings: _told, ...rest } = r;
         return {
           ...rest,
           scenes: r.scenes.map((s) => ({
             ...s,
             next: s.next.filter((c) => !done.has(`${c.operator} ${c.params.scene}`)),
           })),
+          ...(went.length ? { went_with_shots: went } : {}),
           ...(sounds.length || music.length
             ? {
                 to_do: [

@@ -98,6 +98,7 @@ import { hiddenBehind } from '../desk/stand';
 import { buildSet } from '../desk/set';
 import { whileStill } from '../eval/still';
 import { movingMarks } from '../film/camera-mark';
+import { takeShotsOut } from '../film/cut-out';
 import { savedCameras } from '../film/other-cuts';
 import { keepApproved } from '../film/settled';
 import { isFilm } from '../sets/space';
@@ -2700,7 +2701,10 @@ function shotRemove(ctx: OperatorContext, p: { shots: string[]; delete_cameras: 
   const remove = new Set(p.shots.map((ref) => shots[shotRefIndex(shots, ref)].id));
   const removed = shots.filter((s) => remove.has(s.id));
   const kept = shots.filter((s) => !remove.has(s.id));
-  setShots(doc, kept);
+  // a cut with sounds and titles keeps what does not belong to these pictures
+  const film = isFilm(doc) || doc.listStrips().length > 0;
+  const out = film ? takeShotsOut(doc, remove, { cameras: false }) : null;
+  if (!film) setShots(doc, kept);
   const deleted: string[] = [];
   if (p.delete_cameras) {
     const still = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
@@ -2714,7 +2718,12 @@ function shotRemove(ctx: OperatorContext, p: { shots: string[]; delete_cameras: 
       gone.has(ctx.state.activeId ?? '') ? null : ctx.state.activeId,
     );
   }
-  return { removed: removed.map((s) => ({ id: s.id, name: s.name })), deleted_cameras: deleted };
+  return {
+    removed: removed.map((s) => ({ id: s.id, name: s.name })),
+    deleted_cameras: deleted,
+    ...(out?.goes.length ? { removed_strips: out.goes.map((s) => s.name) } : {}),
+    ...(out?.stays.length ? { passed_on: out.stays.map((s) => s.name) } : {}),
+  };
 }
 
 function shotMove(ctx: OperatorContext, p: { shot: string; index: number }) {
@@ -3003,7 +3012,8 @@ export function registerDeskShotOperators(reg: OperatorRegistry): void {
       label: 'Remove Shots',
       description:
         'Remove shots from the cut; with delete_cameras their cameras too (one that another shot or a cut put aside uses stays). ' +
-        'Returns the removed shots.',
+        'What is laid on their pictures (voices, steps, titles) goes too; music, the sound of a room, the opening title and ' +
+        'the credits pass to the shot that is there then. Returns the removed shots and strips.',
       category: 'Desk',
       poll: pollObjectMode,
       schema: z.object({

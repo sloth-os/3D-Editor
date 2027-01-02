@@ -322,7 +322,7 @@ and makes them. The plan is a function of the script and the parameters alone.
 | `pace`     | 1         | 2 cuts twice as fast, 0.5 half as fast; lines keep the time they need          |
 | `cameras`  | `AUTO`    | `AUTO`: for shots without one; `AGAIN`: anew for all; `NONE`: plan only        |
 | `handles`  | 12        | Free frames of the scene's timeline between two script scenes                  |
-| `replace`  | false     | Takes a scene's shots out first, with their cameras and what hangs on them     |
+| `replace`  | false     | Takes a scene's shots [out](#shots-that-go) first, with their cameras          |
 | `captions` | true      | A `SUPER:` of the script becomes a title on its shot                           |
 | `stage`    | `AUTO`    | `AUTO`: with the cameras, [places](#who-stands-where) for who has none; `NONE` |
 | `apply`    | true      | false only tells the plan                                                      |
@@ -453,7 +453,7 @@ done to it by hand. Without `apply` it only tells what changed and what it would
 | `apply`   | false         | true does what the answer tells                                                                    |
 | `style`   | as it was cut | How new shots are planned, as in [`film.shots_from_script`](#shots-from-the-script)                |
 | `pace`    | as it was cut | 2 cuts new action twice as fast                                                                    |
-| `remove`  | false         | Takes shots of which nothing is left out of the film                                               |
+| `remove`  | false         | Takes [shots of which nothing is left out of the film](#shots-that-go)                             |
 | `finish`  | false         | Also runs the calls of `next`: speaks the new lines, has the scene acted, lays the subtitles again |
 
 Lines and sentences of the action are found by their words, and a line also by who says it at its
@@ -1000,6 +1000,23 @@ when the shot now shows scene frames another shot shows too. The scene's places 
 good: a trim or a split does not make them outdated, and a scene that begins earlier than its places
 were keyed has them keyed before its new beginning. A line that goes on over a split is known to
 both halves, each with the words that are heard in it, and so is a sentence of the action.
+
+### Shots that go
+
+`desk.shot_remove`, `film.conform` with `remove` and `film.shots_from_script` with `replace` take
+shots out of the film. What belongs to their pictures goes with them: voices, steps, subtitles,
+titles that stand on them. What only hangs on them passes to the shot that is there then, and keeps
+its moment of the film that is left:
+
+- what lasts over other shots too, for a second or half of its length (a voice or a step: half of
+  it). The sound of a room gets shorter by what is gone; music plays on as long as it is;
+- the title and the fade or transition the film begins with, and those of a scene that begins with
+  the shot; the credits, The End and the fade at the end.
+
+The answers name both: `removed_strips` and `passed_on` of `desk.shot_remove`, `went_with_shots` of
+`film.conform`, without `apply` too. Where the shot that is there then has a transition of its own,
+or is approved, it keeps how it begins and ends. With `film.shots_from_script` the new shots take
+over what hung on the old ones.
 
 `scriptLinePlaces(doc)` says where in the film each line of the script belongs. Shots made from the
 script know it; for the others the lines are laid out over the shots of their scene in order.

@@ -3,7 +3,7 @@ import { clearFace } from '../character/face-actions';
 import { subtitlesOf } from '../audio/voice/take-follow';
 import { getShots, MAX_SHOTS, newShotId, setShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { ShotBeat, ShotData, ShotFilmData, ShotLine, ShotPlan } from '../doc/types';
+import type { ShotBeat, ShotData, ShotFilmData, ShotLine, ShotPlan, StripData } from '../doc/types';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { jsonEqual } from '../util/json';
 import { filmBreakdown, numberScenes } from './breakdown';
@@ -11,6 +11,7 @@ import { filmCall, type FilmCall } from './calls';
 import { planConform, type ComesIn, type ConformPlan, type ConformStep } from './conform-plan';
 import type { CoverageStyle } from './coverage';
 import { splitShot } from './cut';
+import { cutOutOf, takeShotsOut } from './cut-out';
 import { MAX_STRIPS } from './edit';
 import { presenceOf } from './going';
 import { performScene, untouchedActing } from './perform';
@@ -33,7 +34,6 @@ import {
   addCaption,
   GIVEN_S,
   MISSED_S,
-  removeFilmShots,
   reportOf,
   sceneLabel,
   scenesAsked,
@@ -101,6 +101,8 @@ export interface ConformResult {
   /** Names of sounds made to the steps of a movement, and of music, that have another length to fill now. */
   sounds: string[];
   music: string[];
+  /** Names of the strips that go with the shots taken out, and the shot of each. */
+  went: { strip: string; shot: string }[];
   warnings: string[];
 }
 
@@ -146,6 +148,7 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
   const before = new Map(plans.map((p) => [p, secondsOf(doc, p.scene)]));
   const work = new Conformer(ctx, all, plans, o);
   if (o.apply && plans.some((p) => p.changes.changed)) work.run();
+  else if (o.remove) work.tellWhatGoes();
   const film = filmTimeline(doc);
   return {
     applied: o.apply,
@@ -157,6 +160,7 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
     film_seconds: round(film.length / film.fps),
     sounds: [...work.sounds],
     music: [...work.music],
+    went: work.went,
     warnings: [...work.warnings],
   };
 }
@@ -198,6 +202,7 @@ class Conformer {
   readonly sounds = new Set<string>();
   readonly music = new Set<string>();
   readonly warnings = new Set<string>();
+  went: ConformResult['went'] = [];
   private readonly doc: SceneDoc;
   /** What was done to the scene's time so far: the frames of a plan are those before. */
   private readonly edits: TimeEdit[] = [];
@@ -241,7 +246,7 @@ class Conformer {
         this.carryOut(step, of);
       // (one that goes to another picture can have been the neighbour of the next)
       for (const p of plans) for (let k = 0; k < ROUNDS && this.title(p); k++);
-      if (this.o.remove) for (const p of plans) this.takeOut(p);
+      if (this.o.remove) this.takeOut();
       stageForShots(
         doc,
         filmed.map((p) => p.scene),
@@ -679,14 +684,36 @@ class Conformer {
     );
   }
 
-  private takeOut(p: ConformPlan): void {
+  /** The shots of which nothing is left, without those somebody has approved. */
+  private leftOver(): { plan: ConformPlan; shot: ShotData }[] {
     const approved = this.doc.approvedShots();
-    const gone = p.leftOver.filter((m) => !approved.has(m.shot.id));
+    return this.plans.flatMap((plan) =>
+      plan.leftOver.flatMap(({ shot }) => (approved.has(shot.id) ? [] : [{ plan, shot }])),
+    );
+  }
+
+  private takeOut(): void {
+    const gone = this.leftOver();
     if (!gone.length) return;
-    removeFilmShots(this.doc, new Set(gone.map((m) => m.shot.id)));
-    this.removed.set(
-      p,
-      gone.map((m) => m.shot.name),
+    const names = new Map(gone.map(({ shot }) => [shot.id, shot.name]));
+    const r = takeShotsOut(this.doc, new Set(names.keys()), { cameras: true });
+    for (const x of r.music) this.music.add(x);
+    this.went = wentWith(r.goes, names);
+    for (const { plan, shot } of gone) this.removed.set(plan, [...(this.removed.get(plan) ?? []), shot.name]);
+  }
+
+  /** What apply would take out with the shots of which nothing is left. */
+  tellWhatGoes(): void {
+    const names = new Map(this.leftOver().map(({ shot }) => [shot.id, shot.name]));
+    const old = new Set(
+      this.plans.flatMap((p) =>
+        p.changes.parts.flatMap((x) => (x.is === 'KEPT' ? [] : (p.voices.get(x)?.strip ?? []))),
+      ),
+    );
+    const { goes } = cutOutOf(this.doc, new Set(names.keys()));
+    this.went = wentWith(
+      goes.filter((s) => !old.has(s.id)),
+      names,
     );
   }
 
@@ -784,6 +811,9 @@ class Conformer {
     return out;
   }
 }
+
+const wentWith = (strips: readonly StripData[], shots: ReadonlyMap<string, string>): ConformResult['went'] =>
+  strips.map((s) => ({ strip: s.name, shot: shots.get(s.shot!) ?? '' }));
 
 function toldPart(p: ConformPlan, x: ScriptChange): ConformedPart {
   const stays = p.stays.get(x);
