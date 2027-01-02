@@ -293,7 +293,7 @@ describe('a shot taken back', () => {
   it('shows its first frames as they were when the first key of somebody lies in the middle of a shot', () => {
     const at = (id: string, frame: number, of = doc) =>
       evaluateFCurve(
-        of.listFCurves(id).find((c) => c.path === 'location' && c.index === 0),
+        of.listFCurves(id).find((c) => c.path === 'location' && c.index === 0)!,
         frame,
       );
     // she began to walk in the middle of 1-020, and walks in 1-010 since

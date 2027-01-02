@@ -11,6 +11,7 @@ import {
   presentCut,
   restoreState,
   savedCuts,
+  setShots,
   takeBack,
   type OperatorContext,
 } from '../src/index';
@@ -234,6 +235,64 @@ describe('another cut', () => {
     expect(order()).toEqual(['1 48', '2 48', '3 48']);
     expect(savedCuts(doc).map((c) => c.name)).toEqual(['Short']);
     expect(Object.keys(diffDocs(before, doc).keys.film?.set ?? {})).toEqual(['cut:short']);
+  });
+
+  it('has its cameras and sounds, and the scene at the time of its shots, after the project went back', () => {
+    const before = SceneDoc.fromUpdate(doc.encodeState());
+    run('film.shot_time', { shot: '1', by: 1 });
+    run('desk.shot_add', {
+      name: '4',
+      from_view: { position: [0, -6, 2], target: [0, 0, 1], lens_mm: 50 },
+      frame_start: 169,
+      frame_end: 192,
+      solve: false,
+    });
+    const camera = getShots(doc)[3]!.camera!;
+    const { sound } = run<{ sound: string }>('sound.generate', { generator: 'sfx.bell', name: 'Bell' });
+    run('film.strip_add', { type: 'SOUND', sound, shot: '4' });
+    run('film.cut_save', { name: 'Long' });
+    expect(order()).toEqual(['1 72', '2 48', '3 48', '4 24']);
+    const r = restoreState(doc, before);
+    expect(r.told.left).toEqual([]);
+    applyPatch(doc, r.patch);
+    expect(order()).toEqual(['1 48', '2 48', '3 48']);
+    run('film.cut_use', { name: 'Long' });
+    expect(warned.join()).not.toMatch(/gone/);
+    expect(getShots(doc).map((s) => [s.frame_start, s.frame_end])).toEqual([
+      [1, 48],
+      [49, 96],
+      [97, 144],
+      [145, 168],
+    ]);
+    expect(doc.getObject(getShots(doc)[3]!.camera!)!.id).toBe(camera);
+    expect(doc.listStrips().some((s) => s.sound === sound && doc.getSound(sound))).toBe(true);
+  });
+
+  it('says which shots and people it loses when the project goes back, and gets a name of its own', () => {
+    run('film.cut_save', { name: 'Short' });
+    const before = SceneDoc.fromUpdate(doc.encodeState());
+    run('film.shot_time', { shot: '1', by: 1 });
+    // a shot of the time that was put in, and somebody who was not there
+    const { actor } = run<{ actor: string }>('desk.actor_add', { kind: 'woman', name: 'ANA' });
+    run('film.trim', { shot: '1', end_by: -1 });
+    run('desk.shot_add', {
+      name: 'Insert',
+      from_view: { position: [0, -6, 2], target: [0, 0, 1], lens_mm: 50 },
+      frame_start: 49,
+      frame_end: 72,
+      solve: false,
+    });
+    setShots(
+      doc,
+      getShots(doc).map((s) => (s.name === '2' ? { ...s, subjects: [actor] } : s)),
+    );
+    run('film.cut_use', { name: 'Short' });
+    const { patch, told } = restoreState(doc, before);
+    applyPatch(doc, patch);
+    expect(savedCuts(doc).map((c) => c.name)).toEqual(['Main (later)', 'Short']);
+    expect(told.left.join()).toMatch(/Main has lost Insert.*Main shows ANA.*is called Main \(later\) now/);
+    run('film.cut_use', { name: 'Main (later)' });
+    expect(order()).toEqual(['1 48', '2 48', '3 48']);
   });
 
   it('keeps the marks of a camera in the cut aside, and in a shot that is taken back', () => {

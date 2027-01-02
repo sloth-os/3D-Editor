@@ -459,13 +459,13 @@ Each is the difference to the project as it is, written as one change: everybody
 sees it, and one undo of whoever did it takes it back. Taking back and restoring keep a state
 before. The answer says what was replaced and what is still otherwise. Nothing is taken into a shot
 that is approved, and a restore that would change one is refused until it is told that the approval
-goes (`approved: true`).
+goes (`approved: true`). [Cuts](film-editing.md#other-cuts) put aside since stay.
 
-**A thing comes back alone.** What it hangs from, lies in or shares with others stays as it is now, and
-so do people who hang from it: a hat does not bring back what its wearer did, nor a boat what
-somebody does on board. What it hung from is added only when it is gone, and a hat comes with its
-wearer when nobody of that id is there. Things that came to it since stay; its own parts that were
-made since go, and are named.
+**A thing comes back alone.** What it hangs from, lies in or shares with others stays as it is now,
+and so do people who hang from it: a hat does not bring back what its wearer did, nor a boat what
+somebody does on board. What it hung from is added only when it is gone, and a hat whose wearer is
+gone comes with them. Things that came to it since stay; its own parts that were made since go, and
+are named.
 
 Agents have [`project_history`](mcp.md#earlier-versions), and `film_frames {state}` draws a film as
 it was; in the browser it is _File → Versions…_. Both use the same service

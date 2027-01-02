@@ -1430,7 +1430,9 @@ over: using a cut puts the present one aside first, under its own name.
   cut in the film alone.
 - At most 20 cuts are put aside. Each takes about 100 KB in the project for a film of 34 shots, and
   they go along when it is duplicated. Restoring [a version](storage-and-sync.md#versions) keeps
-  those put aside since.
+  those put aside since, with the cameras, sounds and pictures only they use, in the time the scene
+  has then. The answer names shots and people they lose by it, and a cut whose name the one in the
+  film has is called `Main (later)`.
 
 What is made, looked at and exported is the cut in the film. In the browser the cuts are a menu over
 the edit timeline ([film-interface.md](film-interface.md#the-edit-timeline)).

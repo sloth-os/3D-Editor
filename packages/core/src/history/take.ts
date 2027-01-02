@@ -1,7 +1,7 @@
 import { madeFaceCurves } from '../character/face-curves';
 import { getShots, setShots } from '../desk/shots';
 import { ApprovedError, approvedMessage, keepApprovedFilm, keepApprovedShots } from '../doc/approved';
-import { SHOT_FILM_MAP, fcurveKey, type SceneDoc } from '../doc/scene-doc';
+import { SHOT_FILM_MAP, SceneDoc, fcurveKey } from '../doc/scene-doc';
 import type { ShotData, ShotFilmData, StripData } from '../doc/types';
 import { cameraMark, markCamera, marksStand } from '../film/camera-mark';
 import { movedPlan } from '../film/cut';
@@ -17,6 +17,7 @@ import { OperatorError } from '../operators/context';
 import { suggestNames } from '../operators/params-check';
 import { cloneJson } from '../util/json';
 import { Bringing, some, told, type Open, type Told } from './bringing';
+import { bringCuts, cutsSince } from './kept-cuts';
 import { diffDocs, type DocPatch } from './patch';
 import { spliceCurve, targetOfCurve } from './stretch';
 import { takeKeys } from './take-keys';
@@ -71,15 +72,18 @@ export function restoreState(
       'POLL_FAILED',
     );
   out.approved = other.map((s) => s.name);
-  const patch = diffDocs(now, then);
-  // an approval of what is the same stays, and so do the cuts somebody has put aside since
+  // what somebody has put aside since stays, and so does an approval of what is the same
+  const cuts = cutsSince(now, then);
+  const target = cuts.length ? SceneDoc.fromUpdate(then.encodeState()) : then;
+  let patch: DocPatch;
+  try {
+    if (cuts.length) target.transact(() => out.left.push(...bringCuts(now, target, cuts)));
+    patch = diffDocs(now, target);
+  } finally {
+    if (target !== then) target.destroy();
+  }
   const gone = new Set(other.map((s) => s.id));
   const c = patch.keys[SHOT_FILM_MAP];
-  const film = patch.keys.film;
-  if (film) {
-    film.clear = film.clear.filter((k) => !k.startsWith('cut:'));
-    if (!film.clear.length && !Object.keys(film.set).length) delete patch.keys.film;
-  }
   if (c) {
     const mine = (k: string) => k.endsWith(':approved') && !gone.has(k.slice(0, k.indexOf(':')));
     const kept = new Set(getShots(then).map((s) => `${s.id}:approved`));
