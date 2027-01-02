@@ -215,6 +215,25 @@ describe('somebody who runs and stops', () => {
   });
 });
 
+describe('two who look at each other', () => {
+  it('are noted alike whether one of them is asked alone or after the other', () => {
+    const y = yardFilm(
+      'INT. HUT - NIGHT\n\nANNA and BEN stand in the hut.\n\nANNA\nAre you still there?\n\n' +
+        'BEN\nI am right here. I am not going anywhere.\n',
+      ['1'],
+    );
+    y.ok('character.create', { preset: 'mira', name: 'Anna', location: [0, 0, 0], detail: 0 });
+    y.ok('character.create', { preset: 'grandpa', name: 'Ben', location: [1.3, 0, 0], detail: 0 });
+    y.ok('film.shots_from_script', {});
+    y.ok('film.perform', {});
+    const noted = (name: string) => followStrips(y.doc).find((s) => s.object.name === name)!.source.at;
+    const both = [noted('Anna'), noted('Ben')];
+    for (const object of ['Anna', 'Ben']) y.ok('anim.follow_through', { scenes: ['1'], object });
+    expect([noted('Anna'), noted('Ben')]).toEqual(both);
+    expect(stale(y.doc)).toEqual([]);
+  });
+});
+
 describe('the ground and the seat', () => {
   it('leaves a cape lying on the ground under somebody who kneels', () => {
     const y = yardFilm('EXT. YARD - DAY\n\nANNA stands.\n', ['1']);

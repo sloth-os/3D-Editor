@@ -213,30 +213,24 @@ class Looking {
   }
 }
 
-/** Where the parents of chains are at some frames, for several figures; in pieces. */
+/**
+ * Where the parents of chains are at some frames, for several figures; in pieces. Each is seen in a state of its own: of
+ * two who look at each other the one that is asked first comes out a little otherwise.
+ */
 function* looks(doc: SceneDoc, list: readonly Look[]): Generator<void, Float32Array[]> {
   const fps = doc.getScene().fps || 24;
-  const all = list.map((l) => new Looking(doc, l, fps));
-  const at = new Map<number, number[]>();
-  list.forEach((l, k) => l.frames.forEach((f) => at.set(f, [...(at.get(f) ?? []), k])));
-  const within = new Map<string, Set<string>>();
+  const out: Float32Array[] = [];
   let n = 0;
-  for (const [f, here] of [...at].sort((a, b) => a[0] - b[0])) {
-    const key = here.join();
-    let w = within.get(key);
-    if (!w)
-      within.set(
-        key,
-        (w = readBy(
-          doc,
-          here.flatMap((k) => all[k].ids),
-        )),
-      );
-    const fs = new FrameState(doc, f, null, { within: w });
-    for (const k of here) all[k].see(fs);
-    if (++n % 8 === 0) yield;
+  for (const look of list) {
+    const looking = new Looking(doc, look, fps);
+    const within = readBy(doc, looking.ids);
+    for (const f of look.frames) {
+      looking.see(new FrameState(doc, f, null, { within }));
+      if (++n % 8 === 0) yield;
+    }
+    out.push(looking.values);
   }
-  return all.map((l) => l.values);
+  return out;
 }
 
 const sampleFrames = (from: number, to: number, every: number): number[] => {
@@ -493,9 +487,9 @@ export function* followSwing(
   const { from, to, scene } = span;
   const list = figures.map((f) => ({ figure: f, parents: parentsOf(f.object, f.arm, f.chains) }));
   const frames = sampleFrames(from, to, EVERY);
-  const fps = doc.getScene().fps || 24;
-  const seen = list.map(
-    ({ figure, parents }) => new Looking(doc, { object: figure.object.id, parents, frames, wind }, fps),
+  const seen = yield* looks(
+    doc,
+    list.map(({ figure, parents }) => ({ object: figure.object.id, parents, frames, wind })),
   );
   const moved = yield* followSteps(
     doc,
@@ -510,7 +504,6 @@ export function* followSwing(
       settled: scene !== undefined,
     },
     (o) => plainTracks(doc, o),
-    (fs) => seen.forEach((l) => l.see(fs)),
   );
   const out: FollowWritten[] = [];
   doc.transact(() => {
@@ -526,7 +519,7 @@ export function* followSwing(
         rig: [...new Set(chainMarks(arm, chains))].sort().join(' '),
         parents,
         every: EVERY,
-        at: encodeSamples(seen[k].values),
+        at: encodeSamples(seen[k]),
       };
       const content = {
         channels: channelsOf(object, bones, motion),

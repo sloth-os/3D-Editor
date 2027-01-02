@@ -662,8 +662,6 @@ export function* followSteps(
   figures: readonly FollowFigure[],
   opts: FollowOptions,
   plain: PlainTracks = () => null,
-  /** Sees every frame as it is read. */
-  watch: (fs: FrameState) => void = () => undefined,
 ): Generator<void, Map<string, FollowMotion>> {
   const fps = doc.getScene().fps || 24;
   const solvers = figures.map((f): Solver => solverOf(doc, f, opts.collide));
@@ -683,7 +681,6 @@ export function* followSteps(
     const fs = new FrameState(doc, f, null, { within, preview });
     const blows = wind.at(fs);
     for (const s of solvers) s.frames.push(read(fs, s, blows));
-    watch(fs);
     if ((f - first) % 8 === 7) yield;
   }
   const out = new Map<string, FollowMotion>();
