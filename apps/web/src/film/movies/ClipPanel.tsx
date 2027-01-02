@@ -1,4 +1,4 @@
-import { clipAt, type StripClip, type StripData } from '@3d-editor/core';
+import { clipAt, getShots, type StripClip, type StripData } from '@3d-editor/core';
 import type { ProjectSession } from '../../project/session';
 import { EnumButtons, Panel, Row, SelectField } from '../../ui/fields/fields';
 import { Num } from '../edit/ClipInspector';
@@ -32,7 +32,7 @@ export function ClipPanel(p: {
   const { s, strip: x, set } = p;
   const c: StripClip = x.clip ?? { end: 'HOLD', turn: 0 };
   const w = c.window;
-  const shots = s.doc.getScene().shots ?? [];
+  const shots = getShots(s.doc);
   const keys = c.keys ?? [];
   const at = Math.max(0, Math.round(p.at));
   const now = clipAt(x, at);

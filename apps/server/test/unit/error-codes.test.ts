@@ -28,11 +28,12 @@ afterEach(async () => {
 });
 
 describe('REST status of the error codes', () => {
-  it('maps the service codes to 503, 409 and 400 with {error, code}', () => {
+  it('maps the service codes to 503, 507, 409 and 400 with {error, code}', () => {
     expect(SERVICE_ERROR_STATUS).toEqual({
       UNAVAILABLE: 503,
       FFMPEG_UNAVAILABLE: 503,
       UPSTREAM: 503,
+      MOVIES_FULL: 507,
       QUEUE_FULL: 409,
       NOT_DOWNLOADABLE: 409,
       NEEDS_KEY: 400,

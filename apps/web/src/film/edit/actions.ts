@@ -293,11 +293,13 @@ export function addItems(s: ProjectSession, openSounds: () => void): MenuItem[] 
         {
           label: 'Another shot, inside of this one',
           submenu: () =>
-            (s.doc.getScene().shots ?? []).slice(0, 60).map((k) => ({
-              label: k.name,
-              action: () =>
-                void make(s, 'film.strip_add', { type: 'CLIP', source_shot: k.id, frame_start: frame() }),
-            })),
+            getShots(s.doc)
+              .slice(0, 60)
+              .map((k) => ({
+                label: k.name,
+                action: () =>
+                  void make(s, 'film.strip_add', { type: 'CLIP', source_shot: k.id, frame_start: frame() }),
+              })),
         },
       ],
     },
