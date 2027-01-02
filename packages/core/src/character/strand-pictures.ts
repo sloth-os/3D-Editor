@@ -46,7 +46,12 @@ const KINDS: Readonly<Record<StrandKind, KindDef>> = {
 const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
 
 /** How much hair covers each pixel, and how bright it is there (0 … 1). */
-export function drawStrands(kind: StrandKind): { width: number; height: number; cover: Float32Array; tone: Float32Array } {
+export function drawStrands(kind: StrandKind): {
+  width: number;
+  height: number;
+  cover: Float32Array;
+  tone: Float32Array;
+} {
   const k = KINDS[kind];
   const cover = new Float32Array(WIDTH * HEIGHT);
   const tone = new Float32Array(WIDTH * HEIGHT).fill(0.78);
@@ -78,7 +83,10 @@ export function drawStrands(kind: StrandKind): { width: number; height: number; 
         const s = (t - from) / (long - from);
         if (s < 0 || s > 1) continue;
         const wave = swing * Math.sin(2 * Math.PI * (turns * t + phase)) * Math.min(1, 3 * t);
-        const x = 0.5 + 0.5 * Math.tanh(2.1 * (at + (head - at) * pull * s * s + lean * s * s + wave - 0.5)) / Math.tanh(1.05);
+        const x =
+          0.5 +
+          (0.5 * Math.tanh(2.1 * (at + (head - at) * pull * s * s + lean * s * s + wave - 0.5))) /
+            Math.tanh(1.05);
         // (a little room to the next column, so that none is seen in the other from afar)
         const middle = (c + 0.05 + 0.9 * x) * column;
         const tip = s < 0.5 ? 1 : 1 - 0.85 * ((s - 0.5) / 0.5) ** 1.6;

@@ -11,19 +11,19 @@ import type { SurfaceMaterial } from './raster';
  */
 
 /** Share of hair from which a place is solid. */
-const SOLID = 0.82;
+const SOLID = 0.68;
 /** Hair that covers so much of a pixel is what the pixel shows, for the depth of field and the motion blur. */
 export const STRAND_COUNTS = 0.3;
 
 /** Half the size of a mesh in the picture (pixels) at which all its ribbons are drawn, and at which none is. */
-const ALL_AT = 420;
+const ALL_AT = 560;
 const NONE_AT = 9;
 
 /** The share of the ribbons a thing shows that is `size` pixels from its middle to its edge. */
 export function strandShare(size: number): number {
   if (!(size < ALL_AT)) return 1;
   if (!(size > NONE_AT)) return 0;
-  return Math.min(1, ((size - NONE_AT) / (ALL_AT - NONE_AT)) ** 0.75);
+  return Math.min(1, ((size - NONE_AT) / (ALL_AT - NONE_AT)) ** 0.9);
 }
 
 /** How much of the ribbon at `rank` (0 … 1 among them) is there when a share of them is drawn. */
@@ -34,7 +34,8 @@ export function strandFade(rank: number, share: number): number {
 }
 
 /** How much fuller the ribbons are drawn that stand for others. */
-export const strandGain = (share: number): number => (share < 1 ? Math.min(2.2, 1 / Math.sqrt(share + 0.01)) : 1);
+export const strandGain = (share: number): number =>
+  share < 1 ? Math.min(2.2, 1 / Math.sqrt(share + 0.01)) : 1;
 
 /** How much hair there is at the places of a triangle of a ribbon, from two levels of its picture. */
 export class StrandCover {
@@ -78,8 +79,10 @@ export class StrandCover {
     const b2 = (S[ob] - S[oa]) * inv;
     const [top] = levels;
     // texels from sample to sample: across the strands it counts in full, along them little changes
-    const across = Math.hypot(a0 * u[0] + a1 * u[1] + a2 * u[2], b0 * u[0] + b1 * u[1] + b2 * u[2]) * top.width;
-    const along = Math.hypot(a0 * v[0] + a1 * v[1] + a2 * v[2], b0 * v[0] + b1 * v[1] + b2 * v[2]) * top.height;
+    const across =
+      Math.hypot(a0 * u[0] + a1 * u[1] + a2 * u[2], b0 * u[0] + b1 * u[1] + b2 * u[2]) * top.width;
+    const along =
+      Math.hypot(a0 * v[0] + a1 * v[1] + a2 * v[2], b0 * v[0] + b1 * v[1] + b2 * v[2]) * top.height;
     const n = Math.min(levels.length - 1, Math.max(0, Math.log2(Math.max(across, 0.2 * along, 1)) + 0.2));
     const at = Math.floor(n);
     this.part = n - at;
@@ -93,6 +96,20 @@ export class StrandCover {
     this.k = (there * this.boost) / (255 * SOLID);
   }
 
+  /** Whether any place of the triangle can be solid: pictures of single hairs never are from afar. */
+  solid(): boolean {
+    const { u } = this;
+    const x = [Math.min(...u), Math.max(...u)];
+    return (
+      Math.max(
+        fullest(this.fine, this.w, this.h, x[0], x[1]),
+        fullest(this.coarse, this.cw, this.ch, x[0], x[1]),
+      ) *
+        this.k >=
+      1
+    );
+  }
+
   /** 0 (no hair) … 1 (solid) at a sample, by its weights over the depths of the corners. */
   at(l0: number, l1: number, l2: number): number {
     const { u, v } = this;
@@ -104,6 +121,23 @@ export class StrandCover {
     a *= this.k;
     return a < 1 ? a : 1;
   }
+}
+
+const fullestOf = new WeakMap<Uint8ClampedArray, Uint8Array>();
+
+/** The most hair there is anywhere between two places across a picture. */
+function fullest(d: Uint8ClampedArray, w: number, h: number, from: number, to: number): number {
+  let most = fullestOf.get(d);
+  if (!most) {
+    most = new Uint8Array(w);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) most[x] = Math.max(most[x], d[(y * w + x) * 4 + 1]);
+    fullestOf.set(d, most);
+  }
+  let out = 0;
+  const last = Math.min(w - 1, Math.ceil(to * w));
+  for (let x = Math.max(0, Math.floor(from * w - 1)); x <= last; x++) if (most[x] > out) out = most[x];
+  return out;
 }
 
 /** The green channel between four texels; the picture ends at its edges. */

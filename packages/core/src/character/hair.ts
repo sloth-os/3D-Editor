@@ -2,7 +2,16 @@ import type { Vec3 } from '../math/types';
 import { cross3, normalize3 } from '../math/vec3';
 import { fieldGradient, projectToField, surfaceNet } from '../generate/surface-nets';
 import { ellipsoidShape, ShapeField } from './field';
-import { addLock, chance, ease, lockLine, Scalp, type HairHold, type HairSurface, type HatRoom } from './hair-lock';
+import {
+  addLock,
+  chance,
+  ease,
+  lockLine,
+  Scalp,
+  type HairHold,
+  type HairSurface,
+  type HatRoom,
+} from './hair-lock';
 import { addTuft, dressTube, Ribbons, type TubeRow } from './strand-cards';
 import { DENSE, LOOSE } from './strand-pictures';
 import { hairPlan, lineHeight, type Hairline, type HairPlan } from './hair-styles';
@@ -65,7 +74,7 @@ export function hairSurface(
   for (const p of plan.plaits ?? []) addPlait(h, scalp, p, grain);
   for (const t of plan.ties ?? []) addTie(h, scalp, t, grain.across + 9);
   if (h.ribbons && plan.cap) edgeStrands(h.ribbons, scalp, plan.cap);
-  h.ribbons?.into(h, HAIR_STRANDS);
+  h.ribbons?.into(h, HAIR_STRANDS, (p) => scalp.clear(p, 0.001 * scalp.H));
   if (around.hat) pressUnder(h.surface, scalp, around.hat);
   return h;
 }
@@ -205,7 +214,7 @@ function strandsOnMass(
 ): void {
   const { H, chin } = scalp;
   const count = s.positions.length / 3;
-  const most = Math.min(1, (cloud ? 900 : 90) / count);
+  const most = Math.min(1, (cloud ? 1500 : 90) / count);
   const middle: Vec3 = cloud ? [0, 0.04 * H, chin + 0.6 * H] : [c[0] * H, c[1] * H, chin + c[2] * H];
   // (a knot is wound about the way it stands off the head)
   const pole = normalize3([middle[0], middle[1] - 0.04 * H, middle[2] - chin - 0.55 * H]);
@@ -213,6 +222,7 @@ function strandsOnMass(
     if (cloud && far(v) < 0.62 * reach) continue;
     if (chance(out.seed + 5, v) > most) continue;
     const p: Vec3 = [s.positions[v * 3], s.positions[v * 3 + 1], s.positions[v * 3 + 2]];
+    if (scalp.over(p) < 0.006 * H) continue;
     const n = normalize3([p[0] - middle[0], p[1] - middle[1], p[2] - middle[2]]);
     const round = normalize3(cross3(pole, n));
     const any = normalize3([out.j, out.j, out.j - 0.35]);
@@ -221,7 +231,7 @@ function strandsOnMass(
       n,
       way: cloud ? any : round,
       long: (cloud ? 0.07 + 0.05 * out.u : 0.24) * H,
-      half: (cloud ? 0.034 : 0.03) * H,
+      half: (cloud ? 0.042 : 0.03) * H,
       rise: (cloud ? 0.02 + 0.05 * out.u : 0.014) * H,
       ...(cloud && { curl: { r: 0.014 * H, turns: 0.8 + 0.6 * out.u } }),
       column: out.u < (cloud ? 0.5 : 0.7) ? DENSE[Math.floor(4 * out.u)] : LOOSE[Math.floor(2 * out.u)],

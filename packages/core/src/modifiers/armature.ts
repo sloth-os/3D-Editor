@@ -145,8 +145,7 @@ export const armatureModifier: ModifierDef<typeof schema> = {
       mask,
     });
     const bent = withPositions(mesh, transformPositions(skinned, invert4(toArm)));
-    if (mesh.normals?.length === n * 3)
-      bent.normals = skinNormals(mesh.normals, weights, bones, toArm, mask);
+    if (mesh.normals?.length === n * 3) bent.normals = skinNormals(mesh.normals, weights, bones, toArm, mask);
     return bent;
   },
 };

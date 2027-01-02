@@ -1,4 +1,11 @@
-import { STRAND_COUNTS, StrandCover, strandFade, strandGain, strandShare, withoutStrands } from './strand-cover';
+import {
+  STRAND_COUNTS,
+  StrandCover,
+  strandFade,
+  strandGain,
+  strandShare,
+  withoutStrands,
+} from './strand-cover';
 import type { PaneShade } from './film-drops';
 import type { GroundShade } from './film-ground';
 import type { PrintShade } from './film-prints';
@@ -240,8 +247,12 @@ function coverageOf(level: MipLevel): Uint8Array {
   return out;
 }
 
+/** Whose hair (item + 1), its depth key, normal, colour, light and the share of that from all sides. */
+const HAIR_VALUES = 14;
+/** How far over the hair its light is asked for (m). */
+const HAIR_LIFT = 0.008;
 /** Ribbons of hair in shadow maps and on a first look: the share of them that is drawn there. */
-const STRANDS_AS_LIGHT = 0.5;
+const STRANDS_AS_LIGHT = 0.35;
 
 /** The one picture that cuts a material out, where nothing else has a say in it. */
 export function leafCut(m: SurfaceMaterial): SurfaceMap | null {
@@ -482,6 +493,8 @@ export class Rasterizer {
   /** How much of the ribbon of hair being filled is there: the last of those drawn fade (`strandShare`). */
   private strandThere = 1;
   private readonly strandCover = new StrandCover();
+  /** Of every output pixel, the light on the hair last worked out there (HAIR_VALUES each). */
+  private hairs: Float32Array | null = null;
   /** Unit face normal (world, on the viewer's side) of the triangle being filled (shadow lookups). */
   private faceNx = 0;
   private faceNy = 0;
@@ -687,8 +700,7 @@ export class Rasterizer {
     const { eye, proj, ortho } = this.view;
     const box = meshBounds(mesh);
     if (!box) return 1;
-    const r =
-      (Math.hypot(M[0], M[1], M[2]) * Math.hypot(...box.max.map((v, k) => v - box.min[k]))) / 2;
+    const r = (Math.hypot(M[0], M[1], M[2]) * Math.hypot(...box.max.map((v, k) => v - box.min[k]))) / 2;
     let far = 1;
     if (!ortho) {
       const c = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
@@ -1517,6 +1529,7 @@ export class Rasterizer {
     const zMin = this.zMin;
     const hair = seen ? this.strandCover : null;
     hair?.triangle(mat.maps!.alpha!, S, oa, ob, oc, a0, a1, a2, inv, this.strandThere);
+    if (hair !== null && !this.blendPass && !hair.solid()) return;
     // barycentric increments per pixel row (neighbour pixels for the procedural bump)
     const b0 = (x2 - x1) * inv;
     const b1 = (x0 - x2) * inv;
@@ -1558,6 +1571,16 @@ export class Rasterizer {
     const color = this.color;
     const cov = this.cov;
     const blk = this.shadingBlock;
+    // (the ribbons of a head that share a pixel share its light: working it out is what costs time)
+    const hairCols = Math.ceil(W / Math.max(1, blk)) + 1;
+    let hairs: Float32Array | null = null;
+    let hairRest = 0;
+    if (hair !== null && this.film && !depthOnly) {
+      hairRest = hairCols * (Math.ceil(H / Math.max(1, blk)) + 1);
+      const size = Math.ceil(hairRest * 1.25 + hairCols) * HAIR_VALUES;
+      if (this.hairs?.length !== size) this.hairs = new Float32Array(size);
+      hairs = this.hairs;
+    }
     // msaa: one shaded colour per output pixel and triangle (see `msaa`)
     const msaa = this.msaa && !depthOnly;
     const shSerial = msaa ? (this.shSerial = (this.shSerial + 1) | 0) : 0;
@@ -1565,7 +1588,7 @@ export class Rasterizer {
     const shRow = this.shRow;
     const sv = this.shVal;
     // the samples' alpha decides their coverage (clip, or blend in the transparent pass)
-    const needAlpha = blend === 1 || (blend === 2 && this.blendPass);
+    const needAlpha = hair === null && (blend === 1 || (blend === 2 && this.blendPass));
     const amb = this.blendPass ? null : this.ambientShare;
     const parts = this.blendPass && !this.partsBlended && !strandy ? null : this.parts;
     const partOf = this.itemIndex * 256 + (mat.number ?? 0);
@@ -1600,7 +1623,28 @@ export class Rasterizer {
       // output pixel row of these samples (procedural and msaa caches, pixel buffers)
       const rowBlk = blk > 1 ? (py / blk) | 0 : py;
       const pixRow = rowBlk * pixW;
-      for (let px = minX; px <= maxX; px++, row++, w0 += a0, w1 += a1, w2 += a2) {
+      let first = minX;
+      let end = maxX;
+      if (hair !== null) {
+        // (ribbons are long and thin: only the part of the row that lies on this one)
+        let from = 0;
+        let to = maxX - minX;
+        if (a0 > 0) from = Math.max(from, (e0 - w0) / a0);
+        else if (a0 < 0) to = Math.min(to, (e0 - w0) / a0);
+        if (a1 > 0) from = Math.max(from, (e1 - w1) / a1);
+        else if (a1 < 0) to = Math.min(to, (e1 - w1) / a1);
+        if (a2 > 0) from = Math.max(from, (e2 - w2) / a2);
+        else if (a2 < 0) to = Math.min(to, (e2 - w2) / a2);
+        if (!(from <= to + 1)) continue;
+        const skip = Math.max(0, Math.floor(from) - 1);
+        first += skip;
+        end = Math.min(maxX, minX + Math.ceil(to) + 1);
+        row += skip;
+        w0 += a0 * skip;
+        w1 += a1 * skip;
+        w2 += a2 * skip;
+      }
+      for (let px = first; px <= end; px++, row++, w0 += a0, w1 += a1, w2 += a2) {
         if (w0 < e0 || w1 < e1 || w2 < e2) continue;
         const z = w0 * z0 + w1 * z1 + w2 * z2;
         if (z <= depth[row] || z < zMin || (sifted && depth[row] < z * DRAWN_FIRST)) continue;
@@ -1608,7 +1652,7 @@ export class Rasterizer {
         if (hair !== null) {
           hairy = hair.at(w0 * q0, w1 * q1, w2 * q2);
           // (the first pass stays a hair behind, as for everything solid)
-          if (this.blendPass ? hairy >= 1 || hairy < 0.01 : hairy < 1) continue;
+          if (this.blendPass ? hairy >= 1 || hairy < 0.05 : hairy < 1) continue;
           if (depthOnly) {
             depth[row] = z * FIRST_BEHIND;
             continue;
@@ -1756,9 +1800,15 @@ export class Rasterizer {
           nx *= nl;
           ny *= nl;
           nz *= nl;
-          const wx = l0 * S[oa + 7] + l1 * S[ob + 7] + l2 * S[oc + 7];
-          const wy = l0 * S[oa + 8] + l1 * S[ob + 8] + l2 * S[oc + 8];
-          const wz = l0 * S[oa + 9] + l1 * S[ob + 9] + l2 * S[oc + 9];
+          let wx = l0 * S[oa + 7] + l1 * S[ob + 7] + l2 * S[oc + 7];
+          let wy = l0 * S[oa + 8] + l1 * S[ob + 8] + l2 * S[oc + 8];
+          let wz = l0 * S[oa + 9] + l1 * S[ob + 9] + l2 * S[oc + 9];
+          if (hairs !== null) {
+            // (the light as it is just over the hair: ribbons that lie on each other do not darken one another)
+            wx += HAIR_LIFT * nx;
+            wy += HAIR_LIFT * ny;
+            wz += HAIR_LIFT * nz;
+          }
           if (proc?.normal && proc.bump !== 0) {
             if (pv[po + 9] === pv[po + 9]) {
               // bumped normal of this pixel's first sample (not NaN)
@@ -1911,7 +1961,18 @@ export class Rasterizer {
             this.strandY = l0 * T[1] + l1 * T[4] + l2 * T[7];
             this.strandZ = l0 * T[2] + l1 * T[5] + l2 * T[8];
           }
-          if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
+          // (thin hairs take the light of the solid one behind them, or have one for two by two pixels)
+          let lightAt = (rowBlk * hairCols + slot) * HAIR_VALUES;
+          let known = -1;
+          if (hairs !== null && this.mode === SHADE_MATERIAL) {
+            known = this.hairLight(hairs, lightAt, z, nx, ny, nz);
+            if (known < 0 && this.blendPass) {
+              lightAt = (hairRest + (rowBlk >> 1) * ((hairCols + 1) >> 1) + (slot >> 1)) * HAIR_VALUES;
+              known = this.hairLight(hairs, lightAt, z, nx, ny, nz);
+            }
+          }
+          if (known >= 0) this.litAs(hairs!, known, br * cr, bg * cg, bb * cb);
+          else if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
           else if (
             (this.ground !== null || this.prints !== null) &&
             !water &&
@@ -1922,6 +1983,8 @@ export class Rasterizer {
             ny = uy;
             nz = uz;
           } else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
+          if (hairs !== null && known < 0)
+            this.keepHairLight(hairs, lightAt, z, nx, ny, nz, br * cr, bg * cg, bb * cb);
           if (water) {
             // the way the water lies: what the passes go by, and no corners for ambient occlusion
             nx = ux;
@@ -2096,6 +2159,54 @@ export class Rasterizer {
         }
       }
     }
+  }
+
+  /** The place of the light another ribbon of the same head had at this pixel, near by and facing alike; −1: none. */
+  private hairLight(L: Float32Array, o: number, z: number, nx: number, ny: number, nz: number): number {
+    if (L[o] !== this.itemIndex + 1) return -1;
+    const near = z / L[o + 1];
+    if (near < 0.98 || near > 1.02 || nx * L[o + 2] + ny * L[o + 3] + nz * L[o + 4] < 0.9) return -1;
+    return o;
+  }
+
+  private keepHairLight(
+    L: Float32Array,
+    o: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    r: number,
+    g: number,
+    b: number,
+  ): void {
+    L[o] = this.itemIndex + 1;
+    L[o + 1] = z;
+    L[o + 2] = nx;
+    L[o + 3] = ny;
+    L[o + 4] = nz;
+    L[o + 5] = r;
+    L[o + 6] = g;
+    L[o + 7] = b;
+    L[o + 8] = this.outR;
+    L[o + 9] = this.outG;
+    L[o + 10] = this.outB;
+    L[o + 11] = this.outAR;
+    L[o + 12] = this.outAG;
+    L[o + 13] = this.outAB;
+  }
+
+  /** A hair of another tone in the light kept at `o`. */
+  private litAs(L: Float32Array, o: number, r: number, g: number, b: number): void {
+    const kr = Math.min(1.8, Math.max(0.55, (r + 0.02) / (L[o + 5] + 0.02)));
+    const kg = Math.min(1.8, Math.max(0.55, (g + 0.02) / (L[o + 6] + 0.02)));
+    const kb = Math.min(1.8, Math.max(0.55, (b + 0.02) / (L[o + 7] + 0.02)));
+    this.outR = L[o + 8] * kr;
+    this.outG = L[o + 9] * kg;
+    this.outB = L[o + 10] * kb;
+    this.outAR = L[o + 11] * kr;
+    this.outAG = L[o + 12] * kg;
+    this.outAB = L[o + 13] * kb;
   }
 
   /**
@@ -2409,6 +2520,7 @@ export class Rasterizer {
       // (leaves look where their crown looks)
       if (this.leafy && skin !== null && skin.card)
         shade.look(px, py, pz, nx, ny, nz, places, sx, this.shadeY, true);
+      else if (this.filmOf?.hair) shade.amongHair(px, py, pz, nx, ny, nz, places);
       else shade.look(px, py, pz, this.faceNx, this.faceNy, this.faceNz, places, sx, this.shadeY);
       const part = this.skyShare;
       shade.light(nx, ny, nz, part);

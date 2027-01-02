@@ -304,8 +304,10 @@ export function addLock(
     const end = strands === 1 ? 1 : 1 - 0.17 * Math.abs(o) - 0.05 * (q % 2);
     const first = s.positions.length / 3;
     const tube: TubeRow[] = [];
-    for (let i = 0; i <= rows; i++) {
-      const t = (i / rows) * end;
+    /** A slice of the strand; `cut`: how much of its length is asked for. */
+    const slice = (i: number, cut: number) => {
+      const s = (i / rows) * cut;
+      const t = s * end;
       const g = t * rows;
       const j = Math.min(rows - 1, Math.floor(g));
       const u = g - j;
@@ -314,7 +316,7 @@ export function addLock(
       const p = mix((m) => m.p);
       const side = normalize3(mix((m) => m.side));
       const up = normalize3(mix((m) => m.up));
-      const w = w0 * wide(i / rows);
+      const w = w0 * wide(s);
       // beside the middle one, further apart towards the tip
       let shift = o * (0.52 * w + fan * w0 * ease(0.45, 1, t));
       let lift = -0.35 * Math.abs(o) * k.thick * H * ease(0, 0.4, t);
@@ -326,20 +328,27 @@ export function addLock(
       }
       const half = own * w;
       // thin at the tip as it is narrow
-      const point = i === rows ? 0.35 : Math.min(1, 0.25 + 2.5 * wide(i / rows));
-      const high = k.thick * H * (0.35 + 0.65 * wide(i / rows)) * point * (strands === 1 ? 1 : 0.85);
+      const point = i === rows ? 0.35 : Math.min(1, 0.25 + 2.5 * wide(s));
+      const high = k.thick * H * (0.35 + 0.65 * wide(s)) * point * (strands === 1 ? 1 : 0.85);
       const swing = k.chain ? ease(k.hold ?? 0.3, 1, t) : 0;
       const hold = swing > 0 ? k.chain!.map((x) => ({ name: x.name, share: x.share * swing })) : null;
       const root = roots?.[Math.min(rows, Math.round(g))];
+      return { t, p, side, up, shift, lift, half, high, hold, root };
+    };
+    for (let i = 0; i <= rows; i++) {
       if (ribbons) {
+        const { p, side, up, shift, lift, half, high, hold, root } = slice(i, 1);
         const bend = (flat * 0.5 * shift * shift) / (0.45 * H);
         const at = [0, 1, 2].map((d) => p[d] + side[d] * shift + up[d] * (lift - bend)) as Vec3;
         tube.push({ t: i / rows, p: at, side, up, half, high, hold, ...(root && { root }) });
       }
+      // (under ribbons the body ends before the hairs do: else it would stand out as a spike)
+      const { t, p, side, up, shift, lift, half, high, hold, root } = slice(i, ribbons ? 0.84 : 1);
       for (let e = 0; e < across; e++) {
         const f = (2 * Math.PI * e) / across;
         const [c, z] = [Math.cos(f), Math.sin(f)];
-        const x = shift + c * half * slim * (ribbons ? ease(-0.12, 0.2, t) * (1 - 0.85 * ease(0.6, 0.97, t)) : 1);
+        const x =
+          shift + c * half * slim * (ribbons ? ease(-0.12, 0.2, t) * (1 - 0.85 * ease(0.5, 0.82, t)) : 1);
         const y = lift + low * (z > 0 ? high * z ** 0.8 : (0.3 + 0.7 * (1 - flat)) * high * z);
         // its edges follow the curve of the head
         const bend = (flat * 0.5 * (x * x)) / (0.45 * H);

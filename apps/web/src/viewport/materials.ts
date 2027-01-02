@@ -217,6 +217,8 @@ export function buildMaterial(
 ): THREE.Material {
   if (kind === 'SOLID') {
     const mat = new THREE.MeshMatcapMaterial({ matcap: studioMatcap() });
+    // (without their picture ribbons of strands would be plain strips: the locks under them show alone)
+    mat.visible = !m?.strands;
     if (m) mat.color.setRGB(m.base_color[0], m.base_color[1], m.base_color[2]);
     else mat.color.copy(DEFAULT_GREY);
     if (opts.objectColor && !m)

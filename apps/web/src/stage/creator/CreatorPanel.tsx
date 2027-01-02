@@ -50,6 +50,7 @@ import {
   figureAt,
   itemsOf,
   newDraft,
+  withHair,
   outfitOn,
   putIn,
   renamed,
@@ -191,7 +192,10 @@ export function CreatorPanel({ s }: PanelProps) {
 
 function draftFor(s: ProjectSession, id: string): Draft {
   const a = actorOf(s.doc, id);
-  if (a?.spec) return { ...newDraft(), of: a.id, spec: a.spec, from: a.spec, name: a.name };
+  if (a?.spec) {
+    const spec = withHair(a.spec);
+    return { ...newDraft(), of: a.id, spec, from: spec, name: a.name };
+  }
   // a mannequin, or a figure from another program: its place is taken by who is chosen here
   return { ...newDraft(), of: id, name: a?.name ?? '' };
 }
@@ -697,6 +701,18 @@ function Hair({ spec, set, outfit }: { spec: CharacterSpec; set: Set; outfit: st
           value={d.hair.style}
           options={wordOptions(HAIR_STYLES)}
           onChange={(v) => set(withField(spec, 'hair', 'style', v))}
+        />
+      </Row>
+      <Row label="Look">
+        <SelectField
+          testId="creator-hair-look"
+          title="Single hairs on hair, beard, brows and fur, or smooth locks for a drawn film"
+          value={spec.hair?.look ?? 'STRANDS'}
+          options={[
+            { value: 'STRANDS', label: 'Strands' },
+            { value: 'SCULPTED', label: 'Sculpted' },
+          ]}
+          onChange={(v) => set(withField(spec, 'hair', 'look', v))}
         />
       </Row>
       <Row label="Colour">

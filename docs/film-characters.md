@@ -191,7 +191,9 @@ Dials go from −1 to 1, with 0 the shape's own.
 
 ### Hair and beards
 
-Hair is sculpted from locks with volume. The brows take its colour.
+Hair is built from locks with volume. On each lock lie ribbons that bear a picture of some fifteen
+to forty single hairs: dark at the roots, lighter at the tips, which part, with a few hairs that
+leave the lock. The brows take its colour.
 
 | Field of `hair` | Values                                                                                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -202,6 +204,24 @@ Hair is sculpted from locks with volume. The brows take its colour.
 | `beard`         | `none`, `stubble`, `moustache`, `goatee`, `short`, `full`, `long`                                                                                                           |
 | `beard_color`   | Default: the hair                                                                                                                                                           |
 | `tie`           | Bands of a ponytail, a bun or braids                                                                                                                                        |
+| `look`          | `STRANDS` or `SCULPTED`, see below                                                                                                                                          |
+
+| `look` is  | The hair is drawn as                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `STRANDS`  | Single hairs over the locks. New characters have them                                          |
+| `SCULPTED` | Smooth locks alone. New characters of a film with a drawn look (`toon` of 2 or more) have them |
+
+The look is written into the character when it is made and stays: who was made before there were
+strands keeps smooth locks until `character.update` asks for the other.
+
+```json
+{ "op": "character.update", "params": { "character": "Mira", "hair": { "look": "STRANDS" } } }
+```
+
+A hair that is thinner than a pixel is drawn paler, not thinner, so that it never flickers. The
+smaller a head is in the picture, the fewer of its ribbons are drawn, and the last of them fade. Far
+away, in lights that come back from walls and in plain shading the locks show alone. Light from
+behind comes through the outermost hairs and glows round the head.
 
 A beard moves with the lips and the jaw. Under a hat the hair is pressed flat and what stands above
 it is left out.

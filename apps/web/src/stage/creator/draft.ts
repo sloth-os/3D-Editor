@@ -106,9 +106,13 @@ export function figureAt(doc: SceneDoc, id: string | null | undefined): ModelFig
   );
 }
 
+/** Somebody of the scene with the look of the hair written down: who has none there has sculpted locks. */
+export const withHair = (spec: CharacterSpec): CharacterSpec =>
+  spec.hair?.look ? spec : { ...spec, hair: { ...spec.hair, look: 'SCULPTED' } };
+
 /** What the studio draws an actor by; null for a mannequin. */
 export function lookOf(doc: SceneDoc, a: ActorRow): PersonLook | null {
-  return a.spec ? { spec: a.spec } : a.model ? figureLook(doc, a.id) : null;
+  return a.spec ? { spec: withHair(a.spec) } : a.model ? figureLook(doc, a.id) : null;
 }
 
 /** Whether an actor has a face that does something. */
@@ -173,18 +177,17 @@ export const outfitOn = (d: Draft): string => (d.spec.outfits?.[d.outfit] ? d.ou
 
 /**
  * A spec with what was changed on somebody in one of their outfits: the clothes and the cut are that outfit's, a beard
- * is there in all of them.
+ * and the kind of hair are there in all of them.
  */
 export function putIn(spec: CharacterSpec, outfit: string, worn: CharacterSpec): CharacterSpec {
   const { outfits: _, ...person } = worn;
   if (!spec.outfits?.[outfit]) return { ...person, ...(spec.outfits ? { outfits: spec.outfits } : {}) };
-  const { beard, beard_color, ...cut } = worn.hair ?? {};
+  const { beard, beard_color, look, ...cut } = worn.hair ?? {};
+  const everywhere = Object.fromEntries(Object.entries({ beard, beard_color, look }).filter(([, v]) => v));
   const own = Object.entries(cut).filter(([k, v]) => v !== spec.hair?.[k as keyof typeof cut]);
   return {
     ...spec,
-    ...(beard || beard_color
-      ? { hair: { ...spec.hair, ...(beard ? { beard } : {}), ...(beard_color ? { beard_color } : {}) } }
-      : {}),
+    ...(Object.keys(everywhere).length ? { hair: { ...spec.hair, ...everywhere } } : {}),
     outfits: {
       ...spec.outfits,
       [outfit]: {
@@ -212,7 +215,8 @@ export function byChance(spec: CharacterSpec, what: Chance, seed: number): Chara
   if (what === 'all') return spec.species && spec.species !== 'person' ? { ...spec, build: r.build } : r;
   if (what === 'body') return { ...spec, build: r.build, height: r.height };
   if (what === 'face') return { ...spec, face: r.face, eyes: { ...spec.eyes, ...r.eyes } };
-  if (what === 'hair') return { ...spec, hair: r.hair };
+  if (what === 'hair')
+    return { ...spec, hair: { ...r.hair, ...(spec.hair?.look ? { look: spec.hair.look } : {}) } };
   return { ...spec, clothes: r.clothes };
 }
 

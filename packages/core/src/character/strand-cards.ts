@@ -64,7 +64,7 @@ export class Ribbons {
       flip: this.u < 0.5,
       from: o.from ?? 1,
       to: o.to ?? 0,
-      round: o.round ?? 0.45,
+      round: o.round ?? 0.3,
     });
   }
 
@@ -73,7 +73,12 @@ export class Ribbons {
   }
 
   /** Lays them down at the end of a surface, in the order of their rank. */
-  into(h: HairSurface & { roots?: Vec3[] }, slot: number): void {
+  into(
+    h: HairSurface & { roots?: Vec3[] },
+    slot: number,
+    /** Keeps the edges of a ribbon out of the skin, all but its root. */
+    clear: (p: Vec3) => Vec3 = (p) => p,
+  ): void {
     const s = h.surface;
     h.normals ??= [];
     while (h.normals.length < s.positions.length) h.normals.push(0);
@@ -84,13 +89,12 @@ export class Ribbons {
       r.rows.forEach((k, i) => {
         for (const e of [-1, 1]) {
           const lean = normalize3([0, 1, 2].map((d) => k.normal[d] + e * r.round * k.wide[d]) as Vec3);
-          for (let d = 0; d < 3; d++) {
-            s.positions.push(k.p[d] + e * k.half * k.wide[d]);
-            h.normals!.push(lean[d]);
-          }
+          const edge = [0, 1, 2].map((d) => k.p[d] + e * k.half * k.wide[d]) as Vec3;
+          s.positions.push(...(i ? clear(edge) : edge));
+          h.normals!.push(...lean);
           const c = Math.max(0, k.shade * AGAINST_PICTURE);
           h.colors.push(c, c, c, 1);
-          const u = u0 + ((e > 0) !== r.flip ? 1 : 0) / STRAND_COLUMNS;
+          const u = u0 + (e > 0 !== r.flip ? 1 : 0) / STRAND_COLUMNS;
           h.along?.push(u, r.from + ((r.to - r.from) * i) / n);
           h.holds.push(k.hold ?? null);
           if (h.roots) h.roots.push(k.root ?? k.p);
@@ -147,6 +151,16 @@ const mix3 = (a: Readonly<Vec3>, b: Readonly<Vec3>, u: number): Vec3 => [
   a[2] + (b[2] - a[2]) * u,
 ];
 
+/** The place at `u` between `b` and `c` on a smooth way through all four. */
+const bend = (a: Vec3, b: Vec3, c: Vec3, e: Vec3, u: number): Vec3 =>
+  [0, 1, 2].map(
+    (d) =>
+      b[d] +
+      0.5 *
+        u *
+        (c[d] - a[d] + u * (2 * a[d] - 5 * b[d] + 4 * c[d] - e[d] + u * (3 * (b[d] - c[d]) + e[d] - a[d]))),
+  ) as Vec3;
+
 /** Lays ribbons along the strand of a lock that `tube` describes. */
 export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress): void {
   const last = tube.length - 1;
@@ -166,7 +180,9 @@ export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress):
     const past = Math.max(0, t - 1) * long;
     return {
       t,
-      p: mix3(p.p, q.p, u).map((x, d) => x + way[d] * past) as Vec3,
+      p: bend(tube[Math.max(0, i - 1)].p, p.p, q.p, tube[Math.min(last, i + 2)].p, u).map(
+        (x, d) => x + way[d] * past,
+      ) as Vec3,
       side: normalize3(mix3(p.side, q.side, u)),
       up: normalize3(mix3(p.up, q.up, u)),
       half: p.half + (q.half - p.half) * u,
@@ -196,7 +212,7 @@ export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress):
     const off = (0.05 + 0.16 * layer + 0.05 * out.u) * thick;
     const lift = loose ? o.away * (0.15 + 0.85 * out.u ** 2) : 0;
     const drawn = loose ? 1.6 * o.away * out.j : 0;
-    const n = Math.max(3, Math.min(loose ? 7 : 11, Math.round(last * 0.8 * (end - begin))));
+    const n = Math.max(3, Math.min(12, Math.round(last * (end - begin))));
     const rows: RibbonRow[] = [];
     for (let r = 0; r <= n; r++) {
       const s = r / n;
@@ -212,7 +228,9 @@ export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress):
       let p = [0, 1, 2].map((d) => k.p[d] + k.side[d] * x + k.up[d] * y) as Vec3;
       if (o.clear) p = o.clear(p, o.gap + 0.5 * off);
       const wide = normalize3(
-        [0, 1, 2].map((d) => -k.side[d] * Math.max(0.25, Math.abs(z)) * (z < 0 ? -1 : 1) + k.up[d] * c * 0.8) as Vec3,
+        [0, 1, 2].map(
+          (d) => -k.side[d] * Math.max(0.25, Math.abs(z)) * (z < 0 ? -1 : 1) + k.up[d] * c * 0.8,
+        ) as Vec3,
       );
       const normal = normalize3(
         [0, 1, 2].map((d) => k.up[d] * (0.75 + 0.5 * Math.max(0, z)) + k.side[d] * c * 0.7) as Vec3,
@@ -222,7 +240,11 @@ export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress):
         wide,
         half: o.half * (loose ? 0.9 : 1) * (0.7 + 0.3 * ease(0, 0.25, s)) * (1 - 0.3 * ease(0.6, 1, s)),
         normal,
-        shade: tone * (1 - o.roots * (1 - ease(0, 0.3, t))) * (0.94 + 0.16 * ease(0.4, 1, t)) * (0.8 + 0.2 * Math.max(0, z)),
+        shade:
+          tone *
+          (1 - o.roots * (1 - ease(0, 0.3, t))) *
+          (0.94 + 0.16 * ease(0.4, 1, t)) *
+          (0.8 + 0.2 * Math.max(0, z)),
         hold: k.hold,
         root: k.root,
       });

@@ -68,6 +68,8 @@ const AGREE = 0.08;
 const NEARBY = 3;
 /** The same among leaves, whose light is that of the crown about them. */
 const NEARBY_LEAVES = 18;
+/** … and for hair in strands, whose faces lie over each other and change from pixel to pixel. */
+const NEARBY_HAIR = 10;
 const BLIND_HEIGHT = 64;
 
 /** What throws shade: a ball around each thing, and a number that stays while nothing of it changes. */
@@ -673,6 +675,19 @@ export class SkyShade {
       some += w * V[i];
     }
     return all > 0 ? some / all : 1;
+  }
+
+  /** As `look`, for ribbons of hair: the grids of a picture find no even face in them. */
+  amongHair(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    picture: SkyPlaces | null,
+  ): void {
+    this.beside(x, y, z, nx, ny, nz, picture, NEARBY_HAIR * this.coarse);
   }
 
   /**

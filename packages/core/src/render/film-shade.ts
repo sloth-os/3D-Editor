@@ -56,9 +56,9 @@ const CROWN_REACH = 0.9;
 const CROWN_WRAP = 0.3;
 
 /** How deep light goes into hair (metres), and how far round its edge. */
-const HAIR_REACH = 0.012;
+const HAIR_REACH = 0.014;
 const HAIR_WRAP = 0.35;
-const HAIR_TAP = 0.005;
+const HAIR_TAP = 0.009;
 
 const share = (x: number | undefined) => (typeof x === 'number' && x > 0 ? Math.min(1, x) : 0);
 
@@ -445,11 +445,7 @@ export class FilmShader {
           for (let q = 0; q < 5; q++) {
             const a = ul * (q === 1 ? 1 : q === 2 ? -1 : 0);
             const c = ul * (q === 3 ? 1 : q === 4 ? -1 : 0);
-            const t = film.ahead(
-              p.px + nx * HAIR_TAP + ux * a + wx * c,
-              p.py + ny * HAIR_TAP + uy * a + wy * c,
-              p.pz + nz * HAIR_TAP + uz * a + wz * c,
-            );
+            const t = film.ahead(p.px + ux * a + wx * c, p.py + uy * a + wy * c, p.pz + uz * a + wz * c);
             if (t < 6 * HAIR_REACH) thin += 0.2 * Math.exp(-t / HAIR_REACH);
           }
         }
@@ -457,9 +453,9 @@ export class FilmShader {
           const ahead = -(vx * lx + vy * ly + vz * lz);
           const on = ahead > 0 ? ahead * ahead * ahead : 0;
           const k = thin * smooth(HAIR_WRAP, -0.4, ndl) * INV_PI;
-          r += er * k * (0.55 * dr + 1.1 * on * Math.sqrt(dr) * (0.25 + dr));
-          g += eg * k * (0.55 * dg + 1.1 * on * Math.sqrt(dg) * (0.25 + dg));
-          b += eb * k * (0.55 * db + 1.1 * on * Math.sqrt(db) * (0.25 + db));
+          r += er * k * (0.4 * dr + 1.1 * on * Math.sqrt(dr) * (0.25 + dr));
+          g += eg * k * (0.4 * dg + 1.1 * on * Math.sqrt(dg) * (0.25 + dg));
+          b += eb * k * (0.4 * db + 1.1 * on * Math.sqrt(db) * (0.25 + db));
         }
       }
       if (strand > 0) {
