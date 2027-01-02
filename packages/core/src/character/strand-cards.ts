@@ -20,6 +20,8 @@ export interface RibbonRow {
   shade: number;
   hold?: HairHold;
   root?: Vec3;
+  /** Its colour, over the material's (linear; white if left out). */
+  tint?: Vec3;
   /** What it is part of, for who lays it down. */
   tag?: object;
 }
@@ -95,7 +97,7 @@ export class Ribbons {
           s.positions.push(...(i ? clear(edge) : edge));
           h.normals!.push(...lean);
           const c = Math.max(0, k.shade * AGAINST_PICTURE);
-          h.colors.push(c, c, c, 1);
+          h.colors.push(...(k.tint ? k.tint.map((x) => x * c) : [c, c, c]), 1);
           const u = u0 + (e > 0 !== r.flip ? 1 : 0) / STRAND_COLUMNS;
           h.along?.push(u, r.from + ((r.to - r.from) * i) / n);
           h.holds.push(k.hold ?? null);
@@ -142,6 +144,8 @@ export interface TubeDress {
   shade: number;
   /** Dark at the roots (0 … 1). */
   roots: number;
+  /** The most rows a ribbon has (12). */
+  rows?: number;
   /** Keeps a place out of the skin and the clothes. */
   clear?: (p: Vec3, gap: number) => Vec3;
   /** The least room it keeps to them (m). */
@@ -215,7 +219,7 @@ export function dressTube(out: Ribbons, tube: readonly TubeRow[], o: TubeDress):
     const off = (0.05 + 0.16 * layer + 0.05 * out.u) * thick;
     const lift = loose ? o.away * (0.15 + 0.85 * out.u ** 2) : 0;
     const drawn = loose ? 1.6 * o.away * out.j : 0;
-    const n = Math.max(3, Math.min(12, Math.round(last * (end - begin))));
+    const n = Math.max(3, Math.min(o.rows ?? 12, Math.round(last * (end - begin))));
     const rows: RibbonRow[] = [];
     for (let r = 0; r <= n; r++) {
       const s = r / n;
@@ -280,6 +284,8 @@ export interface Tuft {
   rank?: number;
   hold?: HairHold;
   root?: Vec3;
+  tint?: Vec3;
+  tag?: object;
   /** Brings a place back to the skin it lies on: a place without its height. */
   onto?: (p: Vec3) => { p: Vec3; n: Vec3 };
 }
@@ -313,6 +319,8 @@ export function addTuft(out: Ribbons, k: Tuft): void {
       shade: k.shade * (1 - k.roots * (1 - ease(0, 0.6, s))),
       hold: k.hold,
       root: k.root,
+      tint: k.tint,
+      tag: k.tag,
     });
     if (k.onto) way = flat;
   }

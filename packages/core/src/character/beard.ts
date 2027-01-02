@@ -185,9 +185,17 @@ function beardLocks(
 }
 
 /** How ribbons of strands lie on the locks of a beard, and on those over the lip, which keep together (head heights). */
-const BEARD_HAIR: NonNullable<Lock['dress']> = { count: 6, stray: 0.7, away: 0.035, roots: 0.25, over: 0.1 };
+const BEARD_HAIR: NonNullable<Lock['dress']> = {
+  count: 4,
+  rows: 5,
+  stray: 0.7,
+  away: 0.035,
+  roots: 0.25,
+  over: 0.1,
+};
 const LIP_HAIR: NonNullable<Lock['dress']> = {
   count: 7,
+  rows: 5,
   stray: 0.25,
   away: 0.012,
   roots: 0.25,

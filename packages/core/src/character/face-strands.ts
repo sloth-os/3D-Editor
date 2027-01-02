@@ -143,7 +143,7 @@ export function beardStrands(
 ): void {
   const { H, chin, mouth } = m;
   const stubble = style === 'stubble';
-  const tries = stubble ? 2600 : 1500;
+  const tries = stubble ? 2600 : 1100;
   for (let i = 0; i < tries; i++) {
     // (strewn evenly: two numbers that never fall together)
     const at = skin(88 * (2 * ((i * 0.7548777) % 1) - 1) + 1.5 * out.j, -0.03 + 0.57 * ((i * 0.5698403) % 1));
@@ -176,7 +176,7 @@ export function beardStrands(
       column: stubble || out.u < 0.55 ? LOOSE[i % 2] : DENSE[i % 4],
       shade: 0.75 + 0.35 * out.u,
       roots: stubble ? 0 : 0.2,
-      rows: stubble ? 1 : 3,
+      rows: stubble ? 1 : 2,
       root: p,
       ...(!stubble && { onto }),
     });

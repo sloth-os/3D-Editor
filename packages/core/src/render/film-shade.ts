@@ -452,7 +452,8 @@ export class FilmShader {
         if (thin > 0) {
           const ahead = -(vx * lx + vy * ly + vz * lz);
           const on = ahead > 0 ? ahead * ahead * ahead : 0;
-          const k = thin * smooth(HAIR_WRAP, -0.4, ndl) * INV_PI;
+          // (short fur lies on a skin that lets no light through: less comes of it than of hair that hangs free)
+          const k = thin * Math.min(1, strand / 0.8) ** 1.5 * smooth(HAIR_WRAP, -0.4, ndl) * INV_PI;
           r += er * k * (0.4 * dr + 1.1 * on * Math.sqrt(dr) * (0.25 + dr));
           g += eg * k * (0.4 * dg + 1.1 * on * Math.sqrt(dg) * (0.25 + dg));
           b += eb * k * (0.4 * db + 1.1 * on * Math.sqrt(db) * (0.25 + db));

@@ -17,6 +17,7 @@ import { hairSurface } from './hair';
 import { beardArea } from './beard';
 import { alongChain, tailRoot } from './chains';
 import { bodyCoat, coatBase, coatPaint, tailCoat, tailLine, tailSurface, type CoatTone } from './creature';
+import { bodyFur, FUR_OF, headFur, strewFur, withFur, type Fur, type FurPlace } from './fur';
 import { formOf } from './species';
 import type { HairHold } from './hair-lock';
 import { strandKindOf } from './hair-styles';
@@ -74,6 +75,7 @@ const BODY_LOOKS: Record<string, FilmLook> = {
   beard_strands: { strand_shine: 0.5, sheen_weight: 0.2 },
   brow_strands: { strand_shine: 0.3 },
   lash_strands: { strand_shine: 0.2 },
+  fur_strands: { strand_shine: 0.35, sheen_weight: 0.3 },
   brows: { strand_shine: 0.3 },
   beard: { strand_shine: 0.5, sheen_weight: 0.2 },
 };
@@ -226,6 +228,76 @@ function browColour(hair: string, skin: string): string {
   const near = light(hair) > light(skin) - 30 && light(hair) < 215;
   return shaded(hair, near ? 0.42 : light(hair) > 200 ? 0.12 : 0.25, [70, 30, 18]);
 }
+
+/** A part as it is put together, before it is a mesh. */
+interface Built {
+  s: Surface;
+  mats: string[];
+  rest: number[];
+  weights: readonly (readonly [string, Float32Array])[];
+  colors: number[];
+  uv?: number[];
+  normals?: number[];
+  keys?: Map<string, Float32Array>;
+}
+
+/** Takes the ribbons (faces of the slots `of`) off a part that none of its keys moves by more than `least` metres. */
+function splitStill(b: Built, of: ReadonlySet<number>, least: number): [Built, Built | null] {
+  const n = b.rest.length / 3;
+  const moved = new Uint8Array(n);
+  for (const d of b.keys!.values())
+    for (let v = 0; v < n; v++)
+      if (Math.abs(d[v * 3]) + Math.abs(d[v * 3 + 1]) + Math.abs(d[v * 3 + 2]) > least) moved[v] = 1;
+  // the faces of a ribbon follow each other, and each shares an edge with the one before it
+  const off = new Uint8Array(b.s.faces.length);
+  const { faces, materials } = b.s;
+  for (let i = 0; i < faces.length;) {
+    if (!of.has(materials[i])) {
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < faces.length && of.has(materials[end]) && faces[end][0] === faces[end - 1][3]) end++;
+    if (!faces.slice(i, end).some((f) => f.some((v) => moved[v]))) off.fill(1, i, end);
+    i = end;
+  }
+  if (!off.some((x) => x)) return [b, null];
+  const gone = new Uint8Array(n);
+  faces.forEach((f, i) => off[i] && f.forEach((v) => (gone[v] = 1)));
+  const half = (want: 0 | 1): Built => {
+    const kept: number[] = [];
+    const to = new Int32Array(n).fill(-1);
+    for (let v = 0; v < n; v++) if (gone[v] === want) to[v] = kept.push(v) - 1;
+    const pick = (x: ArrayLike<number>, size: number): number[] =>
+      kept.flatMap((v) => Array.from({ length: size }, (_, d) => x[v * size + d]));
+    return {
+      s: {
+        positions: pick(b.s.positions, 3),
+        faces: faces.filter((_, i) => off[i] === want).map((f) => f.map((v) => to[v])),
+        materials: materials.filter((_, i) => off[i] === want),
+      },
+      mats: b.mats,
+      rest: pick(b.rest, 3),
+      weights: b.weights
+        .map(([name, w]) => [name, Float32Array.from(pick(w, 1))] as const)
+        .filter(([, w]) => !want || w.some((x) => x > 0)),
+      colors: pick(b.colors, 4),
+      ...(b.uv && { uv: pick(b.uv, 2) }),
+      ...(b.normals && { normals: pick(b.normals, 3) }),
+      ...(!want && { keys: new Map([...b.keys!].map(([k, d]) => [k, Float32Array.from(pick(d, 3))])) }),
+    };
+  };
+  return [half(0), half(1)];
+}
+
+/** Of the three vertices `v` of a triangle, the place with the shares `k` of them. */
+const blend3 = (P: readonly number[], v: readonly number[], k: readonly number[]): Vec3 =>
+  [0, 1, 2].map((d) => k[0] * P[v[0] * 3 + d] + k[1] * P[v[1] * 3 + d] + k[2] * P[v[2] * 3 + d]) as Vec3;
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /** UV map and normals of a head with ribbons of strands: nothing but those and the beard has any. */
 function strandMaps({ strands: k, beard, surface }: FaceMesh): [] | [number[], number[]] {
@@ -466,13 +538,77 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   // far enough in that nobody sees its end in the mouth of a wide sleeve
   body = drawnIn(showing(body, garments, 0.055 * h), bodyField(shape), garments, 0.012 * h, 0.035 * h);
   const hands = gloved ? material('gloves', 'Gloves', gloved.color, 0.8) : skin;
-  add(
-    'Body',
-    body,
-    [skin, hands],
-    'skin',
-    bodyColors(body.positions, design, redness(shape), form && coatOf(shape)),
-  );
+  const tone = form && coatOf(shape);
+  const bodyTint = bodyColors(body.positions, design, redness(shape), tone);
+  /** The ribbons of a coat of fur, and how they are put on a part: after the skin, in a slot of their own. */
+  const furry = form && design.hair.look === 'STRANDS' ? FUR_OF[design.species as keyof typeof FUR_OF] : 0;
+  const furSlot = () => strandsOf('fur_strands', 'Fur Strands', coatBase(design), 'STRAIGHT');
+  /**
+   * The fur clothes leave room for at a place: none that lifts inside of them, where it may be seen between straps,
+   * and shorter near their edges.
+   */
+  const trimmed = (fur: FurPlace | null, p: Readonly<Vec3>, k = furry): FurPlace | null => {
+    if (!fur) return null;
+    const d = garments.reduce((a, g) => Math.min(a, g.field.value(p[0], p[1], p[2])), h);
+    if (d < -0.004 * h) return null;
+    const room = smooth(0, 0.03 * h, d);
+    const long = fur.long * k * (0.55 + 0.45 * room);
+    return { way: fur.way, long, rise: Math.min(fur.rise * k, 0.006 * h + 0.1 * h * room) };
+  };
+  const furred = (b: Built, fur: Fur): Built => {
+    const n = b.rest.length / 3;
+    const own = fur.hair;
+    const pad = (x: readonly number[] | undefined, size: number) =>
+      x ? [...x] : new Array<number>(size * n).fill(0);
+    return {
+      s: {
+        positions: [...b.s.positions, ...own.surface.positions],
+        faces: [...b.s.faces, ...own.surface.faces.map((f) => f.map((v) => v + n))],
+        materials: [...b.s.materials, ...own.surface.materials.map(() => b.mats.length)],
+      },
+      mats: [...b.mats, furSlot()],
+      rest: [...b.rest, ...own.surface.positions],
+      weights: b.weights.map(([name, w]) => [name, withFur(w, 1, fur)]),
+      colors: [...b.colors, ...own.colors],
+      uv: [...pad(b.uv, 2), ...own.along],
+      normals: [...pad(b.normals, 3), ...own.normals],
+      ...(b.keys && { keys: new Map([...b.keys].map(([k, d]) => [k, withFur(d, 3, fur)])) }),
+    };
+  };
+  const putBuilt = (name: string, b: Built): void => {
+    put(name, b.s, b.mats, b.rest, b.weights, b.colors, b.uv ?? null, b.normals);
+    if (b.keys) parts[parts.length - 1].keys = b.keys;
+  };
+  if (!furry) add('Body', body, [skin, hands], 'skin', bodyTint);
+  else {
+    const w = field.weights(body.positions, 'skin');
+    const rest = toRest(body.positions, w, shape.skeleton.model as ReadonlyMap<string, Mat4>);
+    const groups = groupsOf(w);
+    const lie = bodyFur(shape.skeleton.bones, h);
+    const throatZ = shape.skeleton.marks.shZ;
+    const fur = strewFur(
+      { positions: rest, faces: body.faces, materials: body.materials, colors: bodyTint },
+      0,
+      design.seed + 211,
+      3.4,
+      [1400, 2800, 4400][design.detail],
+      (v, k) => {
+        const p = blend3(body.positions, v, k);
+        const held = groups.map(
+          ([b, g]) => [b, g[v[0]] * k[0] + g[v[1]] * k[1] + g[v[2]] * k[2]] as [string, number],
+        );
+        return trimmed(
+          lie(
+            held.filter((x) => x[1] > 0.01),
+            tone!(p).second,
+            smooth(throatZ - 0.05 * h, throatZ + 0.04 * h, p[2]),
+          ),
+          p,
+        );
+      },
+    );
+    putBuilt('Body', furred({ s: body, mats: [skin, hands], rest, weights: groups, colors: bodyTint }, fur));
+  }
 
   // ---- the head: one mesh with all that the face moves
   const face = faceMesh(shape, cells.head * H, around);
@@ -521,16 +657,63 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
   if (face.ears) hangOn(shape, groups, head.positions, face.ears.first, face.ears.holds);
   if (face.beard) hangOn(shape, groups, head.positions, face.beard.first, face.beard.holds);
   if (face.strands) hangOn(shape, groups, head.positions, face.strands.first, face.strands.holds);
-  put(
-    'Head',
-    head,
-    HEAD_SLOTS.map((k) => slots[k]),
-    head.positions,
-    [...groups],
-    faceColors(face, design, beardArea(shape)),
-    ...strandMaps(face),
+  const headTint = faceColors(face, design, beardArea(shape));
+  const headMats = HEAD_SLOTS.map((k) => slots[k]);
+  const keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
+  const [headUV, headNormals] = strandMaps(face);
+  let built: Built = {
+    s: head,
+    mats: headMats,
+    rest: head.positions,
+    weights: [...groups],
+    colors: headTint,
+    uv: headUV,
+    normals: headNormals,
+    keys,
+  };
+  if (furry) {
+    const m = face.measures;
+    const { zone, side } = face.info;
+    const fur = strewFur(
+      { positions: head.positions, faces: head.faces, materials: head.materials, colors: headTint },
+      HEAD_SLOTS.indexOf('skin'),
+      design.seed + 223,
+      3.2,
+      [1400, 2600, 4000][design.detail],
+      (v, k, n) => {
+        if (v.some((q) => zone[q] !== 'skin' && zone[q] !== 'ear' && zone[q] !== 'lid')) return null;
+        const p = blend3(head.positions, v, k);
+        const S = side[v[0]];
+        if (zone[v[0]] === 'ear' && face.ears && m.ears && S) {
+          // (the hollow stays bare; so does the back of an ear that stands, as light comes through it in patches)
+          const of = (x: readonly number[]) =>
+            v.reduce((a, q, i) => a + k[i] * (x[q - face.ears!.first] ?? 0), 0);
+          if (of(face.ears.inner) > 0.35 || design.species === 'monster') return null;
+          if (design.species !== 'dog' && of(face.ears.rim) < 0.5) return null;
+          const [a, b] = [m.ears.root[S], m.ears.tip[S]];
+          const way = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+          return trimmed({ long: 0.05 * H, rise: 0.008 * H, way }, p);
+        }
+        const fur = headFur(p, n, {
+          H,
+          chin: m.chin,
+          nose: m.nose,
+          eyes: [m.eye.L, m.eye.R],
+          eyeR: m.lidR,
+          mouth: m.mouth,
+        });
+        return trimmed(fur, p);
+      },
+    );
+    built = furred(built, fur);
+  }
+  // what no movement of the face reaches is a part of its own: shape keys are stored for every vertex
+  const ribbons = new Set(
+    ['beard_strands', 'fur_strands'].map((k) => built.mats.indexOf(k)).filter((i) => i >= 0),
   );
-  parts[parts.length - 1].keys = new Map([...faceShifts(face), ...lidShifts(face, groups)]);
+  const [acting, still] = face.strands ? splitStill(built, ribbons, 0.01 * H) : [built, null];
+  putBuilt('Head', acting);
+  if (still) putBuilt(form ? 'Fur' : 'Beard', still);
   const eyes: string[] = [];
   eyes[EYE_WHITE] = material('eye_white', 'Eye White', '#f7f4ee', 0.22);
   eyes[EYE_IRIS] = material('iris', 'Iris', design.eyes.color, 0.22);
@@ -557,19 +740,26 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
     const tail = tailSurface(form.tail, line, h, design.detail);
     const tone = tailCoat(design);
     const paint = coatPaint(design);
-    put(
-      'Tail',
-      tail.surface,
-      [skin],
+    const weights = swingGroups(
+      shape,
       tail.surface.positions,
-      swingGroups(
-        shape,
-        tail.surface.positions,
-        tail.along.map((t) => [{ name: 'tail_swing', share: Math.min(1, Math.max(0, 8 * t)) }]),
-        'hips',
-      ),
-      tail.along.flatMap((t, i) => [...paint(tone(t, tail.round[i])), 1]),
+      tail.along.map((t) => [{ name: 'tail_swing', share: Math.min(1, Math.max(0, 8 * t)) }]),
+      'hips',
     );
+    const tint = tail.along.flatMap((t, i) => [...paint(tone(t, tail.round[i])), 1]);
+    const at = tail.surface.positions;
+    if (!furry) put('Tail', tail.surface, [skin], at, weights, tint);
+    else {
+      const fur = strewFur({ ...tail.surface, colors: tint }, 0, design.seed + 227, 3.6, 1100, (v, k) => {
+        const t = v.reduce((a, q, i) => a + k[i] * tail.along[q], 0);
+        const i = Math.min(line.length - 2, Math.floor(t * (line.length - 1)));
+        const [a, b] = [line[i], line[i + 1]];
+        const long = h * (0.018 + 0.03 * t) * (design.species === 'mouse' ? 0.35 : 1);
+        const way = normalize3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+        return trimmed({ long, rise: 0.42 * long, way }, blend3(at, v, k));
+      });
+      putBuilt('Tail', furred({ s: tail.surface, mats: [skin], rest: at, weights, colors: tint }, fur));
+    }
   }
   const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room ?? undefined });
   if (hair)

@@ -158,7 +158,7 @@ function earWidth(kind: EarForm['kind'], t: number): number {
 }
 
 /** An ear as a shell folded towards its hollow, or a horn. */
-function earSurface(e: EarForm, S: Side, H: number, chin: number, k: number, detail: 0 | 1 | 2): Limb {
+function earSurface(e: EarForm, S: Side, H: number, chin: number, k: number, detail: 0 | 1 | 2) {
   const { points, front } = earLine(e, S, H, chin, k);
   const n = [12, 18, 26][detail];
   const around = [14, 20, 28][detail];
@@ -166,7 +166,7 @@ function earSurface(e: EarForm, S: Side, H: number, chin: number, k: number, det
   const W = e.width * k * H;
   const horn = e.kind === 'horn';
   const thick = horn ? 1 : { pointed: 0.2, round: 0.24, long: 0.26, hanging: 0.2, horn: 1 }[e.kind];
-  const out: Limb = { surface: surfaceOf([], []), t: [], inner: [] };
+  const out: Limb & { rim: number[] } = { surface: surfaceOf([], []), t: [], inner: [], rim: [] };
   const P = out.surface.positions;
   const at = (t: number): Vec3 => {
     const x = Math.min(points.length - 1.0001, t * (points.length - 1));
@@ -205,6 +205,7 @@ function earSurface(e: EarForm, S: Side, H: number, chin: number, k: number, det
       P.push(...([0, 1, 2].map((x) => c[x] + side[x] * u * w + fw[x] * o) as Vec3));
       out.t.push(t);
       out.inner.push(v > 0 ? hollow * (1 - ease(0.62, 0.86, Math.abs(u))) : 0);
+      out.rim.push(ease(0.6, 0.9, Math.abs(u)));
     }
     rows.push(row);
   }
@@ -229,6 +230,8 @@ export interface CreatureEars {
   along: number[];
   /** How far a vertex lies in the hollow, 0…1. */
   inner: number[];
+  /** How near it is to the edge, 0…1. */
+  rim: number[];
   holds: HairHold[];
 }
 
@@ -237,7 +240,14 @@ export function creatureEars(design: CharacterDesign, H: number, chin: number): 
   const e = formOf(design.species)?.ear;
   if (!e) return null;
   const k = 1 + 0.3 * design.face.ears;
-  const out: CreatureEars = { surface: surfaceOf([], []), side: [], along: [], inner: [], holds: [] };
+  const out: CreatureEars = {
+    surface: surfaceOf([], []),
+    side: [],
+    along: [],
+    inner: [],
+    rim: [],
+    holds: [],
+  };
   const swing = earSwing(e);
   for (const S of SIDES) {
     const ear = earSurface(e, S, H, chin, k, design.detail);
@@ -246,6 +256,7 @@ export function creatureEars(design: CharacterDesign, H: number, chin: number): 
       out.side.push(S);
       out.along.push(t);
       out.inner.push(ear.inner[i]);
+      out.rim.push(ear.rim[i]);
       const share = swing ? ease(swing[0], swing[1], t) : 0;
       out.holds.push(share > 0 ? [{ name: `ear_tip.${S}`, share }] : null);
     });
