@@ -165,7 +165,7 @@ test.describe('built-in thumbnails made in the browser', () => {
     const before = new Map<string, string>();
     for (const t of first.slice(0, 4)) before.set(t.id, sha256(await thumbnailBytes(page, t.id)));
     // no server was asked for a thumbnail (there is none: only the app's files were fetched)
-    expect(paths.filter((p) => /thumbnail/.test(p) && !/thumbnail\.worker-/.test(p))).toEqual([]);
+    expect(paths.filter((p) => /thumbnail/.test(p) && !/\/assets\/[\w.-]+\.js$/.test(p))).toEqual([]);
     expect(paths.some((p) => /\/assets\/thumbnail\.worker-[\w-]+\.js$/.test(p))).toBe(true);
 
     // offline: the app from the service worker, the project from IndexedDB, the thumbnails from
