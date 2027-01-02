@@ -452,6 +452,8 @@ export function crowdBody(person: CharacterSpec, loops: readonly LoopWish[], det
   const c = createCharacter(doc, {
     ...spec,
     detail: detail > 1.5 ? 1 : 0,
+    // (nobody in a crowd is near enough for single hairs)
+    hair: { ...spec.hair, look: 'SCULPTED' },
     // stripes finer than the mesh would come out as spots
     ...(detail < 2 && {
       clothes: spec.clothes?.map(({ pattern: _p, pattern_color: _c, ...worn }) => worn),

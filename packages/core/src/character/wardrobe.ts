@@ -80,6 +80,9 @@ function ownChains(usual: CharacterSkeleton, now: CharacterSkeleton, key: string
   return { chains, names };
 }
 
+/** Parts that are the still half of the ribbons on a head (build.ts). */
+const ON_FACE: ReadonlySet<string> = new Set(['Beard', 'Fur']);
+
 /** Everything a character is made of in all its outfits; without any it is `characterMeshes` of its design. */
 export function wardrobeMeshes(spec: CharacterSpec): WardrobeMeshes {
   const usual = figureIn(spec, USUAL_OUTFIT);
@@ -116,8 +119,8 @@ export function wardrobeMeshes(spec: CharacterSpec): WardrobeMeshes {
     }
     const inOwn = (bone: string): string => own.names.get(bone) ?? bone;
     for (const p of now.parts) {
-      // the face is one: its expressions and its speech are keyed on that mesh
-      const face = p.keys && there.find((x) => x.name === p.name);
+      // the face is one: its expressions and its speech are keyed on that mesh, and what grows on it goes with it
+      const face = (p.keys || ON_FACE.has(p.name)) && there.find((x) => x.name === p.name);
       const part: CharacterPart = {
         ...p,
         groups: p.groups.map((g) => ({ ...g, name: inOwn(g.name) })),

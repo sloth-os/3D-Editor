@@ -17,6 +17,12 @@ export const CHARACTER_FRAME_LIMIT = 10_000_000;
  */
 const FIGURE = [16_500, 33_500, 68_000] as const;
 const BEARD = [4_500, 8_600, 19_500] as const;
+/** What strands add: to the hair of a person, to a beard with brows and lashes, and as the fur of a creature. */
+const STRANDS = {
+  hair: [13_000, 10_500, 5_000],
+  beard: [5_000, 2_000, 0],
+  fur: [9_500, 14_500, 20_000],
+} as const;
 const LARGE = [5_600, 9_500, 16_600] as const;
 const SMALL = [1_300, 2_200, 4_000] as const;
 const LARGE_ITEMS: ReadonlySet<unknown> = new Set<ClothesItem>([
@@ -38,17 +44,37 @@ const WORK_PER_FACE = 3500;
 /** What somebody wears, as the spec has it or as a caller wrote it. */
 type Worn = readonly { item?: unknown; pattern?: unknown }[];
 
+/** What is asked about a figure: its beard, and whether it has strands and fur. */
+interface Grown {
+  beard: boolean;
+  strands: boolean;
+  fur: boolean;
+}
+
+const grown = (spec: CharacterSpec | null | undefined, asked?: CharacterSpec, fresh = false): Grown => {
+  // (who is made now gets strands unless the film is a drawn one; an older figure has none until it says so)
+  const strands = (asked?.hair?.look ?? spec?.hair?.look ?? (fresh ? 'STRANDS' : 'SCULPTED')) === 'STRANDS';
+  return {
+    beard: (asked?.hair?.beard ?? spec?.hair?.beard ?? 'none') !== 'none',
+    strands,
+    fur: strands && (asked?.species ?? spec?.species ?? 'person') !== 'person',
+  };
+};
+
 /** Faces of a figure in these clothes at most, with its beard; without clothes said, with everything there is. */
-function facesIn(detail: 0 | 1 | 2, beard: boolean, clothes: Worn | undefined): number {
+function facesIn(detail: 0 | 1 | 2, has: Grown, clothes: Worn | undefined): number {
+  const more =
+    (has.strands ? STRANDS.hair[detail] + (has.beard ? STRANDS.beard[detail] : 0) : 0) +
+    (has.fur ? STRANDS.fur[detail] : 0);
   // without a word about them it wears a shirt, trousers and shoes, or whatever chance gives
-  if (!clothes) return MOST[detail] + LINED;
-  let faces = FIGURE[detail] + (beard ? BEARD[detail] : 0);
+  if (!clothes) return MOST[detail] + LINED + more;
+  let faces = FIGURE[detail] + (has.beard ? BEARD[detail] : 0);
   let patterns = 0;
   for (const c of clothes.slice(0, 12)) {
     faces += (LARGE_ITEMS.has(c?.item) ? LARGE : SMALL)[detail];
     if (c?.pattern && c.pattern !== 'plain') patterns += c.pattern === 'dots' ? DOTTED : LINED;
   }
-  return Math.min(MOST[detail], faces) + patterns;
+  return Math.min(MOST[detail], faces) + patterns + more;
 }
 
 /** The clothes of all outfits somebody has beside the usual ones. */
@@ -81,10 +107,10 @@ export function outfitCost(doc: SceneDoc, refs: readonly unknown[], more: number
   for (const ref of refs.slice(0, 512)) {
     const spec = typeof ref === 'string' ? readCharacterSpec(doc.resolveObject(ref)?.custom_props) : null;
     if (!spec) continue;
-    const beard = (spec.hair?.beard ?? 'none') !== 'none';
+    const has = grown(spec);
     const detail = detailOf(spec.detail);
-    for (const c of [spec.clothes, ...outfitsIn(spec.outfits)]) faces.push(facesIn(detail, beard, c));
-    for (let k = 0; k < more; k++) faces.push(facesIn(detail, beard, undefined));
+    for (const c of [spec.clothes, ...outfitsIn(spec.outfits)]) faces.push(facesIn(detail, has, c));
+    for (let k = 0; k < more; k++) faces.push(facesIn(detail, has, undefined));
   }
   return figuresCost(faces, lower);
 }
@@ -100,11 +126,14 @@ const build: Estimator = (ctx, p) => {
       : null;
   const known = preset?.spec ?? worn;
   const detail = detailOf(p.detail ?? worn?.detail);
-  const beard = ((p.hair as CharacterSpec['hair'])?.beard ?? known?.hair?.beard ?? 'none') !== 'none';
+  const has = grown(known, p as CharacterSpec, !worn);
+  // (words and chance may make an animal)
+  if (!worn && !known && p.species === undefined && (p.about !== undefined || p.kind !== undefined))
+    has.fur = has.strands;
   const clothes = Array.isArray(p.clothes) ? (p.clothes as Worn) : known?.clothes;
   const all = [clothes, ...outfitsIn(p.outfits ?? known?.outfits)];
   return figuresCost(
-    all.map((c) => facesIn(detail, beard, c)),
+    all.map((c) => facesIn(detail, has, c)),
     'detail',
   );
 };

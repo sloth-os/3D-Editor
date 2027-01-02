@@ -156,11 +156,13 @@ export function headFur(
   const x = Math.abs(p[0]) / H;
   const y = p[1] / H;
   const z = (p[2] - chin) / H;
-  const eye = Math.min(...at.eyes.map((c) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]))) / at.eyeR;
+  const from = at.eyes.map((c) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
+  const near = at.eyes[from.indexOf(Math.min(...from))];
+  const eye = Math.min(...from) / at.eyeR;
   // none round the nose and the lips
   const snout = Math.hypot(p[0] - nose[0], p[1] - nose[1], p[2] - nose[2]) / H;
   const lips = Math.hypot(Math.max(0, x - at.mouth.half / H), (p[2] - at.mouth.z) / H);
-  if (snout < 0.075 || eye < 1.12 || (lips < 0.03 && y < -0.1)) return null;
+  if (snout < 0.085 || eye < 1.12 || (lips < 0.03 && y < -0.1)) return null;
   const back = ease(-0.3, -0.05, y);
   const ruff = ease(0.24, 0.4, x) * ease(0.62, 0.3, z) * ease(0.3, 0.1, y);
   const long =
@@ -172,6 +174,9 @@ export function headFur(
     0.6 * (p[1] - nose[1]) + 0.2 * H,
     p[2] - nose[2] - (0.25 + 0.5 * ruff) * H * (1 - ease(0.75, 0.95, z)),
   ];
+  // (and beside an eye away from it, never over it)
+  const off = (0.8 * H * ease(2.1, 1.3, eye)) / (eye * at.eyeR);
+  for (let d = 0; d < 3; d++) way[d] += off * (p[d] - near[d]);
   return {
     long: long * H,
     rise: (0.16 + 0.24 * ruff) * long * H + 0.02 * Math.max(0, n[2]) * long,

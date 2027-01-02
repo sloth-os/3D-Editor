@@ -3,12 +3,15 @@ import { hairSurface, HAIR_STRANDS } from '../src/character/hair';
 import { Scalp, type HairSurface } from '../src/character/hair-lock';
 import { characterBlueprint } from '../src/character/blueprint';
 import { characterMeshes } from '../src/character/build';
-import { bodyShape } from '../src/character/shape';
+import { CHARACTER_COSTS } from '../src/character/costs';
+import { bodyShape, type BodyShape } from '../src/character/shape';
 import { CHARACTER_PRESETS } from '../src/character/presets';
 import { HAIR_STYLES, resolveCharacter, type CharacterSpec, type HairStyle } from '../src/character/spec';
 import { characterSkeleton } from '../src/character/skeleton';
 import { drawStrands, STRAND_COLUMNS, STRAND_KINDS } from '../src/character/strand-pictures';
 import type { SceneDoc } from '../src/doc/scene-doc';
+import { crowdBody } from '../src/fx/crowd/body';
+import { decodeFloat32 } from '../src/mesh/shape-keys';
 import { strandFade, strandShare, withoutStrands } from '../src/render/strand-cover';
 import { buildRenderBuffers } from '../src/mesh/render-buffers';
 import { renderSceneSoftware } from '../src/render';
@@ -43,6 +46,14 @@ const ribbonVertices = (h: HairSurface): number[] => [
 
 const facesOf = (h: HairSurface): number => h.surface.materials.filter((m) => m === HAIR_STRANDS).length;
 
+/** All bones a character has. */
+const boneNames = (shape: BodyShape): Set<string> =>
+  new Set([
+    ...characterBlueprint(shape).bones.map((b) => b.name),
+    ...shape.skeleton.bones.map((b) => b.name),
+    ...shape.skeleton.extra.map((b) => b.name),
+  ]);
+
 const CUTS = HAIR_STYLES.filter((s) => s !== 'none');
 
 describe('hair in strands', () => {
@@ -69,12 +80,7 @@ describe('hair in strands', () => {
       if (volume < 0) continue;
       const made = characterMeshes(design);
       const part = made.parts.find((p) => p.name === 'Hair')!;
-      const names = new Set(
-        [
-          ...characterBlueprint(made.shape).bones,
-          ...made.shape.skeleton.chains.flatMap((c) => c.bones.map((name) => ({ name }))),
-        ].map((b) => b.name),
-      );
+      const names = boneNames(made.shape);
       for (const g of part.groups) expect(names.has(g.name), g.name).toBe(true);
     }
   });
@@ -207,5 +213,190 @@ describe('characters with strands', () => {
   it('the kinds of hair of the presets are all there', () => {
     for (const p of Object.values(CHARACTER_PRESETS))
       expect(resolveCharacter(p.spec).hair.look).toBe('SCULPTED');
+  });
+});
+
+describe('strands of a face', () => {
+  const slotFaces = (spec: CharacterSpec, name: string, slots: string[]) => {
+    const made = characterMeshes(resolveCharacter(spec));
+    const part = made.parts.find((p) => p.name === name);
+    const faces = (part?.mesh.faces ?? []).filter((_, i) =>
+      slots.includes(part!.materials[part!.mesh.faceMaterials[i]]),
+    );
+    return { made, part: part!, faces, verts: [...new Set(faces.flat())] };
+  };
+  const BEARDS = ['stubble', 'moustache', 'goatee', 'short', 'full', 'long'] as const;
+
+  it.each(BEARDS)('%s: hangs on bones there are, and leaves the lower lip and the eyes free', (beard) => {
+    const spec = strands({ style: 'short', beard });
+    const head = slotFaces(spec, 'Head', ['beard_strands']);
+    const own = slotFaces(spec, 'Beard', ['beard_strands']);
+    expect(head.faces.length + own.faces.length).toBeGreaterThan(beard === 'moustache' ? 60 : 150);
+    const { eye } = head.made.face.measures;
+    const { eyeR } = head.made.shape.skeleton.face;
+    const info = head.made.face.info;
+    const P = head.part.mesh.positions;
+    const at = (v: number, Q: ArrayLike<number> = P) => [Q[v * 3], Q[v * 3 + 1], Q[v * 3 + 2]];
+    // the lower lip: what the zone of the lips has under the mouth
+    const red = info.zone.flatMap((z, v) =>
+      z === 'lip' && info.half[v] < 0 && info.near[v] > 0.99 ? [at(v)] : [],
+    );
+    expect(red.length).toBeGreaterThan(10);
+    const wide = 0.7 * Math.max(...red.map((p) => Math.abs(p[0])));
+    const middle = red.filter((p) => Math.abs(p[0]) < wide);
+    const mid = middle.reduce((a, p) => a + p[2], 0) / middle.length;
+    for (const { part, verts } of [head, own]) {
+      if (!part) continue;
+      const Q = part.mesh.positions;
+      let over = 0;
+      for (const v of verts) {
+        const p = at(v, Q);
+        const front = Math.min(...middle.map((r) => r[1])) + 0.01;
+        if (Math.abs(p[0]) < wide && Math.abs(p[2] - mid) < 0.002 && p[1] < front) over++;
+        for (const c of [eye.L, eye.R])
+          expect(Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])).toBeGreaterThan(eyeR);
+      }
+      expect(over / verts.length).toBeLessThan(0.01);
+    }
+    const bones = boneNames(head.made.shape);
+    for (const p of [head.part, own.part])
+      for (const g of p?.groups ?? []) expect(bones.has(g.name)).toBe(true);
+    expect(slotFaces(spec, 'Head', ['beard_strands']).part.mesh).toEqual(head.part.mesh);
+  });
+
+  it('a beard follows the jaw, brows follow every control and lashes the lids', () => {
+    const spec = strands({ style: 'short', beard: 'full' });
+    const moved = (slots: string[], key: RegExp): number => {
+      const { part, verts } = slotFaces(spec, 'Head', slots);
+      let most = 0;
+      for (const [name, d] of part.keys!)
+        if (key.test(name))
+          for (const v of verts) most = Math.max(most, Math.hypot(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]));
+      return most;
+    };
+    for (const key of [
+      /^browInnerUp/,
+      /^browDownLeft/,
+      /^browDownRight/,
+      /^browOuterUpLeft/,
+      /^browOuterUpRight/,
+    ])
+      expect(moved(['brow_strands'], key), String(key)).toBeGreaterThan(0.002);
+    expect(moved(['beard_strands'], /^mouth/)).toBeGreaterThan(0.002);
+    // the jaw takes the ribbons of the chin along
+    const { part, verts } = slotFaces(spec, 'Head', ['beard_strands']);
+    const lashes = slotFaces(spec, 'Head', ['lash_strands']).verts;
+    for (const S of ['L', 'R']) {
+      const lid = decodeFloat32(part.groups.find((g) => g.name === `lid_upper.${S}`)!.weights);
+      expect(lashes.filter((v) => lid[v] > 0.9).length, S).toBeGreaterThan(20);
+    }
+    const jaw = decodeFloat32(part.groups.find((g) => g.name === 'jaw')!.weights);
+    expect(Math.max(...verts.map((v) => jaw[v]))).toBeGreaterThan(0.8);
+  });
+
+  it('brows have a good number of hairs of their own, and each kind of brow another shape', () => {
+    const few = slotFaces(strands({ style: 'short' }), 'Head', ['brow_strands']);
+    const bushy = slotFaces({ ...strands({ style: 'short' }), face: { brows: 'bushy' } }, 'Head', [
+      'brow_strands',
+    ]);
+    expect(few.faces.length).toBeGreaterThan(40);
+    expect(bushy.verts.length).toBeGreaterThan(0);
+    expect(bushy.part.mesh.positions).not.toEqual(few.part.mesh.positions);
+  });
+});
+
+describe('fur', () => {
+  const ANIMALS = ['fox', 'bear', 'rabbit', 'cat', 'mouse', 'dog', 'monster'] as const;
+  const ribbonsOf = (spec: CharacterSpec) => {
+    const made = characterMeshes(resolveCharacter(spec));
+    return {
+      made,
+      of: made.parts.map((part) => {
+        const at = part.materials.indexOf('fur_strands');
+        const faces = part.mesh.faces.filter((_, i) => at >= 0 && part.mesh.faceMaterials[i] === at);
+        return { part, faces, verts: [...new Set(faces.flat())] };
+      }),
+    };
+  };
+
+  it.each(ANIMALS)('%s: grows on body, head and tail, off the nose and the eyes', (species) => {
+    const { made, of } = ribbonsOf(strands({}, { species }));
+    const named = (n: string) => of.find((x) => x.part.name === n);
+    expect(named('Body')!.faces.length).toBeGreaterThan(1000);
+    expect(named('Head')!.faces.length + (named('Fur')?.faces.length ?? 0)).toBeGreaterThan(800);
+    const { nose, eye } = made.face.measures;
+    const { H, eyeR } = made.shape.skeleton.face;
+    for (const { part, verts } of [named('Head')!, named('Fur')!])
+      for (const v of verts) {
+        const p = part.mesh.positions.slice(v * 3, v * 3 + 3);
+        const to = (c: readonly number[]) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+        expect(to(nose)).toBeGreaterThan(0.06 * H);
+        expect(Math.min(to(eye.L), to(eye.R))).toBeGreaterThan(eyeR);
+      }
+    const bones = boneNames(made.shape);
+    const all = of.reduce((a, x) => a + x.faces.length, 0);
+    expect(all).toBeLessThan(12_000);
+    for (const { part, verts } of of) {
+      const held = new Float32Array(part.mesh.positions.length / 3);
+      for (const g of part.groups) {
+        expect(bones.has(g.name), g.name).toBe(true);
+        decodeFloat32(g.weights).forEach((w, v) => (held[v] += w));
+      }
+      // every ribbon is held as firmly as the skin under it
+      for (const v of verts) expect(held[v]).toBeCloseTo(1, 2);
+    }
+  });
+
+  it('takes its colours from the coat, and is the same for the same spec', () => {
+    const spec = strands({}, { species: 'fox', seed: 4 });
+    const one = ribbonsOf(spec);
+    const two = ribbonsOf(spec);
+    expect(two.made.parts.map((p) => p.mesh)).toEqual(one.made.parts.map((p) => p.mesh));
+    const tail = one.of.find((x) => x.part.name === 'Tail')!;
+    const c = tail.part.mesh.colors!;
+    const reds = tail.verts.map((v) => c[v * 4] / Math.max(1e-3, c[v * 4 + 2]));
+    // red at the root, white at the tip
+    expect(Math.max(...reds)).toBeGreaterThan(1.5 * Math.min(...reds));
+  });
+
+  it('people, sculpted creatures and crowds have none', () => {
+    for (const spec of [strands({}), { detail: 0, species: 'fox' } as CharacterSpec])
+      expect(ribbonsOf(spec).of.every((x) => !x.faces.length)).toBe(true);
+    const body = crowdBody(strands({}, { species: 'fox' }), [], 1);
+    expect(body.mesh).toEqual(crowdBody({ detail: 0, species: 'fox' }, [], 1).mesh);
+  });
+
+  it('a creature in several outfits has one head with one coat of fur on it', () => {
+    const { doc, create } = scene();
+    const c = create({
+      ...strands({}, { species: 'fox' }),
+      outfits: { storm: { clothes: [{ item: 'raincoat' }] } },
+    });
+    const names = doc
+      .listObjects()
+      .filter((o) => o.parent === c.character)
+      .map((o) => String(o.custom_props?.character_part));
+    expect(names.filter((n) => /^(Head|Fur)\b/.test(n)).sort()).toEqual(['Fur', 'Head']);
+    expect(names.filter((n) => /^Body\b/.test(n)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('what strands cost', () => {
+  it.each([
+    { hair: { style: 'curls', length: 1, volume: 1, beard: 'long' } },
+    { hair: { style: 'afro', length: 1, volume: 1 } },
+    { species: 'bear' },
+    { species: 'monster' },
+  ] as CharacterSpec[])('the estimate of %j covers the faces it makes', (wish) => {
+    const { ctx } = scene();
+    for (const detail of [0, 1, 2] as const) {
+      const spec: CharacterSpec = { ...wish, detail, clothes: [], hair: { ...wish.hair, look: 'STRANDS' } };
+      const made = characterMeshes(resolveCharacter(spec));
+      const said = CHARACTER_COSTS.estimates['character.create'](ctx, { ...spec })!;
+      expect(said.faces).toBeGreaterThanOrEqual(made.faces);
+      expect(said.faces).toBeLessThan(2.6 * made.faces);
+      const hair = made.parts.find((p) => p.name === 'Hair');
+      expect(hair?.mesh.faces.length ?? 0).toBeLessThan(25_000);
+    }
   });
 });

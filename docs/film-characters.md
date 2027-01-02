@@ -208,7 +208,7 @@ leave the lock. The brows take its colour.
 
 | `look` is  | The hair is drawn as                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------- |
-| `STRANDS`  | Single hairs over the locks. New characters have them                                          |
+| `STRANDS`  | Single hairs: hair, beard, brows, lashes and fur. New characters have them                     |
 | `SCULPTED` | Smooth locks alone. New characters of a film with a drawn look (`toon` of 2 or more) have them |
 
 The look is written into the character when it is made and stays: who was made before there were
@@ -223,8 +223,18 @@ smaller a head is in the picture, the fewer of its ribbons are drawn, and the la
 away, in lights that come back from walls and in plain shading the locks show alone. Light from
 behind comes through the outermost hairs and glows round the head.
 
-A beard moves with the lips and the jaw. Under a hat the hair is pressed flat and what stands above
-it is left out.
+A beard is short ribbons that are rooted in the skin and lie as hair grows there: down and out on
+the cheeks, forward at the chin, aside under the nose. `stubble` is fine short hairs. All of it
+moves with the lips and the jaw and leaves the lower lip free. Brows are single hairs that follow
+every control of the brows, lashes stand in groups on the edge of the lid.
+
+Creatures have fur: ribbons strewn over the skin in the colours the coat has there, long at the
+cheeks and the throat, short on hands and feet, none on the nose, round the eyes, on fingers, on
+toes and in the ears. It lies away from the nose, down the body and along the limbs, and gets short
+and flat where clothes begin. The fur of a head is made for the usual clothes and stays in every
+outfit, as the face does. Crowds have neither strands nor fur.
+
+Under a hat the hair is pressed flat and what stands above it is left out.
 
 ### Clothes
 
@@ -691,11 +701,13 @@ in `character_part`. The same spec always gives the same meshes.
 
 ## Cost
 
-At `detail` 1 a dressed character has 23,000 to 42,000 vertices (0: 12,000 to 23,000, 2: 45,000 to
-75,000) and takes two to four seconds to build. Dots cost the most: up to 30,000 faces on a long
-coat. Posing, shaping and binding takes about 5 milliseconds a frame for each character that moves,
-60 for twelve of them. The shape keys of the head are 2.6 megabytes of the saved project (0: 1.4, 2:
-4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
+At `detail` 1 a dressed character with strands has 34,000 to 78,000 vertices (0: 22,000 to 61,000,
+2: 53,000 to 110,000; creatures with fur have the most) and takes two to five seconds to build. With
+sculpted hair it has 23,000 to 45,000 (0: 11,000 to 25,000, 2: 42,000 to 80,000). Dots cost the
+most: up to 30,000 faces on a long coat. Posing, shaping and binding takes about 5 milliseconds a
+frame for each character that moves, 60 for twelve of them. The shape keys of the head are 3.4
+megabytes of the saved project (0: 2.2, 2: 5.4), with a full beard or fur up to 9; sculpted 2.6 (0:
+1.4, 2: 4.6). Use `detail` 0 for crowds and whoever stays small in the picture.
 
 ## Limits
 
@@ -704,7 +716,9 @@ coat. Posing, shaping and binding takes about 5 milliseconds a frame for each ch
   an extreme close-up.
 - Cues made from a `text` know letters, not pronunciation. Sounds with cues of their own are better.
 - `desk.actor_look_at` turns the head without the eyes.
-- Fur is colour and form, without single hairs.
+- Fur is the same length on every creature of a kind; no dial changes it. Collars, pompons and the
+  desk's four-legged animals have none.
+- From behind in flat light fur on a smooth back shows as soft spots more than as single hairs.
 - A short sleeve shows a sharp crease under an arm that is stretched forward.
 - What swings is made for the movement there is; after a change `film.check` says `swing_outdated`.
 - Whiskers throw thin shadows on the face in hard light.

@@ -761,7 +761,9 @@ export function characterMeshes(design: CharacterDesign): CharacterMeshes {
       putBuilt('Tail', furred({ s: tail.surface, mats: [skin], rest: at, weights, colors: tint }, fur));
     }
   }
-  const hair = hairSurface(shape, cells.hair * H, { clothes: around, hat: headgear?.room ?? undefined });
+  // (under ribbons a finer mass of hair would not be seen)
+  const fine = design.hair.look === 'STRANDS' ? Math.max(cells.hair, CELLS[1].hair) : cells.hair;
+  const hair = hairSurface(shape, fine * H, { clothes: around, hat: headgear?.room ?? undefined });
   if (hair)
     put(
       'Hair',
