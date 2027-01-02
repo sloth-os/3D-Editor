@@ -4,7 +4,7 @@ import { READY_OUTFITS, readyOutfitIn } from '../character/ready-outfits';
 import { CLOTHES_SLOT, type ClothesSlot } from '../character/spec';
 import { USUAL_OUTFIT } from '../character/worn';
 import type { NameBook } from './beats';
-import type { ScriptScene } from './scenes';
+import { headingHour, type ScriptScene } from './scenes';
 import { scriptWords } from './script-words';
 
 /*
@@ -132,15 +132,29 @@ function garmentsIn(list: string): { ready: string | null; pieces: Piece[] } {
   return { ready, pieces };
 }
 
+/** When a scene plays. */
+type Hour = Pick<ScriptScene, 'daytime'> & { morning: boolean };
+
+const MORNING = /(?<!\p{L})(?:MORNING|MORGEN|VORMITTAG|MATIN|MAÑANA)(?!\p{L})/iu;
+
+/** When a scene plays: where it tells nothing of it, or LATER, as the scene before. */
+function hourOf(scene: ScriptScene, before: Hour | null): Hour {
+  const told = headingHour(scene.time);
+  if (before && (told === null || told === 'SAME')) return before;
+  return { daytime: scene.daytime, morning: MORNING.test(scene.time) };
+}
+
 /** Whether a scene plays on at the same time of day: nobody has changed in between unless it is said. */
-function goesOn(a: ScriptScene, b: ScriptScene): boolean {
+function goesOn(was: Hour, now: Hour, scene: ScriptScene): boolean {
   if (
     /\b(?:NEXT|FOLLOWING|ANOTHER)\b|\b(?:DAYS?|WEEKS?|MONTHS?|YEARS?)\s+(?:LATER|AFTER|EARLIER|AGO|BEFORE)\b|\bFLASH ?BACK\b|\bDREAM\b/i.test(
-      `${b.time} ${b.heading}`,
+      `${scene.time} ${scene.heading}`,
     )
   )
     return false;
-  return a.daytime === b.daytime || (a.daytime === 'DUSK' && b.daytime === 'NIGHT');
+  // (a morning after any other hour is that of another day)
+  if (now.morning && !was.morning) return false;
+  return was.daytime === now.daytime || (was.daytime === 'DUSK' && now.daytime === 'NIGHT');
 }
 
 /**
@@ -164,10 +178,11 @@ function whose(book: NameBook, before: string, phrase: string, by: string | null
 export function scriptCostumes(scenes: readonly ScriptScene[], book: NameBook): ScriptCostume[] {
   const out: ScriptCostume[] = [];
   let worn = new Map<string, Worn>();
-  let last: ScriptScene | null = null;
+  let last: Hour | null = null;
   for (const scene of scenes) {
-    if (last && !goesOn(last, scene)) worn = new Map();
-    last = scene;
+    const hour = hourOf(scene, last);
+    if (last && !goesOn(last, hour, scene)) worn = new Map();
+    last = hour;
     /** What is said of somebody before anything happens to their clothes holds from the beginning of the scene. */
     const first = new Map<string, Worn>();
     for (const [who, w] of worn) if (scene.characters.includes(who)) first.set(who, w);

@@ -180,9 +180,9 @@ the cameras.
   worn from the beginning of the scene.
 - `Mila puts on her red coat.` `Otto takes off his hat.` `Mila gets dressed.`: worn from the shot
   after the one in which that happens. The change itself is not acted out: it lies in the cut.
-- What somebody has on stays on in the next scene while it plays at the same time of day. At another
-  hour, on another day, in a flashback or a dream they wear the usual clothes until the script says
-  something else.
+- What somebody has on stays on in the next scene while it plays at the same time of day, or says
+  none. At another hour, on another day, in a flashback or a dream they wear the usual clothes until
+  the script says something else. `MORNING` after any other hour is the next day.
 
 [The steps](#what-to-do-next) `cast` and `shots` have the calls for what the film does not show yet,
 `film.quickstart` makes them, and `film.check` says `costume_missing`. Once somebody has said what

@@ -55,6 +55,19 @@ describe('what a script has people wear', () => {
       '2 MILA: striped pyjamas',
     ]);
     expect(told(night + INT('Mila runs along the corridor.', 2, 'DAY'))).toEqual(['1 MILA: striped pyjamas']);
+    // a heading without an hour goes on, and so does the scene after it
+    expect(
+      told(`${night}INT. HALL #2#\n\nMila runs.\n\n${INT('Mila drinks.', 3)}${INT('Mila naps.', 4, 'DAY')}`),
+    ).toEqual(['1 MILA: striped pyjamas', '2 MILA: striped pyjamas', '3 MILA: striped pyjamas']);
+  });
+
+  it('ends with the day: a morning after another hour is the next one', () => {
+    const day = (time: string, n = 1) => INT('MILA (8) sits there.\n\nMila puts on her red coat.', n, time);
+    expect(told(day('DAY') + INT('Mila wakes up.', 2, 'MORNING'))).toEqual(['1 MILA: red coat after 1']);
+    expect(
+      told(day('MORNING') + INT('Mila eats.', 2, 'LATER') + INT('Mila goes.', 3, 'MORNING')).map((c) => c[0]),
+    ).toEqual(['1', '2', '3']);
+    expect(told(day('MORNING') + INT('Mila eats.', 2, 'AFTERNOON')).map((c) => c[0])).toEqual(['1', '2']);
   });
 });
 

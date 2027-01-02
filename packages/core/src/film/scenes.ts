@@ -126,7 +126,8 @@ const TIMES: readonly [RegExp, Daytime | 'SAME'][] = [
   ],
 ];
 // \b knows only ASCII letters: words that begin or end with another one are looked for between spaces
-const timeOf = (text: string): Daytime | 'SAME' | null => {
+/** The time of day a heading's words tell of, 'SAME' where they go on from the scene before (LATER), null for none. */
+export const headingHour = (text: string): Daytime | 'SAME' | null => {
   const t = ` ${text.toUpperCase().replace(/[^\p{L}\p{N}-]+/gu, ' ')} `;
   for (const [re, d] of TIMES) {
     const words = re.source.slice(5, -3).split('|');
@@ -164,7 +165,7 @@ export function parseHeading(
   let time = '';
   let light: Daytime | 'SAME' | null = null;
   // the hour, and what is said of the weather: 'HARBOUR - DAY - RAIN', 'KITCHEN - NIGHT - CONTINUOUS'
-  const hours = parts.map((p, i) => (i ? timeOf(p) : null));
+  const hours = parts.map((p, i) => (i ? headingHour(p) : null));
   const named = hours.findLastIndex((l) => l && l !== 'SAME');
   const hour = named > 0 ? named : hours.lastIndexOf('SAME');
   const isTime = (p: string, i: number): boolean =>
@@ -177,7 +178,7 @@ export function parseHeading(
   if (!light && !time && parts.length) {
     // 'INT. KITCHEN, NIGHT' and 'INT. KITCHEN (NIGHT)'
     const tail = /^(.*?)(?:[,.]\s*|\s*\()([^,.()]+)\)?\.?$/.exec(parts[parts.length - 1]);
-    if (tail && tail[1] && (light = timeOf(tail[2]))) {
+    if (tail && tail[1] && (light = headingHour(tail[2]))) {
       time = tail[2].trim();
       parts[parts.length - 1] = tail[1].trim();
     }
