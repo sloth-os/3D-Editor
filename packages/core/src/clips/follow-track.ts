@@ -18,6 +18,11 @@ import { decodeSamples, encodeSamples } from '../anim/nla';
 import { transformPoint3 } from '../math/vec3';
 import { newId } from '../util/id';
 import { ContentHash } from '../util/content-hash';
+import { characterParts } from '../character/parts';
+import { plainBone } from '../character/wardrobe';
+import { shownOutfit, USUAL_OUTFIT, wornWith } from '../character/worn';
+import { getShots } from '../desk/shots';
+import { wornIn } from '../eval/shot-scene';
 import { chainsOf, parseFollow, type FollowChain } from './follow';
 import { followSteps, windOfSim, type FollowFigure, type FollowMotion, type FollowWind } from './follow-sim';
 import { rigKind, rigSize, tracksOf } from './action';
@@ -100,7 +105,56 @@ function parentsOf(o: ObjectData, arm: ArmatureData, chains: readonly FollowChai
   return [...out].sort();
 }
 
-/** A mark of the chains as they are built. */
+/** A mark of each chain as it is built. What the outfit it belongs to is called makes no difference. */
+function chainMarks(arm: ArmatureData, chains: readonly FollowChain[]): string[] {
+  const at = new Map(arm.bones.map((b) => [b.name, b]));
+  const round = (v: number) => Math.round(v * 1e4) / 1e4;
+  return chains.map((c) =>
+    new ContentHash()
+      .value([c.stiffness, c.damping, c.limit ?? null])
+      .value(
+        c.bones.map((name) => {
+          const b = at.get(name);
+          return [plainBone(name), plainBone(b?.parent ?? ''), b?.head.map(round), b?.tail.map(round)];
+        }),
+      )
+      .digest()
+      .slice(0, 12),
+  );
+}
+
+/** Whether a clip was made for the chains its figure has on in the frames it plays. */
+function madeFor(doc: SceneDoc, { object, strip, source }: FollowStrip, arm: ArmatureData): boolean {
+  const chains = chainsOf(object, arm, source, parseFollow);
+  // (one mark for all of them, as clips had before)
+  if (/^[0-9a-f]{32}$/.test(source.rig)) return source.rig === rigMark(arm, chains);
+  const off = bonesTakenOff(doc, object.id, strip.frame_start, strip.frame_end);
+  const on = chains.filter((c) => !c.bones.every((b) => off.has(b)));
+  const made = new Set(source.rig.split(' '));
+  return chainMarks(arm, on).every((m) => made.has(m));
+}
+
+/**
+ * The bones on which only clothes hang that somebody does not have on in some frames of the scene: in the shots there,
+ * else in the scene itself.
+ */
+function bonesTakenOff(doc: SceneDoc, actor: string, from: number, to: number): Set<string> {
+  const film = doc.getFilm();
+  const shots = getShots(doc).filter((s) => s.frame_start < to && s.frame_end > from);
+  const worn = shots.map((s) => wornIn(doc, film, doc.getShotFilm(s.id))[actor] ?? USUAL_OUTFIT);
+  if (!worn.length) worn.push(shownOutfit(doc, actor));
+  const [on, off] = [new Set<string>(), new Set<string>()];
+  for (const id of characterParts(doc, actor).values()) {
+    const { data, custom_props } = doc.getObject(id)!;
+    const goes = wornWith(custom_props);
+    const bones = !goes || goes.some((name) => worn.includes(name)) ? on : off;
+    for (const name of data ? doc.vertexGroupNames(data) : []) bones.add(name);
+  }
+  for (const name of on) off.delete(name);
+  return off;
+}
+
+/** A mark of all chains together. */
 function rigMark(arm: ArmatureData, chains: readonly FollowChain[]): string {
   const mine = new Set(chains.flatMap((c) => c.bones));
   const round = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -232,13 +286,13 @@ export function* staleFollow(
       continue;
     }
     const arm = armOf(doc, s.object);
-    let mark = '';
+    let fits = false;
     try {
-      mark = arm ? rigMark(arm, chainsOf(s.object, arm, s.source, parseFollow)) : '';
+      fits = !!arm && madeFor(doc, s, arm);
     } catch {
       // chains that are no longer there
     }
-    if (mark !== s.source.rig) {
+    if (!fits) {
       out.push({ ...s, why: 'RIG', frame: s.strip.frame_start });
       continue;
     }
@@ -469,7 +523,7 @@ export function* followSwing(
       const source: FollowSource = {
         ...(scene === undefined ? {} : { scene }),
         ...wish,
-        rig: rigMark(arm, chains),
+        rig: [...new Set(chainMarks(arm, chains))].sort().join(' '),
         parents,
         every: EVERY,
         at: encodeSamples(seen[k].values),

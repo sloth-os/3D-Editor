@@ -14,6 +14,7 @@ import {
   type Vec3,
 } from '../src';
 import { filmEditor, undoManager } from './film-script-fixture';
+import { dressed, NIGHT, WINTER } from './outfit-fixture';
 import { yardFilm, type Yard } from './film-yard-fixture';
 
 /* What hangs on people swings after them: film.perform writes it, and it knows when it is out of date. */
@@ -236,5 +237,31 @@ describe('the ground and the seat', () => {
     expect(lowest()).toBeLessThan(-0.01);
     y.ok('anim.follow_through', { object: 'Anna', from: 1, to: 90 });
     expect(lowest()).toBeGreaterThan(-0.01);
+  });
+});
+
+describe('a coat that one outfit has', () => {
+  it('swings on as it was made while only what is worn elsewhere changes', () => {
+    const { doc, run } = dressed({ storm: WINTER, night: NIGHT });
+    run('film.costume', { scene: '2', who: 'Mila', wears: 'storm' });
+    run('desk.actor_move', { actor: 'Mila', points: [[1.5, 0, 0]], frame_start: 21, frame_end: 40 });
+    run('anim.follow_through', { object: 'Mila', from: 21, to: 50 });
+    const bones = (): string[] => [...new Set(followStrips(doc)[0].action.channels.map((c) => c.path))];
+    expect(bones().some((p) => /coat_front\.1_storm\.L/.test(p))).toBe(true);
+    expect(stale(doc)).toEqual([]);
+    for (const [operator, params] of [
+      ['character.outfit', { name: 'night', words: 'a nightgown' }],
+      ['film.costume', { scene: '1', who: 'Mila', wears: 'winter clothes' }],
+      ['character.outfit', { name: 'winter clothes', remove: true }],
+      ['character.update', { clothes: [{ item: 'tshirt' }, { item: 'skirt' }] }],
+      ['character.outfit', { name: 'storm', rename: 'rain' }],
+    ] as const) {
+      run(operator, operator === 'film.costume' ? params : { character: 'Mila', ...params });
+      expect([operator, params, stale(doc).map((s) => s.why)]).toEqual([operator, params, []]);
+    }
+    expect(bones().some((p) => /coat_front\.1_rain\.L/.test(p))).toBe(true);
+    // but not in a coat of another cut, nor on somebody of another size
+    run('character.outfit', { character: 'Mila', name: 'rain', words: 'a yellow raincoat and boots' });
+    expect(stale(doc).map((s) => s.why)).toEqual(['RIG']);
   });
 });

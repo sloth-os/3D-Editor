@@ -777,7 +777,9 @@ skirt, hem, belly, antenna, feather, strap, trunk). `chains` picks some of them 
 
 **When the movement changes.** Each clip knows where the bones were that its chains hang on. When
 they go elsewhere now, by a key, a clip, a hold, another timing of the shots or another wind, it is
-out of date; a change that moves nothing is none. Then
+out of date; a change that moves nothing is none. It also knows the chains themselves: another
+haircut, or a coat of another cut, makes it out of date, but not what somebody is given to wear in
+other scenes. Then
 
 - `film.check` says `swing_outdated` with the call that mends it, and `swing_missing` of somebody
   who acts in a scene and swings in none;
