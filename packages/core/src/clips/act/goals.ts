@@ -162,7 +162,7 @@ function topOver(b: ActBody, sh: Vec3): number {
 
 /** A spot of a figure at a frame, in the world. */
 export function spotAt(f: Figure, spot: BodySpot, frame: number): HandGoal {
-  const m = multiply4(f.world(frame), deltaOf(f.body, posedBody(f.body, f.under.at(frame)), spot.bone));
+  const m = multiply4(f.world(frame), deltaOf(f.body, posedBody(f.body, f.under.shown(frame)), spot.bone));
   const dir = (d: Readonly<Vec3>) => normalize3(transformDirection3(m, d));
   return {
     point: transformPoint3(m, spot.point),
@@ -291,13 +291,19 @@ export function contactsOn(
       return {
         ...t,
         how: t.how === 'tip' ? 'tip' : 'palm',
+        on: { object: other.meta.id, bone: spot.bone },
         goal: (frame: number) => spotAt(other, spot, frame),
       };
     });
   }
   if (to.object === undefined) {
     const point = [...to.point!] as Vec3;
-    return touches.map((t) => ({ ...t, how: t.how ?? 'palm', goal: () => ({ point }) }));
+    return touches.map((t) => ({
+      ...t,
+      how: t.how ?? 'palm',
+      on: { object: null, bone: null },
+      goal: () => ({ point }),
+    }));
   }
   const thing = new ReachedThing(doc, to.object, f.meta.id, touches[0].from, to.glass);
   const anywhere = !to.point && (to.at ?? 'near') === 'near';
@@ -340,6 +346,7 @@ export function contactsOn(
     return {
       ...t,
       how: t.how === 'tip' ? 'tip' : grip ? 'grip' : 'palm',
+      on: { object: thing.id, bone: null },
       clear: (at, floor, height) => {
         const m = thing.world(t.from, t.from);
         const k = length3(transformDirection3(m, [0, 0, 1])) || 1;

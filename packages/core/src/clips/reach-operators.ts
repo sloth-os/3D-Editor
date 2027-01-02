@@ -7,6 +7,7 @@ import { HUMANOID_KINDS, type ActorKind } from '../desk/characters/types';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { BODY_PARTS, type ReachFor } from './act/goals';
 import { THING_PLACES } from './act/grip';
+import { isFilm } from '../sets/space';
 import { goToReach, reachWithHand } from './act/hands';
 import type { ReachResult } from './act/reach';
 import { openDoor } from './act/door';
@@ -58,6 +59,14 @@ export const targetSchema = {
     .default(1)
     .describe('How far back and knees help an arm that is too short; 0: only the arm'),
 };
+
+/** Whether what touches is pinned (docs/film-animation.md, "Contacts"). */
+export const pinParam = z
+  .boolean()
+  .optional()
+  .describe(
+    'Pins what rests there (anim.pin): it stays there whatever is changed about the body later. Default: yes in the project of a film',
+  );
 
 export type TargetWords = { [K in keyof typeof targetSchema]: z.output<(typeof targetSchema)[K]> };
 
@@ -120,6 +129,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           .optional()
           .describe('Fingers of film characters (default: what fits)'),
         look: z.number().min(0).max(1).default(0.7).describe('How far the head turns to it; 0: it does not'),
+        pin: pinParam,
       }),
       execute: (ctx, p) => {
         const meta = requirePerson(ctx, p.actor);
@@ -145,6 +155,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           shape: p.shape,
           lean: p.lean,
           look: p.look,
+          pin: p.pin ?? isFilm(ctx.doc),
         });
         r.warnings.forEach((x) => w.add(x));
         return {
@@ -156,6 +167,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           as: r.as,
           keys: r.keys,
           ...(r.strip ? { strip: r.strip } : {}),
+          ...(r.pins ? { pins: r.pins } : {}),
           ...w.result,
         };
       },
@@ -188,6 +200,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           .default('auto')
           .describe('hug: the taller one goes down on the knees (auto: for somebody a quarter smaller)'),
         object: z.string().min(1).optional().describe('give: the thing, which the first one has in the hand'),
+        pin: pinParam,
       }),
       execute: (ctx, p) => {
         const [a, b] = p.who.map((x) => requirePerson(ctx, x));
@@ -199,6 +212,7 @@ export function registerReachOperators(reg: OperatorRegistry): void {
           approach: p.approach,
           kneel: p.kneel,
           object: p.object,
+          pin: p.pin ?? isFilm(ctx.doc),
         });
         r.warnings.forEach((x) => w.add(x));
         const { warnings: _w, frames, touch, ...rest } = r;

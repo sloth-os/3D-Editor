@@ -681,7 +681,9 @@ export function remapDuplicatedReferences(doc: SceneDoc, map: ReadonlyMap<string
         changed = true;
         return [name, { ...pb, constraints: bc }];
       });
-      if (changed) patch.pose = { ...o.pose, bones: Object.fromEntries(bones) };
+      const pins = o.pose.pins?.map((p) => ({ ...p, object: remap(p.object) as string | null }));
+      if (pins?.some((p, i) => p.object !== o.pose.pins![i].object)) changed = true;
+      if (changed) patch.pose = { ...o.pose, bones: Object.fromEntries(bones), ...(pins ? { pins } : {}) };
     }
     // the copied parts of an actor belong to its copy
     const owner = remap(o.custom_props?.[DESK_PROPS.actor]);

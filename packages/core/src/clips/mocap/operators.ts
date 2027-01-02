@@ -1,12 +1,20 @@
 import { z } from 'zod';
 import type { ObjectData } from '../../doc/types';
 import { defaultBone, defaultPoseBone } from '../../doc/defaults';
+import { isActor } from '../../desk/characters';
+import { isHumanoidKind } from '../../desk/characters/kinds';
+import { requireActor } from '../../desk/characters/rig';
 import { OperatorError } from '../../operators/context';
+import { isFilm } from '../../sets/space';
+import { filmGround } from '../../sets/footing';
+import { groundFeet } from '../ground';
 import { nameList } from '../../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../../operators/registry';
 import { storeAction, MAX_ACTION_KEYS } from '../action-operators';
 import { findObject, frameNumber, wholeFrame, freeName, objectRef, round3, Warnings } from '../lookup';
+import { footContacts, pinContacts } from '../pins';
 import { placeStrip } from '../place';
+import { pinParam } from '../reach-operators';
 import { BvhError, looksLikeBvh, parseBvh, type Bvh } from './bvh';
 import { FbxError } from '../../io/fbx/container';
 import { motionSource, retargetMotion } from './retarget';
@@ -271,6 +279,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           .default(0)
           .describe('Frames on both sides over which trembling is evened out: 1 to 3 for a shaky recording'),
         hold_feet: z.boolean().default(true).describe('Hold standing feet still and set them on the ground'),
+        pin: pinParam,
         blend_in: z
           .number()
           .int()
@@ -337,6 +346,32 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           ...r.still.filter((s) => !/\.\d\./.test(s)),
           ...(r.still.some((s) => /\.\d\./.test(s)) ? ['fingers'] : []),
         ];
+        const person = isActor(ctx.doc, target.id) && isHumanoidKind(requireActor(ctx.doc, target.id).kind);
+        const under = r.feet && person && p.as === 'keys' ? filmGround(ctx.doc, frame) : undefined;
+        // what was recorded on a floor goes over what the set has there
+        if (under)
+          r.keys += groundFeet(ctx.doc, requireActor(ctx.doc, target.id), {
+            from: r.frames[0],
+            to: Math.round(r.frames[1]),
+            under,
+            uneven: true,
+            hold: true,
+            slide: 0.9,
+            ease: 4,
+          }).keys;
+        const pins =
+          r.feet && person && (p.pin ?? (isFilm(ctx.doc) && p.as === 'keys'))
+            ? pinContacts(
+                ctx.doc,
+                target.id,
+                footContacts(
+                  (['L', 'R'] as const).map((S) => ({
+                    foot: `foot.${S}`,
+                    stands: r.feet!.stands[S].map(([a, b]): [number, number] => [frame + a, frame + b]),
+                  })),
+                ),
+              ).length
+            : 0;
         const steps = r.feet
           ? (['L', 'R'] as const)
               .flatMap((S) =>
@@ -353,6 +388,7 @@ export function registerMocapOperators(reg: OperatorRegistry): void {
           as: p.as,
           ...(r.strip ? { strip: r.strip } : {}),
           keys: r.keys,
+          ...(pins ? { pins } : {}),
           moved: r.moved.filter((s) => !/\.\d\./.test(s)),
           ...(still.length ? { no_motion_for: still } : {}),
           stands_at: r.at.map(round3),

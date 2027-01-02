@@ -1,6 +1,7 @@
 import type { AnimChannel, ChannelGroup } from '@3d-editor/core';
 import { Icon } from '../../ui/icons';
 import { choosesAll, keysOf, type KeySelection } from '../../ui/time/dope-rows';
+import type { PinBar } from '../../ui/time/pins';
 import { channelColor } from './model';
 import type { GraphState } from './state';
 
@@ -20,6 +21,9 @@ export function GraphNames(p: {
   top: number;
   selection: KeySelection;
   onChoose: (channels: AnimChannel[], more: boolean) => void;
+  /** The pins of the figures, listed under them; `pinRow` shows one. */
+  pins: readonly PinBar[];
+  pinRow: (bar: PinBar, depth: number) => preact.JSX.Element;
 }) {
   const { state } = p;
   const open = state.open.value;
@@ -118,6 +122,12 @@ export function GraphNames(p: {
       </div>
     );
   };
+  const listed = new Set<string>();
+  const pinRows = (g: ChannelGroup, depth: number) => {
+    const own = g.kind === 'object' ? p.pins.filter((b) => b.arm === g.target_id) : [];
+    if (own.length) listed.add(g.target_id);
+    return own.map((b) => p.pinRow(b, depth));
+  };
   const rows = (list: readonly ChannelGroup[], depth: number): preact.JSX.Element[] =>
     list.flatMap((g) => {
       const all = within(g);
@@ -131,17 +141,22 @@ export function GraphNames(p: {
         row(g.id, g.label, depth, all, inner(g), g),
         ...(isOpen
           ? [
+              ...pinRows(g, depth + 1),
               ...g.channels.filter((c) => c.curve).map((c) => row(c.key, c.label, depth + 1, [c], [])),
               ...rows(g.groups, depth + 1),
             ]
           : []),
       ];
     });
+  const tree = rows(p.groups, 0);
+  const open0 = new Set(p.groups.map((g) => g.target_id));
   return (
     <div class="dope-names">
       <div style={{ height: `${p.top}px` }} class="dope-names-top" />
       <div class="graph-tree" role="tree" aria-label="Channels" aria-multiselectable="true">
-        {rows(p.groups, 0)}
+        {tree}
+        {/* a figure that moves by nothing but what it holds on to */}
+        {p.pins.filter((b) => !listed.has(b.arm) && !open0.has(b.arm)).map((b) => p.pinRow(b, 0))}
       </div>
     </div>
   );

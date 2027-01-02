@@ -3,6 +3,7 @@ import {
   PoseEdit,
   armatureOf,
   blendPoses,
+  canBePinned,
   clipPose,
   computePose,
   identity4,
@@ -21,6 +22,18 @@ import { sceneRevisionOf } from '../project/revisions';
 import type { ProjectSession } from '../project/session';
 import { Checkbox, EnumButtons, NumberField, Panel, Row, SelectField } from '../ui/fields/fields';
 import { Icon } from '../ui/icons';
+import {
+  chosenPin,
+  isSame,
+  partOfBone,
+  pinBars,
+  removePin,
+  retimePin,
+  runPins,
+  thingsNear,
+  type PinBar,
+} from '../ui/time/pins';
+import '../ui/time/pins.css';
 import type { PanelProps } from '../ui/panels';
 import { followedBone, roleOf, sideOf } from './bone-shapes';
 import { Figure, figureHeight, handLimbs, limbsOf, type Limb } from './figure';
@@ -691,7 +704,7 @@ function Planted({ s, rig }: { s: ProjectSession; rig: Rig }) {
   if (!limbs.length) return null;
   return (
     <Panel title="Stays in place" id="pose-pins">
-      <p class="hint">What keeps its place when the hips, the root or the spine move.</p>
+      <p class="hint">While you pose: what keeps its place when the hips, the root or the spine move.</p>
       <div class="stage-checks">
         {limbs.map((l) => (
           <Checkbox
@@ -708,7 +721,128 @@ function Planted({ s, rig }: { s: ProjectSession; rig: Rig }) {
           />
         ))}
       </div>
+      {canBePinned(s.doc, rig.object.id) && <Pinned s={s} rig={rig} />}
     </Panel>
+  );
+}
+
+/** The contacts that last: pinned here, until there, changed in numbers, taken out. */
+function Pinned({ s, rig }: { s: ProjectSession; rig: Rig }) {
+  const { bones } = poseStateOf(s);
+  const arm = rig.object.id;
+  const frame = Math.round(s.state.$frame.value);
+  const parts = [...new Set(bones.value.flatMap((b) => partOfBone(b) ?? []))];
+  const revision = sceneRevisionOf(s).value;
+  const bars = useMemo(() => pinBars(s.doc, [arm]), [s, revision, arm]);
+  const chosen = chosenPin(s);
+  const [to, setTo] = useState('');
+  const playing = s.view.playing.value;
+  const last = parts.at(-1) ?? null;
+  const things = useMemo(
+    () => (playing || !last ? [] : thingsNear(s.doc, arm, last, frame)),
+    [s, revision, arm, last, playing ? 0 : frame],
+  );
+  const on = things.some((t) => t.id === to) ? to : '';
+  const begun = (list: readonly PinBar[]) => list.filter((b) => b.pin.from <= frame);
+  const picked = bars.find((b) => isSame(b, chosen.value));
+  // the chosen pin, else for each chosen part the one that began last
+  const ends = picked
+    ? begun([picked])
+    : parts.flatMap((part) => begun(bars.filter((b) => b.pin.part === part)).slice(-1));
+  return (
+    <div class="pin-list" data-testid="pins">
+      <p class="hint">
+        Through the shot: a hand, a foot or the seat that stays in place from a frame to another.
+      </p>
+      <Row label="Held to">
+        <SelectField
+          value={on}
+          testId="pin-to"
+          options={[
+            { value: '', label: 'The place it is at' },
+            ...things.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+          onChange={setTo}
+        />
+      </Row>
+      <div class="stage-buttons">
+        <button
+          type="button"
+          class="btn primary"
+          data-testid="pin-here"
+          disabled={!parts.length}
+          title={
+            parts.length
+              ? 'Holds it where it is now, from this frame to the end of the shot, or for two seconds'
+              : 'Choose a hand, a foot or the hips first'
+          }
+          onClick={() => {
+            const r = runPins('anim.pin', { actor: arm, parts, from: frame, ...(on ? { object: on } : {}) });
+            const id = r?.ok ? (r.result as { pins: { id: string }[] }).pins.at(-1)?.id : undefined;
+            if (id) chosen.value = { arm, id };
+          }}
+        >
+          Pin it here
+        </button>
+        <button
+          type="button"
+          class="btn"
+          data-testid="pin-until"
+          disabled={!ends.length}
+          title="The pin ends at the current frame; what comes after is free"
+          onClick={() =>
+            runPins('anim.pin_update', { actor: arm, pins: ends.map((b) => b.id), until: frame })
+          }
+        >
+          Until {frame}
+        </button>
+      </div>
+      {bars.map((b) => (
+        <div
+          key={b.id}
+          class={`pin-item ${isSame(b, chosen.value) ? 'on' : ''}`}
+          data-testid={`pin-item-${b.id}`}
+        >
+          <button
+            type="button"
+            class="pin-pick"
+            title={`${b.words}: go to it`}
+            onClick={() => {
+              chosen.value = { arm, id: b.id };
+              if (frame < b.pin.from || frame > b.pin.until) s.state.frame = b.pin.from;
+            }}
+          >
+            {b.words}
+          </button>
+          <NumberField
+            value={b.pin.from}
+            integer
+            max={b.pin.until}
+            testId={`pin-from-${b.id}`}
+            title="From this frame"
+            onChange={(v, done) => done && retimePin(b, b.pin, { from: v, until: b.pin.until })}
+          />
+          <NumberField
+            value={b.pin.until}
+            integer
+            min={b.pin.from}
+            testId={`pin-to-${b.id}`}
+            title="To this frame"
+            onChange={(v, done) => done && retimePin(b, b.pin, { from: b.pin.from, until: v })}
+          />
+          <button
+            type="button"
+            class="btn flat icon"
+            aria-label={`Let go: ${b.words}`}
+            title="Let go: take it out"
+            data-testid={`pin-drop-${b.id}`}
+            onClick={() => removePin(s, b)}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
 

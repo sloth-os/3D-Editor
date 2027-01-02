@@ -18,6 +18,7 @@ import type {
   StripData,
 } from '../doc/types';
 import { frameInput } from '../eval/frame-input';
+import { movedPins } from '../clips/pins';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
 import { OperatorError } from '../operators/context';
@@ -383,7 +384,7 @@ const FRAMES_OF: Readonly<Record<string, readonly string[]>> = {
   TEARS: ['frame', 'end'],
 };
 
-/** What a film keeps in its objects by scene frames: effects, cloth, swarms. */
+/** What a film keeps in its objects by scene frames: effects, cloth, swarms, pins. */
 export function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
   const patch: Partial<ObjectData> = {};
   const swarm = swarmOf(o);
@@ -396,6 +397,13 @@ export function movedObject(o: ObjectData, move: (f: number) => number): Partial
       wake: at(p.wake),
     }));
     if (JSON.stringify(points) !== JSON.stringify(swarm.points)) patch.swarm = { ...o.swarm, points };
+  }
+  if (o.pose?.pins?.length) {
+    const pins = movedPins(o.pose.pins, move);
+    if (pins.length < o.pose.pins.length || pins.some((p, i) => p !== o.pose.pins![i])) {
+      const { pins: _old, ...pose } = o.pose;
+      patch.pose = pins.length ? { ...pose, pins } : pose;
+    }
   }
   const modifiers = o.modifiers.map((m) => {
     const p = m.params as Record<string, unknown>;

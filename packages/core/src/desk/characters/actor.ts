@@ -241,7 +241,7 @@ export function keyPose(
     const bones: Record<string, PoseBone> = bp.ownBones ? { ...old } : {};
     for (const [name, pb] of Object.entries(posed))
       bones[name] = old[name]?.constraints?.length ? { ...pb, constraints: old[name].constraints } : pb;
-    doc.updateObject(meta.id, { pose: { bones } });
+    doc.updateObject(meta.id, { pose: { ...doc.getObject(meta.id)?.pose, bones } });
     return {
       frames: [],
       layer: used,

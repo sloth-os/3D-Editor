@@ -8,6 +8,7 @@ import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { HUMANOID_KINDS, type ActorKind } from '../desk/characters/types';
 import { requireActor, type ActorMeta } from '../desk/characters/rig';
 import { refreshAttached } from '../desk/characters';
+import { isHumanoidKind } from '../desk/characters/kinds';
 import { actBody } from './act/body';
 import {
   applyClip,
@@ -34,7 +35,10 @@ import { applyAnimalClip, type AnimalClip } from './act/animals';
 import { groundFeet } from './ground';
 import { findObject, frameNumber, wholeFrame, objectRef, round3, Warnings } from './lookup';
 import { applyMotion, MOTION_PRESETS, MOTIONS } from './motion';
-import { goThere, reached, targetOf, targetSchema } from './reach-operators';
+import { isFilm } from '../sets/space';
+import { filmGround } from '../sets/footing';
+import { footContacts, keepContacts, pinContacts, restContacts } from './pins';
+import { goThere, pinParam, reached, targetOf, targetSchema } from './reach-operators';
 
 /*
  * Operators of the motion library and of life (docs/film-animation.md, "The motion library", "Life"):
@@ -274,10 +278,11 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .describe(
             'Where the hands go in clips that take hold of something (contacts in action.library): the lever, the pane, the wheel',
           ),
+        pin: pinParam,
       }),
       execute: (ctx, p) => {
         const meta = requireActor(ctx.doc, p.actor);
-        const { actor: _actor, clip, frame, reach, ...rest } = p;
+        const { actor: _actor, clip, frame, reach, pin, ...rest } = p;
         const w = new Warnings(ctx);
         const start = frame ?? Math.round(ctx.state.frame);
         if (!isPerson(meta)) {
@@ -311,7 +316,12 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         if (!reach) {
           const r = applyClip(ctx.doc, meta.id, def, how);
           r.warnings.forEach((x) => w.add(x));
-          return applied(r, w);
+          const rests =
+            pin && r.layer === 'full'
+              ? restContacts(ctx.doc, r.frames[1], def.hips?.at(-1)?.on === 'seat')
+              : [];
+          const pins = keepContacts(ctx.doc, meta.id, rests, true);
+          return { ...applied(r, w), ...(pins.length ? { pins } : {}) };
         }
         const hands = new Set((p.mirror ? mirrorClip(def) : def).contacts?.map((k) => k.hand));
         const went =
@@ -335,11 +345,13 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           hand: reach.hand,
           lean: reach.lean,
           turn: reach.turn,
+          pin: pin ?? (isFilm(ctx.doc) && p.as !== 'strip'),
         });
         r.warnings.forEach((x) => w.add(x));
         return {
           ...applied(r, w),
           ...(went ? { goes: went } : {}),
+          ...(r.pins ? { pins: r.pins } : {}),
           reach: { ...reached(r.reach), ...(r.turned ? { turns_the_wheel: true } : {}) },
         };
       },
@@ -452,7 +464,12 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         actor: z.string().describe('Actor, character or animal of the desk (name or id)'),
         from: wholeFrame.optional().describe('First frame (the scene)'),
         to: wholeFrame.optional().describe('Last frame (the scene)'),
-        ground: z.number().optional().describe("Height of the ground (the figure's own origin)"),
+        ground: z
+          .number()
+          .optional()
+          .describe(
+            "Height of the ground (in a film what the set has under each foot; else the figure's own origin)",
+          ),
         hold: z
           .boolean()
           .default(true)
@@ -470,14 +487,17 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
           .max(24)
           .default(4)
           .describe('Frames in which the repair comes and goes'),
+        pin: pinParam,
       }),
       execute: (ctx, p) => {
         const meta = requireActor(ctx.doc, p.actor);
         const [from, to] = rangeOf(ctx, p.from, p.to);
+        const under = p.ground === undefined ? filmGround(ctx.doc, from) : undefined;
         const r = groundFeet(ctx.doc, meta, {
           from,
           to,
           ground: p.ground,
+          ...(under && { under }),
           hold: p.hold,
           slide: p.slide,
           ease: p.ease,
@@ -485,12 +505,17 @@ export function registerLibraryOperators(reg: OperatorRegistry): void {
         const w = new Warnings(ctx);
         if (r.legs.every((l) => !l.stands.length))
           w.add(`No foot of '${meta.name}' stands between ${from} and ${to}: check 'ground' and 'slide'`);
-        if (r.keys) refreshAttached(ctx.doc, meta.id);
+        const pins =
+          p.hold && isHumanoidKind(meta.kind) && (p.pin ?? isFilm(ctx.doc))
+            ? pinContacts(ctx.doc, meta.id, footContacts(r.legs)).length
+            : 0;
+        if (r.keys || pins) refreshAttached(ctx.doc, meta.id);
         return {
           actor: meta.name,
           from,
           to,
           keys: r.keys,
+          ...(pins ? { pins } : {}),
           feet: r.legs.map((l) => ({
             foot: l.foot,
             stands: l.stands.slice(0, 100),

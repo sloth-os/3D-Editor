@@ -1,3 +1,4 @@
+import type { GroundUnder } from '../desk/characters/tread';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import type { SceneDoc } from '../doc/scene-doc';
@@ -95,7 +96,7 @@ export const passing = (rays: SolidCaster, gone: SkipTarget): SolidCaster => {
  * than a step above; null when nothing carries them.
  */
 export function footingOn(
-  rays: SolidCaster,
+  rays: Pick<SolidCaster, 'cast'>,
   x: number,
   y: number,
   z: number,
@@ -110,6 +111,17 @@ export function footingOn(
   }
   return best;
 }
+
+/** What a foot finds at a place near height `z`, as exact as a step is: null where nothing carries it. */
+export const underFoot =
+  (rays: Pick<SolidCaster, 'cast'>, skip?: SkipTarget): GroundUnder =>
+  (x, y, z) => {
+    const hit = rays.cast([x, y, z + STEP_M], [0, 0, -1], 2 * STEP_M + 0.3, { skip });
+    // (a gap between planks is no step down)
+    return hit?.front && hit.normal[2] >= STANDABLE && hit.point[2] > z - 0.25
+      ? hit.point[2]
+      : footingOn(rays, x, y, z, skip);
+  };
 
 /**
  * What is in the room of somebody `height` tall whose feet are at `at`, within `radius` round them, from over

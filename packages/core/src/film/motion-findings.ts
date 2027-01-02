@@ -1,5 +1,7 @@
 import { filmShape } from '../character/blueprint';
 import { requireActor } from '../desk/characters/rig';
+import { pinBone } from '../armature/pins';
+import { partWords, PIN_NEAR, pinMisses, pinsOf } from '../clips/pins';
 import { attachSpans, HOLD_PREFIX } from '../desk/characters/attach';
 import { DeskScene, inPicture, projectPoint } from '../desk/layout';
 import type { SceneDoc } from '../doc/scene-doc';
@@ -25,6 +27,8 @@ export const FILM_MOTION_SEVERITY = {
   joint_snaps: 'warning',
   limb_through_body: 'warning',
   hand_off_thing: 'warning',
+  pin_missed: 'warning',
+  pin_lost: 'warning',
   jumps_in_shot: 'error',
   stands_frozen: 'warning',
 } as const satisfies Record<string, FilmSeverity>;
@@ -444,6 +448,49 @@ function frozenFault(
   };
 }
 
+/** Parts that do not get to where they are pinned, and pins on what is not there any more (anim.pin). */
+function pinFaults(doc: SceneDoc, f: SeenFigure, from: number, to: number): Fault[] {
+  const pins = pinsOf(doc.getObject(f.id))
+    .filter((p) => p.from <= to && p.until >= from)
+    .map((p) => ({ ...p, from: Math.max(from, p.from), until: Math.min(to, p.until) }));
+  if (!pins.length) return [];
+  const misses = pinMisses(doc, f.id, pins, 48);
+  const within = readBy(doc, [f.id]);
+  return pins.flatMap((p): Fault[] => {
+    const miss = misses.get(p.id);
+    const frame = miss?.frame ?? p.from;
+    const at = placeOf(
+      new FrameState(doc, frame, null, { within }).boneMatrix(f.id, pinBone(p.part))?.matrix,
+    );
+    const seen = { frame, ...(at ? { at } : {}) };
+    if (!miss)
+      return [
+        {
+          code: 'pin_lost',
+          by: p.until - p.from,
+          ...seen,
+          from: p.from,
+          to: p.until,
+          message: `The ${partWords(p.part)} of ${f.name} is pinned to something that is gone and holds on to nothing`,
+          fix: 'Take the pin out, or pin it to what stands there now (anim.pin_update with object and point)',
+          call: filmCall('anim.pin_remove', { actor: f.name, pins: [p.id] }),
+        },
+      ];
+    if (!miss.frames || miss.metres <= PIN_NEAR * Math.max(1, f.size)) return [];
+    return [
+      {
+        code: 'pin_missed',
+        by: miss.metres,
+        ...seen,
+        from: miss.frames[0],
+        to: miss.frames[1],
+        message: `The ${partWords(p.part)} of ${f.name} stays ${cm(miss.metres)} short of where it is pinned (${p.id})`,
+        fix: `The body is too far away there: bring it nearer, or end the pin before (anim.pin_update {"actor": "${f.name}", "pins": ["${p.id}"], "until": ${Math.max(p.from, miss.frames[0] - 1)}})`,
+      },
+    ];
+  });
+}
+
 const placeOf = (m: Mat4 | null | undefined): Vec3 | null => (m ? [m[12], m[13], m[14]] : null);
 
 /** Things that leap to a hand that takes them, or away from one that lets go. */
@@ -541,6 +588,7 @@ export function* motionSteps(doc: SceneDoc, o: MotionCheckOptions = {}): Generat
         ...jumpFaults(f, spell),
         ...bodyFaults(f, spell, (id) => desk.name(id)),
       ]);
+      mine.push(...pinFaults(doc, f, from, to));
       const jumps = new Set(mine.filter((x) => x.code === 'jumps_in_shot').map((x) => x.frame));
       const kinds = new Map<FilmMotionCode, Fault>();
       for (const x of mine) {

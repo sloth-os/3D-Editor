@@ -18,7 +18,7 @@ import { DESK_PROPS } from '../props';
  * - ObjectData: parent; data (its kind by object type); collection ('root' is the scene collection);
  *   material_slots[]; modifiers[].params of each type's object params (Armature, Array caps and
  *   offset, Boolean, Cast, Curve, Mirror, Screw, Shrinkwrap, Simple Deform, Wave); constraints[]
- *   target and object params (IK pole_target); pose.bones[*].constraints[] likewise;
+ *   target and object params (IK pole_target); pose.bones[*].constraints[] likewise; pose.pins[].object;
  *   instance_collection; particle_systems[].settings instance_object, instance_collection and
  *   instance_weights[].object; nla_tracks[].strips[].action; custom_props.desk_actor.
  * - CurveData.bevel_object, CameraData.dof_focus_object, MaterialData.textures[channel].image
@@ -28,7 +28,7 @@ import { DESK_PROPS } from '../props';
  * F-curve paths; ids inside desk_tether_flights (a scene-owned prop, never in a unit).
  *
  * Cutting a reference (the map gives null): a parent goes (parent null), a constraint whose target
- * is cut goes, a weight entry goes, an NLA strip goes, desk_actor goes, a collection becomes the scene collection, a
+ * is cut goes, a pin goes, a weight entry goes, an NLA strip goes, desk_actor goes, a collection becomes the scene collection, a
  * texture's image becomes '', a light loses the pattern whose picture goes, and every other field becomes null.
  */
 
@@ -46,6 +46,7 @@ export type RefSite =
   | 'constraint_param'
   | 'bone_constraint'
   | 'bone_constraint_param'
+  | 'pin'
   | 'instance_collection'
   | 'particle_object'
   | 'particle_collection'
@@ -169,6 +170,14 @@ export function mapRecordRefs(kind: DatablockKind, record: UnitRecord, map: RefM
               ? { ...pb, constraints: mapConstraints(pb.constraints, map, true) }
               : pb;
         r.pose = { ...r.pose, bones };
+      }
+      if (isRecord(r.pose) && Array.isArray(r.pose.pins)) {
+        const pins = r.pose.pins.flatMap((p: unknown) => {
+          if (!isRecord(p) || typeof p.object !== 'string') return [p];
+          const object = map('objects', p.object, 'pin');
+          return object === null ? [] : [{ ...p, object }];
+        });
+        r.pose = { ...r.pose, pins };
       }
       if (typeof r.instance_collection === 'string' && r.instance_collection)
         r.instance_collection = map('collections', r.instance_collection, 'instance_collection');

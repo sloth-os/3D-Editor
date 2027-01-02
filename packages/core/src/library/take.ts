@@ -204,6 +204,9 @@ class Taking {
       case 'bone_constraint':
       case 'bone_constraint_param':
         return this.aside(r.id, false);
+      case 'pin':
+        // (a contact does not bring along what is touched)
+        return;
       default:
     }
   }
@@ -427,7 +430,10 @@ function objectOf(
     const bones: Record<string, unknown> = {};
     for (const [name, b] of Object.entries(out.pose.bones))
       bones[name] = isRecord(b) ? { ...b, constraints: ownConstraints(t, b.constraints, id, true) } : b;
-    out.pose = { ...out.pose, bones };
+    const { pins, ...pose } = out.pose;
+    // held to a place of the world or to what stays behind, they would be drawn back to it
+    const own = Array.isArray(pins) ? pins.filter((p) => isRecord(p) && p.object === id) : [];
+    out.pose = { ...pose, bones, ...(own.length ? { pins: own } : {}) };
   }
   if (t.motion) lostTies(t, o);
   if (acts || fresh.has(id)) delete out.nla_tracks;

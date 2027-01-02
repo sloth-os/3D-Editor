@@ -22,6 +22,7 @@ import {
   type HandGoal,
   type ReachResult,
 } from './reach';
+import { handContacts, keepContacts, type PinWay } from '../pins';
 import type { ArmKey, HumanClip } from './types';
 
 /*
@@ -50,6 +51,8 @@ export interface TogetherOptions {
   kneel: 'auto' | 'yes' | 'no';
   /** The thing that is given. */
   object?: string;
+  /** Pins the hands that rest on the other one. */
+  pin?: PinWay;
 }
 
 export interface TogetherResult {
@@ -64,6 +67,8 @@ export interface TogetherResult {
   distance_m: number;
   kneels?: string;
   hands: { who: string; hand: 'left' | 'right'; frames: [number, number]; misses_m: number }[];
+  /** The pins that hold hands on the other one. */
+  pins?: { who: string; id: string }[];
   warnings: string[];
 }
 
@@ -262,6 +267,8 @@ function result(
     touch: [number, number];
     moved: number;
     hands: [Figure, ReachResult][];
+    /** What rests on the other one, for pins. */
+    rests?: [Figure, readonly HandContact[]][];
     kneels?: string;
     warnings?: string[];
   },
@@ -271,6 +278,13 @@ function result(
   const [p, q] = [place(A, at), place(B, at)];
   const hands = r.hands.flatMap(([f, x]) => x.hands.map((h) => ({ who: f.meta.name, ...h })));
   const warnings = [...(r.warnings ?? [])];
+  const pins = (r.rests ?? []).flatMap(([f, list]) => {
+    const own = handContacts(
+      list,
+      hands.filter((h) => h.who === f.meta.name),
+    );
+    return keepContacts(doc, f.meta.id, own, o.pin).map((id) => ({ who: f.meta.name, id }));
+  });
   const worst = [...hands].sort((x, y) => y.misses_m - x.misses_m)[0];
   if (worst && worst.misses_m > 0.05)
     warnings.push(
@@ -281,6 +295,7 @@ function result(
   return {
     what: o.what,
     who: [a.meta.name, b.meta.name],
+    ...(pins.length ? { pins } : {}),
     frames: r.frames,
     touch: r.touch,
     stand: [
@@ -531,6 +546,8 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
         from: t0 + (S === 'R' ? 1 : 0),
         to: t1,
         how: 'palm',
+        // (a hand that pats does not rest)
+        ...(pat ? {} : { on: { object: other.meta.id, bone: spot.bone } }),
         elbow: high ? 72 : 44,
         goal: (frame) => {
           const g = spotAt(other, spot, frame);
@@ -543,9 +560,10 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
       };
     });
   };
-  const reachIt = (f: Figure, other: Figure) =>
+  const touches = [round(A, B), round(B, A)];
+  const reachIt = (f: Figure, contacts: HandContact[]) =>
     reachContacts(doc, f, {
-      contacts: round(f, other),
+      contacts,
       come: Math.round((SHUT - OPEN) * fps),
       go: Math.round(0.4 * fps),
       lean: 0,
@@ -554,8 +572,8 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
       label: 'hug',
     });
   const hands: [Figure, ReachResult][] = [
-    [A, reachIt(A, B)],
-    [B, reachIt(B, A)],
+    [A, reachIt(A, touches[0])],
+    [B, reachIt(B, touches[1])],
   ];
   let end = f0 + Math.round((SHUT + T + 1.15) * fps);
   if (kneels) {
@@ -567,6 +585,10 @@ function hug(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): TogetherR
     touch: [t0, t1],
     moved: came.moved,
     hands,
+    rests: [
+      [A, touches[0]],
+      [B, touches[1]],
+    ],
     ...(kneels ? { kneels: big.meta.name } : {}),
   });
 }
@@ -729,6 +751,8 @@ function handToHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): To
       [a, ra],
       [b, rb],
     ],
+    // the second one's hand goes along with the first one's
+    rests: [[b, [{ ...contact(B, sides[1], -1), on: { object: a.meta.id, bone: `hand.${sides[0]}` } }]]],
   });
 }
 
@@ -785,6 +809,7 @@ function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Toge
     from: t0,
     to: t1,
     how: 'palm',
+    on: { object: b.meta.id, bone: spot.bone },
     ...(beside ? { elbow: 75, back: 1.6 } : { elbow: 40 }),
     goal: (frame) => spotAt(B, spot, frame),
   };
@@ -819,6 +844,7 @@ function laysHand(doc: SceneDoc, a: Figure, b: Figure, o: TogetherOptions): Toge
     touch: [t0, t1],
     moved: came.moved,
     hands: [[a, r]],
+    rests: [[a, [contact]]],
   });
 }
 

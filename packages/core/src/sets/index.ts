@@ -34,3 +34,5 @@ export { lightScene, type AutoOptions, type LitScene } from './light/auto';
 export { ShotLightProbe, type MeasuredFace } from './light/measure';
 export { requestOf as setRequestOf } from './request';
 export { SET_LIGHTS } from './kinds/light';
+export { filmGround } from './footing';
+export { treadUnder, type GroundUnder, type Tread } from '../desk/characters/tread';

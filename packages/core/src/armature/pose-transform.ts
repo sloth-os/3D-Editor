@@ -204,9 +204,10 @@ export class PoseEdit {
 
   /**
    * Bends an arm or a leg until its hand or foot is at `target`, the joint staying on the side it is on; the
-   * hand or foot keeps its heading in the body's space. Out of reach the limb stretches towards the target.
+   * hand or foot keeps its heading in the body's space. Out of reach the limb stretches towards the target;
+   * `long`: the length it has already, when that is more than a limb is stretched to softly.
    */
-  reach(limb: Limb, target: Readonly<Vec3>, heading: Readonly<Mat4> = this.matrix(limb.end)): void {
+  reach(limb: Limb, target: Readonly<Vec3>, heading: Readonly<Mat4> = this.matrix(limb.end), long = 0): void {
     const { upper, lower, end } = limb;
     const a = this.head(upper);
     const b = this.head(lower);
@@ -215,7 +216,7 @@ export class PoseEdit {
     const l2 = length3(sub3(c, b));
     if (l1 < 1e-6 || l2 < 1e-6) return;
     const to = sub3(target, a);
-    const d = softReach(length3(to), l1, l2);
+    const d = softReach(length3(to), l1, l2, long);
     const dir = length3(to) > 1e-9 ? normalize3(to) : normalize3(sub3(c, a));
     // the joint's side, carried along by the shortest turn from the old direction to the new one
     const old = sub3(c, a);
@@ -242,7 +243,7 @@ export class PoseEdit {
   }
 
   /** Turns a bone about its head so that the point `from`, carried by it, lies in the direction of `to`. */
-  private aim(name: string, from: Readonly<Vec3>, to: Readonly<Vec3>): void {
+  aim(name: string, from: Readonly<Vec3>, to: Readonly<Vec3>): void {
     const o = this.head(name);
     const f = sub3(from, o);
     const t = sub3(to, o);
@@ -297,9 +298,9 @@ export class PoseEdit {
 const square = (v: Readonly<Vec3>, n: Readonly<Vec3>): Vec3 => sub3(v, scale3(n, dot3(v, n)));
 
 /** A distance two bones can span; close to full length it is approached softly, so that knees do not snap. */
-function softReach(d: number, l1: number, l2: number): number {
+function softReach(d: number, l1: number, l2: number, had: number): number {
   const long = l1 + l2;
-  const soft = long * 0.004;
+  const soft = Math.max(long * 1e-5, Math.min(long * 0.004, long - had));
   const edge = long - soft;
   const out = d > edge ? long - soft * Math.exp(-(d - edge) / soft) : d;
   return Math.max(Math.abs(l1 - l2) + long * 1e-3, Math.min(long * 0.99999, out));

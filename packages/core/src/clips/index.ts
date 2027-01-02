@@ -13,6 +13,7 @@ export * from './follow-sim';
 export * from './follow-track';
 export * from './ground';
 export * from './motion';
+export * from './pins';
 export {
   applyClip,
   clipFrames,

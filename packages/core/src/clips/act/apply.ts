@@ -180,6 +180,7 @@ export class PoseUnder {
   private readonly curves = new Map<string, FCurve[]>();
   readonly strips: boolean;
   private readonly cache = new Map<number, BodyPose>();
+  private readonly seen = new Map<number, BodyPose>();
   private readonly hipsRest: Mat4;
 
   constructor(
@@ -238,6 +239,15 @@ export class PoseUnder {
       p = { rot, hips };
     }
     this.cache.set(frame, p);
+    return p;
+  }
+
+  /** As the body is seen: with its hands, feet and hips where pins hold them. */
+  shown(frame: number): BodyPose {
+    const pins = this.o.pose.pins;
+    if (!pins?.some((p) => frame > p.from - p.ease_in && frame < p.until + p.ease_out)) return this.at(frame);
+    let p = this.seen.get(frame);
+    if (!p) this.seen.set(frame, (p = this.fromBones(new FrameState(this.doc, frame).posedBones(this.o.id))));
     return p;
   }
 }

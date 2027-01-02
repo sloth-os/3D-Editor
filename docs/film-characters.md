@@ -606,7 +606,8 @@ coat. Posing, shaping and binding takes about 5 milliseconds a frame for each ch
 - A short sleeve shows a sharp crease under an arm that is stretched forward.
 - What swings is made for the movement there is; after a change `film.check` says `swing_outdated`.
 - Whiskers throw thin shadows on the face in hard light.
-- Hands hold one prop each; a prop held by two hands follows the hand it was given to.
+- Hands hold one prop each. A prop in both hands follows the one it was given to; the other is
+  pinned to it (`desk.actor_hold` with `both_hands`, [Contacts](film-animation.md#contacts)).
 - A cape and long hair lie on the ground and on a seat only once they swing (`film.perform`,
   `anim.follow_through`); walls and things they go through. Long skirts keep their round form when
   somebody crouches or lies.

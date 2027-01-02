@@ -195,7 +195,8 @@ that shows them. A double click on a shot's name fits the view to the shot.
 ## Timeline
 
 Playback, the current frame, auto keying and the frame range, and the keys of the selected objects
-with everything that belongs to them: their data, their materials and their bones.
+with everything that belongs to them: their data, their materials and their bones. The [pins](#pins)
+of chosen figures lie as bars under the keys.
 
 ## Dope Sheet
 
@@ -298,6 +299,33 @@ them.
 pictures. A click takes a pose; dragging sideways on a card mixes it in by as much as the hand goes.
 With bones chosen only those take it: a waving arm over a sitting body. **Save** keeps the pose of
 now under a name, as a clip of one frame with the tag `pose`, in this project.
+
+### Pins
+
+A hand on a table, a foot on a step, the seat on a chair: what is to stay in place through the
+picture is pinned ([film-animation.md](film-animation.md), "Contacts"). In the panel **Pose**, under
+**Stays in place**:
+
+1. Bring the hand there, and go to the frame at which it gets there.
+2. **Pin it here**. It holds from this frame to the end of the shot (without shots: for two
+   seconds). **Held to** names a thing near by instead of the place: the pin goes along with that.
+3. Go to the last frame and press **Until …**.
+
+Every pin stands in the list with its first and last frame as numbers to type or to drag; its name
+goes to it, the cross lets go. The switches above the list are for posing only: what stays while the
+hips move.
+
+| To                     | Timeline, and under the figure in the Graph Editor | Viewport, in Pose Mode                                 |
+| ---------------------- | -------------------------------------------------- | ------------------------------------------------------ |
+| Choose a pin           | click its bar                                      | click the head of its mark; with a finger tap it       |
+| Hold at another time   | drag the bar, or Left and Right                    |                                                        |
+| Hold longer or shorter | drag an end, or Shift with Left and Right          |                                                        |
+| Hold at another place  |                                                    | drag the mark, with X, Y, Z or a number while it moves |
+| Let go                 | Delete, or the cross beside its name               |                                                        |
+
+Left is blue, right is red, the hips are yellow. The bars belong to the chosen figures; the viewport
+shows marks for the pins that hold at the current frame. Each drag is one `anim.pin_update` when it
+ends.
 
 **Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
@@ -466,7 +494,8 @@ viewport and the other way round.
 
 The curves of what is selected, over the same time as the Timeline; in Pose Mode those of the chosen
 bones. At the left are the channels with their colours: a click chooses one, the eye hides it, the
-lock keeps it from changes.
+lock keeps it from changes. Under a figure stand its [pins](#pins), as bars over the time the graph
+shows.
 
 | To                                | Mouse                                                       | Keys                            |
 | --------------------------------- | ----------------------------------------------------------- | ------------------------------- |

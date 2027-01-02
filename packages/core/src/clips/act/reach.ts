@@ -82,6 +82,8 @@ export interface HandContact {
   from: number;
   to: number;
   goal: (frame: number) => HandGoal;
+  /** What it is that is touched, when the hand keeps its place on it: a pin can hold it there. */
+  on?: { object: string | null; bone: string | null };
   /** 0.5 the palm, 1 the fingertips. */
   touch?: number;
   /** 'tip': the hand stays as the movement has it, only its place changes. */
