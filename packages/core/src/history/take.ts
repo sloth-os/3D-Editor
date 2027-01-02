@@ -2,12 +2,12 @@ import { madeFaceCurves } from '../character/face-curves';
 import { getShots, setShots } from '../desk/shots';
 import { ApprovedError, approvedMessage, keepApprovedFilm, keepApprovedShots } from '../doc/approved';
 import { SHOT_FILM_MAP, SceneDoc, fcurveKey } from '../doc/scene-doc';
-import type { ShotData, ShotFilmData, StripData } from '../doc/types';
+import type { ShotApproval, ShotData, ShotFilmData, StripData } from '../doc/types';
 import { cameraMark, markCamera, marksStand } from '../film/camera-mark';
 import { movedPlan } from '../film/cut';
 import { freeStripChannel } from '../film/edit';
 import { keepingMarks, rippleFilm } from '../film/ripple';
-import { shownChange, shownParts } from '../film/shown';
+import { shownChange, shownParts, type ShownChange } from '../film/shown';
 import { filmStrips, filmTimeline, type FilmStrip, type FilmTimeline } from '../film/timeline';
 import { idsIn } from '../library/ids';
 import type { Thing } from '../library/kinds';
@@ -34,7 +34,29 @@ import { takeThing, theirOwn } from './take-thing';
 
 // ---------------------------------------------------------------- all of it
 
-/** The approved shots of `now` of which `then` has something else than was approved. */
+/** What an approved shot shows otherwise in another state, in words; null: what it shows now, or what was approved. */
+function shownOtherwise(now: SceneDoc, next: SceneDoc, s: ShotData, a: ShotApproval): string | null {
+  const to = getShots(next).find((x) => x.id === s.id);
+  if (!to) return null;
+  const parts = shownParts(next, to);
+  if (a.shown && !changeWords(shownChange(a.shown, parts))) return null;
+  return changeWords(shownChange(shownParts(now, s), parts)) || null;
+}
+
+const changeWords = (c: ShownChange): string =>
+  (
+    [
+      [c.changed, 'otherwise'],
+      [c.gone, 'missing'],
+      [c.fresh, 'there now'],
+    ] as const
+  )
+    .flatMap(([names, how]) =>
+      names.length ? `${some(names)} ${names.length > 1 ? 'are' : 'is'} ${how}` : [],
+    )
+    .join(', ');
+
+/** The approved shots of `now` of which `then` has or shows something else than was approved. */
 export function settledOtherwise(now: SceneDoc, then: SceneDoc): { id: string; name: string; why: string }[] {
   const out: { id: string; name: string; why: string }[] = [];
   const [shots, next] = [getShots(now), getShots(then)];
@@ -47,6 +69,8 @@ export function settledOtherwise(now: SceneDoc, then: SceneDoc): { id: string; n
       // (a field that one of them does not have is none there)
       const none = Object.fromEntries(Object.keys(film).map((k) => [k, null]));
       keepApprovedFilm(s.name, a, film, { ...none, ...then.getShotFilm(id) } as Partial<ShotFilmData>);
+      const seen = a.what === 'ALL' && shownOtherwise(now, then, s, a);
+      if (seen) out.push({ id, name: s.name, why: `In ${s.name} ${seen}` });
     } catch (err) {
       if (!(err instanceof ApprovedError)) throw err;
       out.push({ id, name: s.name, why: err.message });
@@ -384,13 +408,8 @@ function takeShot(b: Bringing, was: ShotData, out: Told): void {
 function stillOtherwise(doc: SceneDoc, old: SceneDoc, was: ShotData): string | null {
   const now = getShots(doc).find((s) => s.id === was.id);
   if (!now) return null;
-  const c = shownChange(shownParts(old, was), shownParts(doc, now));
-  const parts = [
-    c.changed.length ? `${some(c.changed)} ${c.changed.length > 1 ? 'are' : 'is'} otherwise` : '',
-    c.gone.length ? `${some(c.gone)} ${c.gone.length > 1 ? 'are' : 'is'} missing` : '',
-    c.fresh.length ? `${some(c.fresh)} ${c.fresh.length > 1 ? 'are' : 'is'} there now` : '',
-  ].filter(Boolean);
-  return parts.length ? `In ${was.name} ${parts.join(', ')}` : null;
+  const words = changeWords(shownChange(shownParts(old, was), shownParts(doc, now)));
+  return words ? `In ${was.name} ${words}` : null;
 }
 
 // ---------------------------------------------------------------- both
@@ -427,11 +446,15 @@ export function takeBack(
       const wanted = [...new Map(shots.map((r) => findShot(old, r)).map((s) => [s.id, s])).values()];
       const order = new Map(getShots(old).map((s, i) => [s.id, i]));
       wanted.sort((x, y) => order.get(x.id)! - order.get(y.id)!);
-      if (found.length && wanted.length) return theirPart(b, found, wanted, out);
-      takeThings(b, found, out);
-      keepingMarks(doc, () => {
-        for (const s of wanted) takeShot(b, s, out);
-      });
+      if (found.length && wanted.length) theirPart(b, found, wanted, out);
+      else {
+        takeThings(b, found, out);
+        keepingMarks(doc, () => {
+          for (const s of wanted) takeShot(b, s, out);
+        });
+      }
+      keepSettled(now, doc, found, wanted);
+      if (found.length) return;
       for (const s of wanted) {
         const other = stillOtherwise(doc, old, s);
         if (other) out.left.push(other);
@@ -443,6 +466,32 @@ export function takeBack(
     throw err;
   } finally {
     doc.destroy();
+  }
+}
+
+/** Refuses what would show an approved shot otherwise: things that are in it, shots that show the same frames. */
+function keepSettled(
+  now: SceneDoc,
+  doc: SceneDoc,
+  things: readonly Thing[],
+  shots: readonly ShotData[],
+): void {
+  const taken = new Set(shots.map((s) => s.id));
+  const list = getShots(doc);
+  const touched = (s: ShotData): boolean =>
+    !shots.length ||
+    list.some((x) => taken.has(x.id) && x.frame_start <= s.frame_end && x.frame_end >= s.frame_start);
+  for (const [id, a] of now.approvedShots()) {
+    const s = getShots(now).find((x) => x.id === id);
+    const to = list.find((x) => x.id === id);
+    if (a.what !== 'ALL' || !s || !to || taken.has(id) || !touched(to)) continue;
+    const words = shownOtherwise(now, doc, s, a);
+    if (!words) continue;
+    const what = some([...things.map((t) => t.name), ...shots.map((x) => `shot ${x.name}`)]);
+    throw new ApprovedError(
+      `${approvedMessage(s.name, a, `${what} cannot come back`)}: in it ${words} then` +
+        (shots.length ? '' : '. With `shots` only what they do in other shots comes back'),
+    );
   }
 }
 

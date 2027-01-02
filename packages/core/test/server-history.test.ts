@@ -158,6 +158,58 @@ describe('going back to a state', () => {
   });
 });
 
+describe('an approved shot', () => {
+  it('holds a restore up when it shows something else in that state, also when its own record is the same', () => {
+    const old = kept();
+    key(ben, 60, 4);
+    ok('film.approve', { shots: ['1-020'], by: 'Mara' });
+    expect(() => restoreState(doc, old)).toThrow(/1-020 is approved/);
+    const r = restoreState(doc, old, { approved: true });
+    expect(r.told.approved).toEqual(['1-020']);
+    applyPatch(doc, r.patch);
+    expect(doc.approvedShots().size).toBe(0);
+    // what only the timing was approved of may look otherwise
+    key(ben, 60, 4);
+    ok('film.approve', { shots: ['1-020'], what: 'TIMING' });
+    expect(restoreState(doc, old).told.approved).toEqual([]);
+  });
+
+  it('refuses somebody back who is otherwise in it, and lets them into the other shots', () => {
+    const old = kept();
+    key(ben, 60, 4);
+    key(ben, 150, 4);
+    ok('film.approve', { shots: ['1-020'], by: 'Mara' });
+    const before = doc.encodeState();
+    expect(() => take(old, { things: ['BEN'] })).toThrow(/1-020 is approved by Mara.*BEN.*`shots`/);
+    expect(patchIsEmpty(diffDocs(doc, open(before)))).toBe(true);
+    const approved = seen('1-020');
+    expect(take(old, { things: ['BEN'], shots: ['2-010'] }).taken).toEqual(['BEN in 2-010']);
+    expect(seen('1-020')).toEqual(approved);
+    expect(seen('2-010')).toEqual(seen('2-010', old));
+    // what is the same in it may come back
+    ok('light.properties_set', { object: lamp, energy: 900 });
+    ok('film.approve', { shots: ['1-020'], by: 'Mara' });
+    doc.addObject({ type: 'EMPTY', name: 'Mark' });
+    const later = kept();
+    ok('object.rename', { object: 'Mark', name: 'Sign' });
+    expect(take(later, { things: ['Mark'] }).taken).toEqual(['Mark']);
+  });
+
+  it('refuses a shot back that shows the same frames', () => {
+    ok('desk.shot_add', {
+      name: '1-020 B',
+      from_view: { position: [2, -4, 1.5], target: [0.7, 0, 1.3], lens_mm: 50 },
+      frame_start: 49,
+      frame_end: 96,
+      solve: false,
+    });
+    const old = kept();
+    key(ben, 60, 4);
+    ok('film.approve', { shots: ['1-020'], by: 'Mara' });
+    expect(() => take(old, { shots: ['1-020 B'] })).toThrow(/1-020 is approved by Mara/);
+  });
+});
+
 describe('a shot taken back', () => {
   it('has its entry, camera, time and acting again, and its neighbours stay as they are', () => {
     const old = kept();

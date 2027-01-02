@@ -458,8 +458,10 @@ takes.
 Each is the difference to the project as it is, written as one change: everybody who is connected
 sees it, and one undo of whoever did it takes it back. Taking back and restoring keep a state
 before. The answer says what was replaced and what is still otherwise. Nothing is taken into a shot
-that is approved, and a restore that would change one is refused until it is told that the approval
-goes (`approved: true`). [Cuts](film-editing.md#other-cuts) put aside since stay.
+that is approved, nor is a thing taken back that would show one otherwise, and a restore that would
+change one is refused until it is told that the approval goes (`approved: true`). What counts is
+what is seen of it: its camera, people, sets and lamps, beside its record.
+[Cuts](film-editing.md#other-cuts) put aside since stay.
 
 What others change while it is worked out stays. When it is something that goes back as well, a shot
 that is added to the list of shots for one, it is worked out again; after the third time nothing is
