@@ -1,4 +1,5 @@
 import type { Mat4, Vec3 } from '../math/types';
+import type { BoneOffset } from './offset';
 
 /** Envelope deform settings of a bone (armature space, metres). */
 export interface BoneEnvelope {
@@ -69,4 +70,6 @@ export interface PoseContext {
    * is missing.
    */
   getCycleTarget?(id: string, closing: string): { message: string; matrix: Mat4 | null } | null;
+  /** Optional: what is laid on top of bones after their constraints and IK (armature/fixes.ts). */
+  over?: ReadonlyMap<string, BoneOffset> | null;
 }

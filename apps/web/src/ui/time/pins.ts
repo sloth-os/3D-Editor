@@ -28,13 +28,20 @@ export interface PinRef {
   id: string;
 }
 
-export interface PinBar extends PinRef {
-  pin: PosePin;
-  /** Whose it is, and what holds on to what, in words. */
+/** What of a figure holds from a frame to a frame, as a bar over the time. */
+export interface Bar extends PinRef {
+  from: number;
+  until: number;
+  /** Whose it is, and what it is, in words. */
   who: string;
   words: string;
   /** Row of its bar: none lies on another. */
   lane: number;
+}
+
+export interface PinBar extends Bar {
+  kind: 'PIN';
+  pin: PosePin;
 }
 
 const chosen = new WeakMap<object, Signal<PinRef | null>>();
@@ -74,40 +81,53 @@ export function partOfBone(bone: string): string | null {
   return [side ? `${part}.${side}` : part].find((p) => all.includes(p)) ?? null;
 }
 
-/** The pins of the chosen figures, in the order of time, packed into as few rows as they need. */
-export function pinBars(doc: SceneDoc, ids: readonly string[]): PinBar[] {
+/** The armatures of some objects, whichever part of a figure is among them. */
+export function armaturesOf(doc: SceneDoc, ids: readonly string[]): string[] {
   const arms = new Set<string>();
   for (const id of ids) {
     const o = doc.getObject(id);
     const arm = o && armatureOf(doc, o);
     if (arm) arms.add(arm.id);
   }
-  const all = [...arms].flatMap((arm) => {
-    const o = doc.getObject(arm)!;
-    return pinsOf(o).map((pin) => ({
-      arm,
-      id: pin.id,
-      pin,
-      who: o.name,
-      words: pinWords(doc, pin),
-      lane: 0,
-    }));
-  });
-  all.sort((a, b) => a.pin.from - b.pin.from || a.pin.until - b.pin.until);
-  const ends: number[] = [];
-  for (const b of all) {
-    const free = ends.findIndex((end) => end < b.pin.from);
-    b.lane = free < 0 ? ends.length : free;
-    ends[b.lane] = b.pin.until;
-  }
-  return all;
+  return [...arms];
 }
+
+/** Bars in the order of time, packed into as few rows as they need. */
+export function packed<T extends Bar>(bars: readonly T[]): T[] {
+  const all = [...bars].sort((a, b) => a.from - b.from || a.until - b.until);
+  const ends: number[] = [];
+  return all.map((b) => {
+    const free = ends.findIndex((end) => end < b.from);
+    const lane = free < 0 ? ends.length : free;
+    ends[lane] = b.until;
+    return { ...b, lane };
+  });
+}
+
+/** The pins of the chosen figures. */
+export const pinBars = (doc: SceneDoc, ids: readonly string[]): PinBar[] =>
+  packed(
+    armaturesOf(doc, ids).flatMap((arm) => {
+      const o = doc.getObject(arm)!;
+      return pinsOf(o).map((pin): PinBar => ({
+        kind: 'PIN',
+        arm,
+        id: pin.id,
+        pin,
+        from: pin.from,
+        until: pin.until,
+        who: o.name,
+        words: pinWords(doc, pin),
+        lane: 0,
+      }));
+    }),
+  );
 
 export type PinEnd = 'from' | 'until' | 'both';
 
-/** The frames of a pin whose bar, or an end of it, was dragged so far. */
+/** The frames of a bar that was dragged so far, whole or by an end. */
 export function dragged(
-  p: Pick<PosePin, 'from' | 'until'>,
+  p: Pick<Bar, 'from' | 'until'>,
   end: PinEnd,
   by: number,
 ): { from: number; until: number } {
@@ -118,8 +138,8 @@ export function dragged(
 }
 
 /**
- * Runs an operator of pins from the editor's own controls. These stay beside what they changed, so the panel of
- * the last operator is not opened as well: on a phone it would lie over the figure.
+ * Runs an operator of pins or corrections from the editor's own controls. These stay beside what they changed, so
+ * the panel of the last operator is not opened as well: on a phone it would lie over the figure.
  */
 export function runPins(id: string, params: Record<string, unknown>) {
   const r = runResult(id, params, 'ui');
@@ -128,7 +148,11 @@ export function runPins(id: string, params: Record<string, unknown>) {
 }
 
 /** Changes when a pin holds; false when nothing changes. */
-export function retimePin(ref: PinRef, was: PosePin, now: { from: number; until: number }): boolean {
+export function retimePin(
+  ref: PinRef,
+  was: Pick<PosePin, 'from' | 'until'>,
+  now: { from: number; until: number },
+): boolean {
   if (now.from === was.from && now.until === was.until) return false;
   return !!runPins('anim.pin_update', { actor: ref.arm, pins: [ref.id], ...now })?.ok;
 }

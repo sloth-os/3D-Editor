@@ -95,9 +95,9 @@ class Stage implements StageTools {
     const pose = poseStateOf(s);
     this.disposers.push(
       () => engine.onAfterRender.delete(this.paint),
-      // a pin that was dragged needs no panel over the character either
+      // a pin that was dragged, or a correction, needs no panel over the character either
       effect(() => {
-        if (s.state.$mode.value === 'POSE' && lastOperator.value?.id.startsWith('anim.pin'))
+        if (s.state.$mode.value === 'POSE' && /^anim\.(?:pin|fix)/.test(lastOperator.value?.id ?? ''))
           lastOperator.value = null;
       }),
       // Pose Mode is for the active armature: another object made active ends it, a part of a character
@@ -140,8 +140,13 @@ class Stage implements StageTools {
       }),
       effect(() => {
         const mixing = pose.mixing.value;
+        const trying = pose.trying.value;
         untracked(() =>
-          engine.setPreview(mixing ? { poses: new Map([[mixing.object, mixing.pose]]) } : null),
+          engine.setPreview(
+            mixing
+              ? { poses: new Map([[mixing.object, mixing.pose]]) }
+              : trying && { fixes: new Map([[trying.object, trying.fixes]]) },
+          ),
         );
       }),
       effect(() => {

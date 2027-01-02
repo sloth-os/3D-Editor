@@ -430,7 +430,8 @@ function objectOf(
     const bones: Record<string, unknown> = {};
     for (const [name, b] of Object.entries(out.pose.bones))
       bones[name] = isRecord(b) ? { ...b, constraints: ownConstraints(t, b.constraints, id, true) } : b;
-    const { pins, ...pose } = out.pose;
+    // (corrections lie on its acting, which stays behind)
+    const { pins, fixes: _fixes, ...pose } = out.pose;
     // held to a place of the world or to what stays behind, they would be drawn back to it
     const own = Array.isArray(pins) ? pins.filter((p) => isRecord(p) && p.object === id) : [];
     out.pose = { ...pose, bones, ...(own.length ? { pins: own } : {}) };

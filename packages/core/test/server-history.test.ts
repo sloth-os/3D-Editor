@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CAREFUL_OPERATORS,
+  FrameState,
   SceneDoc,
   applyPatch,
   compareFilms,
@@ -195,6 +196,54 @@ describe('a shot taken back', () => {
     expect([seen('1-010').moves, seen('2-010').moves]).toEqual(beside);
     const ranges = getShots(doc).map((x) => [x.frame_start, x.frame_end]);
     for (let i = 1; i < ranges.length; i++) expect(ranges[i]![0]).toBeGreaterThan(ranges[i - 1]![1]!);
+  });
+
+  it('has its pins and corrections again, and its neighbours keep theirs', () => {
+    const fix = (name: string, frame: number, more: object = {}) =>
+      ok('anim.fix', { object: 'BEN', name, frame, turn: { head: [9, 0, 0] }, ...more });
+    const pin = (from: number, until: number) =>
+      ok('anim.pin', { actor: 'BEN', parts: ['foot.L'], from, until });
+    fix('In the first', 20);
+    fix('In the second', 60, { from: 55, until: 70 });
+    fix('All along', 60, { from: 40, until: 110, turn: { chest: [4, 0, 0] } });
+    fix('The same', 60, { from: 30, until: 120, turn: { 'forearm.R': [4, 0, 0] } });
+    pin(62, 75);
+    const old = kept();
+    const held = (of: SceneDoc, name: string) => {
+      const s = shot(name, of);
+      return [s.frame_start, s.frame_start + 15, s.frame_end].map((f) => {
+        const fs = new FrameState(of, f);
+        return ['head', 'chest', 'forearm.R', 'foot.L'].map((b) =>
+          fs.boneMatrix(ben, b)!.matrix.map((v) => Math.round(v * 1e5)),
+        );
+      });
+    };
+    const was = held(old, '1-020');
+
+    ok('anim.fix_update', { object: 'BEN', fixes: ['In the first'], amount: 0.5 });
+    ok('anim.fix_remove', { object: 'BEN', fixes: ['In the second'] });
+    ok('anim.fix_update', { object: 'BEN', fixes: ['All along'], amount: 2 });
+    fix('Since then', 80, { from: 78, until: 82 });
+    ok('anim.pin_remove', { actor: 'BEN' });
+    ok('film.shot_time', { shot: '1-010', by: 1, at: 1.9 });
+    const beside = ['1-010', '2-010'].map((n) => held(doc, n));
+    expect(held(doc, '1-020')).not.toEqual(was);
+    take(old, { shots: ['1-020'] });
+
+    expect(held(doc, '1-020')).toEqual(was);
+    expect(['1-010', '2-010'].map((n) => held(doc, n))).toEqual(beside);
+    // what reached over the cuts was cut there, but for what is the same in both
+    const list = doc.getObject(ben)!.pose.fixes!;
+    expect(list.map((f) => [f.name, f.from, f.until, f.amount ?? 1]).sort()).toEqual([
+      ['All along', 40, 72, 2],
+      ['All along.001', 121, 134, 2],
+      ['All along.002', 73, 120, 1],
+      ['In the first', 1, 72, 0.5],
+      ['In the second', 79, 94, 1],
+      ['The same', 30, 144, 1],
+    ]);
+    expect(new Set(list.map((f) => f.id)).size).toBe(list.length);
+    expect(doc.getObject(ben)!.pose.pins).toMatchObject([{ part: 'foot.L', from: 86, until: 99 }]);
   });
 
   it('is refused for an approved shot, and for a name that state does not know', () => {

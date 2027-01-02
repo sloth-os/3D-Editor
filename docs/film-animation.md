@@ -19,7 +19,9 @@ it gave:
    of its own is the key's at all times: it **hides every strip on that channel**. Tools say so when
    it happens; [Keys over strips](#keys-over-strips) says what to do about it.
 4. Its drivers, then parents and constraints.
-5. Of a person: what is pinned ([Contacts](#contacts)). Hands, feet and hips that are to stay where
+5. Of an armature: its corrections ([Corrections](#corrections)), which lie on top of all that for
+   the frames they are for.
+6. Of a person: what is pinned ([Contacts](#contacts)). Hands, feet and hips that are to stay where
    they are go there, and arms, legs and back follow.
 
 An object with `anim_step` 2 or 3 holds each of its poses for two or three frames: steps 2 and 3 are
@@ -879,23 +881,81 @@ The tools report it, and `nla.describe` lists the channels. Three ways out:
 - `nla.bake` goes the other way: it makes keys of the strips.
 
 **To correct a take without losing it** (motion capture, a clip of the library), do not key the bone
-as it is: the take would be gone on that bone for the whole film. Either
+as it is: the take would be gone on that bone for the whole film. Lay a
+[correction](#corrections) over it. Where every frame is to be done by hand, make keys of that bone
+first: `nla.bake {object, from, to, channels: ["forearm.R"], into: "KEYS"}` over the whole take. It
+moves as before, and its keys can be changed one by one.
 
-- lay a correction over it: a clip that holds the difference only, which begins and ends at zero.
-  The take stays as it is, and the correction can be moved, faded and muted; or
-- make keys of that bone first: `nla.bake {object, from, to, channels: ["forearm.R"], into: "KEYS"}`
-  over the whole take. It moves as before, and its keys can be changed one by one.
+## Corrections
+
+The take is right, but the shoulders are too high all through the shot, and in frames 112 to 116 an
+elbow goes through the coat. A **correction** is what lies on top of finished motion, whatever it is
+made of: acting, motion capture, clips, keys, looks. It holds only the difference, for the frames it
+is for, and comes and goes softly. What lies under it stays as it is and can still be changed.
+
+`anim.fix` makes one, or changes the one with that name:
+
+| Parameter             | Default         | Meaning                                                                                                         |
+| --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `object`              |                 | The character, or any other armature                                                                            |
+| `name`                | what it moves   | A name that is there already changes that correction                                                            |
+| `frame`               | the current one | The frame it is set at, where you look at it                                                                    |
+| `from`, `until`       | the shot        | The frames in which it holds in full. Without shots: half a second to both sides of `frame`                     |
+| `ease_in`, `ease_out` | 5; 0 at a cut   | Frames to come before `from`, and to go after `until`                                                           |
+| `move`                |                 | {part: [x, y, z]} in metres from where it is, in the figure's own space: x to its left, y backwards, z up       |
+| `stay`                | the feet        | Hands and feet that stay where they are while `move` shifts hips or back                                        |
+| `turn`                |                 | {bone: [x, y, z]} in degrees about the bone's own axes: x bends, y twists (it runs along the bone), z tilts     |
+| `bones`               |                 | {bone: {`location`, `rotation_euler`, `scale`}} as they are to be seen, in the numbers of `pose.transforms_set` |
+| `amount`              | 1               | How much of it counts, 0 to 2. 0.5 is half of it                                                                |
+| `throughout`          | no              | Of a correction set at several frames: changes all of them by as much, not only `frame`                         |
+
+`move` takes hands, feet, hips and every other bone by its tip (`shoulder.L`, `head`), and the
+joints `elbow.L`, `elbow.R`, `knee.L`, `knee.R`. A hand or foot takes its limb along. An elbow or a
+knee swings round the line from shoulder to hand or hip to foot: both ends stay where they are, and
+it goes as far that way as its circle lets it. What came short of where it was to go is told.
 
 ```json
-{ "id": "action.add", "params": { "name": "lower", "rig": "humanoid", "from": 1, "to": 20, "channels": [
-  { "bone": "forearm.R", "path": "rotation_euler", "keys": [
-    { "frame": 1, "value": [0, 0, 0] }, { "frame": 10, "value": [-0.3, 0, 0] },
-    { "frame": 20, "value": [0, 0, 0] }] }] } }
-{ "id": "nla.strip_add", "params": {
-  "object": "Anna", "action": "lower", "frame": 30, "blend_type": "ADD" } }
+[
+  { "op": "anim.fix", "params": { "object": "Grandpa", "name": "Shoulders down", "frame": 100,
+    "move": { "shoulder.L": [0, 0, -0.03], "shoulder.R": [0, 0, -0.03] } } },
+  { "op": "anim.fix", "params": { "object": "Grandpa", "name": "Elbow out of the coat", "frame": 114,
+    "from": 112, "until": 116, "move": { "elbow.L": [0.05, 0, 0] } } }
+]
 ```
 
-Afterwards hands that reach, feet and what swings are due again ([Order of work](#order-of-work)).
+- **Several frames.** The same call with the same name at another frame sets it there too: between
+  the two it goes over from one to the other, before the first and after the last it stays. What was
+  set before stays as it is; `throughout` changes that as well. With nothing but `object`, `name`
+  and `frame` it is set there as it is, to be changed from there on.
+- **Several corrections** of one bone add up. Each is moved, weakened and thrown away by itself.
+- **Looks and pins.** A head that looks at somebody goes on looking, and its correction lies over
+  that: lower the chin and it stays lower while the eyes follow. A pin comes last: with the hand
+  pinned to the table, lowered shoulders bend the elbow and leave the hand.
+- **Keys under it.** A pose that is keyed by `pose.transforms_set` or `pose.copy` at a frame where a
+  correction holds is keyed without it, so that what you ask for is what is seen.
+
+`anim.fix_list` shows the corrections of a figure, a shot or the film: their frames, strength, bones
+and shots. `anim.fix_update {object, fixes, …}` changes their frames (`from`, `until`, or `shift`
+for both), how they come and go (`ease_in`, `ease_out`), how much of them counts (`amount`, `mute`)
+and the name of one (`rename`). `anim.fix_remove {object, fixes, bones, frame}` takes them out:
+whole, for some bones, or what was set at one frame. The [Pose panel](film-interface.md#corrections)
+of the browser does the same by hand.
+
+What becomes of a correction when something else changes:
+
+| Change                                                     | The correction                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `film.shot_time`, `film.trim`, other changes of scene time | Moves with the keys; what lies in frames that are cut goes                                 |
+| `film.perform`, `film.take_use`, another clip under it     | Stays on top. Where the motion under it is another one now, `film.check` says `fix_astray` |
+| `character.update`, a costume, another height              | Stays: it is kept by the names of the bones                                                |
+| A bone is renamed                                          | Goes along                                                                                 |
+| A shot is taken back from an older version                 | Is as it was in that shot, cut at its ends; what lies on other shots stays                 |
+| `nla.bake`                                                 | Stays on top of the keys that are made: nothing looks different                            |
+| `action.create_from {bake: true}`, glTF export             | Is in the clip: what is seen is what is taken along                                        |
+| The figure is duplicated                                   | The copy has it too                                                                        |
+| The figure is taken into another project                   | Stays behind, as its keys do, unless its motion is taken along                             |
+
+Afterwards hair and coats are due again ([Order of work](#order-of-work)).
 
 ## Example: a wave while standing
 
@@ -941,6 +1001,9 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
   values. What a [pin](#contacts) holds is.
 - Pins are for people: hands, feet, elbows, knees and hips. Animals and rigs without the desk's
   bones have none.
+- Corrections are for bones. They do not keep a body out of its clothes, a hand out of a wall: they
+  show what somebody set, at the frames it was set at, and go over softly between them. An armature
+  has at most 200, each set at 200 frames at most.
 - Bones of a clip that a rig does not have do nothing; the tool that places the strip names them.
 - Materials have no clips: their curves stay on the material.
 - Other tools read clips as they read keys: rigid bodies pushed by a clip, desk bakes, the layout
@@ -966,6 +1029,9 @@ the left arm; `anim.keys_retime` then slows the walk and the wave together.
 | `filmGround(doc, frame)`, `treadUnder`                       | What is under the feet in the sets of a film; where a sole stands on it                          |
 | `reachWithHand`, `applyClipAt`, `goToReach`                  | `anim.reach`, `action.apply` with `reach`, and the walk to where a thing is in reach             |
 | `addPins`, `pinContacts`, `pinsOf`, `movedPins`, `pinMisses` | Pins as data: made, made of contacts that rest, read, moved in time, measured                    |
+| `layFix`, `setHere`, `fixesOf`, `setFixes`, `movedFixes`     | Corrections as data: made of what is to be seen, set at a frame, read, stored, moved in time     |
+| `poseLayers(doc, object, frame)`                             | What is seen of each bone, and what the motion under the corrections gives it                    |
+| `withoutFixes(...ids)`, `offsetsAt`, `strayOf`               | What a frame shows without them; what they add; whether the motion is still the one they fit     |
 | `actTogether`, `openDoor`                                    | `action.together` and `action.door`                                                              |
 | `bonesOfPart(armature, part)`                                | The bones of a hand, an arm, the upper body …                                                    |
 | `slotsOf(bones, map)`                                        | Which bone of a skeleton is which part of a body                                                 |

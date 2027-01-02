@@ -86,7 +86,7 @@ export interface ObjectData {
   /** Particle systems scattering object/collection instances over this mesh. */
   particle_systems: ParticleSystemData[];
   /** Armature objects: per-bone pose transforms (bone local space), `pose.bones["Bone"]`. */
-  pose: { bones: Record<string, PoseBone>; pins?: PosePin[] };
+  pose: { bones: Record<string, PoseBone>; pins?: PosePin[]; fixes?: PoseFix[] };
   /** Rigid body physics settings (null = not simulated). */
   rigid_body: RigidBodyData | null;
   /**
@@ -247,6 +247,45 @@ export interface PosePin {
   give?: number;
   /** Rotations of the bones below the part meanwhile: how the fingers lie. */
   below?: Record<string, Vec3>;
+}
+
+/** What a correction adds to one bone: in the bone's own axes, on top of what it shows. */
+export interface BoneFix {
+  /** Metres along the axes of the bone's rest, as its location. */
+  move?: Vec3;
+  /** A turn as its axis times its angle (radians). */
+  turn?: Vec3;
+  /** Factors of its size. */
+  size?: Vec3;
+}
+
+/** A correction as it was set at one frame. */
+export interface FixKey {
+  frame: number;
+  bones: Record<string, BoneFix>;
+  /** How the bones were turned there without it (Euler angles): by that it is seen when the motion is another one. */
+  over?: Record<string, Vec3>;
+}
+
+/**
+ * A correction on top of finished motion (docs/film-animation.md, "Corrections"): what some bones are turned and moved
+ * by for some frames, whatever keys, clips and constraints have them do. Put on after those (armature/fixes.ts) and
+ * before pins.
+ */
+export interface PoseFix {
+  id: string;
+  /** No two of an armature have the same. */
+  name: string;
+  /** Scene frames between which it holds in full, and how many it takes to come and to go. */
+  from: number;
+  until: number;
+  ease_in: number;
+  ease_out: number;
+  /** How much of it counts (1 when absent). */
+  amount?: number;
+  mute?: boolean;
+  /** At least one, in the order of their frames. */
+  keys: FixKey[];
 }
 
 export interface PoseBone {

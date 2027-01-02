@@ -1471,6 +1471,7 @@ meant to be as it is can be [accepted](#findings-that-are-meant-so); then no che
 | `costume_missing`        | warning  | Somebody wears something else than the script says, see [Costumes](#costumes)    |
 | `swing_outdated`         | warning  | What swings on somebody follows a movement that has been changed since           |
 | `swing_missing`          | info     | Somebody acts whose hair, scarf or coat hangs stiffly                            |
+| `fix_astray`             | warning  | A [correction](film-animation.md#corrections) lies on another movement now       |
 | `left_behind`            | warning  | Somebody stands on something that goes somewhere without them                    |
 | `marks_outdated`         | warning  | A camera goes through [marks](#several-pictures-in-one-shot) that fit no more    |
 | `head_cut`               | warning  | A side of the picture cuts through the head of somebody who stays there          |

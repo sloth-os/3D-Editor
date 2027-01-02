@@ -361,6 +361,40 @@ Left is blue, right is red, the hips are yellow. The bars belong to the chosen f
 shows marks for the pins that hold at the current frame. Each drag is one `anim.pin_update` when it
 ends.
 
+### Corrections
+
+A take of motion capture, a walk, a scene that was acted: the motion is right, but the shoulders are
+too high, or an elbow goes through the coat for five frames. Keys would hide the clip on that bone
+for the whole film. A correction lies **on top** instead, for the frames it is for, and leaves the
+motion as it is ([film-animation.md](film-animation.md), "Corrections").
+
+The button **On top**, beside **Auto key** in the panel **Pose**, says where a change of the pose
+goes. It is on by itself when a clip moves the chosen bones; press it to decide otherwise. While it
+is on, everything that changes the pose lays or changes a correction: a drag, the gizmo, a pose of
+the library, **Paste**, **Between poses**.
+
+1. Go to the frame where it shows, choose the bones, drag them where they should be.
+2. The panel **Corrections** has a new one in its list, named after what was held. It holds through
+   the shot, without shots for half a second to both sides. For five frames in which an elbow comes
+   through choose **A moment** first, or drag its bar shorter.
+3. Play. What else you change now goes into the same correction, at all its frames; **Into** names
+   another one, or a new one.
+
+| To                           | Panel **Corrections**                                               | Timeline, and under the figure in the Graph Editor |
+| ---------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- |
+| Choose one                   | click its name                                                      | click its bar                                      |
+| Hold at other frames         | its first and last frame, to type or to drag                        | drag the bar or an end of it, Left, Right, Shift   |
+| Come and go more softly      | **Comes, goes**, in frames                                          |                                                    |
+| See it weaker, or stronger   | **Amount**; the viewport shows it while you drag                    |                                                    |
+| See the motion without it    | the eye                                                             |                                                    |
+| Make it change in its course | **Set here**, then change the pose: a diamond in the bar            |                                                    |
+| Take back what it does       | the cross: all of it. **Rest** (Alt + R, G, S): of the chosen bones |                                                    |
+
+With **On top**, I is **Set here**: from then on the frames that are set keep what they have, and a
+change is for the current frame alone. Alt + I takes what was set at this frame away again. The
+motion under a correction can be changed at any time, also by acting the scene anew; when it is
+quite another one at the frames that were set, the panel says so, and the checks of the film do.
+
 **Seen in the viewport** switches on the ghosts of the poses before (blue) and after (orange), by
 keys or by frames, and the paths of the chosen bones or objects with a dot for each frame: dots
 close together are slow. **On twos** holds each pose for two frames

@@ -4,6 +4,7 @@ import { axisAngle4, compose4, invert4, multiply4 } from '../math/mat4';
 import {
   add3,
   anyPerpendicular3,
+  cross3,
   dot3,
   length3,
   normalize3,
@@ -242,6 +243,38 @@ export class PoseEdit {
     this.setMatrix(end, keep, ['rotation_euler']);
   }
 
+  /**
+   * Swings the elbow or knee of a limb round the line between its ends until it has come as far in a direction as
+   * `delta` is long, or as far as it can (and never more than twice as far about). Both ends stay, the hand or foot
+   * with its heading.
+   */
+  swing(limb: Limb, delta: Readonly<Vec3>): void {
+    const { upper, lower, end } = limb;
+    const a = this.head(upper);
+    const b = this.head(lower);
+    const line = sub3(this.head(end), a);
+    if (length3(line) < 1e-6) return;
+    const axis = normalize3(line);
+    const out = square(sub3(b, a), axis);
+    const r = length3(out);
+    const far = length3(delta);
+    if (r < 1e-3 || far < 1e-9) return;
+    // the joint goes round a circle: so far on in that direction after a turn t, x (cos t - 1) + y sin t
+    const way = scale3(delta, r / far);
+    const u = scale3(out, 1 / r);
+    const [x, y] = [dot3(u, way), dot3(cross3(axis, u), way)];
+    const most = Math.hypot(x, y);
+    if (most < 0.05 * r) return;
+    const [top, aside] = [Math.atan2(y, x), Math.acos(Math.min(1, (far + x) / most))];
+    const short = (t: number) => Math.atan2(Math.sin(t), Math.cos(t));
+    const t = [top - aside, top + aside].map(short).sort((p, q) => Math.abs(p) - Math.abs(q))[0];
+    const limit = 2 * Math.asin(Math.min(1, far / r));
+    const heading = [...this.matrix(end)] as Mat4;
+    this.turn(upper, axisAngle4(axis, Math.max(-limit, Math.min(limit, t))));
+    [heading[12], heading[13], heading[14]] = this.head(end);
+    this.setMatrix(end, heading, ['rotation_euler']);
+  }
+
   /** Turns a bone about its head so that the point `from`, carried by it, lies in the direction of `to`. */
   aim(name: string, from: Readonly<Vec3>, to: Readonly<Vec3>): void {
     const o = this.head(name);
@@ -329,6 +362,54 @@ export interface PoseGestureOptions {
   each?: boolean;
 }
 
+/** A hand or foot that stays where it is while the body above it moves. */
+export interface StayingLimb {
+  limb: Limb;
+  at: Vec3;
+  heading: Mat4;
+}
+
+/** Where some hands and feet are now; not one that is posed itself, or whose limb is (`posed`). */
+export const stayingLimbs = (
+  edit: PoseEdit,
+  ends: readonly string[],
+  posed: readonly string[],
+): StayingLimb[] =>
+  ends.flatMap((n) => {
+    const limb = edit.limb(n);
+    return limb && ![limb.upper, limb.lower, limb.end].some((b) => posed.includes(b))
+      ? [{ limb, at: edit.head(n), heading: edit.matrix(n) }]
+      : [];
+  });
+
+/** Bends limbs so that their hands and feet are where they were. */
+export function bringBack(edit: PoseEdit, staying: readonly StayingLimb[]): void {
+  for (const { limb, at, heading } of staying)
+    if (length3(sub3(edit.head(limb.end), at)) > 1e-7) edit.reach(limb, at, heading);
+    else edit.setMatrix(limb.end, heading, ['rotation_euler']);
+}
+
+/**
+ * Moves a bone: what hangs on nothing goes there, a hand or foot takes its limb along, any other bone is led by its
+ * tip. `reach`: how many bones the pull bends (default: the limb, else the bone itself).
+ */
+export function pullBone(edit: PoseEdit, name: string, delta: Readonly<Vec3>, reach?: number): void {
+  const limb = edit.limb(name);
+  if (edit.movesFreely(name)) {
+    const m = [...edit.matrix(name)] as Mat4;
+    for (let i = 0; i < 3; i++) m[12 + i] += delta[i];
+    edit.setMatrix(name, m, ['location']);
+  } else if (limb && (reach ?? 2) === 2) {
+    edit.reach(limb, add3(edit.head(name), delta), edit.matrix(name));
+  } else if (limb) {
+    const heading = edit.matrix(name);
+    edit.pull(edit.chain(limb.lower, reach!), add3(edit.head(name), delta));
+    const m = [...heading] as Mat4;
+    [m[12], m[13], m[14]] = edit.head(name);
+    edit.setMatrix(name, m, ['rotation_euler']);
+  } else edit.pull(edit.chain(name, reach ?? 1), add3(edit.tail(name), delta));
+}
+
 /** Applies a gesture to the chosen bones, from the pose the edit starts from. */
 export function applyPoseGesture(
   edit: PoseEdit,
@@ -338,13 +419,7 @@ export function applyPoseGesture(
 ): void {
   edit.reset();
   const names = edit.ordered(chosen.filter((n) => edit.has(n)));
-  const pins = (opts.pinned ?? []).flatMap((n) => {
-    const limb = edit.limb(n);
-    // (a hand or foot that is moved itself, or whose limb is posed, is not held)
-    return limb && ![limb.upper, limb.lower, limb.end].some((b) => names.includes(b))
-      ? [{ limb, at: edit.head(n), heading: edit.matrix(n) }]
-      : [];
-  });
+  const staying = stayingLimbs(edit, opts.pinned ?? [], names);
   if (g.kind === 'resize')
     for (const n of names) {
       const c = edit.channels(n);
@@ -363,24 +438,6 @@ export function applyPoseGesture(
             );
       edit.turn(n, r);
     }
-  } else
-    for (const n of edit.topmost(names)) {
-      const limb = edit.limb(n);
-      if (edit.movesFreely(n)) {
-        const m = [...edit.matrix(n)] as Mat4;
-        for (let i = 0; i < 3; i++) m[12 + i] += g.delta[i];
-        edit.setMatrix(n, m, ['location']);
-      } else if (limb && (g.reach ?? 2) === 2) {
-        edit.reach(limb, add3(edit.head(n), g.delta), edit.matrix(n));
-      } else if (limb) {
-        const heading = edit.matrix(n);
-        edit.pull(edit.chain(limb.lower, g.reach!), add3(edit.head(n), g.delta));
-        const m = [...heading] as Mat4;
-        [m[12], m[13], m[14]] = edit.head(n);
-        edit.setMatrix(n, m, ['rotation_euler']);
-      } else edit.pull(edit.chain(n, g.reach ?? 1), add3(edit.tail(n), g.delta));
-    }
-  for (const { limb, at, heading } of pins)
-    if (length3(sub3(edit.head(limb.end), at)) > 1e-7) edit.reach(limb, at, heading);
-    else edit.setMatrix(limb.end, heading, ['rotation_euler']);
+  } else for (const n of edit.topmost(names)) pullBone(edit, n, g.delta, g.reach);
+  bringBack(edit, staying);
 }

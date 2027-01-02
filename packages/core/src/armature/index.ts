@@ -2,6 +2,8 @@ export * from './types';
 export * from './pose';
 export * from './pose-transform';
 export { PIN_PARTS, pinBone, pinPlace, pinWeight, type PinGoal } from './pins';
+export { fixAt, fixedBones, fixedChannels, fixShare, fixWeight, offsetsAt } from './fixes';
+export type { BoneOffset } from './offset';
 export { alignYToVector, boneRestMatrix, boneRotation, rollFromMatrix, rollFromZAxis } from './bone-math';
 export {
   BONE_CONSTRAINT_LABELS,

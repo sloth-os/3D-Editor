@@ -18,6 +18,8 @@ import type { ViewportEngine } from '../viewport/engine';
 import type { ModalKind, ModalResult } from '../viewport/modal-transform';
 import type { ProjectSession } from '../project/session';
 import { TransformGesture, type AxisIndex, type Turn } from './gesture';
+import { isOnTop } from './on-top';
+import { storing } from './pose-actions';
 import type { ScreenPoint } from './hooks';
 
 /** Whether a move of the bone takes hold of its head (hips, hands, feet) or of its tip (the others). */
@@ -140,7 +142,13 @@ export class PoseTransform extends TransformGesture {
     this.engine.setPreview({ poses: new Map([[this.object, Object.fromEntries(this.base.edit.changed)]]) });
     const names = this.bones.length > 2 ? `${this.bones.length} bones` : this.bones.join(', ');
     const chain = this.reach ? `  chain of ${this.reach}` : '';
-    this.session.view.hud.value = `${this.summary}  ${names}${chain}${this.note()}`;
+    this.session.view.hud.value = `${this.summary}  ${names}${chain}${this.onTop ? '  on top' : ''}${this.note()}`;
+  }
+
+  /** Whether what is shown will lie on top of the motion. */
+  private get onTop(): boolean {
+    const o = this.session.doc.getObject(this.object);
+    return !!o && isOnTop(this.session, o, [...this.base.edit.changed.keys()]);
   }
 
   finish(confirm: boolean): ModalResult | null {
@@ -149,10 +157,7 @@ export class PoseTransform extends TransformGesture {
     if (!confirm || !this.gesture) return null;
     const bones = poseChanges(this.base.start, Object.fromEntries(this.base.edit.changed));
     if (!Object.keys(bones).length) return null;
-    return {
-      operator: 'pose.transforms_set',
-      params: { object: this.object, bones, keyframe: this.session.state.$autoKeying.peek() },
-    };
+    return storing(this.session, this.object, bones, this.bones);
   }
 
   /** Where the bones are now, for a gizmo that turns with them. */

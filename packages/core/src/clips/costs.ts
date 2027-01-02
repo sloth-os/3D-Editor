@@ -428,6 +428,7 @@ const TRACKS = 'rewrites the tracks of one object: at most 100 tracks of 500 str
 
 /** Pins are a few numbers each (and the turns of fifteen finger bones). */
 const PINS = 'at most nine pins of a few hundred bytes';
+const FIXES = 'a figure keeps at most 200 corrections, and 5000 settings of bones of about 150 bytes';
 
 /** What the operators of animation clips cost (operators/memory-base.ts OperatorCosts). */
 export const CLIP_COSTS: OperatorCosts = {
@@ -478,6 +479,10 @@ export const CLIP_COSTS: OperatorCosts = {
     { match: 'anim.pin_update', reason: PINS },
     { match: 'anim.pin_remove', reason: 'only takes pins out' },
     { match: 'anim.pin_list', reason: READS },
+    { match: 'anim.fix', reason: FIXES },
+    { match: 'anim.fix_update', reason: FIXES },
+    { match: 'anim.fix_remove', reason: 'only takes corrections out' },
+    { match: 'anim.fix_list', reason: READS },
     { match: 'anim.tween', reason: REWRITES },
     { match: 'anim.loop', reason: REWRITES },
     { match: 'anim.overlap', reason: 'moves keys of the bones named, adds none' },
@@ -487,6 +492,9 @@ export const CLIP_COSTS: OperatorCosts = {
   boundedGrowth: {
     'anim.pin_update.frame': 'a frame, not a count',
     'anim.pin_remove.frame': 'a frame, not a count',
+    'anim.fix.frame': 'a frame, not a count',
+    'anim.fix_remove.frame': 'a frame, not a count',
+    'anim.fix_remove.bones': 'at most 200 names of what is taken out',
     'nla.strip_move.frame': 'a frame, not a count',
     'nla.strip_update.frame': 'a frame, not a count',
     'nla.strip_split.frame': 'a frame, not a count: at most three pieces',

@@ -77,16 +77,23 @@ const RENDER = [
 const without = (v: object, away: ReadonlySet<string>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(v).filter(([k]) => !away.has(k)));
 
-/** A pose without what its bones are not tied to at that moment: looks and holds of other shots. */
-function heldPose(pose: ObjectData['pose'] | undefined): unknown {
+/**
+ * A pose without what its bones are not tied to at that moment, looks and holds of other shots, and without
+ * corrections that do nothing in the shot (`span`: its frames, counted from its first).
+ */
+function heldPose(pose: ObjectData['pose'] | undefined, span: number): unknown {
   if (!pose?.bones) return pose;
+  const fixes = (pose.fixes ?? [])
+    .filter((f) => !f.mute && f.amount !== 0 && f.until + f.ease_out > 0 && f.from - f.ease_in < span + 1)
+    .map(({ id: _id, name: _name, ...f }) => ({ ...f, keys: f.keys.map(({ over: _over, ...k }) => k) }));
   const bones = Object.entries(pose.bones).map(([name, b]) => {
     const on = (b.constraints ?? [])
       .filter((c) => c.influence !== 0 && !c.mute)
       .map((c) => ({ ...c, id: '', name: '' }));
     return [name, { ...b, constraints: on }] as const;
   });
-  return { ...pose, bones: Object.fromEntries(bones) };
+  const { fixes: _all, ...rest } = pose;
+  return { ...rest, bones: Object.fromEntries(bones), ...(fixes.length ? { fixes } : {}) };
 }
 
 const files = new WeakMap<Uint8Array, string>();
@@ -174,7 +181,7 @@ export function shownParts(doc: SceneDoc, shot: ShotData): ShownParts {
     h.text(
       over<ObjectData>('object', o.id, (v) => {
         const now = { ...v, ...movedObject(v, moved) };
-        return without({ ...now, pose: o.type === 'ARMATURE' ? heldPose(now.pose) : null }, AWAY);
+        return without({ ...now, pose: o.type === 'ARMATURE' ? heldPose(now.pose, span) : null }, AWAY);
       }),
     );
     // (where it is while nobody sees it makes no difference)

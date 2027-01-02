@@ -4,6 +4,7 @@ import { registerKeyOperators } from './key-operators';
 import { registerLibraryOperators } from './library-operators';
 import { registerMocapOperators } from './mocap/operators';
 import { registerNlaOperators } from './nla-operators';
+import { registerFixOperators } from './fix-operators';
 import { registerPinOperators } from './pin-operators';
 import { registerPoseLibraryOperators } from './pose-library';
 import { registerPoseOperators } from './pose-operators';
@@ -23,6 +24,7 @@ export function registerClipOperators(reg: OperatorRegistry): void {
   registerLibraryOperators(reg);
   registerReachOperators(reg);
   registerPinOperators(reg);
+  registerFixOperators(reg);
   registerStanceOperators(reg);
   registerMocapOperators(reg);
 }

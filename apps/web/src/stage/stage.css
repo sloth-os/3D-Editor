@@ -196,6 +196,27 @@
   grid-template-columns: 1fr 1fr;
   gap: 4px;
 }
+/* the chosen correction, under the list */
+.fix-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.fix-chosen .warn {
+  color: var(--warn);
+}
+.fix-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fix-frames .btn {
+  min-width: 32px;
+  justify-content: center;
+}
 
 @media (pointer: coarse) {
   .fly-say small {

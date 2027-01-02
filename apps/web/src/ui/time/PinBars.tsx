@@ -3,17 +3,18 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { Icon } from '../icons';
-import { chosenPin, dragged, isSame, pinBars, removePin, retimePin, type PinBar, type PinEnd } from './pins';
+import { chooseBar, heldBars, isChosen, removeBar, retimeBar, type HeldBar } from './fixes';
+import { dragged, type PinEnd } from './pins';
 import { fitRange, frameToX, type FrameRange, type TimeView } from './time-view';
 import './pins.css';
 
 /** Height of a row of bars in pixels, as pins.css has it. */
 export const PIN_ROW = matchMedia('(pointer: coarse)').matches ? 22 : 14;
 
-/** The pins of what is chosen, for a component that shows them. */
-export function usePinBars(s: ProjectSession, ids: readonly string[]): PinBar[] {
+/** The pins and corrections of what is chosen, for a component that shows them. */
+export function useHeldBars(s: ProjectSession, ids: readonly string[]): HeldBar[] {
   const revision = sceneRevisionOf(s).value;
-  return useMemo(() => pinBars(s.doc, ids), [s, revision, ids]);
+  return useMemo(() => heldBars(s.doc, ids), [s, revision, ids]);
 }
 
 interface Drag {
@@ -24,25 +25,26 @@ interface Drag {
 }
 
 /**
- * One pin as a bar over the time: dragged it goes elsewhere, an end of it makes it longer or shorter, a click
- * chooses it. What is shown while it is dragged is stored once, when it is let go.
+ * One pin or correction as a bar over the time: dragged it goes elsewhere, an end of it makes it longer or shorter,
+ * a click chooses it. What is shown while it is dragged is stored once, when it is let go.
  */
-export function PinBarItem({ s, bar, view }: { s: ProjectSession; bar: PinBar; view: TimeView }) {
+export function PinBarItem({ s, bar, view }: { s: ProjectSession; bar: HeldBar; view: TimeView }) {
   const drag = useRef<Drag | null>(null);
   const [now, setNow] = useState<{ from: number; until: number } | null>(null);
-  const of = chosenPin(s);
-  const { pin } = bar;
-  const shown = now ?? pin;
+  const shown = now ?? bar;
   const left = frameToX(view, shown.from);
   const width = Math.max(4, (shown.until - shown.from) * view.ppf);
-  const on = isSame(of.value, bar);
+  const on = isChosen(s, bar);
+  const fix = bar.kind === 'FIX' ? bar.fix : null;
+  // (the frames a correction was set at, where it is not the same all through)
+  const set = fix && fix.keys.length > 1 ? fix.keys.map((k) => k.frame + shown.from - bar.from) : [];
 
   const start = (end: PinEnd) => (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     (e.currentTarget as Element).closest('.pin-bar')!.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, x: e.clientX, end, moved: false };
-    of.value = { arm: bar.arm, id: bar.id };
+    chooseBar(s, bar);
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
@@ -51,38 +53,39 @@ export function PinBarItem({ s, bar, view }: { s: ProjectSession; bar: PinBar; v
     const by = e.clientX - d.x;
     if (!d.moved && Math.abs(by) < 3) return;
     d.moved = true;
-    setNow(dragged(pin, d.end, by / view.ppf));
+    setNow(dragged(bar, d.end, by / view.ppf));
   };
   const stop = (store: boolean) => (e: PointerEvent) => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     e.stopPropagation();
     drag.current = null;
-    if (store && now) retimePin(bar, pin, now);
+    if (store && now) retimeBar(bar, now);
     setNow(null);
   };
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && drag.current) {
       drag.current = null;
       setNow(null);
-    } else if (e.key === 'Delete' || e.key === 'Backspace') removePin(s, bar);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') removeBar(s, bar);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-      retimePin(bar, pin, dragged(pin, e.shiftKey ? 'until' : 'both', e.key === 'ArrowLeft' ? -1 : 1));
+      retimeBar(bar, dragged(bar, e.shiftKey ? 'until' : 'both', e.key === 'ArrowLeft' ? -1 : 1));
     else return;
     e.preventDefault();
     e.stopPropagation();
   };
-  const side = /\.([LR])$/.exec(pin.part)?.[1] ?? 'mid';
+  const side = bar.kind === 'PIN' ? (/\.([LR])$/.exec(bar.pin.part)?.[1] ?? 'mid') : 'fix';
+  const off = !!fix && (!!fix.mute || fix.amount === 0);
   return (
     <div
-      class={`pin-bar ${side} ${on ? 'on' : ''}`}
+      class={`pin-bar ${side} ${on ? 'on' : ''} ${off ? 'off' : ''}`}
       style={{ left: `${left}px`, width: `${width}px` }}
       role="button"
       tabIndex={0}
       aria-pressed={on}
       aria-label={`${bar.who}: ${bar.words}, frames ${shown.from} to ${shown.until}`}
       title={`${bar.words}: ${shown.from} to ${shown.until}. Drag it or its ends, Delete takes it out`}
-      data-testid={`pin-bar-${bar.id}`}
+      data-testid={`${bar.kind === 'PIN' ? 'pin' : 'fix'}-bar-${bar.id}`}
       onPointerDown={start('both')}
       onPointerMove={move}
       onPointerUp={stop(true)}
@@ -90,6 +93,9 @@ export function PinBarItem({ s, bar, view }: { s: ProjectSession; bar: PinBar; v
       onKeyDown={key}
     >
       <span class="pin-end" data-end="from" onPointerDown={start('from')} />
+      {set.map((f) => (
+        <span key={f} class="pin-set" style={{ left: `${(f - shown.from) * view.ppf}px` }} />
+      ))}
       <span class="pin-name">{bar.words}</span>
       <span class="pin-end" data-end="until" onPointerDown={start('until')} />
     </div>
@@ -115,7 +121,7 @@ export function useTimeView(view: Signal<TimeView | null>, range: FrameRange) {
 /** The bars at the lower edge of a time canvas. */
 export function PinLanes(p: {
   s: ProjectSession;
-  bars: readonly PinBar[];
+  bars: readonly HeldBar[];
   view: Signal<TimeView | null>;
   range: FrameRange;
 }) {
@@ -133,23 +139,23 @@ export function PinLanes(p: {
   );
 }
 
-/** The chosen pin in words, with the button that takes it out. */
-export function ChosenPin({ s, bars }: { s: ProjectSession; bars: readonly PinBar[] }) {
-  const ref = chosenPin(s).value;
-  const bar = bars.find((b) => isSame(b, ref));
+/** The chosen pin, or else the chosen correction, in words, with the button that takes it out. */
+export function ChosenPin({ s, bars }: { s: ProjectSession; bars: readonly HeldBar[] }) {
+  const bar = bars.find((b) => isChosen(s, b));
   if (!bar) return null;
+  const fix = bar.kind === 'FIX';
   return (
     <span class="pin-chosen" data-testid="pin-chosen">
       <span class="pin-words">
-        {bar.words} {bar.pin.from}–{bar.pin.until}
+        {bar.words} {bar.from}–{bar.until}
       </span>
       <button
         type="button"
         class="btn flat icon"
-        title="Let go: take this pin out (Delete)"
-        aria-label="Let go"
+        title={fix ? 'Take this correction out (Delete)' : 'Let go: take this pin out (Delete)'}
+        aria-label={fix ? 'Take out' : 'Let go'}
         data-testid="pin-remove"
-        onClick={() => removePin(s, bar)}
+        onClick={() => removeBar(s, bar)}
       >
         <Icon name="close" size={12} />
       </button>
@@ -157,10 +163,10 @@ export function ChosenPin({ s, bars }: { s: ProjectSession; bars: readonly PinBa
   );
 }
 
-/** A pin in the channel list of the Graph Editor: its name, and its bar over the time the graph shows. */
+/** A pin or a correction in the channel list of the Graph Editor: its name, and its bar over the time of the graph. */
 export function PinRow(p: {
   s: ProjectSession;
-  bar: PinBar;
+  bar: HeldBar;
   depth: number;
   view: Signal<TimeView | null>;
   range: FrameRange;
@@ -171,22 +177,18 @@ export function PinRow(p: {
   const big = p.view.value ?? fitRange(p.range, p.graph || 600);
   // as much of the time as the graph shows, in a smaller space
   const view = { t0: big.t0, ppf: (big.ppf * width) / Math.max(1, p.graph || 600) };
-  const of = chosenPin(p.s);
-  const on = isSame(of.value, p.bar);
+  const on = isChosen(p.s, p.bar);
+  const fix = p.bar.kind === 'FIX';
+  const out = fix ? 'Take out' : 'Let go';
   return (
     <div
       class={`dope-name graph-name graph-pin ${on ? 'on' : ''}`}
       role="treeitem"
       aria-selected={on}
       style={{ paddingLeft: `calc(${p.depth} * var(--dope-indent) + 2px)` }}
-      data-testid={`graph-pin-${p.bar.id}`}
+      data-testid={`graph-${fix ? 'fix' : 'pin'}-${p.bar.id}`}
     >
-      <button
-        type="button"
-        class="pin-label"
-        title={p.bar.words}
-        onClick={() => (of.value = { arm: p.bar.arm, id: p.bar.id })}
-      >
+      <button type="button" class="pin-label" title={p.bar.words} onClick={() => chooseBar(p.s, p.bar)}>
         {p.bar.words}
       </button>
       <div class="pin-track" ref={host}>
@@ -195,9 +197,9 @@ export function PinRow(p: {
       <button
         type="button"
         class="graph-switch"
-        aria-label={`Let go: ${p.bar.words}`}
-        title="Let go: take this pin out"
-        onClick={() => removePin(p.s, p.bar)}
+        aria-label={`${out}: ${p.bar.words}`}
+        title={fix ? 'Take this correction out' : 'Let go: take this pin out'}
+        onClick={() => removeBar(p.s, p.bar)}
       >
         <Icon name="close" size={10} />
       </button>

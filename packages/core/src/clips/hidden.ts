@@ -1,5 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ActionChannel, ObjectData } from '../doc/types';
+import { poseBoneOfPath } from '../armature/edit';
 import { livesOn, channelKey } from './action';
 import { listChannels, objectCurves, type ObjectCurve } from './channels';
 import { actionSource, playingStrips, type PlayingStrip } from './strips';
@@ -36,6 +37,18 @@ export function hiddenChannels(doc: SceneDoc, o: ObjectData, only?: ReadonlySet<
     if (channels.length) strips.push({ playing: p, channels });
   }
   return { curves: [...curves], strips };
+}
+
+/** The bones clips move: a pose set there shows only as a key, and keys there hide the clips at every frame. */
+export function bonesOfClips(doc: SceneDoc, o: ObjectData): Set<string> {
+  const playing = playingStrips(o.nla_tracks, actionSource(doc));
+  if (!playing.length) return new Set();
+  const own = new Set(objectCurves(doc, o).filter(livesOn).map(channelKey));
+  return new Set(
+    playing.flatMap((p) =>
+      p.action.channels.flatMap((c) => (own.has(channelKey(c)) ? [] : (poseBoneOfPath(c.path) ?? []))),
+    ),
+  );
 }
 
 /** What to tell who added strips that keys hide; null when nothing is hidden. */

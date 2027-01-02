@@ -37,6 +37,7 @@ import '../ui/time/pins.css';
 import type { PanelProps } from '../ui/panels';
 import { followedBone, roleOf, sideOf } from './bone-shapes';
 import { Figure, figureHeight, handLimbs, limbsOf, type Limb } from './figure';
+import { Corrections } from './FixPanel';
 import {
   chooseBones,
   clearPose,
@@ -46,6 +47,7 @@ import {
   mixPose,
   mixedPose,
   pastePose,
+  posesOnTop,
   setPose,
   withLimbs,
 } from './pose-actions';
@@ -116,10 +118,11 @@ export function PosePanel({ s }: PanelProps) {
 }
 
 function Posing({ s, rig }: { s: ProjectSession; rig: Rig }) {
-  const { bones } = poseStateOf(s);
+  const { bones, onTop } = poseStateOf(s);
   const chosen = bones.value;
   const active = chosen[chosen.length - 1];
   const auto = s.state.$autoKeying.value;
+  const top = posesOnTop(s, rig);
   const copied = poseClipboard.value;
   return (
     <>
@@ -160,10 +163,14 @@ function Posing({ s, rig }: { s: ProjectSession; rig: Rig }) {
             type="button"
             class="btn primary"
             data-testid="pose-key"
-            title="Key the chosen bones, or all, at this frame (I)"
+            title={
+              top
+                ? 'Sets the correction at this frame (I)'
+                : 'Key the chosen bones, or all, at this frame (I)'
+            }
             onClick={() => keyPose(s)}
           >
-            <Icon name="key" /> Key pose
+            <Icon name="key" /> {top ? 'Set here' : 'Key pose'}
           </button>
           <button
             type="button"
@@ -174,6 +181,16 @@ function Posing({ s, rig }: { s: ProjectSession; rig: Rig }) {
             onClick={() => (s.state.autoKeying = !auto)}
           >
             Auto key
+          </button>
+          <button
+            type="button"
+            class={`btn ${top ? 'active' : ''}`}
+            aria-pressed={top}
+            data-testid="pose-on-top"
+            title="A change of the pose lies on top of the motion, for some frames, and leaves the motion as it is: on by itself where a clip moves the chosen bones"
+            onClick={() => (onTop.value = { arm: rig.object.id, on: !top })}
+          >
+            On top
           </button>
         </div>
         <div class="stage-buttons">
@@ -210,14 +227,15 @@ function Posing({ s, rig }: { s: ProjectSession; rig: Rig }) {
             type="button"
             class="btn"
             data-testid="pose-clear"
-            title="Back to the rest pose"
+            title={top ? 'Takes back what the correction does to the chosen bones' : 'Back to the rest pose'}
             onClick={() => clearPose(s, 'all')}
           >
-            Rest
+            {top ? 'Take back' : 'Rest'}
           </button>
         </div>
         {copied && <div class="hint">Copied: {copied.from}</div>}
       </Panel>
+      <Corrections s={s} rig={rig} />
       <Between s={s} rig={rig} />
       <Library s={s} rig={rig} />
       <Planted s={s} rig={rig} />

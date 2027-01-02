@@ -39,7 +39,7 @@ import { TimeCanvasView, TimeSlider, TimeUnitButton, timeUnit } from '../../ui/t
 import { formatFrame, snapFrame, sortedFrames, type TimeCount } from '../../ui/time/time-view';
 import { timeViewOf, useTimeCanvas } from '../../ui/time/use-time-canvas';
 import { poseStateOf } from '../pose-state';
-import { PinRow, usePinBars } from '../../ui/time/PinBars';
+import { PinRow, useHeldBars } from '../../ui/time/PinBars';
 import { GraphNames } from './GraphNames';
 import {
   boxOf,
@@ -177,7 +177,7 @@ export function GraphEditor({ s }: PanelProps) {
     () => ofBones(channelsOf(s.doc, ids), only ? new Set(only.split('\n')) : null),
     [s, revision, ids, only],
   );
-  const pins = usePinBars(s, ids);
+  const pins = useHeldBars(s, ids);
   const by = state.shown.value;
   const locks = state.locked.value;
   const shown = useMemo(() => shownChannels(groups, by), [groups, by]);

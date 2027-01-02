@@ -113,6 +113,19 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
     sways(e);
     e.ok('film.perform', { scene: '1', swing: false });
   },
+  fix_astray: (e) => {
+    e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });
+    const at = (x: number) =>
+      e.ok('pose.transforms_set', {
+        object: 'Pip',
+        bones: { 'forearm.L': { rotation_euler: [x, 0, 0] } },
+        keyframe: true,
+        frame: 20,
+      });
+    at(0.3);
+    e.ok('anim.fix', { object: 'Pip', name: 'Elbow', frame: 20, turn: { 'forearm.L': [8, 0, 0] } });
+    at(1.2);
+  },
   not_final: () => {},
   set_missing: ({ doc }) => doc.updateShotFilm(shot(doc, 0), { sets: ['gone'] }),
   scene_without_set: (e) => {
@@ -340,6 +353,7 @@ describe('film.check', () => {
       'missing_thing',
       'swing_outdated',
       'swing_missing',
+      'fix_astray',
       'not_final',
       'head_cut',
       'acting_fault',

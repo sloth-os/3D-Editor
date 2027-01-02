@@ -10,6 +10,7 @@ import {
   type IkParams,
 } from './bone-constraints';
 import { ikSettingsOf, solveIk, type IkBone, type IkBoneSettings, type IkChain } from './ik';
+import { offsetMatrix } from './offset';
 
 /*
  * Pose evaluation. Every bone gets a rest matrix (from head/tail/roll) and a posed matrix
@@ -19,7 +20,8 @@ import { ikSettingsOf, solveIk, type IkBone, type IkBoneSettings, type IkChain }
  * (roots: rest · basis). Connected bones keep their head on the parent's tail and ignore their
  * pose location. Bone constraints are applied in stack order after the bone's own transform; IK
  * chains are solved when the first bone of the chain is needed, on top of the chain's
- * constrained transforms, before any child outside the chain is evaluated.
+ * constrained transforms, before any child outside the chain is evaluated. What `ctx.over` has for a
+ * bone is laid on top of all that: a correction of a head that looks at something.
  *
  * Evaluation is lazy and per bone (like Blender's per-bone dependency graph): a bone is computed
  * when it is first needed, after the bones and targets it depends on. Constraint targets inside
@@ -473,7 +475,7 @@ class PoseEvaluator implements PoseEvaluation {
       this.state[node.index] = BUSY;
       const parentM = node.parent ? this.get(node.parent) : null;
       const frame = parentM ? multiply4(parentM, node.offset) : node.rest;
-      const m = this.constrain(node, multiply4(frame, node.basis), frame);
+      const m = this.laidOver(node, this.constrain(node, multiply4(frame, node.basis), frame), frame);
       if (this.cycles !== cycles && !this.retried[node.index]) {
         // computed from a provisional matrix: compute it again once the cycle is left
         this.retried[node.index] = 1;
@@ -586,6 +588,16 @@ class PoseEvaluator implements PoseEvaluation {
     return m;
   }
 
+  /** A constrained bone with what lies on top of it. */
+  private laidOver(node: Node, m: Mat4, frame: Mat4): Mat4 {
+    const o = this.ctx.over?.get(node.name);
+    // (constraints taken off since: what they gave, and what lay on it, is in the channels)
+    if (!o || !(node.constraints.length || this.jobOf[node.index])) return m;
+    const connected = !!node.parent && !!node.bone.use_connect;
+    const out = offsetMatrix(m, frame, connected ? { ...o, move: [0, 0, 0] } : o);
+    return isFiniteMatrix(out) ? out : m;
+  }
+
   private runJob(job: Job): void {
     for (const n of job.nodes) this.state[n.index] = BUSY;
     const local = new Map<Node, number>(job.nodes.map((n, i) => [n, i]));
@@ -650,9 +662,19 @@ class PoseEvaluator implements PoseEvaluation {
     } catch (e) {
       this.error(`IK solver failed: ${(e as Error).message}`);
     }
+    const solved = bones.map((b, i) => (isFiniteMatrix(b.matrix) ? b.matrix : fk[i]));
+    const over = this.ctx.over;
+    const laid = over && job.nodes.some((n) => over.has(n.name));
     job.nodes.forEach((n, i) => {
-      const m = bones[i].matrix;
-      this.final[n.index] = isFiniteMatrix(m) ? m : fk[i];
+      let m = solved[i];
+      if (laid) {
+        // (what lies on a bone of the chain takes those below it along)
+        const pj = n.parent ? local.get(n.parent) : undefined;
+        const frame = this.frameOf(n);
+        if (pj !== undefined) m = multiply4(frame, multiply4(invert4(multiply4(solved[pj], n.offset)), m));
+        m = this.laidOver(n, m, frame);
+      }
+      this.final[n.index] = m;
       this.state[n.index] = DONE;
     });
   }

@@ -18,6 +18,7 @@ import type {
   StripData,
 } from '../doc/types';
 import { frameInput } from '../eval/frame-input';
+import { movedFixes } from '../clips/fixes';
 import { movedPins } from '../clips/pins';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
@@ -384,7 +385,7 @@ const FRAMES_OF: Readonly<Record<string, readonly string[]>> = {
   TEARS: ['frame', 'end'],
 };
 
-/** What a film keeps in its objects by scene frames: effects, cloth, swarms, pins. */
+/** What a film keeps in its objects by scene frames: effects, cloth, swarms, pins, corrections. */
 export function movedObject(o: ObjectData, move: (f: number) => number): Partial<ObjectData> | null {
   const patch: Partial<ObjectData> = {};
   const swarm = swarmOf(o);
@@ -403,6 +404,13 @@ export function movedObject(o: ObjectData, move: (f: number) => number): Partial
     if (pins.length < o.pose.pins.length || pins.some((p, i) => p !== o.pose.pins![i])) {
       const { pins: _old, ...pose } = o.pose;
       patch.pose = pins.length ? { ...pose, pins } : pose;
+    }
+  }
+  if (o.pose?.fixes?.length) {
+    const fixes = movedFixes(o.pose.fixes, move);
+    if (fixes.length < o.pose.fixes.length || fixes.some((f, i) => f !== o.pose.fixes![i])) {
+      const { fixes: _old, ...pose } = patch.pose ?? o.pose;
+      patch.pose = fixes.length ? { ...pose, fixes } : pose;
     }
   }
   const modifiers = o.modifiers.map((m) => {

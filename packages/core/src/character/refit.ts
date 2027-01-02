@@ -1,21 +1,28 @@
 import type { ActorMeta } from '../desk/characters/rig';
 import { bonePath } from '../desk/characters/keys';
 import type { SceneDoc } from '../doc/scene-doc';
-import type { FCurve } from '../doc/types';
+import type { FCurve, PoseFix } from '../doc/types';
 import type { Vec3 } from '../math/types';
 
 /* What an actor's animation needs when it gets a body with other legs. */
 
-/** Scales the hips' keys and pose when the legs under them got longer or shorter. Returns whether keys were changed. */
+/**
+ * Scales the hips' keys and pose, and the shifts of corrections, when the legs got longer or shorter. Returns whether
+ * keys were changed.
+ */
 export function refitHips(doc: SceneDoc, meta: Pick<ActorMeta, 'id'>, k: number): boolean {
   if (Math.abs(k - 1) < 1e-4) return false;
   const o = doc.getObject(meta.id)!;
-  const hips = o.pose.bones.hips;
-  if (hips)
+  const { bones, fixes } = o.pose;
+  const sized = (v: Readonly<Vec3>): Vec3 => v.map((x) => x * k) as Vec3;
+  if (bones.hips || fixes)
     doc.updateObject(meta.id, {
       pose: {
         ...o.pose,
-        bones: { ...o.pose.bones, hips: { ...hips, location: hips.location.map((x) => x * k) as Vec3 } },
+        ...(bones.hips
+          ? { bones: { ...bones, hips: { ...bones.hips, location: sized(bones.hips.location) } } }
+          : {}),
+        ...(fixes ? { fixes: fixes.map((f) => sizedFix(f, sized)) } : {}),
       },
     });
   const path = bonePath('hips', 'location');
@@ -32,6 +39,17 @@ export function refitHips(doc: SceneDoc, meta: Pick<ActorMeta, 'id'>, k: number)
     } as FCurve);
   return curves.length > 0;
 }
+
+/** A correction whose shifts are as much larger as the body. */
+const sizedFix = (f: PoseFix, sized: (v: Readonly<Vec3>) => Vec3): PoseFix => ({
+  ...f,
+  keys: f.keys.map((key) => ({
+    ...key,
+    bones: Object.fromEntries(
+      Object.entries(key.bones).map(([n, b]) => [n, b.move ? { ...b, move: sized(b.move) } : b]),
+    ),
+  })),
+});
 
 /** Whether the object itself is carried along (a walk). */
 export const travels = (doc: SceneDoc, id: string): boolean =>

@@ -16,6 +16,7 @@ import { nameList } from '../operators/datablocks';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { canKey, channelKey, emptyCurve, tracksOf } from './action';
 import { channelName, clipData, clipDataBlock, curveTarget, normalPath, type ChannelRef } from './channels';
+import { fixesOf, poseLayers } from './fixes';
 import { keyPoseBefore, pasteKeys, warnHidden } from './key-operators';
 import { findObject, frameNumber, objectRef, round3, Warnings } from './lookup';
 import { actionSource, playingStrips } from './strips';
@@ -85,12 +86,16 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
           );
         // an object on twos shows the pose of its last held frame: that is where the key belongs
         const at = heldFrame(p.frame ?? ctx.state.frame, o.anim_step);
-        const set = names.flatMap((bone) =>
-          CHANNELS.flatMap((channel) => {
-            const value = p.bones[bone][channel];
+        // (under a correction the pose is keyed without it: what is given is what is seen)
+        const layers = fixesOf(o).length ? poseLayers(doc, o, at) : null;
+        const set = names.flatMap((bone) => {
+          const given = p.bones[bone];
+          const keyed = layers ? layers.under(bone, { ...rest(), ...given }) : given;
+          return CHANNELS.flatMap((channel) => {
+            const value = given[channel] && keyed[channel];
             return value ? [{ bone, channel, path: poseBonePath(bone, channel), value }] : [];
-          }),
-        );
+          });
+        });
         const refs = set.flatMap(({ path, value }) =>
           value.map((v, index) => ({ target: 'OBJECT' as const, path, index, value: v })),
         );
@@ -109,7 +114,8 @@ export function registerPoseOperators(reg: OperatorRegistry): void {
             throw new OperatorError(
               `A clip plays on ${nameList([...new Set(set.map((s) => s.bone))], 3)}: a pose shows there only ` +
                 'when it is keyed (keyframe=true, Auto Key), which hides the clip on these bones at every ' +
-                'frame. Or make keys of the clip first (nla.bake)',
+                'frame. Or lay a correction on top, which leaves the clip as it is (anim.fix), or make keys of ' +
+                'the clip first (nla.bake)',
               'POLL_FAILED',
             );
         }

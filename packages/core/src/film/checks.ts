@@ -1,6 +1,7 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotData, StripData } from '../doc/types';
 import { SHOT_STATUSES } from '../doc/types';
+import { fixesOf, strayOf } from '../clips/fixes';
 import { runThrough, type StaleFollow } from '../clips/follow-track';
 import { checkShots, subjectBehind, subjectInFrame, type DeskIssueCode } from '../desk/checks';
 import { DeskScene } from '../desk/layout';
@@ -74,6 +75,7 @@ export const FILM_ISSUE_SEVERITY = {
   not_acted: 'info',
   costume_missing: 'warning',
   swing_outdated: 'warning',
+  fix_astray: 'warning',
   swing_missing: 'info',
   left_behind: 'warning',
   marks_outdated: 'warning',
@@ -245,6 +247,7 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
     checkHeads();
     checkSwings();
   }
+  checkFixes();
   if (o.motion) out.push(...runThrough(motionSteps(doc, { scenes: o.scenes, shots: o.shots })));
   checkMarks();
   checkStrips();
@@ -614,6 +617,31 @@ export function filmChecks(doc: SceneDoc, o: FilmCheckOptions = {}): FilmFinding
         filmCall('anim.follow_through', { scenes: scene, object: list }),
       );
     }
+  }
+
+  /** Corrections that lie on another movement by now than the one they were made for. */
+  function checkFixes(): void {
+    for (const object of doc.listObjects())
+      for (const fix of fixesOf(object)) {
+        if (fix.mute || fix.amount === 0) continue;
+        const shows = (frame: number) =>
+          film.shots.find((s) => frame >= s.shot.frame_start && frame <= s.shot.frame_end);
+        // (one that no shot of the film shows disturbs nobody)
+        if (!fix.keys.some((k) => shows(k.frame))) continue;
+        const stray = strayOf(doc, object, fix);
+        const shown = stray && shows(stray.frame);
+        if (!shown) continue;
+        const call = (op: string) => `${op} {"object": "${object.name}", "fixes": ["${fix.name}"]`;
+        add(
+          'fix_astray',
+          `The correction ${quoted(fix.name)} of ${object.name} lies on another movement now: at frame ${Math.round(stray.frame)} ${stray.bone} is turned ${Math.round(stray.degrees)}° from how it was when it was made`,
+          `Look at it there, and set it anew (anim.fix), weaken it (${call('anim.fix_update')}, "amount": 0.5}) or take it out (${call('anim.fix_remove')}})`,
+          {
+            shot: shown.shot.id,
+            frame: shown.start + (stray.frame - shown.shot.frame_start) / shown.speed,
+          },
+        );
+      }
   }
 
   /** What did not come out when the people of a scene were told to act, and what nobody does. */
