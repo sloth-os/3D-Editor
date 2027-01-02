@@ -30,7 +30,8 @@ import { SET_KINDS, planSet, type SetRequest } from './plan';
 import { OWN_HOUR, askedOf, renewHours, requestAt, writeHour } from './light/hours';
 import { requestOf } from './request';
 import { planFor, swapsOf } from './swap';
-import { renewOwn } from './own';
+import { OWN, STANDING, renewOwn, takeOwn } from './own';
+import { livedFromWords, type LivedSaid } from './lived-words';
 import { topLevel } from './surfaces';
 import { SET_PROPS } from './props';
 import {
@@ -294,7 +295,24 @@ const dressSchema = z.object({
     .describe('Name of the layer; an existing one is laid anew. Default: what it is made of'),
   remove: z.boolean().default(false).describe('Take the layer away'),
   theme: z.enum(THEMES).optional().describe('What is strewn; set.catalog lists the themes under `dressing`'),
+  words: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2000)
+    .optional()
+    .describe(
+      "In place of a theme: how the place looks, in words: 'a messy kitchen after dinner', 'packed boxes everywhere'. One layer for each thing named",
+    ),
   model: z.enum(MODELS).optional().describe('In place of a theme: one prop of the catalogue'),
+  things: z
+    .array(z.string().trim().min(1).max(200))
+    .min(1)
+    .max(20)
+    .optional()
+    .describe(
+      "In place of a theme: several things in turn, the film's own among them: an object or a collection by id or name, or a prop of the catalogue",
+    ),
   params: z
     .record(z.string(), z.union([z.number(), z.string(), z.boolean(), z.array(z.number())]))
     .default({})
@@ -303,7 +321,8 @@ const dressSchema = z.object({
     .enum(DRESS_WHERE)
     .optional()
     .describe(
-      'GROUND: over a place; ALONG: beside a line, path or wall; ON: on top of a table, a shelf, a wall',
+      'GROUND: over a place; ALONG: beside a line, path or wall; ON: on top of a table, a shelf, a wall; ' +
+        'ROOM: as people leave things, on tables and seats, by the door, along the walls and on the floor',
     ),
   spot: z.string().max(80).optional().describe('GROUND: about this mark of the set'),
   at: point.optional().describe('GROUND: about this place in the scene (m)'),
@@ -319,6 +338,14 @@ const dressSchema = z.object({
     .optional()
     .describe('Distance between two things (m); default: the theme’s'),
   density: z.number().min(0).max(2).default(1).describe('How much of it; 1 is usual'),
+  order: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'What people leave behind: 1 everything in its place, 0 as it fell: stacks lean, cups lie, chairs are pushed back or on the floor. Default 0.5',
+    ),
   max_slope: z.number().min(0).max(5).default(0.7).describe('Steepest ground it lies on (rise over run)'),
   heights: z
     .tuple([z.number(), z.number()])
@@ -333,7 +360,14 @@ const dressSchema = z.object({
     .describe('Scenes of the script the layer is there in alone: the lanterns of a feast; default: always'),
 });
 
-function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
+interface Dressed extends ReturnType<typeof outcome> {
+  layer?: string;
+  layers: string[];
+  placed?: number;
+  things?: { object: string | null; name: string }[];
+}
+
+function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>): Dressed {
   const { doc } = ctx;
   const set = findSet(doc, p.set);
   const extras = set.info.extras ?? {};
@@ -358,16 +392,38 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
         `Scene ${n} does not play in '${set.name}': film.scene {number, set} says where a scene plays`,
         'NOT_FOUND',
       );
-  if (!p.theme === !p.model)
-    throw new OperatorError('Give either `theme` or `model`: what the set is dressed with', 'INVALID_PARAMS');
+  if ([p.theme, p.model, p.things, p.words].filter((v) => v !== undefined).length !== 1)
+    throw new OperatorError(
+      'Give one of `theme`, `model`, `things` and `words`: what the set is dressed with',
+      'INVALID_PARAMS',
+    );
+  if (p.words) return dressByWords(ctx, set, p);
   const theme = p.theme ? DRESS_THEMES[p.theme] : null;
-  const where = p.where ?? (p.object ? 'ON' : p.way || p.points ? 'ALONG' : (theme?.where[0] ?? 'GROUND'));
+  const where =
+    p.where ??
+    (p.object
+      ? 'ON'
+      : p.way || p.points
+        ? 'ALONG'
+        : theme?.lived && (p.spot || p.at)
+          ? 'GROUND'
+          : (theme?.where[0] ?? 'GROUND'));
   if (theme && !theme.where.includes(where))
     throw new OperatorError(
       `${p.theme} does not go ${where}, only ${theme.where.join(' or ')}`,
       'INVALID_PARAMS',
     );
   const params = p.model ? checkSetParams(p.model, SET_PROPS.get(p.model)!.schema, p.params) : {};
+
+  const items = p.things?.map((name): { model: string; params?: Record<string, unknown> } => {
+    if (!doc.resolveObject(name) && !doc.listCollections().some((c) => c.id === name || c.name === name)) {
+      const prop = SET_PROPS.get(name);
+      if (prop) return { model: name, params: {} };
+    }
+    return {
+      model: OWN + takeOwn(doc, name, STANDING, {}, { frame: ctx.state.frame, hide: false }).own.id,
+    };
+  });
 
   let at: Vec2 | null = null;
   if (p.spot) at = inSet(doc, set, markOf(set, p.spot).at).slice(0, 2) as Vec2;
@@ -394,11 +450,13 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
     }
   }
   const layer: DressLayer = {
-    name: p.layer ?? freeLayer((p.theme ?? p.model!).toLowerCase(), names),
+    name: p.layer ?? freeLayer((p.theme ?? p.model ?? 'things').toLowerCase(), names),
     where,
     theme: p.theme ?? null,
     model: p.model ?? null,
     params,
+    ...(items ? { items } : {}),
+    ...(p.order === undefined ? {} : { order: p.order }),
     at,
     radius: p.radius ?? 3,
     line,
@@ -440,6 +498,38 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
     placed: single.length + strewn,
     things: single.map((q) => ({ object: objectFor(q.key), name: q.label })),
     layers: dress.map((l) => l.name),
+  };
+}
+
+/** A layer for everything a text names of a place. */
+function dressByWords(
+  ctx: OperatorContext,
+  set: SetRecord,
+  p: z.output<typeof dressSchema>,
+): Dressed & { dressed: LivedSaid[] } {
+  const said = livedFromWords(p.words!, set.info.variant);
+  if (!said.length)
+    throw new OperatorError(
+      `'${p.words}' names nothing that lies about: say what (dishes, papers, laundry, cables, shoes by the door, tools, ` +
+        'piles of books, toys, a party, packed boxes, dust sheets) or that it is a mess; or give `theme`',
+      'INVALID_PARAMS',
+    );
+  const { words: _w, layer: _l, ...rest } = p;
+  const done = said.map((q) =>
+    dressSet(ctx, {
+      ...rest,
+      theme: q.theme,
+      layer: q.theme.toLowerCase(),
+      order: p.order ?? q.order,
+      density: q.density * p.density,
+    }),
+  );
+  const last = done[done.length - 1];
+  return {
+    ...last,
+    placed: done.reduce((n, d) => n + (d.placed ?? 0), 0),
+    things: done.flatMap((d) => d.things ?? []),
+    dressed: said,
   };
 }
 

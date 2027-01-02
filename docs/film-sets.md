@@ -112,27 +112,30 @@ place, along a line or on top of something. They keep off paths, marks, camera v
 Every run is a layer with a name: the same name lays it anew, `remove` takes it away, and
 `set.update` lays it again on the changed ground.
 
-| Parameter         | Values                        | Default                 | Meaning                                                     |
-| ----------------- | ----------------------------- | ----------------------- | ----------------------------------------------------------- |
-| `set`             | id or name                    | (needed)                | The set                                                     |
-| `theme`           | see below                     | one of the two          | What is strewn                                              |
-| `model`, `params` | a prop and its parameters     | one of the two          | In place of a theme: one prop of the catalogue              |
-| `layer`           | text                          | the theme's name        | Name of the layer                                           |
-| `remove`          | true, false                   | false                   | Takes the layer away                                        |
-| `where`           | `GROUND`, `ALONG`, `ON`       | by the other parameters | Over a place; beside a path or a line; on top of an object  |
-| `spot`, `at`      | name of a mark; x, y          | the whole playing area  | `GROUND`: about this place                                  |
-| `radius`          | 0.3 … 100                     | 3                       | `GROUND`: how far about it (m)                              |
-| `way`, `points`   | key of a path; 2 to 64 points | the first path          | `ALONG`: which line                                         |
-| `offset`          | -30 … 30                      | beside the path         | `ALONG`: how far to the left of the line (m)                |
-| `object`          | id, key or name               | (needed for `ON`)       | `ON`: the table, shelf or wall                              |
-| `spacing`         | 0.1 … 30                      | the theme's             | Distance between two things (m)                             |
-| `density`         | 0 … 2                         | 1                       | How much of it                                              |
-| `max_slope`       | 0 … 5                         | 0.7                     | Steepest ground it lies on (rise over run)                  |
-| `heights`         | lowest, highest               | all                     | Heights it lies on (m, in the set)                          |
-| `clear`           | 0 … 20                        | 0.2                     | Free distance to paths and roads (m)                        |
-| `size`            | 0.2 … 5                       | 1                       | Size of the things                                          |
-| `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                         |
-| `scene`           | a number, or several          | always                  | Scenes the layer is there in alone: the lanterns of a feast |
+| Parameter         | Values                          | Default                 | Meaning                                                                                        |
+| ----------------- | ------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `set`             | id or name                      | (needed)                | The set                                                                                        |
+| `theme`           | see below                       | one of the two          | What is strewn                                                                                 |
+| `model`, `params` | a prop and its parameters       | one of the two          | In place of a theme: one prop of the catalogue                                                 |
+| `things`          | names, up to 20                 |                         | In place of a theme: several things in turn, the film's own objects and collections among them |
+| `words`           | text                            |                         | In place of a theme: how the place looks (below)                                               |
+| `order`           | 0 … 1                           | 0.5                     | What people leave behind: 1 everything in its place, 0 as it fell                              |
+| `layer`           | text                            | the theme's name        | Name of the layer                                                                              |
+| `remove`          | true, false                     | false                   | Takes the layer away                                                                           |
+| `where`           | `GROUND`, `ALONG`, `ON`, `ROOM` | by the other parameters | Over a place; beside a path or a line; on top of an object; `ROOM`: as people leave things     |
+| `spot`, `at`      | name of a mark; x, y            | the whole playing area  | `GROUND`: about this place                                                                     |
+| `radius`          | 0.3 … 100                       | 3                       | `GROUND`: how far about it (m)                                                                 |
+| `way`, `points`   | key of a path; 2 to 64 points   | the first path          | `ALONG`: which line                                                                            |
+| `offset`          | -30 … 30                        | beside the path         | `ALONG`: how far to the left of the line (m)                                                   |
+| `object`          | id, key or name                 | (needed for `ON`)       | `ON`: the table, shelf or wall                                                                 |
+| `spacing`         | 0.1 … 30                        | the theme's             | Distance between two things (m)                                                                |
+| `density`         | 0 … 2                           | 1                       | How much of it                                                                                 |
+| `max_slope`       | 0 … 5                           | 0.7                     | Steepest ground it lies on (rise over run)                                                     |
+| `heights`         | lowest, highest                 | all                     | Heights it lies on (m, in the set)                                                             |
+| `clear`           | 0 … 20                          | 0.2                     | Free distance to paths and roads (m)                                                           |
+| `size`            | 0.2 … 5                         | 1                       | Size of the things                                                                             |
+| `seed`            | 0 … 1000000                     | 1                       | Another arrangement                                                                            |
+| `scene`           | a number, or several            | always                  | Scenes the layer is there in alone: the lanterns of a feast                                    |
 
 | Theme        | What it is                                                                             | Where                   |
 | ------------ | -------------------------------------------------------------------------------------- | ----------------------- |
@@ -155,6 +158,54 @@ Every run is a layer with a name: the same name lays it anew, `remove` takes it 
 | `WALL`       | a low wall of field stones                                                             | `ALONG`                 |
 | `LAMPS`      | street lamps                                                                           | `ALONG`                 |
 | `BENCHES`    | benches and tubs of flowers                                                            | `ALONG`                 |
+
+#### As people live there
+
+These themes go over a whole place at once: on its tables and cupboards, on chairs and beds, beside
+the door, along the walls and on the floor. `ROOM` is where they go unless `object` names one table
+or `spot` and `at` one place.
+
+| Theme     | What it is                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `MEAL`    | a table laid before a meal: a place for every chair, glasses, bread, a pot                     |
+| `DISHES`  | after a meal: eaten plates in the place of the laid ones, glasses, crumbs, a stack by the sink |
+| `PAPERS`  | papers in piles, over the edge of the desk, on the floor, crumpled                             |
+| `LAUNDRY` | a basket, folded clothes on the bed, then a trail of shirts and socks                          |
+| `CABLES`  | a coil, a strip of sockets, lines across the floor                                             |
+| `SHOES`   | shoes and boots by the door, in a row or kicked off                                            |
+| `TOOLS`   | tools on the bench and on the floor, nails                                                     |
+| `BOOKS`   | books in piles along the walls and on every table, one face down                               |
+| `CHILD`   | a child's floor: blocks, a teddy bear, cars, crayons and drawings                              |
+| `PARTY`   | a cake, gifts, paper cups, balloons; then hats and confetti on the floor                       |
+| `MOVING`  | packed boxes along the walls, open ones between                                                |
+| `NEGLECT` | sheets over the furniture (what stood on it is packed away), empty bottles, old papers         |
+
+`density` says how much there is and `order` how it lies. In perfect order things stand straight on
+tables and there is next to nothing on the floor. With less of it stacks lean, glasses lie, cups
+stand at the edge, papers bend over it, and chairs are pushed back; below 0.3 one or two lie on the
+floor. A chair that is a place of the staging (`seat_chair`) stays where it is.
+
+Each thing lies on something level that carries all of it, and in nobody's room: no cup in the air,
+none half in the wood. Marks stay free of all that is higher than a sheet of paper, and so does the
+sight of the camera spots.
+
+`words` reads how a place looks and lays a layer for each thing it names, in the amount and the
+order said: `set.dress {words: "dirty dishes everywhere, a few shoes by the door"}`. Where a text
+only says that it is a mess, or that it is after the argument, what lies about suits the room:
+dishes and papers in a kitchen, clothes, shoes and books in a bedroom, tools and cables in a
+workshop. `set.create` with `scene` reads the heading and the first paragraph of the scene the same
+way for rooms, and returns what it took as `dressed`; `words: false` leaves the room as it is
+planned. It knows English words; in other languages give `theme`.
+
+Example, one kitchen in three scenes: made for scene 1 with its laid table, lived in from scene 2
+on, and after the argument in scene 7.
+
+1. `set.create {kind: "INTERIOR", variant: "KITCHEN", scene: "1"}`
+2. `set.dress {set: "Kitchen", theme: "DISHES", order: 0.6, scene: ["2", "3"], layer: "lived_in"}`
+3. `set.dress {set: "Kitchen", theme: "DISHES", order: 0, scene: "7", layer: "argument"}`
+
+The things themselves are the props `clutter` (42 kinds, each from neat to messy) and `dust_sheet`;
+`set.prop` puts one where it is wanted.
 
 It returns `placed`, how many things there are, and `things`, the single objects among them with
 their ids.
@@ -1132,9 +1183,9 @@ height when `location` has only x and y, or with a `spot`. When no wall is near,
 | `STREET`    | `street_lamp`, `bench`, `barrel`, `crate`, `market_stall`, `well`, `fountain`, `picket_fence`, `stone_wall`, `hedge`, `flower_tub`, `cart`, `bicycle`, `car`, `line`, `signpost`, `post_box`, `sacks`, `neon_sign`, `billboard`, `traffic_light`, `city_lamp`, `hydrant`, `litter_bin`, `phone_box`, `bus_shelter`, `rails`, `mine_cart` |
 | `COUNTRY`   | `cloud`, `stone_bridge`, `windmill`, `windmill_sails`, `hay`, `boat`, `jetty`, `beehives`, `footbridge`, `rail_fence`                                                                                                                                                                                                                    |
 | `SEA`       | `lighthouse`, `door_leaf`, `light_beam`, `great_lens`, `lever`, `pier`, `fishing_boat`, `buoy`, `lobster_pots`, `net_rack`, `driftwood`, `beach_hut`, `telescope`, `rope_coil`, `parasol`, `sandcastle`, `quay`, `bollard`, `anchor`, `life_ring`, `coral`, `kelp`, `seashell`, `wreck`, `fish_school`, `jellyfish`, `bubbles`           |
-| `FURNITURE` | `throne`, `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`                                                                                                                                                                        |
+| `FURNITURE` | `throne`, `table`, `chair`, `sofa`, `bed`, `cabinet`, `bookshelf`, `fireplace`, `blackboard`, `school_desk`, `counter`, `shop_shelf`, `workbench`, `trunk`, `rug`, `dust_sheet`                                                                                                                                                          |
 | `KITCHEN`   | `kitchen_unit`, `stove`, `fridge`, `tableware`                                                                                                                                                                                                                                                                                           |
-| `THINGS`    | `banner`, `statue`, `bones`, `snowman`, `sledge`, `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `picture`, `wall_clock`, `wall_shelf`                                                                                                                                                                                       |
+| `THINGS`    | `banner`, `statue`, `bones`, `snowman`, `sledge`, `tool_board`, `ladder`, `boxes`, `rocking_horse`, `thing`, `clutter`, `picture`, `wall_clock`, `wall_shelf`                                                                                                                                                                            |
 | `LAMPS`     | `torch`, `brazier`, `campfire`, `lantern_post`, `sun_rays`, `lamp`                                                                                                                                                                                                                                                                       |
 | `SPACE`     | `rocket`, `habitat`, `rover`, `dish`, `console`, `pilot_seat`, `lab_tank`                                                                                                                                                                                                                                                                |
 | `STAGE`     | `stage_flat`, `stage_lamp`, `truss`, `speaker`, `microphone`, `theatre_seats`                                                                                                                                                                                                                                                            |
@@ -1264,6 +1315,9 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   Each operator that changes a set plans all of it again and takes as long.
 - What sways is placed anew at every frame that is drawn. A frame of a meadow takes about a tenth
   longer than without wind (3.9 against 3.5 seconds at 960 × 540), one of a forest no longer.
+- What people leave behind is laid on level tops between 0.35 and 1.35 m high and on the floor. It
+  hangs on no chair and lies in no cupboard, drawer or sink. Cloth is modelled as it lies and does
+  not follow what is under it.
 - `set.swap` changes pieces, not parts of them: the door of a house in a street belongs to the
   house. `set.swap {what: "house"}` takes another house. What is painted on the faces of an own
   model stays behind; materials and their pictures come along. An own model has at most 200,000

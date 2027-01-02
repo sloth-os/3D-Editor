@@ -198,7 +198,10 @@ const SETS: OperatorGroup = {
       only: [
         'set',
         'theme',
+        'words',
+        'things',
         'model',
+        'order',
         'where',
         'at',
         'radius',

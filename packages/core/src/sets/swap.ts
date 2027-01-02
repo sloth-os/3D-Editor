@@ -1,6 +1,6 @@
 import type { SceneDoc } from '../doc/scene-doc';
 import type { SetSwap } from '../doc/film-types';
-import { compose4, invert4 } from '../math/mat4';
+import { invert4 } from '../math/mat4';
 import type { Mat4, Vec3 } from '../math/types';
 import { transformPoint3 } from '../math/vec3';
 import { applyExtras, type PlanModels, type SetExtras } from './extras';
@@ -18,6 +18,7 @@ import { planSet, type SetRequest } from './plan';
 import { buildProp, type BuiltProp } from './props';
 import { SET_TOKENS, type SetToken } from './palette';
 import { seatLevel } from './surfaces';
+import { pieceMatrix } from './touch';
 import type { SetPiece, SetPlan, SetScatter } from './types';
 import { listSets, objectsOfSet, readSet, type SetInfo } from './write';
 
@@ -110,9 +111,6 @@ export function fitOf(rule: Pick<SetSwap, 'fit' | 'size'>, was: BuiltProp, s: Ve
   return all(rule.fit === 'WIDTH' || flat ? old[0] / own[0] : old[2] / own[2]);
 }
 
-const matrixOf = (p: Pick<SetPiece, 'at' | 'yaw' | 'tilt' | 'scale'>): Mat4 =>
-  compose4([...p.at], [p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0, p.yaw], vec(p.scale));
-
 /** Names a height in a note of a place anew ("the seat is 0.5 m high"). */
 const noteOf = (note: string, z: number): string =>
   note.replace(/the seat is [\d.]+ m high/, `the seat is ${Math.round(z * 100) / 100} m high`);
@@ -187,14 +185,14 @@ export function swapPlan(
     if (anchor.z === 'FOOT' && was.min[2] < -0.3 * high) by[2] = was.min[2] * s[2];
     if (anchor.z === 'MIDDLE') by[2] = ((was.min[2] + was.max[2]) / 2) * s[2];
     if (anchor.z === 'TOP') by[2] = was.max[2] * s[2];
-    const old = matrixOf(p);
+    const old = pieceMatrix(p);
     const lit = !burns(w.own) || isLit(was, p.tokens);
     const { tokens: _t, ...rest } = p;
     const next: SetPiece = {
       ...rest,
       model: OWN + w.own.id,
       params: lit ? {} : { lit: false },
-      at: transformPoint3(matrixOf({ ...p, scale: 1 }), by),
+      at: transformPoint3(pieceMatrix({ ...p, scale: 1 }), by),
       yaw: p.yaw + turn,
       scale: scale[0] === scale[1] && scale[1] === scale[2] ? scale[0] : scale,
       instead: { model: p.model, params: p.params },
@@ -211,7 +209,7 @@ export function swapPlan(
 
 /** The room a piece takes, along the axes of the set. */
 function roomOf(p: SetPiece, b: BuiltProp): Box {
-  const m = matrixOf(p);
+  const m = pieceMatrix(p);
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let c = 0; c < 8; c++) {
@@ -265,7 +263,7 @@ function carry(
   const inv = invert4(o.old);
   if (!inv) return;
   const s = vec(p.scale);
-  const to = matrixOf(next);
+  const to = pieceMatrix(next);
   const size = sizeOf(was);
   const own = sizeOf(now.built);
   // metres about the piece, in its own axes

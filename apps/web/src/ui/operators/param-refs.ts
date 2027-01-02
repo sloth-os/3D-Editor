@@ -200,6 +200,8 @@ const BY_OPERATOR: Readonly<Record<string, RefKind | null>> = {
   'set.dress.layer': null,
   'set.swap.what': 'setPiece',
   'set.swap.by': 'ownThing',
+  'set.dress.things': 'ownThing',
+  'set.dress.words': null,
   'sound.library.group': null,
   'action.library.group': null,
   'store.add.model': null,
@@ -390,6 +392,8 @@ export function refChoices(kind: RefKind, key: string, ctx: RefContext): RefChoi
           .listCollections()
           .filter((c) => c.parent && used.has(c.id))
           .map((c) => ({ value: c.id, label: c.name, group: 'Collections' })),
+        // what is strewn may be of the catalogue as well
+        ...(key === 'things' ? refChoices('model', key, ctx) : []),
       ];
     }
     case 'bone': {

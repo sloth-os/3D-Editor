@@ -47,24 +47,26 @@ const LEAF_STORED_BYTES = 4_000_000;
 const leafBytes = (p: Record<string, unknown>): { work: number; stored: number } =>
   p.leaves === 'STROKES' ? { work: 0, stored: 0 } : { work: LEAF_WORK_BYTES, stored: LEAF_STORED_BYTES };
 
+/** Faces a layer of dressing adds at most: its models, and its copies as stored points. */
+const LAYER_FACES = 60_000;
+
 const createEstimate: Estimator = (_ctx, p) => {
   const most = SET_MOST[String(p.kind)];
   if (!most) return null;
   const leaves = leafBytes(p);
-  const stored = decodedFaces(most.faces) + decodedFaces(most.instances, 0) + leaves.stored;
+  // a room may be dressed by the words of its scene
+  const faces = most.faces + (p.kind === 'INTERIOR' && p.scene && p.words !== false ? LAYER_FACES : 0);
+  const stored = decodedFaces(faces) + decodedFaces(most.instances, 0) + leaves.stored;
   return withObjects(
     {
-      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * most.faces + leaves.work + stored,
-      faces: most.faces,
+      bytes: OPERATOR_FIXED_BYTES + SET_BYTES_PER_FACE * faces + leaves.work + stored,
+      faces,
       addedStoredBytes: stored,
       lower: 'size or density, or choose another kind',
     },
     { objects: most.objects, datablocks: { meshes: most.objects, materials: 80, cameras: 8, lights: 24 } },
   );
 };
-
-/** Faces a layer of dressing adds at most: its models, and its copies as stored points. */
-const LAYER_FACES = 60_000;
 
 /** What a set of the largest kind takes when it is planned and written over: the old one goes. */
 const changeEstimate: Estimator = (_ctx, p) => {

@@ -12,6 +12,7 @@ import { Planner, facing, titleOf } from './planner';
 import type { BuildModel } from './own';
 import { buildProp, fitProp } from './props';
 import { topLevel, type Level } from './surfaces';
+import { LIVED_THEMES, liveIn, livedThings } from './lived';
 import { nearLine, smoothLine } from './site';
 import { SKY_KEYS, type SetPiece, type SetPlan, type SetSpot, type SetSurface } from './types';
 import { blocksView, placeVertices } from './views';
@@ -36,7 +37,7 @@ export interface GroundWork {
   height: number;
 }
 
-export const DRESS_WHERE = ['GROUND', 'ALONG', 'ON'] as const;
+export const DRESS_WHERE = ['GROUND', 'ALONG', 'ON', 'ROOM'] as const;
 
 /** One layer of dressing. */
 export interface DressLayer {
@@ -52,6 +53,8 @@ export interface DressLayer {
   /** ALONG: the line, and how far beside it (m; to the left of its direction). */
   line: Vec2[];
   offset: number;
+  /** What people leave behind (sets/lived.ts): 1 everything in its place, 0 as it fell; absent: 0.5. */
+  order?: number;
   /** In place of a theme: things of the catalogue and of the film's own, in turn. */
   items?: { model: string; params?: Record<string, unknown> }[];
   /** ON: the top of something: its middle, height, turn and half size; `key`: of the piece it is, when that stands where the set put it. */
@@ -123,6 +126,8 @@ export interface DressTheme {
   /** It grows on what stands there, so nothing but marks is in its way. */
   climbs?: boolean;
   items: readonly DressItem[];
+  /** It is laid as people leave things: on tables, by the door, along the walls (sets/lived.ts). */
+  lived?: boolean;
 }
 
 const several = (
@@ -361,6 +366,23 @@ export const DRESS_THEMES: Readonly<Record<string, DressTheme>> = {
       { model: 'flower_tub', params: { seed: 1 }, room: 0.4 },
     ],
   },
+  ...Object.fromEntries(
+    Object.entries(LIVED_THEMES).map(([id, t]): [string, DressTheme] => [
+      id,
+      {
+        note: t.note,
+        where: [
+          'ROOM',
+          ...(t.items.some((q) => q.on === 'TOP') ? (['ON'] as const) : []),
+          ...(t.items.some((q) => q.on === 'FLOOR') ? (['GROUND'] as const) : []),
+        ],
+        spacing: 1,
+        patchy: 0,
+        items: [],
+        lived: true,
+      },
+    ]),
+  ),
 };
 
 // ---------------------------------------------------------------- the ground as it is planned
@@ -686,15 +708,48 @@ function roomOf(build: BuildModel, model: string, params: Record<string, unknown
 
 // ---------------------------------------------------------------- dressing
 
+/** A layer of what people leave behind, over the whole place. */
+export const livedLayer = (
+  q: { theme: string; order: number; density: number },
+  seed: number,
+): DressLayer => ({
+  name: q.theme.toLowerCase(),
+  where: 'ROOM',
+  theme: q.theme,
+  model: null,
+  params: {},
+  at: null,
+  radius: 3,
+  line: [],
+  offset: 0,
+  top: null,
+  spacing: null,
+  density: q.density,
+  slope: 0.7,
+  heights: null,
+  clear: 0.2,
+  size: 1,
+  seed,
+  order: q.order,
+});
+
+/** What a layer strews in place of a theme. */
+const thingsOf = (d: DressLayer): { model: string; params: Record<string, unknown> }[] =>
+  d.items?.map((q) => ({ model: q.model, params: q.params ?? {} })) ??
+  (d.model ? [{ model: d.model, params: d.params }] : []);
+
 function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
-  const theme: DressTheme = d.theme
+  const things = d.theme ? [] : thingsOf(d);
+  const rooms = things.map((q) => roomOf(build, q.model, q.params));
+  const theme: DressTheme | undefined = d.theme
     ? DRESS_THEMES[d.theme]
     : {
         note: '',
         where: DRESS_WHERE,
-        spacing: Math.max(0.15, 2.4 * roomOf(build, d.model!, d.params)),
+        spacing: Math.max(0.15, 2.4 * Math.max(0, ...rooms)),
         patchy: 0,
-        items: [{ model: d.model!, params: d.params, room: Math.min(3, roomOf(build, d.model!, d.params)) }],
+        items: things.map((q, i) => ({ ...q, room: Math.min(3, rooms[i]) })),
+        lived: d.where === 'ROOM',
       };
   if (!theme) return;
   const pl = new Planner(d.seed * 31 + 7, null);
@@ -754,7 +809,29 @@ function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
     );
   };
 
-  if (d.where === 'ON' && d.top) {
+  if (theme.lived) {
+    const t = d.theme ? LIVED_THEMES[d.theme] : { items: livedThings(things, build) };
+    pieces.push(
+      ...liveIn(
+        plan,
+        {
+          items: t.items,
+          turns: 'turns' in t ? t.turns : undefined,
+          chairs: 'chairs' in t && t.chairs,
+          where: d.where === 'ON' || d.where === 'GROUND' ? d.where : 'ROOM',
+          at: d.at,
+          radius: d.radius,
+          top: d.top ? topNow(plan, d.top, build) : null,
+          density: d.density,
+          order: d.order ?? 0.5,
+          size: d.size,
+          seed: d.seed,
+        },
+        pl,
+        build,
+      ),
+    );
+  } else if (d.where === 'ON' && d.top) {
     const { at, yaw, half } = topNow(plan, d.top, build);
     const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
     const tries = Math.min(400, Math.ceil(((4 * half[0] * half[1]) / spacing ** 2) * 9));
@@ -820,7 +897,7 @@ function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
   const seen = pieces.filter((p) => {
     const near = cameras.filter((c) => Math.hypot(c.at[0] - p.at[0], c.at[1] - p.at[1]) < 14);
     if (!near.length) return true;
-    const vs = placeVertices(p);
+    const vs = placeVertices(p, build);
     const { mesh } = build(p.model, p.params);
     return !near.some((c) => blocksView(c, vs, mesh.faces));
   });
@@ -842,7 +919,9 @@ function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
     });
   }
   if (!seen.length && !many.size)
-    plan.warnings.push(`${d.name}: there is no free place for ${(d.theme ?? d.model ?? '').toLowerCase()}`);
+    plan.warnings.push(
+      `${d.name}: there is no free place for ${(d.theme ?? d.model ?? 'these things').toLowerCase()}`,
+    );
 }
 
 // ---------------------------------------------------------------- sky

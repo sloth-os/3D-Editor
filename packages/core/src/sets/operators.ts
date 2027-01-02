@@ -17,7 +17,8 @@ import { SET_PALETTES, SET_PALETTE_NAMES, hexLinear, makePalette } from './palet
 import { layMissing } from '../paint/lay';
 import { filmBreakdown } from '../film/breakdown';
 import { lightOfScene, ownWorld } from '../film/scene-set';
-import { DRESS_THEMES, applyExtras, skyFor, type SetExtras } from './extras';
+import { DRESS_THEMES, applyExtras, livedLayer, skyFor, type SetExtras } from './extras';
+import { livedFromWords } from './lived-words';
 import { SET_LIGHTS, isDark, type SetLight } from './kinds/light';
 import { SEASONS, titleOf } from './planner';
 import { LEAF_SEASONS } from '../paint/leaves';
@@ -25,7 +26,7 @@ import { SWAY_PROP } from '../instancing/sway';
 import { dressPlant, leavesParam, swayOf, tokenOf, usualLeaves } from './leaves';
 import { SET_KINDS, planSet } from './plan';
 import { ownLine, registerOwnModels, swapLine } from './own-operators';
-import { listOwn } from './own';
+import { listOwn, OWN, readOwn } from './own';
 import { planModels } from './swap';
 import type { SetKindDef } from './kinds/define';
 import { PROP_CATEGORIES, type SetPropDef } from './props/define';
@@ -227,6 +228,12 @@ const createSchema = z.object({
   rotation_z: z.number().min(-TURN).max(TURN).default(0).describe('Turn about the vertical axis (radians)'),
   cameras: z.boolean().default(true).describe('Make a camera at every camera spot'),
   scene: sceneNumber.optional().describe('Number of the script scene that plays in it, e.g. "3"'),
+  words: z
+    .boolean()
+    .default(true)
+    .describe(
+      'Rooms with `scene`: dress it as the scene says: a messy kitchen, packed boxes, papers on the floor (set.dress)',
+    ),
   world: z
     .enum(['AUTO', 'PROJECT', 'SCENE', 'NONE'])
     .default('AUTO')
@@ -318,10 +325,14 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     leaves: p.leaves ?? usualLeaves(doc),
     params: own,
   });
-  const extras: SetExtras =
-    light && !byHour && (p.light || light !== 'DAY')
+  const dressed =
+    p.scene && p.words && kind.id === 'INTERIOR' ? livedFromWords(sceneWords(doc, p.scene), variant) : [];
+  const extras: SetExtras = {
+    ...(light && !byHour && (p.light || light !== 'DAY')
       ? { sky: skyFor(light, planned.size[0], { mist: p.mist }) }
-      : {};
+      : {}),
+    ...(dressed.length ? { dress: dressed.map((q) => livedLayer(q, p.seed)) } : {}),
+  };
   const plan: SetPlan = applyExtras(planned, extras, planModels(doc, extras));
 
   const name = p.name ?? freeName(doc, kind.id === 'INTERIOR' ? titleOf(variant.toLowerCase()) : kind.name);
@@ -381,9 +392,20 @@ function createSet(ctx: OperatorContext, p: z.output<typeof createSchema>) {
     ...(waters.length ? { waters } : {}),
     ...(p.scene ? { scene: p.scene } : {}),
     ...(light ? { light } : {}),
+    ...(dressed.length ? { dressed } : {}),
     world: target,
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/** What a thing of a layer is called: a prop by its id, a model of the film's own by its name. */
+const thingName = (doc: SceneDoc, model: string): string =>
+  model.startsWith(OWN) ? (readOwn(doc, model.slice(OWN.length))?.name ?? model) : model;
+
+/** What the script says of a place before anybody acts in it: the heading and the first paragraph. */
+function sceneWords(doc: SceneDoc, number: string): string {
+  const s = filmBreakdown(doc).scenes.find((q) => q.number === number);
+  return s ? [s.place, s.area, s.action[0] ?? ''].join('.\n') : '';
 }
 
 /** `base`, or `base 2`, `base 3` … when a set already has that name. */
@@ -477,8 +499,9 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
           dressing: (s.info.extras.dress ?? []).map((d) => ({
             layer: d.name,
             where: d.where,
-            what: d.theme ?? d.model,
+            what: d.theme ?? d.model ?? (d.items ?? []).map((q) => thingName(doc, q.model)),
             density: d.density,
+            ...(d.order === undefined ? {} : { order: d.order }),
             seed: d.seed,
           })),
           sky: s.info.extras.sky?.light ?? null,
