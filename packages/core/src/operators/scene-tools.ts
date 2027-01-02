@@ -47,6 +47,7 @@ import { pollObjectMode, resolveObjectIds, setSelection, vec3 } from './helpers'
 import { autoKeyTransforms, rekeyAnimated } from './anim';
 import { keyChannelChanges, type ChannelChange, type ChannelPath } from './transform';
 import { remapDuplicatedReferences } from './armature';
+import { setParentAt } from './object';
 import { Rng } from '../generate/random';
 import {
   type AlignMode,
@@ -65,6 +66,7 @@ import {
   rotationBetween,
   sampleSurface,
   unionBounds,
+  footOnSurface,
 } from '../generate/layout';
 import {
   SceneRaycaster,
@@ -1148,6 +1150,85 @@ export function registerSceneToolsOperators(reg: OperatorRegistry): void {
             name: nameOf(ctx, id),
             location: r3(translationOf(scene.world(id))),
           })),
+        };
+      },
+    }),
+  );
+
+  // ------------------------------------------------------------------ stand on
+  reg.register(
+    defineOperator({
+      id: 'object.stand_on',
+      label: 'Stand on Surface',
+      description:
+        'Put objects down with their foot on a place of a surface that is already known (a hit of scene.raycast, a ' +
+        'corner of a table): what the viewport does when something is moved with the magnet on. The foot is the origin ' +
+        'of the active object where that is at its lower end, else the middle of its underside, children included; ' +
+        'several objects move together with it. align_to_normal also turns them so that the active object stands upright on ' +
+        'the surface, and parent hangs them from what they stand on, so that it carries them. To look for the surface ' +
+        'below, object.drop_to_ground. Returns the objects with their new locations.',
+      category: 'Layout',
+      redoable: true,
+      schema: z.object({
+        objects: objectsParam,
+        point: vec3.describe('Where the foot goes, in the world (m)'),
+        normal: vec3.default([0, 0, 1]).describe('The direction the surface faces there'),
+        align_to_normal: z
+          .boolean()
+          .default(false)
+          .describe("Turn them so that the active object's local +Z points along the normal"),
+        parent: z
+          .string()
+          .optional()
+          .describe(
+            'Object they hang from after that, by id or name; they stay where they are when it is set',
+          ),
+      }),
+      poll: pollObjectMode,
+      execute(ctx, p) {
+        const ids = requireObjects(ctx, p.objects);
+        const normal = normalize3(p.normal as Vec3);
+        if (!(length3(normal) > 0)) throw new OperatorError('normal must not be zero', 'INVALID_PARAMS');
+        const scene = new LayoutScene(ctx);
+        const moving = scene.withDescendants(ids);
+        const parent = p.parent ? resolveOne(ctx, p.parent).id : null;
+        if (parent && moving.has(parent))
+          throw new OperatorError(
+            `'${nameOf(ctx, parent)}' is one of the objects that move: they cannot hang from it`,
+            'INVALID_PARAMS',
+          );
+        const ref = ctx.state.activeId && ids.includes(ctx.state.activeId) ? ctx.state.activeId : ids[0];
+        const points: number[] = [];
+        for (const id of scene.withDescendants([ref])) {
+          const local = scene.get(id).visible || id === ref ? scene.localPoints(id) : null;
+          const w = scene.world(id);
+          for (let i = 0; local && i + 2 < local.length; i += 3)
+            points.push(...transformPoint3(w, [local[i], local[i + 1], local[i + 2]]));
+        }
+        const world = scene.world(ref);
+        const stand = footOnSurface(
+          points,
+          translationOf(world),
+          p.point as Vec3,
+          p.align_to_normal ? { up: axisOf(world, 2), normal } : undefined,
+        );
+        const roots = ids.filter((id) => !scene.ancestors(id).some((a) => ids.includes(a)));
+        for (const id of scene.byDepth(roots))
+          if (p.align_to_normal) scene.turn(id, stand.turn, stand.foot, stand.move);
+          else scene.translate(id, stand.move);
+        scene.commit();
+        if (parent) {
+          const fs = new FrameState(ctx.doc, ctx.state.frame);
+          for (const id of roots)
+            if (ctx.doc.getObject(id)?.parent !== parent) setParentAt(ctx, fs, id, parent, true);
+        }
+        return {
+          objects: ids.map((id) => ({
+            object: id,
+            name: nameOf(ctx, id),
+            location: r3(translationOf(scene.world(id))),
+          })),
+          ...(parent ? { parent } : {}),
         };
       },
     }),

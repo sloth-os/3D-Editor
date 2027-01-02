@@ -28,6 +28,7 @@ import { StudioView } from '../studio/StudioPicture';
 import { dragMade } from '../studio/drag';
 import { Dial, Tile, inWords, wordOptions } from '../studio/parts';
 import { setNow, spotsShown } from './places';
+import { StrewPanel } from './StrewPanel';
 import '../stage.css';
 import '../look/look.css';
 import './sets.css';
@@ -89,6 +90,7 @@ export function SetsPanel({ s }: PanelProps) {
       <Wizard key={set?.root ?? 'new'} s={s} set={set} onMade={choose} />
       {set && <Spots s={s} set={set} />}
       <Props s={s} set={set} />
+      {set && <StrewPanel key={`strew ${set.root}`} s={s} set={set} />}
       {set && <OperatorPanel key={`more ${set.root}`} s={s} id="sets-more" groups={moreOf(set)} />}
     </div>
   );

@@ -201,6 +201,7 @@ const BY_OPERATOR: Readonly<Record<string, RefKind | null>> = {
   'set.swap.what': 'setPiece',
   'set.swap.by': 'ownThing',
   'set.dress.things': 'ownThing',
+  'set.strew.things': 'ownThing',
   'set.dress.words': null,
   'sound.library.group': null,
   'action.library.group': null,

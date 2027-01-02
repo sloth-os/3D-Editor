@@ -80,7 +80,11 @@ function setup() {
   const doc = SceneDoc.create({ empty: true });
   const state: EditorState = createEditorState();
   const engine = fakeEngine();
-  const session = { doc, state, view: { hud: { value: null as string | null } } };
+  const session = {
+    doc,
+    state,
+    view: { hud: { value: null as string | null }, snapTo: { value: 'INCREMENT' } },
+  };
   const ctx: OperatorContext = { doc, state, origin: doc.origin, source: 'test', report: () => undefined };
   const run = (id: string, params?: unknown) => {
     const r = reg.run(ctx, id, params);
@@ -1215,5 +1219,116 @@ describe('an axis key pressed again constrains in the active object’s axes (LO
       const turnB = axisAngle4([1, 0, 0], 90 * deg);
       expect(maxDiff(after.get(b)!, [...turnB.slice(0, 12), 4, 0, 0, 1])).toBeLessThan(1e-12);
     }
+  });
+});
+
+/*
+ * The magnet (docs/film-interface.md, "The magnet"): what moves is put down with its foot on the surface, the corner
+ * or the edge under the pointer, and confirming stores what was shown.
+ */
+describe('the magnet', () => {
+  function scene(to: 'SURFACE' | 'VERTEX' | 'EDGE', o: { align?: boolean; parent?: boolean } = {}) {
+    const t = setup();
+    t.run('mesh.primitive_cube_add', { name: 'Table', size: 1, location: [0, 0, 0.5] });
+    t.run('mesh.primitive_cube_add', { name: 'Ramp', size: 2, location: [4, 0, 0], rotation: [0, 0.5, 0] });
+    t.run('mesh.primitive_cube_add', { name: 'Cup', size: 0.2, location: [-4, 0, 3] });
+    const id = (name: string) => t.doc.listObjects().find((x) => x.name === name)!.id;
+    const cup = id('Cup');
+    t.state.selectedIds = [cup];
+    t.state.activeId = cup;
+    Object.assign(t.engine, { ev: evaluateScene(t.doc, 1) });
+    const project = t.engine.project.bind(t.engine);
+    t.engine.project = (v) => project(Array.isArray(v) ? new THREE.Vector3(...(v as unknown as Vec3)) : v);
+    const view = (t.start('translate').session as unknown as { view: Record<string, unknown> }).view;
+    view.snapTo = { value: to };
+    view.snapAlign = { value: !!o.align };
+    view.snapParent = { value: !!o.parent };
+    const at = (...p: Vec3) => t.engine.project(new THREE.Vector3(...p));
+    const move = (p: { x: number; y: number }, ctrl = true) => {
+      const m = t.start('translate');
+      m.update(p, { ctrl, shift: false });
+      return m;
+    };
+    return { ...t, id, cup, at, move };
+  }
+
+  it('puts the foot on the surface under the pointer, and stores what it showed', () => {
+    const t = scene('SURFACE');
+    const m = t.move(t.at(0.2, -0.1, 1));
+    expect(t.hud()).toBe('On Table');
+    const { preview, after, res } = t.confirm(m);
+    expect(res.operator).toBe('object.stand_on');
+    expect(maxDiff(preview.get(t.cup)!, after.get(t.cup)!)).toBeLessThan(1e-9);
+    // its underside is on the table: the middle of a cube is half its height above
+    expect(maxDiff(after.get(t.cup)!.slice(12, 15), [0.2, -0.1, 1.1])).toBeLessThan(1e-3);
+    expect(t.doc.getObject(t.cup)!.parent).toBeNull();
+  });
+
+  it('turns it with the surface and hangs it from that, where it is asked to', () => {
+    const t = scene('SURFACE', { align: true, parent: true });
+    const ramp = evaluateScene(t.doc, 1).byId.get(t.id('Ramp'))!.worldMatrix;
+    const top: Vec3 = [4 + ramp[8], 0, ramp[10]];
+    const { preview, after } = t.confirm(t.move(t.at(...top)));
+    expect(maxDiff(preview.get(t.cup)!, after.get(t.cup)!)).toBeLessThan(1e-9);
+    expect(maxDiff(after.get(t.cup)!.slice(8, 11), ramp.slice(8, 11))).toBeLessThan(1e-7);
+    const over = top.map((v, k) => v + ramp[8 + k] * 0.1);
+    expect(maxDiff(after.get(t.cup)!.slice(12, 15), over)).toBeLessThan(1e-3);
+    expect(t.doc.getObject(t.cup)!.parent).toBe(t.id('Ramp'));
+  });
+
+  it('takes the corner or the edge near the pointer', () => {
+    for (const [to, want] of [
+      ['VERTEX', [0.5, -0.5, 1.1]],
+      ['EDGE', [0.2, -0.5, 1.1]],
+    ] as const) {
+      const t = scene(to);
+      const p = t.at(...(to === 'VERTEX' ? ([0.5, -0.5, 1] as Vec3) : ([0.2, -0.5, 1] as Vec3)));
+      // beside it, not on it
+      const m = t.move({ x: p.x + 5, y: p.y + 4 });
+      expect(t.hud()).toContain(to === 'VERTEX' ? 'a corner' : 'an edge');
+      const { after } = t.confirm(m);
+      expect(maxDiff(after.get(t.cup)!.slice(12, 15), want)).toBeLessThan(to === 'VERTEX' ? 1e-6 : 0.06);
+      expect(after.get(t.cup)![13]).toBeCloseTo(-0.5, 6);
+    }
+  });
+
+  it('puts a copy down as soon as the scene shows it, and the thing itself stays', () => {
+    const t = scene('SURFACE');
+    t.run('object.duplicate', {});
+    const copy = t.state.activeId!;
+    expect(copy).not.toBe(t.cup);
+    const m = t.start('translate');
+    m.update(t.at(0.2, -0.1, 1), { ctrl: true, shift: false });
+    expect(t.hud()).not.toBe('On Table');
+    Object.assign(t.engine, { ev: evaluateScene(t.doc, 1) });
+    m.update(t.at(0.2, -0.1, 1), { ctrl: true, shift: false });
+    expect(t.hud()).toBe('On Table');
+    const { after } = t.confirm(m);
+    expect(maxDiff(after.get(copy)!.slice(12, 15), [0.2, -0.1, 1.1])).toBeLessThan(1e-3);
+    expect(t.doc.getObject(t.cup)!.location).toEqual([-4, 0, 3]);
+  });
+
+  it('moves along one axis as far as the surface is, and as before without the magnet or beside everything', () => {
+    const t = scene('SURFACE');
+    const m = t.start('translate');
+    m.setAxis('Z', false);
+    m.update(t.at(0, 0, 1), { ctrl: true, shift: false });
+    const res = m.finish(true)!;
+    expect(res.operator).toBe('transform.translate');
+    // its foot, at 2.9, comes down to the height of the table
+    expect(maxDiff(res.params.value as number[], [0, 0, -1.9])).toBeLessThan(1e-7);
+    expect(t.move(t.at(0, 0, 1), false).finish(true)!.operator).toBe('transform.translate');
+    expect(t.move({ x: 5, y: 5 }).finish(true)!.operator).toBe('transform.translate');
+  });
+
+  it('puts a corner of a mesh that is edited on a corner of its own or of another', () => {
+    const t = scene('VERTEX');
+    t.run('object.mode_set', { mode: 'EDIT' });
+    const mesh = t.doc.getMesh(t.doc.getObject(t.cup)!.data!)!;
+    const v = [...Array(8).keys()].find((i) => mesh.positions.slice(i * 3, i * 3 + 3).every((x) => x > 0))!;
+    t.state.meshSelection = { verts: new Set([v]), edges: new Set(), faces: new Set() };
+    const { res } = { res: t.move(t.at(0.5, -0.5, 1)).finish(true)! };
+    expect(res.operator).toBe('transform.translate');
+    expect(maxDiff(res.params.value as number[], [0.5 + 3.9, -0.5 - 0.1, 1 - 3.1])).toBeLessThan(1e-6);
   });
 });

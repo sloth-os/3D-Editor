@@ -1,4 +1,5 @@
 import { signal, type Signal } from '@preact/signals';
+import type { SnapTarget } from '../viewport/surfaces';
 import {
   emptySelection,
   type EditorMode,
@@ -151,6 +152,13 @@ export class ViewState {
   readonly recording = signal(false);
   readonly snapping = signal(false);
   readonly snapIncrement = signal(1);
+  /** What the magnet holds a move to: steps, or the surfaces, corners and edges of other things. */
+  readonly snapTo = signal<SnapTarget>('INCREMENT');
+  /** On a surface: what moves is turned to stand upright on it, and hangs from what it is put down on. */
+  readonly snapAlign = signal(false);
+  readonly snapParent = signal(false);
+  /** The brush that strews things over a set is in the hand (stage/sets/strew-tools.tsx). */
+  readonly strewing = signal(false);
   /** Viewing through the scene camera (Numpad 0). */
   readonly cameraView = signal(false);
   readonly ortho = signal(false);

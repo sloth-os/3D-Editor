@@ -189,6 +189,7 @@ function mergeSettings(
     throw new OperatorError(`Invalid particle settings: ${msg}`, 'INVALID_PARAMS');
   }
   const s = res.data as ParticleSettings;
+  if (current.frames) s.frames = current.frames;
   // only what the patch sets is checked: a group removed later is reported by the evaluation
   // ('density ignored') and must not block unrelated changes
   if (patch?.vertex_group_density && emitter.type === 'MESH' && emitter.data) {

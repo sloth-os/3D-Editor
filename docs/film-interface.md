@@ -664,6 +664,43 @@ paths, the ground and colours as forms, and **Your own model in its place**: a l
 bench made here takes the place of the set's, in this set or in every set of the film
 ([film-sets.md](film-sets.md)).
 
+### Strewing by hand
+
+**Strew by hand** in the Sets panel is a brush for small things: leaves, flowers, grass, stones,
+mushrooms, twigs, shells, papers, confetti, crumbs, or **Your choice**, which takes models of this
+film (a thing of the library once it is brought in) and props of the catalogue. Width, how many,
+smallest and largest size, the turn from and to, and how they stand are set there; the bar over the
+viewport has what one changes between strokes.
+
+| To                 | Mouse                            | Finger or pen                           |
+| ------------------ | -------------------------------- | --------------------------------------- |
+| Strew              | Drag over floors, tables, ground | Drag                                    |
+| Take away          | Ctrl and drag, or the eraser (E) | The eraser of the bar, or the pen's own |
+| Change the width   | `[` and `]`, or the bar          | The bar                                 |
+| Move the view      | Middle button, as always         | Two fingers                             |
+| Put the brush away | Escape, or the tick of the bar   | The tick of the bar                     |
+
+While the brush is down, a dot with a stem shows where each thing will lie. Lifting it puts them
+there: one stroke is one step for undo. They belong to the set that was under the brush, else to the
+one of the panel, and go into the layer named there ([film-sets.md](film-sets.md#strewing-by-hand)).
+
+### The magnet
+
+The magnet in the header of the viewport (Shift+Tab, or Ctrl while something moves) holds to
+**steps**, **surfaces**, **corners** or **edges**. On the last three, what is moved, duplicated or
+dropped into the viewport is put down on what is under the pointer, with its foot: its origin where
+that is at its lower end, else the middle of its underside. Corners and edges are taken within about
+two dozen pixels of the pointer; farther from them it is the surface.
+
+- **Turn** lets it stand upright on a slope and out from a wall.
+- **Attach** makes it a child of what it is put down on: when the table moves, the cup goes along.
+- With X, Y or Z it goes only that way, as far as the surface is.
+- With a finger, drag the middle of the handle of the Move tool.
+- In Edit Mode the corner nearest to the pointer is put down, also on a corner of the same mesh.
+
+The line at the bottom says what it stands on. Several things move together, and the active one is
+put down. Behind it is `object.stand_on`.
+
 ## Surfaces
 
 The panel **Surfaces** of the Shading workspace says what things are made of
@@ -1464,7 +1501,9 @@ commits it in batches; changes others make to the text meanwhile are merged into
 - Only one operator that takes long runs at a time, and a stopped one begins again from the start.
   When it is done, a large change is taken over in one piece: the page may stand still for a few
   seconds then.
-- Props are scattered over an area by a form, not with a brush.
+- The magnet holds moves, not rotations or scales. Copies (grass, leaves) are no surface for it.
+- Every stroke of the brush that strews plans the set anew: in a large one that takes a quarter of a
+  second. It has one width for a pen, however hard it presses.
 - Texture Paint changes the base colour; roughness and relief come from materials and bakes. Two
   people may paint the same mesh, but a stroke is seen by the other one when it ends.
 - The pictures of characters, sets and effects are drawn in the browser: on a slow computer the

@@ -62,6 +62,8 @@ export interface SetScatter {
   size: number;
   size_random: number;
   seed: number;
+  /** Strewn by hand: the turn of every copy (about x, y and z, radians) and its size, in place of chance. */
+  frames?: number[];
   instead?: PropUse;
 }
 

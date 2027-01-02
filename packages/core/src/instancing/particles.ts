@@ -1,4 +1,5 @@
 import type { Mat4 } from '../math/types';
+import { multiply4, rotationFromEuler } from '../math/mat4';
 import type { MeshData } from '../mesh/types';
 import { faceNormalRaw } from '../mesh/normals';
 import { slerpQuat } from '../math/quat';
@@ -222,6 +223,7 @@ export function placeParticles(input: PlacementInput): PlacementResult {
   const ez0 = Rm[6];
   const ez1 = Rm[7];
   const ez2 = Rm[8];
+  const Re: Mat4 = [Rm[0], Rm[1], Rm[2], 0, Rm[3], Rm[4], Rm[5], 0, Rm[6], Rm[7], Rm[8], 0, 0, 0, 0, 1];
   const mode = s.rotation_mode;
   const needTangent = mode === 'NORMAL_TANGENT';
   const p = mesh.positions;
@@ -472,7 +474,16 @@ export function placeParticles(input: PlacementInput): PlacementResult {
       z1 = 2 * (qy * qz - qx * qw);
       z2 = 1 - 2 * (qx * qx + qy * qy);
     }
-    const size = sizeBase * stretch * (sizeRandom > 0 ? 1 - sizeRandom * hash01(key, pid, CH_SIZE) : 1);
+    let size = sizeBase * stretch * (sizeRandom > 0 ? 1 - sizeRandom * hash01(key, pid, CH_SIZE) : 1);
+    const own = s.frames && kind === SAMPLE_VERT && elem * 4 + 3 < s.frames.length ? elem * 4 : -1;
+    if (own >= 0) {
+      // placed by hand: turned in the axes of the emitter
+      const t = multiply4(Re, rotationFromEuler([s.frames![own], s.frames![own + 1], s.frames![own + 2]]));
+      [x0, x1, x2] = t;
+      [y0, y1, y2] = [t[4], t[5], t[6]];
+      [z0, z1, z2] = [t[8], t[9], t[10]];
+      size = sizeBase * stretch * s.frames![own + 3];
+    }
     const F: Mat4 = [
       x0 * size,
       x1 * size,

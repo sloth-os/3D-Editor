@@ -215,6 +215,14 @@ const SETS: OperatorGroup = {
       verb: 'Strew',
     },
     {
+      id: 'set.strew',
+      title: 'Strew things at places',
+      only: ['set', 'kind', 'things', 'points', 'stand', 'size', 'turn_deg', 'layer', 'erase', 'radius'],
+      labels: { points: 'Places', turn_deg: 'Turned from, to', erase: 'Take away', radius: 'About them' },
+      units: { radius: ' m' },
+      verb: 'Strew',
+    },
+    {
       id: 'set.swap',
       title: 'Your own model in place of another',
       only: ['what', 'by', 'set', 'film', 'fit', 'size', 'front', 'keep_light', 'remove', 'renew'],

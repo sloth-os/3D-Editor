@@ -571,6 +571,9 @@ their final size instead of scaling small ones.
 - `scene.raycast {origin, direction, objects}` returns hit point and normal. Batch many raycasts
   in one `batch` to read terrain heights (the lighthouse path and fence), or read a whole
   heightmap with `get_mesh_data {include: ["heightmap"]}`.
+- `object.stand_on {objects, point, normal, align_to_normal, parent}` puts something down with its
+  foot on a place that is known, such as a hit of `scene.raycast` or the corner of a table. `parent`
+  hangs it from what it stands on.
 - `object.snap_to_surface`, `object.align`, `object.distribute`, `object.dimensions_set`,
   `object.array_place` (`LINE`, `GRID`, `CIRCLE`; linked copies by default) and
   `object.randomize_transform`. The last keeps Blender's defaults, which randomize the scale

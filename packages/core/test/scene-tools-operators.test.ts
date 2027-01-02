@@ -71,6 +71,7 @@ describe('scene tool catalogue', () => {
       'object.distribute',
       'object.drop_to_ground',
       'object.snap_to_surface',
+      'object.stand_on',
       'object.look_at',
       'object.randomize_transform',
       'object.array_place',
@@ -337,6 +338,46 @@ describe('object.drop_to_ground', () => {
     expect(t.world(a).min[2]).toBeCloseTo(0, 9);
     um.undo();
     expect(t.world(a).origin[2]).toBeCloseTo(5, 9);
+  });
+});
+
+describe('object.stand_on', () => {
+  it('puts the foot on the place: the underside, or the origin where that is the lower end', () => {
+    const t = setup();
+    const a = t.cube('A', 1, [9, 9, 9]);
+    t.ok('object.stand_on', { objects: [a], point: [1, 2, 0.5] });
+    expectVec(t.world(a).min, [0.5, 1.5, 0.5]);
+    expectVec(t.world(a).origin, [1, 2, 1]);
+    // an origin at the lower end is the foot, also where it is not the middle
+    const mesh = t.ctx.doc.getObject(a)!.data!;
+    const m = t.ctx.doc.getMesh(mesh)!;
+    t.ctx.doc.setMesh(mesh, { ...m, positions: m.positions.map((v, i) => v + [0.3, 0, 0.5][i % 3]) });
+    t.ok('object.stand_on', { objects: [a], point: [1, 2, 0.5] });
+    expectVec(t.world(a).origin, [1, 2, 0.5]);
+  });
+
+  it('turns several together so that the active one stands on a slope, and hangs them from it', () => {
+    const t = setup();
+    const slope = t.cube('Slope', 1, [0, 0, 0]);
+    const [a, b] = [t.cube('A', 1, [5, 0, 0]), t.cube('B', 1, [7, 0, 0])];
+    const n: Vec3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
+    t.ctx.state.activeId = a;
+    t.ok('object.stand_on', {
+      objects: [a, b],
+      point: [3, 0, 1],
+      normal: n,
+      align_to_normal: true,
+      parent: 'Slope',
+    });
+    expectVec(axis(t.world(a).m, 2), n);
+    expectVec(axis(t.world(b).m, 2), n);
+    expectVec(t.world(a).origin, [3 + n[0] / 2, 0, 1 + n[2] / 2]);
+    const [p, q] = [t.world(a).origin, t.world(b).origin];
+    expect(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])).toBeCloseTo(2, 9);
+    expect([a, b].map((id) => t.ctx.doc.getObject(id)!.parent)).toEqual([slope, slope]);
+    expect(t.run('object.stand_on', { objects: [a], point: [0, 0, 0], parent: a }).error).toContain(
+      'cannot hang',
+    );
   });
 });
 

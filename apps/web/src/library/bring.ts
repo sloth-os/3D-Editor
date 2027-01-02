@@ -15,7 +15,7 @@ import { responseError } from '../io/store-client';
 import { openProject, openStoredProject } from '../project/manager';
 import type { ProjectSession } from '../project/session';
 import { telemetry } from '../telemetry/telemetry';
-import { dropLocation } from '../ui/assets/drop';
+import { dropPlace } from '../ui/assets/drop';
 import { shelf } from './shelf';
 import { libraryThread } from './thread';
 
@@ -141,12 +141,19 @@ export function dropItem(e: DragEvent): boolean {
   const item = JSON.parse(data) as LibraryItem;
   const engine = viewport.engine;
   const cursor = session.peek()?.state.cursorLocation ?? [0, 0, 0];
-  let at: Vec3 = [cursor[0], cursor[1], cursor[2]];
-  if (engine) {
-    const r = engine.canvas.getBoundingClientRect();
-    at = dropLocation(engine, e.clientX - r.left, e.clientY - r.top, at).location;
+  const s = session.peek();
+  if (!engine || !s) {
+    void bringItem(item, { at: [cursor[0], cursor[1], cursor[2]] });
+    return true;
   }
-  void bringItem(item, { at });
+  const r = engine.canvas.getBoundingClientRect();
+  const { location: at, settle } = dropPlace(s, engine, e.clientX - r.left, e.clientY - r.top);
+  const was = s.state.selectedIds.join();
+  void bringItem(item, { at }).then(() => {
+    // (a set stays where it stood, a lamp at its height)
+    if (['SET', 'LIGHT', 'EFFECT'].includes(item.kind) || s.state.selectedIds.join() === was) return;
+    settle();
+  });
   return true;
 }
 

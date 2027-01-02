@@ -113,6 +113,15 @@ export const modeModules: Partial<
   >
 > = {};
 
+/** The brush that strews things over a set, a tool of Object Mode (stage/sets/strew-tools.tsx); none in the embedded desk. */
+export const strewModule: {
+  load:
+    | (() => Promise<{
+        createTools(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): ModeTools;
+      }>)
+    | null;
+} = { load: null };
+
 export type StageLoader = () => Promise<{
   createStage(engine: ViewportEngine, session: ProjectSession, host: HTMLElement): StageTools;
 }>;

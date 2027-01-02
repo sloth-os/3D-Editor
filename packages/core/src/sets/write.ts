@@ -627,6 +627,7 @@ export function scatterObject(
           size_random: s.size_random,
           phase_factor_random: 2,
           rotation_mode: 'GLOBAL_Z',
+          ...(s.frames ? { frames: s.frames } : {}),
         },
       },
     ],

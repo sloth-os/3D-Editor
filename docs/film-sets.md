@@ -210,6 +210,49 @@ The things themselves are the props `clutter` (42 kinds, each from neat to messy
 It returns `placed`, how many things there are, and `things`, the single objects among them with
 their ids.
 
+### Strewing by hand
+
+`set.strew {set: "Forest", kind: "LEAVES", points: [[1, 2, 0], [1.2, 2.1, 0]]}` puts a copy exactly
+on each point. It is what the brush of the Sets panel does
+([film-interface.md](film-interface.md#strewing-by-hand)); to cover a place or a path without
+choosing points, `set.dress` is shorter.
+
+| Parameter        | Values                        | Default        | Meaning                                                                                      |
+| ---------------- | ----------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `set`            | id or name                    | (needed)       | The set                                                                                      |
+| `kind`           | see below                     | one of the two | What is strewn: a few models that go together                                                |
+| `things`         | names, up to 20               | one of the two | In its place: objects and collections of the film, props of the catalogue, in turn           |
+| `points`         | 1 to 3000                     | (needed)       | Where, in the scene: x, y, z on a surface, and the direction it faces after them where known |
+| `stand`          | `UPRIGHT`, `SURFACE`, `LYING` | the kind's     | Straight up, turned with the surface, or on its side                                         |
+| `size`           | smallest, largest (0.05 … 20) | the kind's     | 1 is as it was modelled; for `things` 0.85 to 1.15                                           |
+| `turn_deg`       | from, to (-360 … 360)         | -180, 180      | Turn about its upright                                                                       |
+| `seed`           | 0 … 1000000                   | 1              | Other sizes and turns                                                                        |
+| `layer`          | text                          | `strewn`       | The layer they go into, after those it has                                                   |
+| `erase`,`radius` | true, false; 0.005 … 100      | false, 0.25    | Takes away what was strewn so near to the points (m), in every strewn layer or the one named |
+
+| Kind           | What it is                                  | Stands    | The brush: a square metre |
+| -------------- | ------------------------------------------- | --------- | ------------------------- |
+| `LEAVES`       | fallen leaves, one at a time                | `SURFACE` | 30                        |
+| `LEAVES_THICK` | leaves in drifts                            | `SURFACE` | 9                         |
+| `FLOWERS`      | daisies, bells, poppies and spikes in tufts | `UPRIGHT` | 5                         |
+| `GRASS`        | tufts of grass                              | `UPRIGHT` | 7                         |
+| `STONES`       | small stones                                | `SURFACE` | 8                         |
+| `MUSHROOMS`    | mushrooms in twos                           | `UPRIGHT` | 3                         |
+| `TWIGS`        | twigs                                       | `SURFACE` | 4                         |
+| `SHELLS`       | starfish, conches, clams                    | `SURFACE` | 3                         |
+| `PAPERS`       | sheets of paper and crumpled ones           | `SURFACE` | 5                         |
+| `CONFETTI`     | confetti                                    | `SURFACE` | 6                         |
+| `CRUMBS`       | crumbs                                      | `SURFACE` | 10                        |
+
+The copies are instances of one mesh for each model: three hundred leaves are four scatters, not
+three hundred objects. They are a layer of the set like those of `set.dress`: it can be listed in
+the `dressing` of an hour, `set.dress {layer: "strewn", remove: true}` takes it away as a whole, and
+`set.update` lays it again. What was strewn on the ground then lies on the ground as it has become;
+what was strewn on a table follows the table's height, and falls to the floor when the table is
+gone. On walls and ceilings it stays where it was put.
+
+It returns `strewn` (this time), `copies` (in the layer), the `layers` and the faces of the set.
+
 ### The film's own models in the place of others
 
 `set.swap {what: "street_lamp", by: "Our Lamp", film: true}` puts a lamp that was modelled here in
@@ -1315,6 +1358,8 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   Each operator that changes a set plans all of it again and takes as long.
 - What sways is placed anew at every frame that is drawn. A frame of a meadow takes about a tenth
   longer than without wind (3.9 against 3.5 seconds at 960 × 540), one of a forest no longer.
+- A strewn layer holds 6000 copies, one stroke 3000. Copies lie where they were put in the set: they
+  do not go along with a thing that is moved by hand afterwards.
 - What people leave behind is laid on level tops between 0.35 and 1.35 m high and on the floor. It
   hangs on no chair and lies in no cupboard, drawer or sink. Cloth is modelled as it lies and does
   not follow what is under it.

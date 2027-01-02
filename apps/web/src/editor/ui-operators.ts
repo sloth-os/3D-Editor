@@ -354,7 +354,12 @@ export function registerUiOperators(reg: OperatorRegistry): void {
     'showWireframe',
     'Show wireframe on top of shaded objects.',
   );
-  toggle('view3d.toggle_snapping', 'Snapping', 'snapping', 'Snap transforms to increments (Shift+Tab).');
+  toggle(
+    'view3d.toggle_snapping',
+    'Snapping',
+    'snapping',
+    'Snap transforms: to increments, or a move to the surfaces, corners and edges of other things (Shift+Tab).',
+  );
   toggle(
     'view3d.toggle_follow_shots',
     'Follow Shots',

@@ -25,6 +25,8 @@ import { LEAF_SEASONS } from '../paint/leaves';
 import { SWAY_PROP } from '../instancing/sway';
 import { dressPlant, leavesParam, swayOf, tokenOf, usualLeaves } from './leaves';
 import { SET_KINDS, planSet } from './plan';
+import { countCopies } from './strew';
+import { registerStrew } from './strew-operators';
 import { ownLine, registerOwnModels, swapLine } from './own-operators';
 import { listOwn, OWN, readOwn } from './own';
 import { planModels } from './swap';
@@ -501,6 +503,7 @@ function describeSet(ctx: OperatorContext, p: z.output<typeof describeSchema>) {
             where: d.where,
             what: d.theme ?? d.model ?? (d.items ?? []).map((q) => thingName(doc, q.model)),
             density: d.density,
+            ...(d.where === 'BRUSH' ? { copies: countCopies(d) } : {}),
             ...(d.order === undefined ? {} : { order: d.order }),
             seed: d.seed,
           })),
@@ -927,6 +930,7 @@ export function registerSetOperators(reg: OperatorRegistry): void {
   );
   registerSetChanges(reg);
   registerOwnModels(reg);
+  registerStrew(reg);
   registerLight(reg);
   registerWeather(reg);
 }

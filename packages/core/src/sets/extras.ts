@@ -12,6 +12,7 @@ import { Planner, facing, titleOf } from './planner';
 import type { BuildModel } from './own';
 import { buildProp, fitProp } from './props';
 import { topLevel, type Level } from './surfaces';
+import { layStrewn } from './strew';
 import { LIVED_THEMES, liveIn, livedThings } from './lived';
 import { nearLine, smoothLine } from './site';
 import { SKY_KEYS, type SetPiece, type SetPlan, type SetSpot, type SetSurface } from './types';
@@ -42,7 +43,8 @@ export const DRESS_WHERE = ['GROUND', 'ALONG', 'ON', 'ROOM'] as const;
 /** One layer of dressing. */
 export interface DressLayer {
   name: string;
-  where: (typeof DRESS_WHERE)[number];
+  /** BRUSH: strewn by hand, every copy where it was put (sets/strew.ts). */
+  where: (typeof DRESS_WHERE)[number] | 'BRUSH';
   /** A theme of DRESS_THEMES, or a model with its parameters. */
   theme: string | null;
   model: string | null;
@@ -57,6 +59,8 @@ export interface DressLayer {
   order?: number;
   /** In place of a theme: things of the catalogue and of the film's own, in turn. */
   items?: { model: string; params?: Record<string, unknown> }[];
+  /** BRUSH: the copies, packed (sets/strew.ts packCopies). */
+  copies?: number[];
   /** ON: the top of something: its middle, height, turn and half size; `key`: of the piece it is, when that stands where the set put it. */
   top: { at: Vec3; yaw: number; half: Vec2; key?: string } | null;
   /** Distance between two things (m); null: the theme's. */
@@ -739,6 +743,7 @@ const thingsOf = (d: DressLayer): { model: string; params: Record<string, unknow
   (d.model ? [{ model: d.model, params: d.params }] : []);
 
 function dress(plan: SetPlan, d: DressLayer, build: BuildModel): void {
+  if (d.where === 'BRUSH') return layStrewn(plan, d, build, new PlanGround(plan, true));
   const things = d.theme ? [] : thingsOf(d);
   const rooms = things.map((q) => roomOf(build, q.model, q.params));
   const theme: DressTheme | undefined = d.theme

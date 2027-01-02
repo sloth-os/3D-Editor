@@ -395,6 +395,16 @@ export function planModels(doc: SceneDoc, extras: SetExtras | undefined): PlanMo
   return { build, ...(rules.length ? { swap: (plan, since) => swapPlan(plan, rules, read, since) } : {}) };
 }
 
+/** The plan asked for last, before anything was done to it: stroke after stroke goes over one set. */
+let last: { request: string; plan: SetPlan } | null = null;
+
+function plainPlan(request: SetRequest): SetPlan {
+  const key = JSON.stringify(request);
+  if (last?.request !== key) last = { request: key, plan: planSet(request) };
+  return last.plan;
+}
+
 /** Plans a set as the document has it written: its kind, what was done to it, and the film's own models. */
 export const planFor = (doc: SceneDoc, request: SetRequest, extras: SetExtras | undefined): SetPlan =>
-  applyExtras(planSet(request), extras, planModels(doc, extras));
+  // a plan is never changed once it is made, applyExtras copies what it changes
+  applyExtras(plainPlan(request), extras, planModels(doc, extras));

@@ -135,7 +135,7 @@ export function placeWorld(doc: SceneDoc, set: SetRecord, was: SetRecord): strin
   return mine.map(([n]) => n);
 }
 
-const outcome = (set: SetRecord, r: ReturnType<typeof rewrite>) => ({
+export const outcome = (set: SetRecord, r: ReturnType<typeof rewrite>) => ({
   collection: set.collection,
   name: set.name,
   objects: r.made.objects.length,
@@ -415,15 +415,7 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>): Dresse
     );
   const params = p.model ? checkSetParams(p.model, SET_PROPS.get(p.model)!.schema, p.params) : {};
 
-  const items = p.things?.map((name): { model: string; params?: Record<string, unknown> } => {
-    if (!doc.resolveObject(name) && !doc.listCollections().some((c) => c.id === name || c.name === name)) {
-      const prop = SET_PROPS.get(name);
-      if (prop) return { model: name, params: {} };
-    }
-    return {
-      model: OWN + takeOwn(doc, name, STANDING, {}, { frame: ctx.state.frame, hide: false }).own.id,
-    };
-  });
+  const items = p.things?.map((name) => thingFor(ctx, name));
 
   let at: Vec2 | null = null;
   if (p.spot) at = inSet(doc, set, markOf(set, p.spot).at).slice(0, 2) as Vec2;
@@ -531,6 +523,17 @@ function dressByWords(
     things: done.flatMap((d) => d.things ?? []),
     dressed: said,
   };
+}
+
+/** A thing to strew by its name: one of the film's own, else a prop of the catalogue. */
+export function thingFor(
+  { doc, state }: OperatorContext,
+  name: string,
+): { model: string; params?: Record<string, unknown> } {
+  const known =
+    doc.resolveObject(name) ?? doc.listCollections().find((c) => c.id === name || c.name === name);
+  if (!known && SET_PROPS.has(name)) return { model: name, params: {} };
+  return { model: OWN + takeOwn(doc, name, STANDING, {}, { frame: state.frame, hide: false }).own.id };
 }
 
 function freeLayer(base: string, names: readonly string[]): string {

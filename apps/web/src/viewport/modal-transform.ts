@@ -3,6 +3,7 @@ import {
   ObjectTransform,
   axisAngle4,
   cross3,
+  footOnSurface,
   identity4,
   invert4,
   multiply4,
@@ -14,6 +15,7 @@ import {
   shownWorld,
   transformDirection3,
   transformFrameState,
+  transformPoint3,
   transformVertices,
   translation4,
   type Mat4,
@@ -23,6 +25,7 @@ import {
 } from '@3d-editor/core';
 import type { ViewportEngine } from './engine';
 import type { ProjectSession } from '../project/session';
+import { ShownSurfaces, type ExtraSurface, type SurfacePlace } from './surfaces';
 
 export type ModalKind = 'translate' | 'rotate' | 'resize';
 type Axis = 'X' | 'Y' | 'Z';
@@ -64,6 +67,20 @@ export interface ModalTool {
   finish(confirm: boolean): ModalResult | null;
 }
 
+/** What the magnet moves. */
+interface Magnet {
+  surfaces: ShownSurfaces;
+  /** Everything that goes along: no surface to hold to. */
+  moving: Set<string>;
+  /** Its geometry (world), where it is, and its own upright. */
+  points: number[];
+  from: Vec3;
+  up: Vec3;
+  extra: ExtraSurface | null;
+}
+
+const minus = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
 /** The core transform mode of a modal kind. */
 const MODES: Record<ModalKind, TransformMode> = {
   translate: 'TRANSLATE',
@@ -75,7 +92,8 @@ const MODES: Record<ModalKind, TransformMode> = {
  * Interactive G / R / S transform (Blender style): mouse-driven with axis/plane constraints
  * (X/Y/Z, Shift+X/Y/Z; pressed again, in the LOCAL orientation: the active object's axes, or each
  * object's own when several move, see {@link setAxis}), typed numeric input, Ctrl snapping and
- * Shift precision.
+ * Shift precision. With the magnet on a surface, a corner or an edge, what moves is put down there
+ * with its foot, turned with the surface if asked (object.stand_on).
  * The preview is local only; confirming runs the equivalent core operator so the result is one
  * undo step that syncs to every device. The preview shows what confirming stores: every object the
  * transform can move is drawn with the world matrix the scene evaluates once the operator stored
@@ -120,6 +138,9 @@ export class ModalTransform implements ModalTool {
   } | null = null;
   current: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   private summary = '';
+  /** Where what moves is put down with the magnet, and the matrix that takes it there (world). */
+  private stood: { place: SurfacePlace; change: Mat4 } | null = null;
+  private magnet: Magnet | null = null;
 
   constructor(
     readonly engine: ViewportEngine,
@@ -279,7 +300,11 @@ export class ModalTransform implements ModalTool {
     } else this.precisionOrigin = null;
     this.last = { ...mouse };
     const num = this.numeric && this.numeric !== '-' && this.numeric !== '.' ? Number(this.numeric) : null;
-    if (this.kind === 'translate') this.current = this.computeTranslate(m, num, mods.ctrl);
+    this.stood = null;
+    if (this.kind === 'translate')
+      this.current =
+        (mods.ctrl && num === null && this.computeStand(mouse)) ||
+        this.computeTranslate(m, num, mods.ctrl && this.session.view.snapTo.value === 'INCREMENT');
     else if (this.kind === 'rotate') this.current = this.computeRotate(m, num, mods.ctrl);
     else this.current = this.computeScale(m, num, mods.ctrl);
     this.preview();
@@ -328,6 +353,105 @@ export class ModalTransform implements ModalTool {
     this.moveValue = value;
     const len = Math.hypot(...value);
     this.summary = `D: ${value[0].toFixed(4)} m  ${value[1].toFixed(4)} m  ${value[2].toFixed(4)} m (${len.toFixed(4)} m)`;
+    return translation4(o ? transformDirection3(o, value) : value);
+  }
+
+  /** What moves as the magnet sees it, read when it is first needed. */
+  private held(): Magnet {
+    if (this.magnet) return this.magnet;
+    const { engine } = this;
+    const ev = engine.ev;
+    const moving = new Set<string>(
+      this.editBase ? [this.editBase.id] : this.objects?.targets.map((t) => t.id),
+    );
+    const points: number[] = [];
+    let extra: ExtraSurface | null = null;
+    let from: Vec3 = [this.pivot.x, this.pivot.y, this.pivot.z];
+    let up: Vec3 = [0, 0, 1];
+    if (this.editBase) {
+      // the chosen corner nearest to the pointer is what is put down; it may hold to the rest of its own mesh
+      const { mesh, verts, world, id } = this.editBase;
+      let near = Infinity;
+      for (const v of verts) {
+        const p = transformPoint3(world, mesh.positions.slice(v * 3, v * 3 + 3) as unknown as Vec3);
+        const q = engine.project(p);
+        const d = Math.hypot(q.x - this.start.x, q.y - this.start.y);
+        if (d < near) [near, from] = [d, p];
+      }
+      const faces = mesh.faces.filter((f) => !f.some((v) => verts.has(v)));
+      if (faces.length) extra = { id, mesh: { ...mesh, faces }, matrix: world };
+    } else if (ev) {
+      const withChildren = (of: Set<string>): void => {
+        for (const o of ev.objects) {
+          const seen = new Set<string>();
+          for (let p = o.data.parent; p && !seen.has(p); p = ev.byId.get(p)?.data.parent ?? null) {
+            seen.add(p);
+            if (of.has(p)) of.add(o.id);
+          }
+        }
+      };
+      const active = this.session.state.activeId;
+      const id = active && this.objects?.targets.some((t) => t.id === active) ? active : [...moving][0];
+      const w = ev.byId.get(id)?.worldMatrix;
+      if (w) {
+        from = [w[12], w[13], w[14]];
+        up = normalize3([w[8], w[9], w[10]]);
+      }
+      withChildren(moving);
+      // the one that is active stands there, with what hangs from it; the others keep their places beside it
+      const standing = new Set([id]);
+      withChildren(standing);
+      for (const o of ev.objects) {
+        if (!standing.has(o.id) || !o.visible || !o.mesh) continue;
+        for (let i = 0; i + 2 < o.mesh.positions.length; i += 3)
+          points.push(
+            ...transformPoint3(o.worldMatrix, [
+              o.mesh.positions[i],
+              o.mesh.positions[i + 1],
+              o.mesh.positions[i + 2],
+            ]),
+          );
+      }
+    }
+    return (this.magnet = { surfaces: new ShownSurfaces(engine), moving, points, from, up, extra });
+  }
+
+  /** What moves put down on what is under the pointer; null: there is nothing, or the magnet holds to the grid. */
+  private computeStand(m: { x: number; y: number }): Mat4 | null {
+    const { view } = this.session;
+    const target = view.snapTo.value;
+    if (target === 'INCREMENT') return null;
+    // a copy just made is not in the evaluated scene before the next picture
+    if (!this.editBase && !this.objects?.targets.every((t) => this.engine.ev?.byId.has(t.id))) return null;
+    const h = this.held();
+    const place = h.surfaces.under(m.x, m.y, target, (id) => h.moving.has(id), h.extra);
+    if (!place) return null;
+    const axis = this.axisVec();
+    const name = this.engine.ev?.byId.get(place.id)?.name ?? '';
+    const free = !this.editBase && !axis;
+    const align = free && view.snapAlign.value ? { up: h.up, normal: place.normal } : undefined;
+    const { turn, foot, move } = this.editBase
+      ? { turn: identity4(), foot: h.from, move: minus(place.point, h.from) }
+      : footOnSurface(h.points, h.from, place.point, align);
+    this.summary = `On ${name}${place.on === 'SURFACE' ? '' : place.on === 'VERTEX' ? ', a corner' : ', an edge'}`;
+    if (free) {
+      const to: Vec3 = [foot[0] + move[0], foot[1] + move[1], foot[2] + move[2]];
+      const change = multiply4(
+        translation4(to),
+        multiply4(turn, translation4([-foot[0], -foot[1], -foot[2]])),
+      );
+      this.stood = { place, change };
+      this.moveValue = move;
+      return change;
+    }
+    // along a line or in a plane: as far as it goes there
+    const o = this.constraintAxes();
+    const value = o ? transformDirection3(invert4(o), move) : ([...move] as Vec3);
+    if (axis) {
+      const k = AXIS_INDEX[this.axis!];
+      for (let i = 0; i < 3; i++) if ((i === k) === this.planeExclude) value[i] = 0;
+    }
+    this.moveValue = value;
     return translation4(o ? transformDirection3(o, value) : value);
   }
 
@@ -428,6 +552,16 @@ export class ModalTransform implements ModalTool {
         },
       );
       this.engine.setMeshOverride(this.editBase.id, mesh);
+    } else if (this.stood) {
+      const { ev } = this.engine;
+      this.engine.setMatrixOverrides(
+        new Map(
+          [...this.held().moving].flatMap((id) => {
+            const w = ev?.byId.get(id)?.worldMatrix;
+            return w ? [[id, multiply4(this.stood!.change, w)] as const] : [];
+          }),
+        ),
+      );
     } else if (this.objects) {
       // the channels confirming stores, and the world matrices the scene evaluates from them
       this.engine.setMatrixOverrides(this.previewMatrices());
@@ -463,6 +597,20 @@ export class ModalTransform implements ModalTool {
     // a constraint in the active object's axes is stored as one: orient_type LOCAL, with the value
     // (and the rotation's axis) in those axes, as Blender's operators store it
     const local = this.local ? { orient_type: 'LOCAL' } : {};
+    if (this.stood && this.objects) {
+      const { place } = this.stood;
+      const { view } = this.session;
+      return {
+        operator: 'object.stand_on',
+        params: {
+          // (of what is selected: Repeat Last then puts down the next copy)
+          point: place.point,
+          normal: place.normal,
+          align_to_normal: view.snapAlign.value,
+          ...(view.snapParent.value ? { parent: place.id } : {}),
+        },
+      };
+    }
     if (this.kind === 'translate') {
       const c = this.current;
       const value = this.local ? [...this.moveValue] : [c[12], c[13], c[14]];

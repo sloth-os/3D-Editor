@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { StoreResult, Vec3 } from '@3d-editor/core';
 import { session } from '../../app/store';
-import { viewport } from '../../editor/editor';
+import { runResult, viewport } from '../../editor/editor';
+import type { ProjectSession } from '../../project/session';
+import type { ViewportEngine } from '../../viewport/engine';
+import { ShownSurfaces } from '../../viewport/surfaces';
 import { insertStoreModel } from './insert';
 
 /*
@@ -120,6 +123,42 @@ export function dropLocation(
 }
 
 /**
+ * Where a drop lands with the magnet as it is: on the surface, the corner or the edge it holds to. `settle` turns
+ * what came and hangs it from what it lies on, where the magnet is set to (`objects`: what came; default the
+ * selection).
+ */
+export function dropPlace(
+  s: ProjectSession,
+  engine: ViewportEngine,
+  x: number,
+  y: number,
+): { location: Vec3; settle(objects?: string[]): void } {
+  const cursor = s.state.cursorLocation as Vec3;
+  const { snapping, snapTo, snapAlign, snapParent } = s.view;
+  const target = snapTo.peek();
+  const place =
+    snapping.peek() && target !== 'INCREMENT' ? new ShownSurfaces(engine).under(x, y, target) : null;
+  if (!place) return { location: dropLocation(engine, x, y, cursor).location, settle: () => {} };
+  return {
+    location: place.point,
+    settle(objects = s.state.selectedIds) {
+      if ((!snapAlign.peek() && !snapParent.peek()) || !objects.length || session.peek() !== s) return;
+      runResult(
+        'object.stand_on',
+        {
+          objects,
+          point: place.point,
+          normal: place.normal,
+          align_to_normal: snapAlign.peek(),
+          ...(snapParent.peek() && s.doc.getObject(place.id) ? { parent: place.id } : {}),
+        },
+        'ui',
+      );
+    },
+  };
+}
+
+/**
  * The viewport's dragover: marks a store model drag as a copy (the caller still calls
  * preventDefault so the drop happens). Returns whether it is one.
  */
@@ -140,11 +179,12 @@ export function dropAsset(e: DragEvent): boolean {
   const s = session.value;
   const cursor = (s?.state.cursorLocation ?? [0, 0, 0]) as Vec3;
   const engine = viewport.engine;
-  let location: Vec3 = [cursor[0], cursor[1], cursor[2]];
-  if (engine) {
-    const r = engine.canvas.getBoundingClientRect();
-    location = dropLocation(engine, e.clientX - r.left, e.clientY - r.top, cursor).location;
+  if (!engine || !s) {
+    void insertStoreModel(data.result, { location: [cursor[0], cursor[1], cursor[2]] });
+    return true;
   }
-  void insertStoreModel(data.result, { location });
+  const r = engine.canvas.getBoundingClientRect();
+  const { location, settle } = dropPlace(s, engine, e.clientX - r.left, e.clientY - r.top);
+  void insertStoreModel(data.result, { location }).then((done) => done?.ok && settle());
   return true;
 }

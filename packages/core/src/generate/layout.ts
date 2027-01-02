@@ -153,6 +153,49 @@ export function rotationBetween(a: Readonly<Vec3>, b: Readonly<Vec3>): Mat4 {
   return axis ? axisAngle4(axis, Math.acos(c)) : identity4();
 }
 
+/** How something comes to stand on a surface: turned about its foot, then moved. */
+export interface FootOnSurface {
+  turn: Mat4;
+  /** The foot, where it is now (world). */
+  foot: Vec3;
+  move: Vec3;
+}
+
+/**
+ * Puts the foot of something on a point of a surface. `points`: its geometry (world, three numbers each); its foot is
+ * its origin where that is at its lower end, else the middle of its underside. With `normal` it is turned so that
+ * `up`, its own upright, points along it.
+ */
+export function footOnSurface(
+  points: ArrayLike<number>,
+  origin: Readonly<Vec3>,
+  at: Readonly<Vec3>,
+  align?: { up: Readonly<Vec3>; normal: Readonly<Vec3> },
+): FootOnSurface {
+  const turn = align ? rotationBetween(align.up, align.normal) : identity4();
+  // the axes its underside is looked at in, before the turn
+  const n: Vec3 = align ? (norm(align.up) ?? [0, 0, 1]) : [0, 0, 1];
+  const u = anyPerpendicular3(n);
+  const v = cross3(n, u);
+  const lo: Vec3 = [Infinity, Infinity, Infinity];
+  const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < points.length; i += 3) {
+    const q: Vec3 = [points[i] - origin[0], points[i + 1] - origin[1], points[i + 2] - origin[2]];
+    [dot3(q, u), dot3(q, v), dot3(q, n)].forEach((d, k) => {
+      lo[k] = Math.min(lo[k], d);
+      hi[k] = Math.max(hi[k], d);
+    });
+  }
+  let foot: Vec3 = [...origin];
+  if (lo[2] <= hi[2]) {
+    const low = Math.abs(lo[2]) <= 0.05 * (hi[2] - lo[2]) + 1e-6;
+    const inside = [0, 1].every((k) => lo[k] <= 1e-6 && hi[k] >= -1e-6);
+    const [a, b] = low && inside ? [0, 0] : [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
+    foot = [0, 1, 2].map((k) => origin[k] + u[k] * a + v[k] * b + n[k] * lo[2]) as Vec3;
+  }
+  return { turn, foot, move: [at[0] - foot[0], at[1] - foot[1], at[2] - foot[2]] };
+}
+
 export type TrackAxis = 'X' | 'Y' | 'Z' | '-X' | '-Y' | '-Z';
 export type UpAxis = 'X' | 'Y' | 'Z';
 
