@@ -27,6 +27,7 @@ import { OperatorError } from '../operators/context';
 import { cameraMark, markCamera, marksStand, movedMarks, placedByProgram } from './camera-mark';
 import { layMarksAgain } from './camera-marks';
 import { followsAction } from './cut';
+import { movedDirections, sceneBeginnings } from './direction-times';
 import { markActing, outdatedActing } from './perform';
 import { doneInSpan, sceneSpan } from './scene-keys';
 import { keepApproved } from './settled';
@@ -450,10 +451,14 @@ function movedShotFilm(
   const patch: Partial<ShotFilmData> = {};
   const { plan } = film;
   const speed = film.speed > 0 ? film.speed : 1;
+  // what begins before its shot or goes on after it lies on that side as far from it as before
+  const [first, last] = [was.frame_start, was.frame_end];
+  const within = (f: number, to: (f: number) => number) =>
+    f < first ? map.start(first) + f - first : f > last ? map.end(last) + f - last : to(f);
   const place = <T extends { frame: number; length: number }>(list: readonly T[]): T[] =>
     list.map((x) => {
-      const a = map.start(was.frame_start + x.frame) - now.frame_start;
-      const b = map.end(was.frame_start + x.frame + x.length - 1) - now.frame_start;
+      const a = within(first + x.frame, map.start) - now.frame_start;
+      const b = within(first + x.frame + x.length - 1, map.end) - now.frame_start;
       return a === x.frame && b - a + 1 === x.length ? x : { ...x, frame: a, length: Math.max(1, b - a + 1) };
     });
   if (plan)
@@ -503,9 +508,17 @@ const movedGround = (g: GroundState, at: (frame: number) => number): GroundState
 });
 
 /** The places and the acting of a scene after the edit. */
-function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof frameMap>): FilmSceneInfo {
-  const { staging, acting } = info;
+function movedScene(
+  info: FilmSceneInfo,
+  fps: number,
+  map: ReturnType<typeof frameMap>,
+  begins: { was?: number; now?: number; parted: boolean },
+): FilmSceneInfo {
+  const { staging, acting, directions } = info;
   const out = { ...info };
+  const { was, now, parted } = begins;
+  if (directions && was !== undefined && now !== undefined)
+    out.directions = movedDirections(directions, was, now, fps, map, parted);
   if (staging) {
     const { start, frame } = staging;
     const at = (f: number | null) => (f === null ? null : map.start(f));
@@ -636,6 +649,7 @@ export function rippleFilm(
   const { fps } = filmTimeline(doc);
   const before = filmTimeline(doc);
   const shotsWere = getShots(doc);
+  const began = sceneBeginnings(doc);
   const info = doc.getFilm();
   const length = (from: number, to: number) => Math.round(to) - Math.round(from);
   keepApproved(
@@ -683,10 +697,14 @@ export function rippleFilm(
     const patch = movedShotFilm(doc.getShotFilm(now.id), was, now, map);
     if (Object.keys(patch).length) doc.updateShotFilm(now.id, patch);
   }
+  const begin = sceneBeginnings(doc);
   const scenes = Object.fromEntries(
-    Object.entries(info.scenes).map(([n, s]) => [n, movedScene(s, fps, map)]),
+    Object.entries(info.scenes).map(([n, s]) => [
+      n,
+      movedScene(s, fps, map, { was: began.get(n), now: begin.get(n), parted: 'after' in edit }),
+    ]),
   );
-  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground))
+  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground || s.directions))
     doc.updateFilm({ scenes });
   const ground = doc.getWorld().ground;
   if (ground?.keys || ground?.panes) doc.updateWorld({ ground: movedGround(ground, map.start) });

@@ -274,7 +274,7 @@ describe('what stays when a scene is conformed', () => {
         .listFCurves()
         .filter((c) => people.includes(c.target_id) && !c.path.includes('eye.'))
         .map((c) => [
-          `${c.target_id} ${c.path} ${c.array_index}`,
+          `${c.target_id} ${c.path} ${c.index}`,
           c.keyframes
             .filter((k) => k.frame >= from - 6)
             .map((k) => [Math.round((k.frame - from) * 100) / 100, k.value]),

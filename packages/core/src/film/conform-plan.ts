@@ -155,6 +155,19 @@ const FACES = 110;
 /** Fewer frames than these are not worth a cut. */
 const FEW = 3;
 
+/** A shot that shares no more than this with its neighbour gives it up when something comes between them (s). */
+export const OVERLAP_S = 1;
+
+/** The smaller part of a shot that is on both at a scene frame and after it; null: it is not. */
+export function overlapAt(
+  s: Pick<ShotData, 'frame_start' | 'frame_end'>,
+  after: number,
+): { side: 'START' | 'END'; frames: number } | null {
+  const [a, b] = [after - s.frame_start + 1, s.frame_end - after];
+  if (a < 1 || b < 1) return null;
+  return a <= b ? { side: 'START', frames: a } : { side: 'END', frames: b };
+}
+
 const last = <T>(list: readonly T[]): T => list[list.length - 1];
 const lastWord = (s: string): string => scriptWords(s).pop()?.word.toLowerCase() ?? '';
 const silentShot = (d: CoverageShot | undefined): boolean => !!d && !d.lines.length && !d.beats.length;
@@ -933,14 +946,16 @@ class Planner {
       parts: made,
     });
     if (!done) return;
-    this.longer += shots.reduce((n, d) => n + d.seconds, 0);
+    const lasts = shots.reduce((n, d) => n + d.seconds, 0);
+    this.longer += lasts;
+    const others = this.others(frame, lasts, split === null ? null : behind);
     for (const p of made) {
       const own = names.filter((_n, i) => inShot(shots[i], p));
       const of = shots.find((d) => inShot(d, p))!;
       const shows = [SIZES[of.framing], of.who.join(' and ') || of.what].filter(Boolean).join(', ');
       this.does.set(
         p,
-        `gets ${own.join(', ')} (${shows})${split === null ? '' : `; ${behind!.shot.name} is parted for it`}`,
+        `gets ${own.join(', ')} (${shows})${split === null ? '' : `; ${behind!.shot.name} is parted for it`}${others}`,
       );
       this.goes.set(p, own);
     }
@@ -950,6 +965,23 @@ class Planner {
   private neighbours(behind: ShotNow | null, split: number | null): { shot: string | null } {
     if (split === null || !behind) return { shot: null };
     return { shot: this.shots[this.shots.indexOf(behind) + 1]?.shot.name ?? null };
+  }
+
+  /** What becomes of shots that are on both before and after the time that comes in, in words; their time is counted. */
+  private others(after: number, seconds: number, but: ShotNow | null): string {
+    return getShots(this.doc)
+      .flatMap((shot) => {
+        const over = shot.enabled && shot !== but?.shot ? overlapAt(shot, after) : null;
+        if (!over) return [];
+        const { speed } = this.doc.getShotFilm(shot.id);
+        const rate = this.fps * (speed > 0 ? speed : 1);
+        const gives = over.frames <= rate * OVERLAP_S;
+        this.longer += gives ? -over.frames / rate : seconds;
+        return gives
+          ? `; ${shot.name} gives the ${over.frames} frame${over.frames > 1 ? 's' : ''} up that two shots had`
+          : `; ${shot.name}, which is on before it and after it, gets as much longer`;
+      })
+      .join('');
   }
 
   /** The last scene frame before new shots: where the fewest others are on that would get longer with them. */

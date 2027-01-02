@@ -2,6 +2,7 @@ import { getShots, setShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { ShotFilmData, StripData } from '../doc/types';
 import { followsAction } from './cut';
+import { keepingDirections } from './direction-times';
 import { freeStripChannel } from './edit';
 import { savedCameras } from './other-cuts';
 import { filmFrameAfter, followCut, isBed, keepingDesign } from './ripple';
@@ -148,7 +149,7 @@ function carryOut(
   const all = getShots(doc);
   const gone = all.filter((s) => ids.has(s.id));
   const kept = all.filter((s) => !ids.has(s.id));
-  setShots(doc, kept);
+  keepingDirections(doc, () => setShots(doc, kept));
   const used = new Set([...kept.map((s) => s.camera), ...savedCameras(doc)]);
   const alone = cameras ? gone.flatMap((s) => (s.camera && !used.has(s.camera) ? [s.camera] : [])) : [];
   doc.removeObjects([...new Set(alone)]);

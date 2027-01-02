@@ -491,6 +491,8 @@ place. Each of them is one of these:
   were all taken out gets none.
 - Time goes in and out as with [`film.shot_time`](#the-time-of-the-film): what comes after moves
   along and stays as it was. A camera that moves all through a shot does so over its new length.
+  A shot that shows some frames of its neighbour too (up to a second) gives them up when new shots
+  come between the two; the answer tells it.
 - [Approved shots](#approved-shots) keep their length: what is new goes beside them, and what cannot
   is named in `not_done`. While a shot of the scene is approved with `ALL` its people are not acted
   anew: the answer says so and names the shot, and everything else is done.
@@ -668,11 +670,13 @@ is called so does it ("Tom slams the table").
 
 The directions stay with the scene. Acting it anew, making its shots anew and
 [rewriting it](#a-scene-that-is-rewritten) keep them; a line that was reworded keeps its own as long
-as half of its words are there, and a direction whose line is gone is told in `not_acted`. A second
-one for the same line and person changes only what it names. `film.direction {scene}` lists them
-with their ids, with what the script has in parentheses; `remove: ["d2"]` or `"ALL"` takes them
-back, and `film.perform` then acts the scene without. Where nothing is seen before a line, at the
-very beginning of a scene, there is no place for a pause: the answer says so.
+as half of its words are there, and a direction whose line is gone is told in `not_acted`. One for a
+time goes along with its moment when time comes in or goes out before it, by rewriting,
+`film.shot_time` or `film.trim`; its seconds count from where the scene begins then. A second one
+for the same line and person changes only what it names. `film.direction {scene}` lists them with
+their ids, with what the script has in parentheses; `remove: ["d2"]` or `"ALL"` takes them back, and
+`film.perform` then acts the scene without. Where nothing is seen before a line, at the very
+beginning of a scene, there is no place for a pause: the answer says so.
 
 **Takes.** `film.perform {scene, takes: 3}` tells besides how three takes of the acting differ:
 which strokes on which words, and the frames to look at. Take 2 is smaller and slower, take 3 bigger

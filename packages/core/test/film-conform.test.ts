@@ -564,6 +564,98 @@ describe('what else tells of a rewritten scene', () => {
   });
 });
 
+describe('time that comes into a scene', () => {
+  const after = "He said he'd be back before the snow.\n";
+  const snow = [after, `${after}\nOTTO\nThe snow is early this year.\n`] as const;
+  const filmEnd = (doc: SceneDoc) => filmTimeline(doc).length;
+
+  it('does not part a shot that shows some frames of the one before', () => {
+    const e = covered(HARBOUR);
+    e.ok('film.trim', { shot: '1-130', end_by: 6 });
+    const had = lengths(e.doc);
+    const long = filmEnd(e.doc);
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [snow]) });
+    const plan = e.ok('film.conform', { scene: '1' }).scenes[0] as ConformedScene;
+    const r = e.ok('film.conform', { scene: '1', apply: true }).scenes[0] as ConformedScene;
+    const [made] = r.made.map((m) => m.name);
+    const now = lengths(e.doc);
+    expect(filmEnd(e.doc) - long).toBe(now.get(made)! - 6);
+    expect(Math.abs(plan.longer * 24 - (now.get(made)! - 6))).toBeLessThan(2);
+    now.delete(made);
+    expect(now).toEqual(had.set('1-140', had.get('1-140')! - 6));
+    expect(partOf(plan, 'early this year').does).toMatch(/1-140 gives the 6 frames up/);
+  });
+
+  it('leaves a line that begins before its shot as long as it was, and where it was', () => {
+    const e = covered(HARBOUR);
+    e.ok('film.trim', { shot: '1-100', start_by: 14, mode: 'ROLL' });
+    const was = planOf(e.doc, '1-100').lines;
+    expect(was[0].frame).toBe(-9);
+    const dad = 'OTTO\nAnd where is your dad?';
+    e.ok('film.script_set', {
+      text: edited(e.doc.getScript(), [[dad, `MILA\nIt swims!\n\n${dad}`]]),
+    });
+    const r = e.ok('film.conform', { scene: '1', apply: true }).scenes[0] as ConformedScene;
+    expect(r.made.map((m) => m.name)).toEqual(['1-095']);
+    const at = (l: { frame: number; length: number; text: string }) => [l.frame, l.length, l.text];
+    expect(planOf(e.doc, '1-100').lines.map(at)).toEqual(was.map(at));
+  });
+
+  it('takes the directions for a time along with their moment', () => {
+    const e = covered(HARBOUR);
+    const { doc, ok } = e;
+    const begins = () =>
+      Math.min(
+        ...getShots(doc)
+          .filter((s) => doc.getShotFilm(s.id).scene === '1')
+          .map((s) => s.frame_start),
+      );
+    /** The seconds of a shot in its scene, and those of the direction that was given for it. */
+    const both = () => {
+      const s = shotNamed(doc, '1-130');
+      const [d] = doc.getFilm().scenes['1'].directions!;
+      return [s.frame_start - begins(), s.frame_end + 1 - begins(), d.from! * 24, d.to! * 24];
+    };
+    const same = () => {
+      const [a, b, from, to] = both();
+      expect(Math.abs(from - a), `from ${from}, the shot ${a}`).toBeLessThan(1.5);
+      expect(Math.abs(to - b), `to ${to}, the shot ${b}`).toBeLessThan(1.5);
+    };
+    const [a, b] = [shotNamed(doc, '1-130').frame_start, shotNamed(doc, '1-130').frame_end + 1];
+    const s = (f: number) => Math.round(((f - begins()) / 24) * 10) / 10;
+    ok('film.direction', { scene: '1', direct: [{ who: 'MILA', from: s(a), to: s(b), hands: 'still' }] });
+    same();
+
+    const first = filmBreakdown(doc).scenes[0].beats[0].text;
+    for (const text of [
+      // a shot of its own right before it, one at the beginning of the scene, and time in a shot before it
+      [
+        "Out there. He said he'd be back",
+        "Wait.\n\nOTTO\nFor whom?\n\nMILA\nOut there. He said he'd be back",
+      ],
+      [first, `A dog barks behind the nets.\n\n${first}`],
+      [
+        'It only has to get to my dad.',
+        'It only has to get to my dad, over there, behind all of that water.',
+      ],
+    ] as const) {
+      const long = filmEnd(doc);
+      ok('film.script_set', { text: edited(doc.getScript(), [text]) });
+      ok('film.conform', { scene: '1', apply: true });
+      expect(filmEnd(doc)).toBeGreaterThan(long);
+      same();
+    }
+    ok('film.shot_time', { shot: '1-070', by: 1 });
+    same();
+    ok('film.trim', { shot: getShots(doc)[0].name, start_by: 10 });
+    same();
+    ok('film.shot_split', { shot: '1-100', time: 0.5 });
+    same();
+    ok('desk.shot_remove', { shots: [getShots(doc)[0].id] });
+    same();
+  });
+});
+
 describe('the voice of a line that reads otherwise', () => {
   /** What is said in scene 1, as strips that lie in the film. */
   const said = (doc: SceneDoc) =>

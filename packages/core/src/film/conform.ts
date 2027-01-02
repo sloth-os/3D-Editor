@@ -8,11 +8,19 @@ import { OperatorError, type OperatorContext } from '../operators/context';
 import { jsonEqual } from '../util/json';
 import { filmBreakdown, numberScenes } from './breakdown';
 import { filmCall, type FilmCall } from './calls';
-import { planConform, type ComesIn, type ConformPlan, type ConformStep } from './conform-plan';
+import {
+  OVERLAP_S,
+  overlapAt,
+  planConform,
+  type ComesIn,
+  type ConformPlan,
+  type ConformStep,
+} from './conform-plan';
 import type { CoverageStyle } from './coverage';
 import { listed } from './params';
-import { splitShot } from './cut';
+import { movedPlan, splitShot, stripsAfterTrim } from './cut';
 import { cutOutOf, takeShotsOut } from './cut-out';
+import { keepingDirections } from './direction-times';
 import { MAX_STRIPS } from './edit';
 import { presenceOf } from './going';
 import { performScene, untouchedActing } from './perform';
@@ -693,15 +701,18 @@ class Conformer {
       fps,
     );
     const end = staged[staged.length - 1].shot.frame_end;
+    for (const x of getShots(doc)) if (x.enabled) this.giveUp(x, after);
     this.ripple({ after, delta: end - after });
     const before = filmTimeline(doc);
     const list = getShots(doc);
     const first = list.findIndex((x) => x.id === next);
     const at = first >= 0 ? first : list.findIndex((x) => x.id === s.behind) + 1;
     if (s.behind) staged[0].shot.continuity = 'continuous';
-    setShots(doc, [...list.slice(0, at), ...staged.map((x) => x.shot), ...list.slice(at)]);
     const own = this.shared(s.behind, next);
-    for (const x of staged) doc.updateShotFilm(x.shot.id, { scene: p.scene.number, plan: x.plan, ...own });
+    keepingDirections(doc, () => {
+      setShots(doc, [...list.slice(0, at), ...staged.map((x) => x.shot), ...list.slice(at)]);
+      for (const x of staged) doc.updateShotFilm(x.shot.id, { scene: p.scene.number, plan: x.plan, ...own });
+    });
     if (!s.behind) openEarlier(doc, p.scene.number, end - after);
     // who opens the scene now opens it as the one before did
     if (!s.behind && next && !doc.approvedShots().has(next)) {
@@ -712,6 +723,30 @@ class Conformer {
     if (end > doc.getScene().frame_end) doc.updateScene({ frame_end: end });
     for (const name of followCut(doc, before)) this.music.add(name);
     this.made.set(p, [...(this.made.get(p) ?? []), ...staged.map((x) => x.shot.id)]);
+  }
+
+  /** A shot that is on before and after new ones gives up the few frames it has on one side: they would part it. */
+  private giveUp(shot: ShotData, after: number): void {
+    const { doc } = this;
+    const film = doc.getShotFilm(shot.id);
+    const speed = film.speed > 0 ? film.speed : 1;
+    const over = overlapAt(shot, after);
+    if (!over || over.frames > doc.getScene().fps * speed * OVERLAP_S) return;
+    const now = over.side === 'START' ? { frame_start: after + 1 } : { frame_end: after };
+    keepingDirections(doc, () =>
+      setShots(
+        doc,
+        getShots(doc).map((x) => (x.id === shot.id ? { ...x, ...now } : x)),
+      ),
+    );
+    if (over.side === 'END') return;
+    doc.updateShotFilm(shot.id, movedPlan(film, -over.frames));
+    const moves = new Map([[shot.id, -Math.round(over.frames / speed)]]);
+    for (const [id, frame_start] of stripsAfterTrim(
+      doc.listStrips().filter((s) => !s.lock),
+      moves,
+    ))
+      doc.updateStrip(id, { frame_start });
   }
 
   /** What two neighbours have of their own, as far as it is the same. */
