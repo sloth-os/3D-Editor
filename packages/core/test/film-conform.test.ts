@@ -564,6 +564,57 @@ describe('what else tells of a rewritten scene', () => {
   });
 });
 
+describe('the voice of a line that reads otherwise', () => {
+  /** What is said in scene 1, as strips that lie in the film. */
+  const said = (doc: SceneDoc) =>
+    filmTimeline(doc)
+      .shots.filter((s) => s.film.scene === '1')
+      .flatMap((s) => doc.listStrips().filter((x) => x.shot === s.shot.id && x.type === 'SOUND'))
+      .map((x) => doc.getSound(x.sound!)!.speech!.text);
+  const WERE = ["That won't get far.", 'It only has to get to my dad.', 'And where is your dad?'];
+  const LATER = ["Out there. He said he'd be back before the snow.", "Come. I'll show you something."];
+  const reword = (e: FilmEditor, was: string, now: string) =>
+    e.ok('film.script_set', { text: edited(e.doc.getScript(), [[was, now]]) });
+
+  it('takes the place of the one with the old words, and is mixed like it', () => {
+    const e = covered(HARBOUR);
+    e.ok('sound.speak_script', { scene: '1' });
+    expect(said(e.doc)).toEqual([...WERE, ...LATER]);
+    const old = e.doc.listStrips().find((x) => e.doc.getSound(x.sound!)!.speech!.text === WERE[2])!;
+    e.doc.updateStrip(old.id, { gain_db: -4, pan: 0.3 });
+    reword(e, WERE[2], 'And where is he now?');
+    const r = e.ok('sound.speak_script', { scene: '1' });
+    expect(said(e.doc)).toEqual([...WERE.slice(0, 2), 'And where is he now?', ...LATER]);
+    expect(r).toMatchObject({ spoken: 1, kept: 4 });
+    expect(r.lines[2]).toMatchObject({ instead_of: WERE[2] });
+    expect(e.doc.getStrip(r.lines[2].strip)).toMatchObject({ gain_db: -4, pan: 0.3 });
+    expect((r.warnings ?? []).join()).not.toMatch(/goes on/);
+
+    reword(
+      e,
+      'And where is he now?',
+      'And where is he now, this dad of yours, who went out on the ice alone?',
+    );
+    expect(e.ok('sound.speak_script', { scene: '1' }).warnings.join()).toMatch(
+      /frames into 'MILA: Out there\./,
+    );
+  });
+
+  it('is one voice also where an approval keeps the shot as it is', () => {
+    const e = covered(HARBOUR);
+    e.ok('sound.speak_script', { scene: '1' });
+    const place = scriptLinePlaces(e.doc).find((l) => l.text === WERE[2])!;
+    e.ok('film.approve', { shots: [place.parts[0].shot], what: 'TIMING', by: 'Ada' });
+    const now = 'And where is he now, this dad of yours?';
+    reword(e, WERE[2], now);
+    const come = "Come. I'll show you something in my shed.";
+    reword(e, LATER[1], come);
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    expect(partOf(r.scenes[0], 'this dad of yours').not_done).toMatch(/approved/);
+    expect(said(e.doc)).toEqual([...WERE.slice(0, 2), now, LATER[0], come]);
+  });
+});
+
 describe('a script that comes back without the numbers of its scenes', () => {
   const split = (t: string) => {
     const i = t.search(/^(INT|EXT)\./m);
