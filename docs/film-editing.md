@@ -514,6 +514,13 @@ got its number. `film.check` and `film.conform` say so, no call is proposed that
 to it, and `film.conform` with `apply` does it only when the scene is named. Of two scenes with the
 same number none is conformed: give all but the one the shots were made for another number.
 
+Without `scene` the answer also tells where the film is another one than the script though the lines
+and actions are the same: `other_order` has the `film.reorder` calls that put the scenes into the
+order of the script (a flashback told earlier on purpose stays as it is), `scenes_gone` the shots of
+scenes the script does not have any more, `changed_headings` the scenes whose shots were made for
+another place or hour. That heading is kept from the moment it is changed in the script until
+`film.conform` has told it with `apply`, or until the scene is covered anew.
+
 `next` in the answer has the calls that finish the scene: `sound.speak_script` for the lines that
 have no voice, `film.perform` (what was acted by hand stays), `film.subtitles` if the film has some.
 `film.check` tells `line_without_shot` for lines nobody hears and `scene_rewritten` for the rest.

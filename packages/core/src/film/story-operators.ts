@@ -21,6 +21,7 @@ import { MAX_ANSWERS, MAX_NOTES, MAX_NOTE_STROKES, MAX_ROLES } from './edit';
 import { parseFountain } from './fountain';
 import { keepSceneNumbers } from './scene-match';
 import { lackingScenes } from './script-changes';
+import { keepHeadings } from './script-differs';
 import { noteState } from './notes';
 import {
   asList,
@@ -218,9 +219,11 @@ const scriptSet = defineOperator({
     if (next.length > MAX_SCRIPT)
       refuse(`The script would have ${next.length} characters; it holds at most ${MAX_SCRIPT}`);
 
-    const before = new Map(scriptScenes(parseFountain(old)).map((s) => [s.number, old.slice(s.from, s.to)]));
+    const olds = scriptScenes(parseFountain(old));
+    const before = new Map(olds.map((s) => [s.number, old.slice(s.from, s.to)]));
     doc.setScript(next);
     const b = filmBreakdown(doc);
+    const headings = keepHeadings(doc, olds, b.scenes);
     const now = new Map(b.scenes.map((s) => [s.number, next.slice(s.from, s.to)]));
     const changed = [...now].filter(([n, t]) => before.get(n) !== t).map(([n]) => n);
     const lost = getShots(doc)
@@ -238,6 +241,12 @@ const scriptSet = defineOperator({
         `Shots ${listed(lost.map((s) => s.name))} belong to scene ${listed([...new Set(lost.map((s) => s.scene))])}, ` +
           'which the script no longer has: give them another with film.shot, or the scene its number back',
       );
+    if (headings.length)
+      ctx.report(
+        'INFO',
+        `The shots of scene ${listed(headings.map((h) => `${h.scene} were made for ${h.was}`))}: film.conform tells ` +
+          'what is to do',
+      );
     return {
       characters: next.length,
       scenes: b.scenes.map(sceneSummary),
@@ -248,6 +257,7 @@ const scriptSet = defineOperator({
       shots_without_scene: lost.map((s) => s.name),
       ...(numbered.given_back.length ? { numbers_given_back: numbered.given_back } : {}),
       ...(numbered.fresh.length ? { new_scenes: numbered.fresh } : {}),
+      ...(headings.length ? { changed_headings: headings } : {}),
     };
   },
 });

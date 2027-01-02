@@ -804,6 +804,52 @@ describe('a script that comes back without the numbers of its scenes', () => {
     expect(e.ok('film.conform', { scene: '1' }).scenes[0].parts.length).toBeGreaterThan(5);
   });
 
+  it('tells what else the film has otherwise than the script', () => {
+    const scenesOf = (d: SceneDoc) => [...new Set(filmTimeline(d).shots.map((s) => s.film.scene))].join(' ');
+    const e = covered(HARBOUR);
+    const { doc } = e;
+    expect(e.ok('film.conform')).not.toHaveProperty('other_order');
+    expect(e.reports.splice(0).join()).toMatch(/lines and actions .* are as it has them$/);
+    const { head, parts } = split(doc.getScript());
+
+    // scenes in another order
+    e.ok('film.script_set', { text: head + parts[2] + parts[1] + parts[0] });
+    const { other_order } = e.ok('film.conform');
+    expect(e.reports.splice(0).join()).toMatch(/another order than the script.*film\.reorder/);
+    for (const { call } of other_order) e.ok(call.operator, call.params);
+    expect(scenesOf(doc)).toBe('3 2 1');
+    expect(e.ok('film.conform')).not.toHaveProperty('other_order');
+
+    // a scene that is cut out
+    e.ok('film.script_set', { text: head + parts[2] + parts[0] });
+    e.reports.length = 0;
+    const [gone] = e.ok('film.conform').scenes_gone;
+    expect(gone.scene).toBe('2');
+    expect(e.reports.join()).toMatch(/no scene 2 any more.*2-010.*desk\.shot_remove/);
+    e.ok('desk.shot_remove', { shots: gone.shots });
+    expect(e.ok('film.conform')).not.toHaveProperty('scenes_gone');
+  });
+
+  it('tells a heading that names another place or hour until the scene is conformed', () => {
+    const e = covered(HARBOUR);
+    const { doc } = e;
+    const [was, now] = ["INT. OTTO'S SHED - CONTINUOUS", 'EXT. LIGHTHOUSE - NIGHT'];
+    const write = (a: string, b: string) =>
+      e.ok('film.script_set', { text: edited(doc.getScript(), [[a, b]]) });
+    expect(write(was, now).changed_headings).toEqual([{ scene: '2', was, heading: now }]);
+    write(now, was);
+    expect(e.ok('film.conform')).not.toHaveProperty('changed_headings');
+
+    write(was, 'EXT. LIGHT');
+    write('EXT. LIGHT', now);
+    e.reports.length = 0;
+    expect(e.ok('film.conform').changed_headings).toEqual([{ scene: '2', was, heading: now, place: true }]);
+    expect(e.reports.join()).toMatch(/Scene 2: .*SHED.*LIGHTHOUSE.*film\.scene/);
+    expect(e.ok('film.conform', { scene: '1' })).not.toHaveProperty('changed_headings');
+    expect(e.ok('film.conform', { scene: '2', apply: true })).toHaveProperty('changed_headings');
+    expect(e.ok('film.conform')).not.toHaveProperty('changed_headings');
+  });
+
   it('conforms none of two scenes with one number', () => {
     const e = covered(HARBOUR);
     const { head, parts } = split(e.doc.getScript());

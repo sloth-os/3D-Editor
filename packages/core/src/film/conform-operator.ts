@@ -5,8 +5,40 @@ import type { SceneDoc } from '../doc/scene-doc';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { CallRunner } from './call-runner';
 import { conformScenes, type ConformedScene } from './conform';
+import type { ScriptDiffers } from './script-differs';
 import { COVERAGE_STYLES } from './coverage';
 import { listed, sceneNumberParam } from './params';
+
+/** Says where the film is another one than the script, with what to do about it. */
+function toldDiffers({ order, gone, headings }: ScriptDiffers): ['INFO' | 'WARNING', string][] {
+  const call = (c: { operator: string; params: unknown }) => `${c.operator} ${JSON.stringify(c.params)}`;
+  return [
+    ...(order.length
+      ? [
+          [
+            'INFO',
+            `The film has its scenes in another order than the script. If that is not on purpose, in this order: ` +
+              listed(order.map((x) => call(x.call))),
+          ] as ['INFO', string],
+        ]
+      : []),
+    ...gone.map(({ scene, shots }): ['WARNING', string] => [
+      'WARNING',
+      `The script has no scene ${scene} any more, the film still shows it: ${listed(shots, 4)}. ` +
+        'desk.shot_remove {"shots"} takes them out, film.shot {"scene"} gives them another scene',
+    ]),
+    ...headings.map((h): ['WARNING', string] => [
+      'WARNING',
+      `Scene ${h.scene}: its shots were made for ${h.was}, the script has ${h.heading} now. ` +
+        (h.place
+          ? `film.scene {"number": "${h.scene}", "set"} gives it another set, then film.stage and ` +
+            'film.shots_from_script {"cameras": "AGAIN"} place people and cameras there'
+          : h.call
+            ? `${call(h.call)} gives it that hour`
+            : 'Its light is as it was'),
+    ]),
+  ];
+}
 
 /** Where the cameras of the shots of scenes stand that nothing was rewritten in, by the names of the shots. */
 function cameraStands(doc: SceneDoc, scenes: readonly ConformedScene[]): Map<string, readonly number[]> {
@@ -81,7 +113,9 @@ export function registerConform(reg: OperatorRegistry): void {
         });
         for (const w of r.warnings) ctx.report('WARNING', w);
         const some = r.scenes.filter((s) => s.parts.length);
-        if (!some.length) ctx.report('INFO', 'The shots are as the script has them');
+        if (!some.length)
+          ctx.report('INFO', 'The lines and actions of the scenes that are in the script are as it has them');
+        for (const [level, text] of toldDiffers(r.differs)) ctx.report(level, text);
         for (const s of some) {
           const open = s.parts.filter((x) => x.not_done);
           if (open.length)
@@ -137,13 +171,16 @@ export function registerConform(reg: OperatorRegistry): void {
           );
         for (const l of run.log) if (l.failed) ctx.report('WARNING', `${l.operator}: ${l.failed}`);
         const done = new Set(run.log.filter((l) => !l.failed).map((l) => `${l.operator} ${l.params.scene}`));
-        const { sounds, music, went, warnings: _told, ...rest } = r;
+        const { sounds, music, went, differs, warnings: _told, ...rest } = r;
         return {
           ...rest,
           scenes: r.scenes.map((s) => ({
             ...s,
             next: s.next.filter((c) => !done.has(`${c.operator} ${c.params.scene}`)),
           })),
+          ...(differs.order.length ? { other_order: differs.order } : {}),
+          ...(differs.gone.length ? { scenes_gone: differs.gone } : {}),
+          ...(differs.headings.length ? { changed_headings: differs.headings } : {}),
           ...(went.length ? { went_with_shots: went } : {}),
           ...(again.length ? { cameras_anew: again } : {}),
           ...(sounds.length || music.length

@@ -384,9 +384,10 @@ function rememberCoverage(
   const covered = style === 'CLASSIC' && pace === 1 ? undefined : { style, pace };
   let some = false;
   for (const n of numbers) {
-    const { covered: was, ...info } = scenes[n] ?? defaultSceneInfo();
+    const { covered: was, made_for, ...info } = scenes[n] ?? defaultSceneInfo();
     const paused = info.directions?.some((d) => d.paused);
-    if (was?.style === covered?.style && was?.pace === covered?.pace && !paused) continue;
+    if (was?.style === covered?.style && was?.pace === covered?.pace && !paused && made_for === undefined)
+      continue;
     scenes[n] = {
       ...info,
       ...(covered ? { covered } : {}),

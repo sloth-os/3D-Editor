@@ -43,6 +43,7 @@ import {
   type ScriptChange,
   type ScriptChangeKind,
 } from './script-changes';
+import { forgetHeadings, scriptDiffers, type ScriptDiffers } from './script-differs';
 import { settledInScene } from './settled';
 import {
   addCaption,
@@ -119,6 +120,8 @@ export interface ConformResult {
   music: string[];
   /** Names of the strips that go with the shots taken out, and the shot of each. */
   went: { strip: string; shot: string }[];
+  /** Where the film is another one than the script beside the lines and actions of its scenes. */
+  differs: ScriptDiffers;
   warnings: string[];
 }
 
@@ -202,6 +205,12 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
   if (o.apply && plans.some((p) => p.changes.changed)) work.run();
   else if (o.remove) work.tellWhatGoes();
   const film = filmTimeline(doc);
+  const differs = scriptDiffers(doc, all, o.scenes?.length ? scenes.map((s) => s.number) : undefined);
+  if (o.apply)
+    forgetHeadings(
+      doc,
+      differs.headings.map((h) => h.scene),
+    );
   return {
     applied: o.apply,
     scenes: plans.map((p) => {
@@ -213,6 +222,7 @@ export function conformScenes(ctx: OperatorContext, o: ConformOptions): ConformR
     sounds: [...work.sounds],
     music: [...work.music],
     went: work.went,
+    differs,
     warnings: [...new Set(warnings), ...work.warnings],
   };
 }
