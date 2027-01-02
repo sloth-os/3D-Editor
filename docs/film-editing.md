@@ -356,8 +356,10 @@ and makes them. The plan is a function of the script and the parameters alone.
   characters (the 180° rule), so everybody keeps looking the same way. Between people at different
   places (one in the lamp room, one out at sea) there is no such line, and a picture from so far
   away that people are dots in it (less than a twentieth of its height) has no side of it.
-- Nobody is seen before the script has them come in; then the picture is cut to them. When one gives
-  another something, throws it to them or takes it from them, both are in the picture.
+- Nobody is seen before the script has them come in; then the picture is cut to them. `comes down
+  the pier` or `runs over the sand` is an entrance too when it is the first the scene tells of them
+  and others were there before. When one gives another something, throws it to them or takes it from
+  them, both are in the picture.
 - A `SUPER:` lies on the picture of the sentence it stands with, one that stands first on the
   picture that opens the scene. Several after one another go to one picture each; what is left over
   at the end shares the last one, one under the other.
@@ -486,6 +488,9 @@ place. Each of them is one of these:
 - Everybody who was in the scene keeps their place and their poses in every shot there was, also
   when a shot is put before the first one. Only who is new to it is [placed](#who-stands-where), and
   in the other scenes of the film only they are put away.
+- Who is acted anew may stand elsewhere, and somebody new belongs into a wide picture: with `finish`
+  `cameras_anew` names the shots nobody rewrote whose cameras `film.perform` placed by that. A camera
+  that was set by hand stays.
 - A `SUPER:` counts like a sentence: its title gets the new words, comes onto the picture it stands
   with in the script, or goes. When new shots come between it and its picture it moves to the first
   of them with whatever you set on it, and the answer tells it as `MOVED`. One you laid over another
@@ -535,7 +540,7 @@ it makes are keys on the characters and the things they use, to be changed like 
 | `walks to the window`, `runs over to Ben`                                                                | A way round what stands there, at the pace of the verb and of the legs; they stop before a thing or a person                                                                                                                                                                                                                 |
 | `crosses the square`, `walks across the yard`                                                            | From one side of the place to the other, through the view of it; they stand on the near side when the scene begins                                                                                                                                                                                                           |
 | `stops`, `pauses`, `stays`                                                                               | They stand where the way has brought them, and breathe                                                                                                                                                                                                                                                                       |
-| `comes in`, `leaves`, `runs out into the yard`                                                           | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                                                                                                             |
+| `comes in`, `leaves`, `runs out into the yard`, `comes down the pier`                                    | They come from outside the picture or by the door, and are gone when the picture has let them go                                                                                                                                                                                                                             |
 | `follows the firefly`, `runs after the ball`                                                             | Some steps behind it for as long as it goes, with the eyes on it, and on past the cut; `steps out and follows it` is one way without a stop. It must have its way before: keys, or an effect                                                                                                                                 |
 | `steps back from the fire`, `paces`                                                                      | A step or two with the face to it; to and fro while nothing else is asked of them                                                                                                                                                                                                                                            |
 | `sits down on the bench beside her`                                                                      | Turned from the seat, hips on it, next to who sits there; without a seat on an edge nearby, else on the ground                                                                                                                                                                                                               |

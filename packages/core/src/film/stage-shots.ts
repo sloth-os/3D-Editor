@@ -67,6 +67,8 @@ import type { ScriptBeat } from './beats';
 import { aboardOf, cameraRide, Carriers, carrierOfShot, rideOn } from './aboard';
 import { actorNamed } from './breakdown';
 import { markCamera } from './camera-mark';
+import { presenceOf } from './going';
+import { sceneTimes } from './scene-times';
 import type { ScriptScene } from './scenes';
 import { sunOfScene } from './scene-set';
 import { headNoun, scriptWords } from './script-words';
@@ -1170,21 +1172,28 @@ export interface CameraScene {
   set: string | null;
   /** Whom it has, by the script's names, without voices. */
   everybody: readonly string[];
+  /** The scene frames at which those come in who are away when it begins. */
+  comeIn?: ReadonlyMap<string, number>;
   place?: string;
   /** Where in the set it plays, when its heading names a part of it. */
   plays?: Pick<StageMark, 'at' | 'on'> | null;
 }
 
 /** Gives shots of a script scene their cameras, by what the script and the film say of it. */
-export function camerasOfScene(
-  ctx: OperatorContext,
-  s: Pick<ScriptScene, 'number' | 'characters' | 'voices' | 'place' | 'area'>,
-  ids: readonly string[],
-): StagedCameras {
+export function camerasOfScene(ctx: OperatorContext, s: ScriptScene, ids: readonly string[]): StagedCameras {
   const set = ctx.doc.getFilm().scenes[s.number]?.set ?? null;
+  const times = sceneTimes(ctx.doc, s);
+  const comeIn = new Map(
+    s.characters.flatMap((who): [string, number][] => {
+      const beat = presenceOf(s).comes(who);
+      const at = beat === null ? undefined : times?.beats[beat]?.from;
+      return at === undefined ? [] : [[who, at]];
+    }),
+  );
   return stageCameras(ctx, ids, {
     set,
     everybody: s.characters.filter((n) => !s.voices.includes(n)),
+    comeIn,
     place: s.place,
     plays: headingMark(s, stageMarks(ctx.doc, set)),
   });
@@ -1294,8 +1303,9 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
       continue;
     }
     let subjects = cast.actors;
+    const here = o.everybody.filter((n) => (o.comeIn?.get(n) ?? -Infinity) <= s.frame_end);
     const everybody = (): string[] =>
-      castPlan(doc, { who: [...o.everybody], what: '' }, { scene, frame: s.frame_start }).actors;
+      castPlan(doc, { who: here, what: '' }, { scene, frame: s.frame_start }).actors;
     // who stands by those who do something is in a wide picture too, and not cut off by its edge
     if (plan.purpose === 'ESTABLISH' && subjects.length) {
       const near = (id: string) => subjects.some((x) => distance(scene, x, id, s.frame_start) < COMPANY_M);
@@ -1325,7 +1335,7 @@ function placeCameras(ctx: OperatorContext, ids: readonly string[], o: CameraSce
     }
     if (subjects.length === 1 && plan.purpose !== 'POV') {
       // its partner: whom it is in the picture with most often
-      const other = o.everybody.find((n) => !plan.who.includes(n));
+      const other = here.find((n) => !plan.who.includes(n));
       const partner = other ? roleActor(doc, other) : null;
       partners.set(s.id, partner);
       // the whole of one who stands beside the other shows both: better both whole than one cut in half,

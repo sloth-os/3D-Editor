@@ -341,6 +341,12 @@ class Conformer {
     return {
       was: (who) => names.has(who) || told.some((t) => t.includes(who)),
       came: (who) => came.has(who),
+      stays: (who) => {
+        const beat = presenceOf(p.scene).comes(who);
+        return p.changes.parts.some(
+          (x) => x.what === 'BEAT' && !x.title && x.index === beat && (x.is === 'KEPT' || x.is === 'MOVED'),
+        );
+      },
     };
   }
 

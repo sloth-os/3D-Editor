@@ -134,6 +134,8 @@ export interface Rewritten {
   was(who: string): boolean;
   /** Who came in later by a sentence that is gone: they are there from the beginning now. */
   came(who: string): boolean;
+  /** Who was there from the beginning and comes by a sentence nobody changed: what was put before it lets them stay. */
+  stays(who: string): boolean;
 }
 
 /** Somebody of a scene in what was planned. */
@@ -335,7 +337,12 @@ function planOnGround(doc: SceneDoc, scene: ScriptScene, o: StageOptions): Stage
       const { shot: _with, ...rest } = p;
       return { ...rest, from: 0, kept: false };
     }
-    const enters = p.kept && !p.shot && p.from === 0 && presenceOf(scene).comes(p.who) !== null;
+    const enters =
+      p.kept &&
+      !p.shot &&
+      p.from === 0 &&
+      presenceOf(scene).comes(p.who) !== null &&
+      !o.rewritten?.stays(p.who);
     const with_ = enters ? comes(p.who) : null;
     return with_ ? { ...p, ...with_, kept: false } : p;
   });

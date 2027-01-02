@@ -1,9 +1,35 @@
 import { z } from 'zod';
+import { DeskScene } from '../desk/layout';
+import { getShots } from '../desk/shots';
+import type { SceneDoc } from '../doc/scene-doc';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
 import { CallRunner } from './call-runner';
-import { conformScenes } from './conform';
+import { conformScenes, type ConformedScene } from './conform';
 import { COVERAGE_STYLES } from './coverage';
 import { listed, sceneNumberParam } from './params';
+
+/** Where the cameras of the shots of scenes stand that nothing was rewritten in, by the names of the shots. */
+function cameraStands(doc: SceneDoc, scenes: readonly ConformedScene[]): Map<string, readonly number[]> {
+  const numbers = new Set(scenes.map((s) => s.number));
+  const named = new Set(
+    scenes.flatMap((s) => [
+      ...s.made.map((m) => m.name),
+      ...s.parts.flatMap((x) => (x.is === 'KEPT' ? [] : x.shots)),
+    ]),
+  );
+  const desk = new DeskScene(doc, { physics: false });
+  return new Map(
+    getShots(doc).flatMap((s) =>
+      s.enabled && s.camera && numbers.has(doc.getShotFilm(s.id).scene) && !named.has(s.name)
+        ? [[s.name, [...desk.world(s.camera, s.frame_start)]] as const]
+        : [],
+    ),
+  );
+}
+
+/** Whether a camera stands more than 10 cm, or looks more than some 3 degrees, off where it did. */
+const elsewhere = (was: readonly number[], now: readonly number[] | undefined): boolean =>
+  !!now && was.some((v, i) => Math.abs(v - now[i]) > (i >= 12 ? 0.1 : 0.05));
 
 /** Registers film.conform, which runs other operators of `reg` when it is to finish. */
 export function registerConform(reg: OperatorRegistry): void {
@@ -95,7 +121,20 @@ export function registerConform(reg: OperatorRegistry): void {
             )}`,
           );
         const run = new CallRunner(reg, ctx);
-        if (p.apply && p.finish) for (const s of some) for (const call of s.next) run.run(call);
+        const finish = p.apply && p.finish && some.some((s) => s.next.length);
+        const stood = finish ? cameraStands(ctx.doc, some) : null;
+        if (finish) for (const s of some) for (const call of s.next) run.run(call);
+        const stand = stood && cameraStands(ctx.doc, some);
+        const again = [...(stood ?? [])].flatMap(([name, was]) =>
+          elsewhere(was, stand!.get(name)) ? [name] : [],
+        );
+        if (again.length)
+          ctx.report(
+            'INFO',
+            `${again.length > 1 ? 'Cameras were' : 'The camera was'} placed anew, by where everybody is now, for ` +
+              `${again.length > 1 ? 'shots' : 'shot'} nobody rewrote: ${listed(again, 8)}. One that was set by hand or ` +
+              'is approved stays',
+          );
         for (const l of run.log) if (l.failed) ctx.report('WARNING', `${l.operator}: ${l.failed}`);
         const done = new Set(run.log.filter((l) => !l.failed).map((l) => `${l.operator} ${l.params.scene}`));
         const { sounds, music, went, warnings: _told, ...rest } = r;
@@ -106,6 +145,7 @@ export function registerConform(reg: OperatorRegistry): void {
             next: s.next.filter((c) => !done.has(`${c.operator} ${c.params.scene}`)),
           })),
           ...(went.length ? { went_with_shots: went } : {}),
+          ...(again.length ? { cameras_anew: again } : {}),
           ...(sounds.length || music.length
             ? {
                 to_do: [

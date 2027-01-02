@@ -255,6 +255,33 @@ describe('what stays when a scene is conformed', () => {
     expect(r.scenes[0].next.map((c: { operator: string }) => c.operator)).toEqual(['film.perform']);
   });
 
+  it('is every picture from before somebody new comes down the pier', () => {
+    e.ok('desk.actor_add', { kind: 'woman', name: 'Carla' });
+    e.ok('film.role', { name: 'CARLA', actor: 'Carla' });
+    rewrite([
+      `OTTO\n${ASKS}`,
+      `CARLA (50) comes down the pier with a rope.\n\nCARLA\nIs that my paper?\n\nOTTO\n${ASKS}`,
+    ]);
+    const before = ['1-010', '1-020', '1-030', '1-060', '1-090'];
+    const pictures = () =>
+      before.map((n) => {
+        const { subjects, camera } = shotNamed(n);
+        return [n, subjects, camera && cameraOf(n).location];
+      });
+    const were = pictures();
+    const r = e.ok('film.conform', { scene: '1', apply: true, finish: true });
+    const [made] = r.scenes[0].made.map((m: { name: string }) => m.name);
+    const desk = new DeskScene(doc);
+    for (const n of before) expect(desk.hidden(id('Carla'), shotNamed(n).frame_start), n).toBe(true);
+    expect(desk.hidden(id('Carla'), shotNamed(made).frame_end)).toBe(false);
+    expect(pictures()).toEqual(were);
+    // she is in the wide picture after it, and the answer says so
+    expect(shotNamed('1-140').subjects).toContain(id('Carla'));
+    expect(r.cameras_anew).toContain('1-140');
+    for (const n of [...before, BY_HAND, made]) expect(r.cameras_anew).not.toContain(n);
+    expect(e.reports.join()).toMatch(/placed anew.*1-140/);
+  });
+
   it('is what people do in scenes nobody rewrote, when somebody new is away there', () => {
     e.ok('film.shots_from_script', { scene: '2', cameras: 'NONE' });
     e.ok('film.stage', { scene: '2', keep: false });
