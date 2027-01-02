@@ -6,7 +6,9 @@ import { multiply4 } from '../../math/mat4';
 import { isHumanoidKind } from '../../desk/characters/kinds';
 import { legRigs, type LegRig } from '../../desk/characters/gait';
 import { requireActor, restMatrices, type ActorMeta } from '../../desk/characters/rig';
-import { readCharacterSpec } from '../../character/spec';
+import { readCharacterSpec, specInOutfit } from '../../character/spec';
+import { USUAL_OUTFIT } from '../../character/worn';
+import { wornIn } from '../../eval/shot-scene';
 import type { PeopleSoundChoice } from '../../doc/film-types';
 import type { FilmShot } from '../../film/timeline';
 import { STEP_SHOES, STEP_SURFACES, type StepShoe, type StepSurface } from '../sfx/steps';
@@ -48,19 +50,24 @@ const HOOVES = /horse|donkey|cow|sheep|goat|deer|pig|pony|zebra/i;
 const weightOf = (height: number): number =>
   Math.round(Math.max(0.05, Math.min(1, (height - 0.75) / 1.95)) * 100) / 100;
 
-function dressOf(r: PictureReader, meta: ActorMeta): Dress {
+function dressOf(r: PictureReader, meta: ActorMeta, worn: string): Dress {
   const weight = weightOf(meta.height);
   if (!isHumanoidKind(meta.kind))
     return { weight, shoe: HOOVES.test(meta.kind) ? 'HOOVES' : 'PAWS', fabric: 'COTTON' };
   const spec = readCharacterSpec(r.doc.getObject(meta.id)?.custom_props);
-  const wears = new Set((spec?.clothes ?? []).map((c) => c.item));
-  const shoe: StepShoe = wears.has('boots')
-    ? 'BOOT'
-    : wears.has('sneakers')
-      ? 'SNEAKER'
-      : spec
-        ? 'BAREFOOT'
-        : 'SHOE';
+  const wears = new Set((spec ? specInOutfit(spec, worn).clothes : undefined)?.map((c) => c.item));
+  const shoe: StepShoe =
+    wears.has('boots') || wears.has('wellies')
+      ? 'BOOT'
+      : wears.has('sneakers')
+        ? 'SNEAKER'
+        : spec
+          ? 'BAREFOOT'
+          : 'SHOE';
+  const over = wears.has('raincoat') ? 'JACKET' : wears.has('coat') || wears.has('cape') ? 'COAT' : null;
+  // (who changes sounds like what they have on, not like all the script says of them)
+  if (over || spec?.outfits)
+    return { weight, shoe, fabric: over ?? (wears.has('dress') ? 'SILK' : 'COTTON') };
   // what the script says somebody wears is heard as well
   const said = [...r.scenes.values()].flatMap((x) => x.beats.map((b) => b.text));
   const own = said.filter((t) => t.toLowerCase().includes(meta.name.toLowerCase())).join('\n');
@@ -74,6 +81,22 @@ function dressOf(r: PictureReader, meta: ActorMeta): Dress {
           ? 'SILK'
           : 'COTTON';
   return { weight, shoe, fabric: cloth };
+}
+
+/** How everybody sounds in a shot: in the clothes they wear in it. */
+function dresser(r: PictureReader): (meta: ActorMeta, s: FilmShot) => Dress {
+  const film = r.doc.getFilm();
+  const worn = new Map<string, Record<string, string>>();
+  const known = new Map<string, Dress>();
+  return (meta, s) => {
+    let wears = worn.get(s.shot.id);
+    if (!wears) worn.set(s.shot.id, (wears = wornIn(r.doc, film, s.film)));
+    const outfit = wears[meta.id] ?? USUAL_OUTFIT;
+    const key = `${meta.id} ${outfit}`;
+    let dress = known.get(key);
+    if (!dress) known.set(key, (dress = dressOf(r, meta, outfit)));
+    return dress;
+  };
 }
 
 /** The skeleton of somebody as far as it is heard. */
@@ -212,13 +235,14 @@ export function treadsOf(r: PictureReader, shots: readonly FilmShot[], who?: Rea
     .map((id) => new Watched(r, requireActor(r.doc, id)))
     .filter((w) => w.count);
   const fps = r.doc.getScene().fps || 24;
+  const dressed = dresser(r);
   const top = (x: Sole) => Math.max(...x.map((q) => q[2]));
   for (const s of shots) {
     const { frame_start: from, frame_end: to } = s.shot;
     for (const w of people) {
       const { id, height, kind } = w.meta;
       if (r.desk.hidden(id, from) && r.desk.hidden(id, to)) continue;
-      const shape = PRINTS[dressOf(r, w.meta).shoe] ?? 'SHOE';
+      const shape = PRINTS[dressed(w.meta, s).shoe] ?? 'SHOE';
       for (const [a, b] of stirring(w, from, to)) {
         const seen = Array.from({ length: b - a + 1 }, (_v, i) => w.at(a + i));
         const body = seen.map((x) => x.body);
@@ -263,17 +287,18 @@ export function peopleCues(
   heard?: (s: HeardSteps) => void,
 ): SoundCue[] {
   const out: SoundCue[] = [];
-  const watched = new Map<string, { w: Watched; dress: Dress }>();
+  const dressed = dresser(r);
+  const watched = new Map<string, Watched>();
   for (const id of r.desk.actorIds()) {
     if (o.who && !o.who.has(id)) continue;
-    const meta = requireActor(r.doc, id);
-    const w = new Watched(r, meta);
-    if (w.count) watched.set(id, { w, dress: dressOf(r, meta) });
+    const w = new Watched(r, requireActor(r.doc, id));
+    if (w.count) watched.set(id, w);
   }
   for (const s of shots) {
     const { frame_start: from, frame_end: to } = s.shot;
-    for (const [id, { w, dress }] of watched) {
+    for (const [id, w] of watched) {
       if (r.desk.hidden(id, from) && r.desk.hidden(id, to)) continue;
+      const dress = dressed(w.meta, s);
       const size = w.meta.height / 1.7;
       const chosen = choiceFor(r, id, s);
       const ground = STEP_SURFACES.find((x) => x === chosen.surface);

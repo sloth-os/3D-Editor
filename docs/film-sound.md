@@ -396,7 +396,8 @@ and writes ordinary strips. What it makes, by `parts`:
   next.
 - **Ground** is found under the foot: the material of the set there (rock, sand, turf, a path of
   earth), then the set's kind, then the place. Grass and earth in heavy rain are mud. **Shoes** and
-  weight come from the figure.
+  cloth are those somebody wears in that shot (bare feet in pyjamas, a coat in the storm), the
+  weight comes from the figure.
 - **Distance and direction** are those from the camera of the shot. Level, side and high tones
   follow while somebody walks. What the script names is never pushed far down.
 - **Thunder** follows its flash by three seconds for each kilometre between the bolt and the camera,

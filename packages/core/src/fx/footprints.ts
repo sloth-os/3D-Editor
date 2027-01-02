@@ -78,7 +78,8 @@ export function registerFootprints(reg: OperatorRegistry): void {
               else if (t.surface === 'GRASS' && (now.ground?.wet ?? 0) > 0.6) on = 'MUD';
             }
             if (!on) continue;
-            const key = `${t.who} ${on}`;
+            // (who takes their boots off between two shots leaves other prints)
+            const key = `${t.who} ${on} ${t.shape}`;
             let trail = by.get(key);
             if (!trail) {
               trail = { who: t.who, shape: t.shape, on, steps: [], ...(p.fades && { fades: p.fades }) };
