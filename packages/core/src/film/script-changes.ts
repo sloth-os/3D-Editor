@@ -45,6 +45,8 @@ export interface ScriptChange {
   was?: string;
   /** It is no action but words on the picture ('SUPER: Three years later'). */
   title?: true;
+  /** The shots have it in another order than the script and know that: it was told once. */
+  aside?: true;
   /** Where shots have it, the first one first; empty: nowhere. */
   places: ScriptPartPlace[];
 }
@@ -329,8 +331,8 @@ export function sceneChanges(
     if (now) Object.assign(now, { is: 'KEPT', places: g.places });
     return !now;
   });
-  if (!sameOrder(known.lines, lines) || (known.beats && !sameOrder(known.beats, beats)))
-    outOfOrder(parts, shots);
+  const other = !sameOrder(known.lines, lines) || (!!known.beats && !sameOrder(known.beats, beats));
+  if (other || titles.length) outOfOrder(parts, shots, other);
   if (titles.length) strayTitles(parts, shots);
   for (const g of left) {
     // where it stood: after the last one that is heard or done before it
@@ -412,15 +414,20 @@ function laid(
 
 /**
  * Tells as moved what the shots have in another order than the script, the fewest that are: in the order of their time
- * and, where a scene is told otherwise than it happens, in that of the cut.
+ * and, where a scene is told otherwise than it happens, in that of the cut. `tell`: false when the shots know this order
+ * already: then no title goes by their pictures, and that is all.
  */
-function outOfOrder(parts: readonly ScriptChange[], shots: readonly PlannedShot[]): void {
+function outOfOrder(parts: readonly ScriptChange[], shots: readonly PlannedShot[], tell: boolean): void {
   const cut = new Map(shots.map((s) => [s.shot.id, s.cut]));
   const placed = parts.filter((p) => p.places.length > 0 && !p.title);
   const time = aside(placed.map((p) => [p.places[0].from, 0]));
   const told = aside(placed.map((p) => [cut.get(p.places[0].shot) ?? 0, p.places[0].from]));
   for (const i of told.length < time.length ? told : time)
-    if (placed[i].is === 'KEPT') (placed[i] as ScriptChange).is = 'MOVED';
+    if (placed[i].is === 'KEPT') {
+      const p = placed[i] as ScriptChange;
+      if (tell) p.is = 'MOVED';
+      else p.aside = true;
+    }
 }
 
 /** What a title stands between in the script: the parts beside it that have a picture. */
@@ -429,8 +436,14 @@ export function besideTitle(
   at: number,
   has: (p: ScriptChange) => boolean,
 ): { before: ScriptChange | undefined; after: ScriptChange | undefined } {
-  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.is !== 'GONE' && has(p);
-  return { before: parts.slice(0, at).findLast(stands), after: parts.slice(at + 1).find(stands) };
+  const stands = (p: ScriptChange) => !p.title && p.is !== 'MOVED' && p.is !== 'GONE' && !p.aside && has(p);
+  // the words on the picture of a sentence stay with it, wherever it is
+  const own = parts[at - 1];
+  const with_ = own?.what === 'BEAT' && !own.title && own.index === parts[at].index && has(own);
+  return {
+    before: with_ ? own : parts.slice(0, at).findLast(stands),
+    after: parts.slice(at + 1).find(stands),
+  };
 }
 
 /**

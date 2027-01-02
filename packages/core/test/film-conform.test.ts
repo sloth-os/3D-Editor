@@ -440,6 +440,24 @@ describe('film.conform', () => {
     expect(getShots(doc).map((s) => s.name)).toContain('1-135');
   });
 
+  it('leaves a title on its picture when a sentence from elsewhere comes before it in the script', () => {
+    const { doc, ok } = covered(LAMP);
+    const takes = 'Anna takes a letter out of the box.';
+    const on = (text: string) =>
+      getShots(doc).find((s) => s.id === doc.listStrips().find((x) => x.text === text)!.shot)!.name;
+    const was = on('Autumn');
+    expect(was).not.toBe(on('Three years later'));
+    const text = doc.getScript().replace(`${takes}\n`, '');
+    ok('film.script_set', { text: edited(text, [['SUPER: Autumn', `${takes}\n\nSUPER: Autumn`]]) });
+    const [s] = ok('film.conform', { apply: true }).scenes;
+    expect(s.parts.map((p: { is: string; text: string }) => [p.is, p.text])).toEqual([['MOVED', takes]]);
+    expect(on('Autumn')).toBe(was);
+    // and later, when something else of the scene is written anew
+    ok('film.script_set', { text: edited(doc.getScript(), [['Only what was yours.', 'No.']]) });
+    ok('film.conform', { apply: true });
+    expect(on('Autumn')).toBe(was);
+  });
+
   it('leaves the second picture of a line over when its words end in the first', () => {
     const { doc, ok, reports } = covered(HARBOUR);
     ok('film.shot_split', { shot: '1-130', on: 'He said' });
