@@ -632,7 +632,8 @@ describe('misspelled browser UI operator ids are suggested', () => {
     for (const [operator, message] of cases) {
       const f = await failed('run_operator', { project: id, operator });
       expect(f.message, operator).toMatch(message);
-      expect(f.message, operator).toMatch(
+      // (the advice for view3d.edit_modal, one of those suggested, stands in brackets)
+      expect(f.message.replace(/ \(instead: [^:]*\)(?=: a live editor)/, ''), operator).toMatch(
         new RegExp(`\\? ${NOTE_THEM.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
       );
       expect(f.json).toEqual({ ok: false, operator, error: f.message, code: 'NOT_FOUND', selection: before });
@@ -1333,10 +1334,10 @@ describe('did-you-mean: completions of the id come first', () => {
     const { id } = await ok('create_project', { name: 'Completions' });
     const save = await failed('run_operator', { project: id, operator: 'wm.save' });
     expect(save.message).toBe(
-      "Unknown operator 'wm.save'. Did you mean: wm.save_mainfile, wm.share? They are operators of the browser " +
-        "editor's user interface (instead: nothing (the server stores projects) for wm.save_mainfile, get_project " +
-        "for wm.share): a live editor runs them with editor_command {project, command: 'run_operator', params: " +
-        '{operator, params}}. Use list_operators.',
+      "Unknown operator 'wm.save'. Did you mean: wm.save_mainfile, wm.share, film.cut_save? wm.save_mainfile and " +
+        "wm.share are operators of the browser editor's user interface (instead: nothing (the server stores " +
+        'projects) for wm.save_mainfile, get_project for wm.share): a live editor runs them with editor_command ' +
+        "{project, command: 'run_operator', params: {operator, params}}. Use list_operators.",
     );
     expect(save.json.code).toBe('NOT_FOUND');
     const view = await failed('edit_mesh', { project: id, object: 'Cube', operator: 'VIEW3D.View' });

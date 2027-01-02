@@ -53,6 +53,12 @@ afterAll(async () => {
   await Promise.all(pools.map((p) => p.close()));
 });
 
+/**
+ * A heap that holds a render process that has started from the sources through tsx (about 133 MB; the built one
+ * takes 46) and a small scene, not a large one.
+ */
+const SMALL_HEAP_MB = 192;
+
 /** A fake render process of test/unit/fixtures. */
 const fixture = (name: string): URL => new URL(`./fixtures/${name}`, import.meta.url);
 
@@ -139,9 +145,9 @@ async function quickPid(p: RenderPool): Promise<number> {
 describe('render processes', { timeout: 90_000 }, () => {
   it('answers a render that runs out of memory with an explained error, logs it and renders again in a new process', async () => {
     const logs: Logged[] = [];
-    // a heap of 128 MB holds a warmed-up render process, not the 490,000 faces of this grid
-    // (980,000 triangles; a grid of 500 × 500 still renders in it)
-    const r = new Renderer(pool({ threads: 1, heapLimitMb: 128 }, logs));
+    // the heap does not hold the 490,000 faces of this grid (980,000 triangles; a grid of 300 × 300
+    // still renders in it)
+    const r = new Renderer(pool({ threads: 1, heapLimitMb: SMALL_HEAP_MB }, logs));
     const first = await quickPid(r.pool);
     const ended = endOf(first);
     const err = await r.renderImage({ scene: gridScene(700), projectId: 'big', options: solid() }).then(
@@ -150,17 +156,17 @@ describe('render processes', { timeout: 90_000 }, () => {
     );
     const answered = performance.now();
     expect(isOutOfMemory(err)).toBe(true);
-    expect((err as RenderOutOfMemoryError).heapLimitMb).toBe(128);
+    expect((err as RenderOutOfMemoryError).heapLimitMb).toBe(SMALL_HEAP_MB);
     expect((err as Error).message).toBe(
-      'out of memory: the render process ran out of its 128 MB JavaScript heap; the server keeps running and ' +
-        'starts a new render process for the next render',
+      `out of memory: the render process ran out of its ${SMALL_HEAP_MB} MB JavaScript heap; the server keeps ` +
+        'running and starts a new render process for the next render',
     );
     // answered when the process died (its output ended), not after a timeout
     expect(answered - (await ended)).toBeLessThan(5_000);
     expect(alive(first)).toBe(false);
     expect(logs.find((l) => l.msg.startsWith('render process ran out of memory'))?.obj).toMatchObject({
       pid: first,
-      heapLimitMb: 128,
+      heapLimitMb: SMALL_HEAP_MB,
     });
     // the next render gets a new process
     const small = SceneDoc.create({ name: 'small' });
@@ -346,7 +352,7 @@ describe('render processes', { timeout: 90_000 }, () => {
 
   it('answers only the request that ran a process out of memory with that error; the requests waiting behind it can run again', async () => {
     const logs: Logged[] = [];
-    const p = pool({ threads: 1, heapLimitMb: 128 }, logs);
+    const p = pool({ threads: 1, heapLimitMb: SMALL_HEAP_MB }, logs);
     const r = new Renderer(p);
     const lease = await p.lease(1, undefined, { interactive: true });
     const t = lease.threads[0];
@@ -377,8 +383,8 @@ describe('render processes', { timeout: 90_000 }, () => {
 
   it('fails a long render that shared the render processes with one that ran them out of memory with an error that says it can run again', async () => {
     // two long renders share both render processes; the second one's scene does not fit into
-    // their heaps of 128 MB and ends both while the first one's bands wait behind it there
-    const r = new Renderer(pool({ threads: 2, heapLimitMb: 128 }));
+    // their small heaps and ends both while the first one's bands wait behind it there
+    const r = new Renderer(pool({ threads: 2, heapLimitMb: SMALL_HEAP_MB }));
     const pt = (o: Partial<FrameOptions>): FrameOptions => ({
       ...solid(),
       engine: 'PATHTRACER',
@@ -449,14 +455,14 @@ describe('render processes', { timeout: 90_000 }, () => {
   });
 
   it("gives render processes their own heap limit whatever the server's NODE_OPTIONS say", async () => {
-    const p = pool({ threads: 1, heapLimitMb: 160 });
+    const p = pool({ threads: 1, heapLimitMb: SMALL_HEAP_MB });
     const lease = await withEnv(
       { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=1024` },
       () => p.lease(1, undefined, { interactive: true }),
     );
     try {
       // what the process reported from V8 when it started (1027 MB with the server's flag)
-      expect((lease.threads[0] as unknown as { heapLimitMb: number }).heapLimitMb).toBe(160);
+      expect((lease.threads[0] as unknown as { heapLimitMb: number }).heapLimitMb).toBe(SMALL_HEAP_MB);
     } finally {
       lease.release();
     }

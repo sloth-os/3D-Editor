@@ -11,12 +11,13 @@ import { startServer, type TestServer } from '../helpers/app';
  * the server keeps answering health checks and MCP calls meanwhile, and the next render gets a new
  * process. A small heap limit for the render processes (RENDER_WORKER_MEMORY_MB) makes a grid of
  * 980,000 triangles run out of memory in about a second, like a scene of several million triangles
- * does with the default limit (a grid of 500 × 500 quads still renders with 128 MB).
+ * does with the default limit (a grid of 300 × 300 quads still renders with 192 MB, of which the process,
+ * started from the sources, takes about 133).
  */
 
-// the process-wide renderer used by the MCP tools: one render process with a heap of 128 MB
+// the process-wide renderer used by the MCP tools: one render process with a heap of 192 MB
 process.env.RENDER_WORKERS = '1';
-process.env.RENDER_WORKER_MEMORY_MB = '128';
+process.env.RENDER_WORKER_MEMORY_MB = '192';
 
 let server: TestServer;
 let client: Client;
@@ -76,7 +77,7 @@ describe('server render out of memory', () => {
     expect(res.isError).toBe(true);
     // the message, then the code as JSON on the next line
     expect(res.content[0].text).toBe(
-      'Rendering failed: out of memory: the render process ran out of its 128 MB JavaScript heap; the server ' +
+      'Rendering failed: out of memory: the render process ran out of its 192 MB JavaScript heap; the server ' +
         'keeps running and starts a new render process for the next render. The scene needs more memory than a ' +
         'server render has. A server render loads and evaluates every mesh of the scene with its modifiers at ' +
         'their render settings, also meshes hidden from renders (hide_render): lower the render levels ' +
@@ -122,7 +123,7 @@ describe('server render out of memory', () => {
     const png = await fetch(`${server.url}/api/projects/${id}/render.png?width=320&height=180&shading=SOLID`);
     expect(png.status).toBe(507);
     expect(await png.json()).toEqual({
-      error: `render failed: out of memory: the render process ran out of its 128 MB JavaScript heap; ${replaced}`,
+      error: `render failed: out of memory: the render process ran out of its 192 MB JavaScript heap; ${replaced}`,
       code: 'OUT_OF_MEMORY',
     });
     const glb = await fetch(`${server.url}/api/projects/${id}/export?format=glb`);
