@@ -12,6 +12,7 @@ import {
   type MeshData,
   type SceneDoc,
 } from '@3d-editor/core';
+import { showGround } from './ground';
 import { lightLinks, linkedDecay, listRectLinks, setLinking } from './light-links';
 import { disposePatterns, listRectPatterns, syncPatterns, thrownPicture } from './light-patterns';
 import { buildMaterial, materialKey, movieKey, TextureCache, type ShadingKind } from './materials';
@@ -360,7 +361,8 @@ export class SceneObjects {
     });
     // (a picture that is still decoded: again when it is there)
     this.onTextures = waiting ? () => this.syncLinks(doc, ev, opts) : null;
-    const rebuild = [setLinking(links.any), patterns.rebuild].includes(true);
+    const ground = showGround(opts.shading === 'RENDERED' ? ev.world.ground : null);
+    const rebuild = [setLinking(links.any), patterns.rebuild, ground].includes(true);
     if (!links.any && !patterns.any && !rebuild) return;
     for (const [id, v] of this.views) {
       const l = v.light;

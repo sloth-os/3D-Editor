@@ -222,6 +222,28 @@ before the stars at night. Sets bring their own
   nothing for the others. In the browser a worker draws it, coarse at first: a second or two after a
   change the sky shows them.
 
+### Wet ground and snow
+
+A scene's world says how wet and how snowed in its place is (`world.ground_set`, and all of it with
+`set.weather`: [film-sets.md](film-sets.md#weather)). The film's pictures draw it pixel by pixel:
+
+- **Under the open sky only.** Two depth maps from above tell what each place has over its head, one
+  fine and near, one coarse and far. Under eaves, awnings and trees it is dry, with a soft edge.
+- **Wet** things get darker the more they drink (stone, earth, plaster and cloth much, metal and
+  skin hardly), and shine. Walls dry and darken in streaks, the ground in patches; what falls
+  springs up at the foot of a wall. Hair and clothes of people get wet too.
+- **Puddles** fill what lies lowest: the water stands level over the height of the ground, so the
+  tops of cobbles look out at the edge. They mirror houses, lamps and sky, drawn a second time from
+  below the ground in half the size, and drops draw rings on them.
+- **Snow** lies on what looks up and not too steep, in patches when there is little of it. On the
+  ground and on roofs it is a sheet of its own, up to 9 cm high, which fills joints and steps, and
+  glitters. Hair and shoulders get a little while it snows.
+
+The path tracer and the browser's viewport show a simple form: darker, smoother, white from above.
+There are no puddles with an edge in them and no sheet. The path tracer looks for a roof over every
+place; the viewport does not, and lays snow under roofs too. Plain renders (`render.image` without a
+film look) leave it out.
+
 ### Light from a picture of a place
 
 A round picture of a place (an equirectangular panorama, twice as wide as high) lights a scene as

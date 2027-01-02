@@ -1,3 +1,6 @@
+import type { PaneShade } from './film-drops';
+import type { GroundShade } from './film-ground';
+import type { PrintShade } from './film-prints';
 import { blow, type Breeze } from '../instancing/sway';
 import type { Mat4, Vec3 } from '../math/types';
 import { invert4, normalMatrix4 } from '../math/mat4';
@@ -8,7 +11,7 @@ import { drawDepths, LEFT_OUT, ONE_SIDED } from './quick-depths';
 import { PATTERN_STRIDE, rampPattern, samplePattern, type CompiledProcedural } from '../material/procedural';
 import { bumpNormal, compiledCoord, type ProceduralSurface } from '../material/surface';
 import { cloudsBefore, evalSkyIrradiance, sampleSkyModel, type SkyModel } from './sky';
-import type { WaterShade } from './water';
+import { mirroredIn, type WaterShade } from './water';
 import {
   envBRDF,
   environmentIrradiance,
@@ -135,6 +138,8 @@ export interface SurfaceMaterial {
   procedural?: ProceduralSurface | null;
   /** Emission strength (multiplies a procedural emission colour). */
   emissionStrength?: number;
+  /** A window pane drops run down (film-drops.ts). */
+  pane?: boolean;
   /**
    * Principled transmission 0..1 (glass): replaces the diffuse part; the surface is drawn in the
    * blended pass and lets what is behind it through, tinted by the base colour and reduced by the
@@ -407,6 +412,14 @@ export class Rasterizer {
   private readonly bounceTmp = new Float64Array(3);
   /** How much of the light of the sky arrives (film-sky-shade.ts); null: all of it everywhere. */
   skyShade: SkyShade | null = null;
+  /** What the weather has left on what is drawn (film-ground.ts); null: nothing. */
+  ground: GroundShade | null = null;
+  /** The drops on window panes (film-drops.ts); null: none. */
+  panes: PaneShade | null = null;
+  /** The prints of feet (film-prints.ts); null: none. */
+  prints: PrintShade | null = null;
+  /** What is being drawn moves (movers.ts). */
+  moves = false;
   /** Where the shade of the picture being drawn is worked out (null: at every pixel). */
   skyPlaces: SkyPlaces | null = null;
   /** How much of each colour of the light of the sky arrives at the point being shaded. */
@@ -515,6 +528,8 @@ export class Rasterizer {
     texScale: [1, 1],
     texOffset: [0, 0],
   };
+  private readonly groundMaterial: SurfaceMaterial = { ...this.pm };
+  private readonly dropMaterial: SurfaceMaterial = { ...this.pm, roughness: 0.06 };
   private readonly pxv = new Float64Array(4);
   private readonly pc: Vec3 = [0, 0, 0];
   private readonly pcx: Vec3 = [0, 0, 0];
@@ -523,6 +538,7 @@ export class Rasterizer {
   private readonly ppy: Vec3 = [0, 0, 0];
   private readonly pn: Vec3 = [0, 0, 0];
   private readonly skyTmp = new Float64Array(3);
+  private readonly skyTmp3 = new Float64Array(3);
   private readonly skyTmp2 = new Float64Array(3);
   private readonly cloudTmp = new Float64Array(4);
   private readonly brdfTmp = new Float64Array(2);
@@ -1815,7 +1831,16 @@ export class Rasterizer {
             this.strandZ = l0 * T[2] + l1 * T[5] + l2 * T[8];
           }
           if (this.mode === SHADE_SOLID) this.shadeSolid(mat, nx, ny, nz);
-          else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
+          else if (
+            (this.ground !== null || this.prints !== null) &&
+            !water &&
+            !this.blendPass &&
+            this.weathered(sm, ux, uy, uz, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb)
+          ) {
+            nx = ux;
+            ny = uy;
+            nz = uz;
+          } else this.shadeMaterial(sm, nx, ny, nz, wx, wy, wz, br * cr, bg * cg, bb * cb);
           if (water) {
             // the way the water lies: what the passes go by, and no corners for ambient occlusion
             nx = ux;
@@ -1857,6 +1882,31 @@ export class Rasterizer {
             tr = k * Math.min(1, br * cr);
             tg = k * Math.min(1, bg * cg);
             tb = k * Math.min(1, bb * cb);
+          }
+          if (
+            mat.pane &&
+            this.panes !== null &&
+            this.mode === SHADE_MATERIAL &&
+            this.panes.at(wx, wy, wz, ux, uy, this.pixelAt(wx, wy, wz))
+          ) {
+            // a drop stands on the pane: it has the picture of what is behind it upside down
+            const k = this.panes.cover;
+            this.shadeDrop(this.panes, ux, uy, uz, wx, wy, wz, this.blendPass);
+            if (this.blendPass) {
+              // (so that the blending below gives a share k of the drop, whatever the pane lets through)
+              const d = (k / a) * 0.8;
+              const keep = 1 - k * 0.8;
+              r = r * keep + this.outR * d;
+              g = g * keep + this.outG * d;
+              b = b * keep + this.outB * d;
+              tr = (keep * (1 - a + a * tr) - 1 + a) / a;
+              tg = (keep * (1 - a + a * tg) - 1 + a) / a;
+              tb = (keep * (1 - a + a * tb) - 1 + a) / a;
+            } else {
+              r += (this.outR - r) * k * 0.7;
+              g += (this.outG - g) * k * 0.7;
+              b += (this.outB - b) * k * 0.7;
+            }
           }
           if (this.mistDensity > 0 && this.mode === SHADE_MATERIAL) {
             // FogExp2 over the planar view depth (as three.js scene fog); the mist colour fills in
@@ -2329,6 +2379,8 @@ export class Rasterizer {
         );
       else sampleEnvironmentLighting(probe, rx, ry, rz, rough, sp);
       if (open < 1) for (let c = 0; c < 3; c++) sp[c] = sp[c] * open + back[c] * (1 - open);
+      if (m === this.groundMaterial && this.ground !== null && this.ground.water > 0.05)
+        this.shadePuddle(px, py, rx, ry, rz, rough, sp);
       r += sp[0] * (f0r * ab[0] + ab[1]);
       g += sp[1] * (f0g * ab[0] + ab[1]);
       b += sp[2] * (f0b * ab[0] + ab[1]);
@@ -2602,6 +2654,139 @@ export class Rasterizer {
     this.outB = b;
   }
 
+  /**
+   * `shadeMaterial` of a surface that is wet or snowed in; false, and nothing is shaded, where it is neither.
+   * (ux, uy, uz) is the normal of the thing, (nx, ny, nz) that with the relief of its pictures, `open` what their
+   * hollows let in of the light from all sides.
+   */
+  private weathered(
+    m: SurfaceMaterial,
+    ux: number,
+    uy: number,
+    uz: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    px: number,
+    py: number,
+    pz: number,
+    r: number,
+    g: number,
+    b: number,
+  ): boolean {
+    const G = this.ground;
+    // (what glows is no surface to lie on: lit windows, signs, flames)
+    if (m.er + m.eg + m.eb > 0.5) return false;
+    const s = this.filmOf;
+    const leaf = s !== null && s.card && this.leafy;
+    const kind =
+      s === null ? 'PLAIN' : leaf ? 'LEAF' : s.subsurface > 0 ? 'SKIN' : s.strand > 0 ? 'HAIR' : 'PLAIN';
+    const pixel = this.pixelAt(px, py, pz);
+    const covered =
+      G !== null && G.at(px, py, pz, ux, uy, uz, nx, ny, nz, r, g, b, m.roughness, m.metallic, kind, pixel);
+    const P = this.prints;
+    let trodden = false;
+    if (P !== null && !this.moves && uz > 0.5) {
+      const e = this.view.eye;
+      const f = this.view.forward;
+      let [vx, vy, vz] = this.view.ortho ? f : [px - e[0], py - e[1], pz - e[2]];
+      const d = 1 / (Math.sqrt(vx * vx + vy * vy + vz * vz) || 1);
+      vx *= d;
+      vy *= d;
+      vz *= d;
+      trodden = P.at(px, py, pz, ux, uy, uz, vx, vy, vz, pixel);
+    }
+    if (!covered && !trodden) return false;
+    const pm = this.groundMaterial;
+    pm.er = m.er;
+    pm.eg = m.eg;
+    pm.eb = m.eb;
+    pm.transmission = m.transmission;
+    pm.ior = m.ior;
+    pm.alpha = m.alpha;
+    pm.roughness = covered ? G.rough : m.roughness;
+    pm.metallic = covered ? G.metallic : m.metallic;
+    if (covered) {
+      [nx, ny, nz] = [G.nx, G.ny, G.nz];
+      [r, g, b] = [G.r, G.g, G.b];
+      if (G.snow > 0.5 || G.water > 0.5) this.filmOf = null;
+    }
+    if (trodden) {
+      nx -= P!.slopeX;
+      ny -= P!.slopeY;
+      const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      nx *= l;
+      ny *= l;
+      nz *= l;
+      r *= P!.r;
+      g *= P!.g;
+      b *= P!.b;
+      pm.roughness = Math.min(1, Math.max(0.05, pm.roughness + P!.rough));
+    }
+    this.shadeMaterial(pm, nx, ny, nz, px, py, pz, r, g, b);
+    this.filmOf = s;
+    return true;
+  }
+
+  /** The light of a drop on a pane, into `outR`, `outG`, `outB`; `through`: one sees through the pane. */
+  private shadeDrop(
+    D: PaneShade,
+    ux: number,
+    uy: number,
+    uz: number,
+    px: number,
+    py: number,
+    pz: number,
+    through: boolean,
+  ): void {
+    const e = this.view.eye;
+    let vx = px - e[0];
+    let vy = py - e[1];
+    let vz = pz - e[2];
+    const l = 1 / (Math.sqrt(vx * vx + vy * vy + vz * vz) || 1);
+    vx *= l;
+    vy *= l;
+    vz *= l;
+    // the pane's own axes: along it and up, and out of it towards the eye
+    const turn = ux < -1e-3 || (Math.abs(ux) <= 1e-3 && uy < 0) ? -1 : 1;
+    const w = turn / Math.max(1e-6, Math.sqrt(ux * ux + uy * uy));
+    const [tx, ty] = [-uy * w, ux * w];
+    const out = ux * vx + uy * vy + uz * vz > 0 ? -1 : 1;
+    const { across, up } = D;
+    // a ray that goes in at the top comes out downwards: over the drop lies the ground, under it the sky
+    const dx = vx - 1.25 * across * tx;
+    const dy = vy - 1.25 * across * ty;
+    const dz = vz - 1.25 * up;
+    const n = 1 / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+    const sky = this.skyTmp3;
+    const amb = this.ambient;
+    if (this.sky) {
+      sampleSkyModel(this.sky.model, dx * n, dy * n, Math.max(0.03, dz * n), false, sky);
+      for (let c = 0; c < 3; c++) sky[c] *= this.sky.scale;
+    } else if (this.env) sampleEnvironmentLighting(this.env, dx * n, dy * n, dz * n, 0.2, sky);
+    else sky.set(amb);
+    const low = Math.min(1, Math.max(0, 0.5 - dz * n * 1.3));
+    const rim = across * across + up * up;
+    const dark = (1 - 0.4 * rim * rim) * (through ? 0.95 : 0.6);
+    const behind = [0, 1, 2].map((c) => (sky[c] + (amb[c] * 0.42 - sky[c]) * low) * dark);
+    // and lamps and the sun glint on it
+    const pm = this.dropMaterial;
+    const bulge = 0.95;
+    const [nx, ny, nz] = [
+      ux * out + bulge * across * tx,
+      uy * out + bulge * across * ty,
+      uz * out + bulge * up,
+    ];
+    const m = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    const film = this.filmOf;
+    this.filmOf = null;
+    this.shadeMaterial(pm, nx * m, ny * m, nz * m, px, py, pz, 0.004, 0.004, 0.004);
+    this.filmOf = film;
+    this.outR += behind[0];
+    this.outG += behind[1];
+    this.outB += behind[2];
+  }
+
   /** Metres a pixel of the picture covers at a place. */
   private pixelAt(px: number, py: number, pz: number): number {
     const v = this.view;
@@ -2700,6 +2885,30 @@ export class Rasterizer {
 
   private readonly waterTmp = new Float64Array(3);
   private readonly mirrorTmp = new Float64Array(4);
+
+  /** Puts what a puddle mirrors in the place of `sp`, as far as the point lies under its water. */
+  private shadePuddle(
+    px: number,
+    py: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    rough: number,
+    sp: Float64Array,
+  ): void {
+    const { water, mirror, level } = this.ground!;
+    if (!mirror) return;
+    const z = Math.max(0.02, rz);
+    const sky = this.skyTmp3;
+    if (this.sky) {
+      sampleSkyModel(this.sky.model, rx, ry, z, false, sky);
+      for (let c = 0; c < 3; c++) sky[c] *= this.sky.scale;
+    } else if (this.env) sampleEnvironmentLighting(this.env, rx, ry, z, rough, sky);
+    else sky.set(this.ambient);
+    const seen = this.mirrorTmp;
+    mirroredIn(mirror, px, py, level, rx, ry, z, rough, seen);
+    for (let c = 0; c < 3; c++) sp[c] += (sky[c] * (1 - seen[3]) + seen[c] - sp[c]) * water;
+  }
 
   /**
    * What a water mirrors, and the light that shines through its crests, into `waterTmp`. (rx, ry, rz) is the

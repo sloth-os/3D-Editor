@@ -664,6 +664,7 @@ the camera of a shot there, in the words of a set:
 | `height`   | Metres over the floor they are on; without it as high as what it looks at                        |
 | `spot`     | Or a camera place of the shot's set by its name                                                  |
 | `at`       | Or a point                                                                                       |
+| `as`       | Or the picture of another shot, where that one ends: one place in two seasons, with a dissolve   |
 | `look`     | What it looks at: somebody (their face), a thing, a mark of the set, a point                     |
 | `x`, `y`   | Where that lies in the picture, from -1 (left, bottom) to 1; without `look` the face of `who`    |
 | `lens_mm`  | Focal length on 36 mm film                                                                       |

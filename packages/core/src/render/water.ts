@@ -146,71 +146,76 @@ export class WaterShade {
     m.b = o.b + (s.foam_color[2] - o.b) * o.foam;
     m.roughness = o.roughness + (0.95 - o.roughness) * Math.min(1, o.foam * 1.5);
   }
-  /**
-   * What the scene above the water shows in the direction (rx, ry, rz) from the point (px, py, pz) of its
-   * surface: premultiplied rgb and coverage into `out`. `rough`: how far the surface scatters it.
-   */
-  mirrored(
-    px: number,
-    py: number,
-    pz: number,
-    rx: number,
-    ry: number,
-    rz: number,
-    rough: number,
-    out: Float64Array,
-  ): void {
-    out[0] = out[1] = out[2] = out[3] = 0;
-    const m = this.mirror;
-    if (!m) return;
-    const V = m.viewProj;
-    // how far it is to what this place would mirror if the water lay still
-    const w0 = V[3] * px + V[7] * py + V[11] * pz + V[15];
-    const x0 = ((V[0] * px + V[4] * py + V[8] * pz + V[12]) / w0) * 0.5 + 0.5;
-    const y0 = 0.5 - ((V[1] * px + V[5] * py + V[9] * pz + V[13]) / w0) * 0.5;
-    const reach = (x: number, y: number): number => {
-      const i = Math.min(m.width - 1, Math.max(0, (x * m.width) | 0));
-      const j = Math.min(m.height - 1, Math.max(0, (y * m.height) | 0));
-      const k = m.key[j * m.width + i];
-      return k > 0 ? 1 / k : 0;
-    };
-    const first = reach(x0, y0);
-    const taps = rough > 0.12 ? 3 : 1;
-    for (let q = 0; q < taps; q++) {
-      const lift = taps > 1 ? (q - 1) * rough * rough * 1.1 : 0;
-      const z = Math.max(0.01, rz + lift);
-      let far = first > w0 ? (first - w0) * 1.05 : 25;
-      let x = 0;
-      let y = 0;
-      for (let step = 0; step < 2; step++) {
-        const [qx, qy, qz] = [px + rx * far, py + ry * far, pz + z * far];
-        const w = V[3] * qx + V[7] * qy + V[11] * qz + V[15];
-        if (!(w > 1e-6)) return;
-        x = ((V[0] * qx + V[4] * qy + V[8] * qz + V[12]) / w) * 0.5 + 0.5;
-        y = 0.5 - ((V[1] * qx + V[5] * qy + V[9] * qz + V[13]) / w) * 0.5;
-        if (step) break;
-        const d = reach(x, y);
-        if (d <= w0) break;
-        far = Math.min(far, (d - w0) * 1.05);
-      }
-      // what the picture does not show fades into the sky
-      const edge = Math.min(1, 12 * Math.min(x + 0.04, 1.04 - x, y + 0.04, 1.04 - y));
-      if (edge <= 0) continue;
-      const u = Math.min(m.width - 1.001, Math.max(0, x * m.width - 0.5));
-      const v = Math.min(m.height - 1.001, Math.max(0, y * m.height - 0.5));
-      const i = Math.floor(u);
-      const j = Math.floor(v);
-      const fu = u - i;
-      const fv = v - j;
-      for (let c = 0; c < 4; c++) {
-        const a = j * m.width + i + (c & 1) + (c >> 1) * m.width;
-        const k = ((c & 1 ? fu : 1 - fu) * (c >> 1 ? fv : 1 - fv) * edge) / taps;
-        if (k <= 0 || !(m.cov[a] > 0)) continue;
-        out[0] += k * m.color[a * 3];
-        out[1] += k * m.color[a * 3 + 1];
-        out[2] += k * m.color[a * 3 + 2];
-        out[3] += k * m.cov[a];
-      }
+  /** `mirroredIn` the picture of this water. */
+  mirrored(...at: [number, number, number, number, number, number, number, Float64Array]): void {
+    mirroredIn(this.mirror, ...at);
+  }
+}
+
+/**
+ * What the scene above the water shows in the direction (rx, ry, rz) from the point (px, py, pz) of its
+ * surface: premultiplied rgb and coverage into `out`. `rough`: how far the surface scatters it.
+ */
+export function mirroredIn(
+  m: MirrorImage | null,
+  px: number,
+  py: number,
+  pz: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  rough: number,
+  out: Float64Array,
+): void {
+  out[0] = out[1] = out[2] = out[3] = 0;
+  if (!m) return;
+  const V = m.viewProj;
+  // how far it is to what this place would mirror if the water lay still
+  const w0 = V[3] * px + V[7] * py + V[11] * pz + V[15];
+  const x0 = ((V[0] * px + V[4] * py + V[8] * pz + V[12]) / w0) * 0.5 + 0.5;
+  const y0 = 0.5 - ((V[1] * px + V[5] * py + V[9] * pz + V[13]) / w0) * 0.5;
+  const reach = (x: number, y: number): number => {
+    const i = Math.min(m.width - 1, Math.max(0, (x * m.width) | 0));
+    const j = Math.min(m.height - 1, Math.max(0, (y * m.height) | 0));
+    const k = m.key[j * m.width + i];
+    return k > 0 ? 1 / k : 0;
+  };
+  const first = reach(x0, y0);
+  const taps = rough > 0.12 ? 3 : 1;
+  for (let q = 0; q < taps; q++) {
+    const lift = taps > 1 ? (q - 1) * rough * rough * 1.1 : 0;
+    const z = Math.max(0.01, rz + lift);
+    let far = first > w0 ? (first - w0) * 1.05 : 25;
+    let x = 0;
+    let y = 0;
+    for (let step = 0; step < 2; step++) {
+      const [qx, qy, qz] = [px + rx * far, py + ry * far, pz + z * far];
+      const w = V[3] * qx + V[7] * qy + V[11] * qz + V[15];
+      if (!(w > 1e-6)) return;
+      x = ((V[0] * qx + V[4] * qy + V[8] * qz + V[12]) / w) * 0.5 + 0.5;
+      y = 0.5 - ((V[1] * qx + V[5] * qy + V[9] * qz + V[13]) / w) * 0.5;
+      if (step) break;
+      const d = reach(x, y);
+      if (d <= w0) break;
+      far = Math.min(far, (d - w0) * 1.05);
+    }
+    // what the picture does not show fades into the sky
+    const edge = Math.min(1, 12 * Math.min(x + 0.04, 1.04 - x, y + 0.04, 1.04 - y));
+    if (edge <= 0) continue;
+    const u = Math.min(m.width - 1.001, Math.max(0, x * m.width - 0.5));
+    const v = Math.min(m.height - 1.001, Math.max(0, y * m.height - 0.5));
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const fu = u - i;
+    const fv = v - j;
+    for (let c = 0; c < 4; c++) {
+      const a = j * m.width + i + (c & 1) + (c >> 1) * m.width;
+      const k = ((c & 1 ? fu : 1 - fu) * (c >> 1 ? fv : 1 - fv) * edge) / taps;
+      if (k <= 0 || !(m.cov[a] > 0)) continue;
+      out[0] += k * m.color[a * 3];
+      out[1] += k * m.color[a * 3 + 1];
+      out[2] += k * m.color[a * 3 + 2];
+      out[3] += k * m.cov[a];
     }
   }
 }

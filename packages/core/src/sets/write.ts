@@ -401,38 +401,7 @@ export function writeSet(
       s.layer,
       made,
     );
-    const sway = SET_PROPS.get(s.model)?.sway;
-    hang(
-      {
-        type: 'MESH',
-        name: s.label,
-        data: doc.addMesh(`${o.name} ${s.label} Points`, pointMesh(s)),
-        particle_systems: [
-          {
-            id: 'scatter',
-            name: 'Scatter',
-            show_viewport: true,
-            show_render: true,
-            settings: {
-              count,
-              seed: s.seed,
-              emit_from: 'VERT',
-              distribution: 'JITTERED',
-              instance_type: 'OBJECT',
-              instance_object: source,
-              particle_size: s.size,
-              size_random: s.size_random,
-              phase_factor_random: 2,
-              rotation_mode: 'GLOBAL_Z',
-            },
-          },
-        ],
-        ...(sway ? { custom_props: { [SWAY_PROP]: sway } } : {}),
-      },
-      s.key,
-      s.layer,
-      made,
-    );
+    hang(scatterObject(doc, o.name, s, source), s.key, s.layer, made);
   }
 
   for (const l of plan.lamps) {
@@ -626,8 +595,44 @@ function placeUnder(at: Place, piece: SetPiece | undefined): Place {
   };
 }
 
+/** What carries the copies of something strewn: a point for each, and the object that is copied there. */
+export function scatterObject(
+  doc: SceneDoc,
+  set: string,
+  s: SetScatter,
+  source: string,
+): Partial<ObjectData> & { type: 'MESH' } {
+  const sway = SET_PROPS.get(s.model)?.sway;
+  return {
+    type: 'MESH',
+    name: s.label,
+    data: doc.addMesh(`${set} ${s.label} Points`, pointMesh(s)),
+    particle_systems: [
+      {
+        id: 'scatter',
+        name: 'Scatter',
+        show_viewport: true,
+        show_render: true,
+        settings: {
+          count: s.points.length / 3,
+          seed: s.seed,
+          emit_from: 'VERT',
+          distribution: 'JITTERED',
+          instance_type: 'OBJECT',
+          instance_object: source,
+          particle_size: s.size,
+          size_random: s.size_random,
+          phase_factor_random: 2,
+          rotation_mode: 'GLOBAL_Z',
+        },
+      },
+    ],
+    ...(sway ? { custom_props: { [SWAY_PROP]: sway } } : {}),
+  };
+}
+
 /** Whether somebody has moved, turned or scaled an object since it was written. */
-function isMoved(o: ObjectData): boolean {
+export function isMoved(o: ObjectData): boolean {
   const at =
     parse<number[]>(o.custom_props[SET_PROPS_KEYS.placed]) ??
     parse<number[]>(o.custom_props[SET_PROPS_KEYS.given])?.slice(0, 6);

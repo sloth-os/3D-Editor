@@ -8,7 +8,15 @@ import type { FaceEvent } from '../character/face-track';
 import { deleteSceneRanges, insertSceneTime, type FrameRange } from '../desk/brief/timeline';
 import { getShots } from '../desk/shots';
 import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
-import type { FCurve, FilmSceneInfo, ObjectData, ShotData, ShotFilmData, StripData } from '../doc/types';
+import type {
+  FCurve,
+  FilmSceneInfo,
+  GroundState,
+  ObjectData,
+  ShotData,
+  ShotFilmData,
+  StripData,
+} from '../doc/types';
 import { frameInput } from '../eval/frame-input';
 import { swarmOf } from '../fx/swarm';
 import { emitterSettingsOf } from '../fx/tracks';
@@ -372,6 +380,7 @@ const FRAMES_OF: Readonly<Record<string, readonly string[]>> = {
   CLOTH: ['start'],
   BUILD: ['frame_start'],
   THROWN_WATER: ['frame', 'end'],
+  TEARS: ['frame', 'end'],
 };
 
 /** What a film keeps in its objects by scene frames: effects, cloth, swarms. */
@@ -466,6 +475,16 @@ function laidAnew(doc: SceneDoc, s: ShotData): boolean {
   }
 }
 
+/** When a place gets wet and dries, and when the first drop comes to its panes, after the edit. */
+const movedGround = (g: GroundState, at: (frame: number) => number): GroundState => ({
+  ...g,
+  ...(g.keys ? { keys: g.keys.map((k) => ({ ...k, frame: at(k.frame) })) } : {}),
+  ...(g.panes?.from === undefined ? {} : { panes: { ...g.panes, from: at(g.panes.from) } }),
+  ...(g.prints && {
+    prints: g.prints.map((t) => ({ ...t, steps: t.steps.map(([f, ...s]) => [at(f), ...s]) })),
+  }),
+});
+
 /** The places and the acting of a scene after the edit. */
 function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof frameMap>): FilmSceneInfo {
   const { staging, acting } = info;
@@ -487,6 +506,8 @@ function movedScene(info: FilmSceneInfo, fps: number, map: ReturnType<typeof fra
   }
   const moved = <T extends { frame: number }>(list: readonly T[]): T[] =>
     list.map((t) => ({ ...t, frame: map.start(t.frame) }));
+  const ground = info.world?.ground;
+  if (ground) out.world = { ...info.world, ground: movedGround(ground, map.start) };
   if (acting?.touches || acting?.faults)
     out.acting = {
       ...acting,
@@ -641,7 +662,10 @@ export function rippleFilm(
   const scenes = Object.fromEntries(
     Object.entries(info.scenes).map(([n, s]) => [n, movedScene(s, fps, map)]),
   );
-  if (Object.values(info.scenes).some((s) => s.staging || s.acting)) doc.updateFilm({ scenes });
+  if (Object.values(info.scenes).some((s) => s.staging || s.acting || s.world?.ground))
+    doc.updateFilm({ scenes });
+  const ground = doc.getWorld().ground;
+  if (ground?.keys || ground?.panes) doc.updateWorld({ ground: movedGround(ground, map.start) });
 
   const after = layFilm(filmCut(doc));
   const strips = moveStrips(doc, before, after, map);

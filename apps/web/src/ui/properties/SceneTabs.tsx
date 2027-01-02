@@ -789,6 +789,7 @@ export function WorldTab({ s }: { s: ProjectSession }) {
       </Panel>
       {sky && <SkyPanel s={s} w={a} set={set} st={st} />}
       {sky && <CloudsPanel w={w} set={set} />}
+      <GroundPanel w={w} set={set} />
       {sky && (
         <PatternPanel
           s={s}
@@ -975,6 +976,66 @@ function CloudsPanel(p: {
           </Row>
         </>
       )}
+    </Panel>
+  );
+}
+
+const GROUND_ROWS = [
+  ['wet', 'Wet', 'How wet everything under the open sky is: 0.3 damp, 1 soaked'],
+  ['puddles', 'Puddles', 'How much level ground puddles take'],
+  ['snow', 'Snow', 'How much snow lies on what looks up'],
+  ['people', 'Wet People', 'How wet people are wherever they are, also under a roof'],
+] as const;
+
+const DRY = { wet: 0, puddles: 0, snow: 0 };
+
+/** How wet and how snowed in the places of the project are (world.ground_set). */
+function GroundPanel(p: {
+  w: WorldSettings;
+  set: (f: keyof WorldSettings, v: unknown, final?: boolean) => void;
+}) {
+  const g = p.w.ground;
+  const change = (k: string, v: number, final = true) => {
+    const keys = k === 'people' ? g?.keys : g?.keys?.map((x) => ({ ...x, [k]: v }));
+    p.set('ground', { ...DRY, ...g, ...(keys && { keys }), [k]: v }, final);
+  };
+  return (
+    <Panel title="Wet and Snow" id="world-ground">
+      {GROUND_ROWS.map(([k, label, title]) => (
+        <Row key={k} label={label} title={title}>
+          <NumberField
+            value={g?.[k] ?? 0}
+            min={0}
+            max={1}
+            step={0.01}
+            testId={`world-ground-${k}`}
+            onChange={(v, final) => change(k, v, final)}
+          />
+        </Row>
+      ))}
+      <Row label="On Panes" title="Drops and runs on window panes (pictures of the film)">
+        <NumberField
+          value={g?.panes?.amount ?? 0}
+          min={0}
+          max={1}
+          step={0.01}
+          testId="world-ground-panes"
+          onChange={(amount, final) =>
+            p.set('ground', { ...DRY, ...g, panes: { seed: 1, ...g?.panes, amount } }, final)
+          }
+        />
+      </Row>
+      <Row label="">
+        <Checkbox
+          value={!!g?.falls}
+          label="From Rain and Snow"
+          testId="world-ground-falls"
+          onChange={(falls) => run('world.ground_set', { falls }, 'ui')}
+        />
+      </Row>
+      {g?.keys?.length ? (
+        <div class="hint">{`${g.keys.length} keys: a value here holds at all of them.`}</div>
+      ) : null}
     </Panel>
   );
 }

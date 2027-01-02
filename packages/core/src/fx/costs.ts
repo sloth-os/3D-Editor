@@ -69,6 +69,12 @@ const lookAtFrame: Estimator = (ctx) => {
   };
 };
 
+/** Looks at the skeletons of a scene frame by frame, and keeps at most 3,000 steps. */
+const walkedScene: Estimator = (ctx) => {
+  const made = withObjects(null, { objects: 0, extraJson: 3000 * 60 });
+  return made && { ...made, bytes: made.bytes + estimateRenderMemory(ctx.doc).bytes };
+};
+
 export const FX_COSTS: OperatorCosts = {
   estimates: {
     'fx.add': effectObjects,
@@ -79,6 +85,7 @@ export const FX_COSTS: OperatorCosts = {
     'fx.shatter': brokenObject,
     'fx.crowd': crowdObjects,
     'fx.dissolve': dissolvedObject,
+    'fx.footprints': walkedScene,
     'fx.describe': lookAtFrame,
     'fx.emitter': lookAtFrame,
   },
@@ -88,6 +95,7 @@ export const FX_COSTS: OperatorCosts = {
     { match: 'fx.cloth_update', reason: 'changes numbers of a cloth' },
     { match: 'fx.soft_add', reason: 'one modifier with a few numbers' },
     { match: 'fx.bolt', reason: 'one modifier and at most two lamps with 1,500 keys each' },
+    { match: 'fx.pane_drops', reason: 'a few numbers of one world' },
     { match: 'fx.trail', reason: 'one modifier with a few numbers' },
     { match: 'fx.wind', reason: 'one empty with a few numbers' },
     { match: 'fx.swarm', reason: 'one object that holds its way; at most 5,000 lights' },

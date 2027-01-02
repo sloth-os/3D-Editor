@@ -37,7 +37,7 @@ editor can be improved from real usage.
   building, stairs, fence, column, arch, table, chair, gear, spring, wheel, pipe…); Edit Mode
   with vertex/edge/face selection and mesh tools (extrude, inset, bevel, loop cut, subdivide,
   bridge, spin, merge, dissolve, symmetrize, separate…); Bezier, NURBS and poly curves with bevel,
-  extrusion, fill and bevel objects; text objects with a built-in font; 34 modifier types,
+  extrusion, fill and bevel objects; text objects with a built-in font; 35 modifier types,
   including Subdivision Surface, Boolean, Bevel, Array, Mirror, Screw, Solidify, Shrinkwrap,
   Curve and Armature; sculpt and vertex paint modes; UV projections.
 - **Rigging and constraints** – armatures with bone chains, IK with pole targets, bone

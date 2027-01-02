@@ -1,6 +1,7 @@
 import { invert4 } from '../../math/mat4';
 import { transformPoint3 } from '../../math/vec3';
 import type { Vec3 } from '../../math/types';
+import type { PrintShape } from '../../doc/types';
 import { multiply4 } from '../../math/mat4';
 import { isHumanoidKind } from '../../desk/characters/kinds';
 import { legRigs, type LegRig } from '../../desk/characters/gait';
@@ -118,6 +119,10 @@ class Watched {
     return this.legs.length;
   }
 
+  side(foot: number): 1 | -1 {
+    return this.legs[foot].side;
+  }
+
   at(frame: number): { feet: Sole[]; body: Vec3; hands: Vec3[] } {
     const fs = this.r.desk.frameState(frame);
     const { id } = this.meta;
@@ -176,6 +181,70 @@ function stirring(w: Watched, from: number, to: number): [number, number][] {
     }
     before = now;
     if (f >= to) break;
+  }
+  return out;
+}
+
+/** A foot set down on the ground, for the print it leaves (fx/footprints.ts). */
+export interface Tread extends Footfall {
+  who: string;
+  shot: string;
+  surface: StepSurface;
+  shape: PrintShape;
+  /** Radians about Z from +X: where the foot points to. */
+  yaw: number;
+  /** From heel to tip (m). */
+  length: number;
+  /** 1 left, −1 right. */
+  side: 1 | -1;
+  /** 1 for a grown-up. */
+  weight: number;
+}
+
+const PRINTS: Partial<Record<StepShoe, PrintShape>> = { HOOVES: 'HOOF', PAWS: 'PAW', BAREFOOT: 'BARE' };
+
+/** Where the feet of everybody in some shots come down, shot by shot, `at` at the heel. */
+export function treadsOf(r: PictureReader, shots: readonly FilmShot[], who?: ReadonlySet<string>): Tread[] {
+  const out: Tread[] = [];
+  const people = r.desk
+    .actorIds()
+    .filter((id) => !who || who.has(id))
+    .map((id) => new Watched(r, requireActor(r.doc, id)))
+    .filter((w) => w.count);
+  const fps = r.doc.getScene().fps || 24;
+  const top = (x: Sole) => Math.max(...x.map((q) => q[2]));
+  for (const s of shots) {
+    const { frame_start: from, frame_end: to } = s.shot;
+    for (const w of people) {
+      const { id, height, kind } = w.meta;
+      if (r.desk.hidden(id, from) && r.desk.hidden(id, to)) continue;
+      const shape = PRINTS[dressOf(r, w.meta).shoe] ?? 'SHOE';
+      for (const [a, b] of stirring(w, from, to)) {
+        const seen = Array.from({ length: b - a + 1 }, (_v, i) => w.at(a + i));
+        const body = seen.map((x) => x.body);
+        const feet = seen[0].feet.map((_f, k) => seen.map((x) => x.feet[k]));
+        for (const f of footfalls({ from: a, fps, size: height / 1.7, body, feet })) {
+          if (r.desk.hidden(id, Math.round(f.frame))) continue;
+          // as the foot lies flattest in the moment after
+          const first = Math.min(seen.length - 1, Math.max(0, Math.ceil(f.frame) - a));
+          let flat = feet[f.foot][first];
+          for (const x of feet[f.foot].slice(first, first + Math.round(fps * 0.3)))
+            if (top(x) < top(flat)) flat = x;
+          const [heel, tip] = [flat[0], flat[flat.length - 1]];
+          const length = Math.hypot(tip[0] - heel[0], tip[1] - heel[1]);
+          if (length < 0.02) continue;
+          out.push({
+            ...f,
+            ...{ who: id, shot: s.shot.id, shape, length },
+            surface: r.surfaceAt(s, f.at, f.frame),
+            yaw: Math.atan2(tip[1] - heel[1], tip[0] - heel[0]),
+            side: w.side(f.foot),
+            weight: isHumanoidKind(kind) ? 0.55 + 0.45 * Math.min(1.6, height / 1.7) : 0.8,
+            at: [heel[0], heel[1], Math.min(...flat.map((q) => q[2]))],
+          });
+        }
+      }
+    }
   }
   return out;
 }

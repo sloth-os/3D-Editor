@@ -112,26 +112,27 @@ place, along a line or on top of something. They keep off paths, marks, camera v
 Every run is a layer with a name: the same name lays it anew, `remove` takes it away, and
 `set.update` lays it again on the changed ground.
 
-| Parameter         | Values                        | Default                 | Meaning                                                    |
-| ----------------- | ----------------------------- | ----------------------- | ---------------------------------------------------------- |
-| `set`             | id or name                    | (needed)                | The set                                                    |
-| `theme`           | see below                     | one of the two          | What is strewn                                             |
-| `model`, `params` | a prop and its parameters     | one of the two          | In place of a theme: one prop of the catalogue             |
-| `layer`           | text                          | the theme's name        | Name of the layer                                          |
-| `remove`          | true, false                   | false                   | Takes the layer away                                       |
-| `where`           | `GROUND`, `ALONG`, `ON`       | by the other parameters | Over a place; beside a path or a line; on top of an object |
-| `spot`, `at`      | name of a mark; x, y          | the whole playing area  | `GROUND`: about this place                                 |
-| `radius`          | 0.3 … 100                     | 3                       | `GROUND`: how far about it (m)                             |
-| `way`, `points`   | key of a path; 2 to 64 points | the first path          | `ALONG`: which line                                        |
-| `offset`          | -30 … 30                      | beside the path         | `ALONG`: how far to the left of the line (m)               |
-| `object`          | id, key or name               | (needed for `ON`)       | `ON`: the table, shelf or wall                             |
-| `spacing`         | 0.1 … 30                      | the theme's             | Distance between two things (m)                            |
-| `density`         | 0 … 2                         | 1                       | How much of it                                             |
-| `max_slope`       | 0 … 5                         | 0.7                     | Steepest ground it lies on (rise over run)                 |
-| `heights`         | lowest, highest               | all                     | Heights it lies on (m, in the set)                         |
-| `clear`           | 0 … 20                        | 0.2                     | Free distance to paths and roads (m)                       |
-| `size`            | 0.2 … 5                       | 1                       | Size of the things                                         |
-| `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                        |
+| Parameter         | Values                        | Default                 | Meaning                                                     |
+| ----------------- | ----------------------------- | ----------------------- | ----------------------------------------------------------- |
+| `set`             | id or name                    | (needed)                | The set                                                     |
+| `theme`           | see below                     | one of the two          | What is strewn                                              |
+| `model`, `params` | a prop and its parameters     | one of the two          | In place of a theme: one prop of the catalogue              |
+| `layer`           | text                          | the theme's name        | Name of the layer                                           |
+| `remove`          | true, false                   | false                   | Takes the layer away                                        |
+| `where`           | `GROUND`, `ALONG`, `ON`       | by the other parameters | Over a place; beside a path or a line; on top of an object  |
+| `spot`, `at`      | name of a mark; x, y          | the whole playing area  | `GROUND`: about this place                                  |
+| `radius`          | 0.3 … 100                     | 3                       | `GROUND`: how far about it (m)                              |
+| `way`, `points`   | key of a path; 2 to 64 points | the first path          | `ALONG`: which line                                         |
+| `offset`          | -30 … 30                      | beside the path         | `ALONG`: how far to the left of the line (m)                |
+| `object`          | id, key or name               | (needed for `ON`)       | `ON`: the table, shelf or wall                              |
+| `spacing`         | 0.1 … 30                      | the theme's             | Distance between two things (m)                             |
+| `density`         | 0 … 2                         | 1                       | How much of it                                              |
+| `max_slope`       | 0 … 5                         | 0.7                     | Steepest ground it lies on (rise over run)                  |
+| `heights`         | lowest, highest               | all                     | Heights it lies on (m, in the set)                          |
+| `clear`           | 0 … 20                        | 0.2                     | Free distance to paths and roads (m)                        |
+| `size`            | 0.2 … 5                       | 1                       | Size of the things                                          |
+| `seed`            | 0 … 1000000                   | 1                       | Another arrangement                                         |
+| `scene`           | a number, or several          | always                  | Scenes the layer is there in alone: the lanterns of a feast |
 
 | Theme        | What it is                                                                             | Where                   |
 | ------------ | -------------------------------------------------------------------------------------- | ----------------------- |
@@ -310,18 +311,22 @@ itself.
 | `FOG`         | Thick, bright fog: what is near stands out, the rest dissolves                 |
 | `SNOW_LIGHT`  | A white sky over snow: bright from above and below, bluish shade               |
 
-| Parameter       | Values                     | Default | Meaning                                                                                                                                                                        |
-| --------------- | -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `time`          | see above, `SCRIPT`        |         | The hour or weather; light_rig.describe tells what each is. SCRIPT gives scenes the hour of their headings, wherever that is not the hour of their set. Needed unless `remove` |
-| `target`        | `project`, `scene`, `shot` |         | What gets it; default: what `id` names, else the project with its sets                                                                                                         |
-| `id`            | one or a list              |         | Number of a scene, name or id of a shot, or a list of them                                                                                                                     |
-| `set`           | text                       |         | The set (collection id or name); default: that of the scene, for a project all its sets                                                                                        |
-| `sun_azimuth`   | -360 … 360                 |         | Where sun or moon stand in the set (degrees): 0 in front of it, 90 to its right, 180 behind it                                                                                 |
-| `sun_elevation` | 1 … 89                     |         | How high it stands (degrees)                                                                                                                                                   |
-| `mist`          | 0 … 1                      |         | Mist besides that of the hour: 0 none … 1 thick                                                                                                                                |
-| `brightness`    | 0.1 … 5                    |         | Factor of the light of sun and sky                                                                                                                                             |
-| `params`        | an object                  |         | Scenes and shots: parameters of the set’s kind that differ then, such as calmer waves                                                                                          |
-| `remove`        | true, false                | false   | Take the hour of a scene or shot away: it plays at that of its set                                                                                                             |
+| Parameter       | Values                                 | Default | Meaning                                                                                                                                                                        |
+| --------------- | -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `time`          | see above, `SCRIPT`                    |         | The hour or weather; light_rig.describe tells what each is. SCRIPT gives scenes the hour of their headings, wherever that is not the hour of their set. Needed unless `remove` |
+| `target`        | `project`, `scene`, `shot`             |         | What gets it; default: what `id` names, else the project with its sets                                                                                                         |
+| `id`            | one or a list                          |         | Number of a scene, name or id of a shot, or a list of them                                                                                                                     |
+| `set`           | text                                   |         | The set (collection id or name); default: that of the scene, for a project all its sets                                                                                        |
+| `sun_azimuth`   | -360 … 360                             |         | Where sun or moon stand in the set (degrees): 0 in front of it, 90 to its right, 180 behind it                                                                                 |
+| `sun_elevation` | 1 … 89                                 |         | How high it stands (degrees)                                                                                                                                                   |
+| `mist`          | 0 … 1                                  |         | Mist besides that of the hour: 0 none … 1 thick                                                                                                                                |
+| `brightness`    | 0.1 … 5                                |         | Factor of the light of sun and sky                                                                                                                                             |
+| `season`        | `SPRING`, `SUMMER`, `AUTUMN`, `WINTER` |         | Scenes and shots: the season there ([another season, another year](#another-season-another-year))                                                                              |
+| `age`           | 0 … 1                                  |         | Scenes and shots: 0 new and tidy, 1 old and overgrown                                                                                                                          |
+| `density`       | 0 … 2                                  |         | Scenes and shots: how much grows, lies and stands about there                                                                                                                  |
+| `dressing`      | true, false, names                     |         | Scenes and shots: the layers of `set.dress` that are there; true all, false none                                                                                               |
+| `params`        | an object                              |         | Scenes and shots: parameters of the set’s kind that differ then, such as calmer waves                                                                                          |
+| `remove`        | true, false                            | false   | Take the hour of a scene or shot away: it plays at that of its set                                                                                                             |
 
 - **A project** gets the hour for good: its sets are planned anew for it. The look stays as it is.
 - **A scene or a shot** keeps what differs in its record: `world`, `lights`, `objects` (pieces that
@@ -331,6 +336,99 @@ itself.
   scene that somebody has set by hand is kept. With `remove` the scene plays at the hour of its set,
   and what no scene needs any more is deleted.
 - **The wind** is that of the set at every hour; `set.update {wind}` changes it.
+
+### Another season, another year
+
+`set.time_of_day {season: "WINTER", id: "4"}` lets one scene play in the winter of the same place:
+trees are bare, snow lies on roofs and walls, flowers are gone. `age` and `density` make it the
+place of years ago or of years to come, `dressing` takes layers of `set.dress` away there. With a
+`time` they come together; without one the scene keeps the hour it has. An hour that is given later
+leaves the season as it is, and `remove` takes both away.
+
+What the seasons have in common stands there once. The scene keeps what differs: hidden pieces,
+other leaves and colours, other plants, the objects that only this season has. A garden of 102
+objects needs one more in spring or autumn and 85 in winter (houses and walls with their snow).
+Planning it takes 4 to 6 seconds. What somebody has moved or deleted stays so in every season, and a
+colour somebody has given stays too.
+
+`set.dress {scene: "5"}` keeps a layer of dressing to a scene, or to several: lanterns and tables of
+a feast, mud and planks after the flood. The other scenes of the place do not have it.
+
+One garden through the year, as one picture that changes:
+
+```json
+[
+  ["set.time_of_day", { "season": "SUMMER", "id": "1" }],
+  ["set.time_of_day", { "season": "WINTER", "id": "2" }],
+  ["set.weather", { "kind": "SNOWED_IN", "scene": "2" }],
+  ["film.camera", { "shot": "2-010", "as": "1-010" }],
+  ["film.transition", { "shot": "2-010", "type": "DISSOLVE", "length": 48 }]
+]
+```
+
+## Weather
+
+`set.weather {kind: "RAIN", scene: "3"}` makes it rain on the place of film scene 3: drops fall, the
+street gets wet, puddles stand on it, the light is that of a grey day and the sky is shut. One call
+takes the place of five: `fx.add`, `world.ground_set`, `set.time_of_day`, `world.clouds_set` and the
+keys that let it begin. The set itself stays as it is, and so do the other scenes in it.
+
+| Kind         | What falls                   | What lies                               | Light and clouds              |
+| ------------ | ---------------------------- | --------------------------------------- | ----------------------------- |
+| `RAIN`       | rain, from 0.7 on a downpour | wet, puddles that fill                  | grey, from 0.85 on a storm    |
+| `AFTER_RAIN` |                              | wet, puddles; dries from `from` to `to` | the scene's, banks of clouds  |
+| `SNOW`       | snow, from 0.8 on a blizzard | snow that settles                       | snow light under a grey lid   |
+| `SNOWED_IN`  |                              | deep snow                               | the scene's, thin high clouds |
+| `THAW`       |                              | wet, and snow that goes back in patches | the scene's, banks of clouds  |
+| `DRY`        |                              | nothing                                 | as they were before           |
+| `SCRIPT`     |                              | what the words of each scene tell of    |                               |
+
+| Parameter | Values               | Default | Meaning                                                                                                 |
+| --------- | -------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `kind`    | see above            |         | The weather                                                                                             |
+| `scene`   | a number, or several |         | Scenes of the script; default: the project, which gets what falls and lies (SCRIPT: every scene)        |
+| `amount`  | 0.1 … 1              | 0.6     | How much: 0.2 a drizzle or a dusting, 0.6 as one knows it, 1 a downpour or deep snow                    |
+| `from`    | frame                |         | It begins here; default: it has been so for long when the scene begins                                  |
+| `to`      | frame                |         | Rain or snowfall ends here; what dries and thaws is through with it                                     |
+| `light`   | true, false          | true    | Gives the scene the light and the clouds that go with it. A scene that plays in the dark keeps its hour |
+| `effect`  | true, false          | true    | RAIN and SNOW: whether drops and flakes are seen; false: the place gets wet all the same                |
+
+Another call replaces the weather of a scene, `DRY` takes it back: the effect goes, the hour and the
+clouds are those of before, unless somebody has given the scene another hour since. `SCRIPT` reads
+the same words as the sound does ("rain falls", "the rain has stopped"): a scene in which the rain
+begins gets wet from the shot that tells of it. It leaves rooms and approved shots alone.
+
+`world.ground_set` writes the numbers alone, for a scene or the project:
+
+| Parameter | Values      | Default   | Meaning                                                                                             |
+| --------- | ----------- | --------- | --------------------------------------------------------------------------------------------------- |
+| `scene`   | a number    |           | Scene of the script; default: the world of the project                                              |
+| `wet`     | 0 … 1       | unchanged | 0.3 damp, 1 soaked: darker by what the material drinks, with a shine                                |
+| `puddles` | 0 … 1       | unchanged | How much level ground puddles take, at 1 about half                                                 |
+| `snow`    | 0 … 1       | unchanged | 0.3 in joints and hollows, 0.6 a thin cover, 1 everything                                           |
+| `people`  | 0 … 1       | unchanged | How wet people are wherever they are: who has come in from the rain. 0: as the sky over them has it |
+| `falls`   | true, false | unchanged | Whether the rain and the snow of the scene wet and cover it by themselves; `fx.add` turns it on     |
+| `at`      | frame       |           | Keys the numbers at this frame, so that they change                                                 |
+| `seconds` | 0 … 36000   | 0         | With `at`: the change begins there and takes this long                                              |
+| `remove`  | true, false | false     | Take all of it away                                                                                 |
+
+- **By itself.** Rain wets a place in some 3 seconds, puddles take half a minute, snow settles in
+  half a minute. After the rain it dries in 4 minutes, its puddles in 15. What it is like at a frame
+  follows from the frame alone. Rain that begins with the scene has fallen for long before it.
+- **Dry places** are under roofs, awnings and trees, and in rooms. A cave, the sea bed and space get
+  no weather; `set.weather` refuses them.
+- **Keys go with the film**: when `film.trim` makes a shot longer, they move.
+
+A street that gets wet under the eyes of the audience, and dries:
+
+```json
+[
+  ["set.weather", { "kind": "RAIN", "scene": "3", "amount": 0.9, "from": 412, "to": 530 }],
+  ["world.ground_set", { "scene": "3", "people": 0.8 }]
+]
+```
+
+[What the pictures draw](film-look.md#wet-ground-and-snow) is told with the look.
 
 ## Light
 
@@ -1123,6 +1221,10 @@ A one-minute film plays at a mountain lake by day and in the cabin there in the 
   at most 25 m high, whatever `tree_height` says.
 - Windmill sails, the great lens, boats, fish, jellyfish, rover, rocket and mine cart stand still.
   They are objects of their own: animate them.
+- Snow is a sheet: nobody sinks into it, and the crowns of trees keep their leaves. Snow that lies
+  does not melt by itself; key it with `world.ground_set {at, seconds}`, or take `THAW`.
+- Puddles mirror one level of ground in a picture, the one before the camera; on terraces higher or
+  lower they mirror the sky.
 - To open the curtain of the stage in a shot, make the set with `curtain: 0` and animate the objects
   `Left Curtain` and `Right Curtain`: scale X from 1 to 0.25 while X moves outwards by 0.75 × (half
   the size of the set + 0.3 m), so that the outer edges stay where they hang.

@@ -5,6 +5,7 @@ import {
   linearHex,
   listHours,
   listRigs,
+  readSet,
   shotScene,
   type RigRecord,
   type SetTimeOfDay,
@@ -20,7 +21,7 @@ import type { PanelProps } from '../../ui/panels';
 import { actorOf, actorsIn, lookOf } from '../creator/draft';
 import { placeNow, type ShotPlace } from '../look/shown-shot';
 import { StudioView } from '../studio/StudioPicture';
-import { Dial, HexField, Tile } from '../studio/parts';
+import { Dial, HexField, Tile, wordOptions } from '../studio/parts';
 import type { PersonLook } from '../studio/protocol';
 import '../stage.css';
 import '../look/look.css';
@@ -155,7 +156,7 @@ function Hours({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
     elevation: Math.round((shown.sun_elevation * 180) / Math.PI),
   };
   const set = (values: Record<string, unknown>) => {
-    const time = holds?.time ?? 'AFTERNOON';
+    const time = holds && SET_TIMES_OF_DAY[holds.time] ? holds.time : 'AFTERNOON';
     const { sun_azimuth, sun_elevation, mist, brightness } = own ?? {};
     run('set.time_of_day', {
       target: target === 'film' ? 'project' : target,
@@ -188,7 +189,11 @@ function Hours({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
           </Tile>
         ))}
       </div>
-      {own && (
+      {target === 'scene' && place.scene && <Seasons s={s} scene={place.scene} />}
+      {own && !SET_TIMES_OF_DAY[own.time] && (
+        <p class="hint">The scene has the light of its set, in another season.</p>
+      )}
+      {own && SET_TIMES_OF_DAY[own.time] && (
         <>
           <Row label="The sun" title="Where it stands: in the middle right above, at the rim on the horizon">
             <SunDial
@@ -227,7 +232,7 @@ function Hours({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
           </div>
         </>
       )}
-      {target === 'shot' && !own && holds && (
+      {target === 'shot' && !own && holds && SET_TIMES_OF_DAY[holds.time] && (
         <p class="hint">
           {SET_TIMES_OF_DAY[holds.time]?.label ?? holds.time}, from scene {place.scene}. An hour chosen here
           is this shot’s alone.
@@ -237,6 +242,44 @@ function Hours({ s, place, target }: { s: ProjectSession; place: ShotPlace; targ
         <p class="hint">The sets are built anew for the hour. Scenes with an hour of their own keep it.</p>
       )}
     </Panel>
+  );
+}
+
+const WEATHERS = [
+  { value: 'DRY', label: 'As it is' },
+  { value: 'RAIN', label: 'Rain' },
+  { value: 'AFTER_RAIN', label: 'After the rain' },
+  { value: 'SNOW', label: 'Snow falls' },
+  { value: 'SNOWED_IN', label: 'Snowed in' },
+  { value: 'THAW', label: 'Thaw' },
+];
+const SEASONS = ['SPRING', 'SUMMER', 'AUTUMN', 'WINTER'];
+
+/** The weather and the season of one scene. */
+function Seasons({ s, scene }: { s: ProjectSession; scene: string }) {
+  const info = s.doc.getFilm().scenes[scene];
+  const set = info?.set ? readSet(s.doc, info.set) : null;
+  return (
+    <>
+      <Row label="Weather" title="What falls and lies, with the light and the clouds that go with it">
+        <SelectField
+          testId="light-weather"
+          value={info?.weather?.kind ?? 'DRY'}
+          options={WEATHERS}
+          onChange={(kind) => run('set.weather', { kind, scene })}
+        />
+      </Row>
+      {set && (
+        <Row label="Season" title="The set stays as it is for the other scenes">
+          <SelectField
+            testId="light-season"
+            value={info?.hour?.season ?? String(set.info.params.season ?? 'SUMMER')}
+            options={wordOptions(SEASONS)}
+            onChange={(season) => run('set.time_of_day', { season, target: 'scene', id: scene })}
+          />
+        </Row>
+      )}
+    </>
   );
 }
 

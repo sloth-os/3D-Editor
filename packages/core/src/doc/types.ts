@@ -699,6 +699,74 @@ export interface WorldSettings {
   clouds?: SkyClouds | null;
   /** What the sun of the world shines through: water above the sea floor, leaves, clouds. Absent: nothing. */
   sun_pattern?: LightPattern | null;
+  /** How wet and how snowed in the places under the open sky are (pictures of the film). Absent: as they were built. */
+  ground?: GroundState | null;
+}
+
+/** What weather has left on a place, each 0 to 1. */
+export interface GroundCover {
+  /** How wet what stands under the open sky is. */
+  wet: number;
+  /** How much of its level places water stands on. */
+  puddles: number;
+  /** How much snow lies. */
+  snow: number;
+}
+
+/** The same at a scene frame. */
+export interface GroundKey extends GroundCover {
+  frame: number;
+}
+
+/** What rain and snow do to a world (eval/ground.ts). */
+export interface GroundState extends GroundCover {
+  /** How it changes, by frame; the values above then count for nothing. Absent: it stays as it is. */
+  keys?: GroundKey[];
+  /** The rain and the snow of the scene wet it and cover it by themselves. */
+  falls?: boolean;
+  /** How wet people are wherever they are: who comes in from the rain. Absent: as the sky over them has it. */
+  people?: number;
+  /** Drops on window panes. */
+  panes?: PaneDrops;
+  /** Prints of feet. */
+  prints?: PrintTrail[];
+  /** Set when a frame is drawn: how hard it rains and snows then, and the seconds that have gone by. */
+  rain?: number;
+  snowing?: number;
+  time?: number;
+}
+
+export const PRINT_GROUNDS = ['SNOW', 'SAND', 'MUD'] as const;
+export type PrintGround = (typeof PRINT_GROUNDS)[number];
+export type PrintShape = 'SHOE' | 'BARE' | 'PAW' | 'HOOF';
+
+/** The prints somebody leaves behind (render/film-prints.ts). */
+export interface PrintTrail {
+  /** The object of the character. */
+  who: string;
+  shape: PrintShape;
+  on: PrintGround;
+  /** Seconds after which a print is gone; absent: falling snow alone fills them. */
+  fades?: number;
+  /**
+   * Each step: the scene frame at which the foot is down (in an evaluated world the seconds since, 0 where nothing
+   * fills them), its heel (x, y, z), where it points to (radians about Z from +X), its length, its side (1 left,
+   * −1 right) and how hard it presses, 1 a grown-up's walk.
+   */
+  steps: number[][];
+}
+
+/** Beads and runs of water on window panes (render/film-drops.ts). */
+export interface PaneDrops {
+  /** 0 to 1. */
+  amount: number;
+  seed: number;
+  /** Scene frame of the first drop; absent: they have been there for long. */
+  from?: number;
+  /** The objects whose panes have them; absent: all. */
+  objects?: string[];
+  /** Seconds since the first drop; set when a frame is drawn. */
+  seconds?: number;
 }
 
 export const CLOUD_KINDS = ['FAIR', 'TOWERS', 'BANKS', 'HIGH', 'OVERCAST', 'STORM'] as const;

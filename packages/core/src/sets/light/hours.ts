@@ -13,10 +13,11 @@ import { applyExtras, skyFor, type SetExtras } from '../extras';
 import { LIGHTS, isDark, type SetLight } from '../kinds/light';
 import { SET_KINDS, planSet, type SetRequest } from '../plan';
 import { daylight } from '../planner';
-import { buildProp } from '../props';
+import { SWAY_PROP } from '../../instancing/sway';
+import { SET_PROPS, buildProp } from '../props';
 import { tokenOf } from '../leaves';
 import { requestOf } from '../request';
-import type { SetLamp, SetLayer, SetPiece, SetPlan, SetSurface } from '../types';
+import type { SetLamp, SetLayer, SetPiece, SetPlan, SetScatter, SetSurface } from '../types';
 import {
   SET_PROPS_KEYS,
   lightOfLamp,
@@ -28,6 +29,8 @@ import {
   skyInScene,
   surfaceMesh,
   entryMaterial,
+  isMoved,
+  scatterObject,
   tokenMaterial,
   type SetRecord,
 } from '../write';
@@ -42,12 +45,30 @@ import { TIMES_OF_DAY, worldAt, type HourWish, type TimeOfDay } from './times';
  */
 
 /** Which hour, and what else is asked of it. */
-export interface HourRequest extends HourWish {
-  /** Id of TIMES_OF_DAY. */
+export interface HourRequest extends HourWish, YearWish {
+  /** Id of TIMES_OF_DAY, or OWN_HOUR. */
   time: string;
   /** Parameters of the set's kind that differ then. */
   params?: Record<string, unknown>;
 }
+
+/** The hour of a scene that has the light of its set, and only another season or year. */
+export const OWN_HOUR = 'SET';
+
+/** Another time of the year, another year; what is absent is as the set has it. */
+export interface YearWish {
+  season?: SetRequest['season'];
+  age?: number;
+  density?: number;
+  /** Names of the layers of set.dress that are there. */
+  dressing?: string[];
+}
+
+const YEAR = ['season', 'age', 'density', 'dressing'] as const;
+
+/** What an hour says of season and year. */
+export const yearOf = (h: YearWish | SceneHour | null | undefined): YearWish =>
+  Object.fromEntries(YEAR.flatMap((k) => (h?.[k] === undefined ? [] : [[k, h[k]]])));
 
 export type HourTarget = { scene: string } | { shot: string };
 
@@ -63,16 +84,36 @@ export function lightOfSet(set: SetRecord): SetLight | null {
   return params.evening ? 'DUSK' : 'DAY';
 }
 
-/** What a set is planned from for an hour. */
-export function requestAt(set: SetRecord, hour: HourRequest): { request: SetRequest; extras: SetExtras } {
+/** What a set is planned from for an hour; `scene`: whose, for the dressing it has alone. */
+export function requestAt(
+  set: SetRecord,
+  hour: HourRequest,
+  scene?: string,
+): { request: SetRequest; extras: SetExtras } {
   const t = TIMES_OF_DAY[hour.time];
-  const request = requestOf(set);
+  const { season, age, density, dressing } = hour;
+  const request: ReturnType<typeof requestOf> = {
+    ...requestOf(set),
+    ...(season === undefined ? {} : { season }),
+    ...(age === undefined ? {} : { age }),
+    ...(density === undefined ? {} : { density }),
+  };
   const kind = SET_KINDS[request.kind];
-  const { hour: _hour, ...had } = set.info.extras ?? {};
-  if (kind.own_sky)
-    return { request: { ...request, params: { ...request.params, ...hour.params } }, extras: had };
+  const { hour: own, ...rest } = set.info.extras ?? {};
+  const had: SetExtras = { ...rest };
+  if (rest.dress)
+    had.dress = rest.dress.flatMap(({ scenes, ...layer }) =>
+      (scenes ? scene !== undefined && scenes.includes(scene) : !dressing || dressing.includes(layer.name))
+        ? [layer]
+        : [],
+    );
+  if (kind.own_sky || !t)
+    return {
+      request: { ...request, params: { ...request.params, ...hour.params } },
+      extras: { ...had, ...(own && !t ? { hour: own } : {}) },
+    };
   const byHour = 'light' in kind.schema.shape;
-  const own: Record<string, unknown> = {
+  const lit: Record<string, unknown> = {
     ...(byHour ? { light: t.light } : {}),
     ...('evening' in kind.schema.shape ? { evening: isDark(t.light) } : {}),
   };
@@ -92,7 +133,7 @@ export function requestAt(set: SetRecord, hour: HourRequest): { request: SetRequ
             : {}),
         };
   return {
-    request: { ...request, params: { ...request.params, ...own, ...hour.params } },
+    request: { ...request, params: { ...request.params, ...lit, ...hour.params } },
     extras: {
       ...had,
       ...(sky ? { sky } : {}),
@@ -179,7 +220,14 @@ const parse = <T>(v: unknown): T | null => {
 };
 
 /** Writes what a set has at an hour alone, and says how it differs from the set as it stands. */
-function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, label: string): HourState {
+function differ(
+  doc: SceneDoc,
+  set: SetRecord,
+  base: SetPlan,
+  then: SetPlan,
+  label: string,
+  year: boolean,
+): HourState {
   const parts = partsOf(doc, set);
   const out: HourState = { lights: {}, objects: {}, materials: {} };
   const materials = { ...set.materials };
@@ -231,7 +279,7 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
         collection: follows?.collection ?? parts.layers.get(layer) ?? set.collection,
         hide_render: true,
         hide_viewport: true,
-        custom_props: { [SET_PROPS_KEYS.hour]: mark },
+        custom_props: { ...init.custom_props, [SET_PROPS_KEYS.hour]: mark },
       });
       o = doc.getObject(id)!;
       parts.hours.set(mark, o);
@@ -267,7 +315,17 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
     if (o) holders.set(p.key, { id: o.id, piece: b ?? p });
     if (b && alike(b, p)) continue;
     if (b && (!o || o.hide_render)) continue;
-    const stands = b && alike([b.at, b.yaw, b.tilt, b.scale], [p.at, p.yaw, p.tilt, p.scale]);
+    // (what somebody has put somewhere else stands there in every season)
+    const placed = year && !!o && isMoved(o);
+    const stands = placed || (b && alike([b.at, b.yaw, b.tilt, b.scale], [p.at, p.yaw, p.tilt, p.scale]));
+    if (year && o && b && stands && p.model === b.model && alike(b.params, p.params)) {
+      // the same shape in other colours: no second object
+      const { slots } = buildProp(p.model, p.params);
+      const had = slots.map((t) => set.materials[b.tokens?.[t] ?? t] ?? null);
+      if (alike(had, o.material_slots))
+        out.objects[o.id] = { materials: slots.map((t) => material(p.tokens?.[t] ?? t)) };
+      continue;
+    }
     const id = twin(
       p.key,
       [p.model, p.params, p.tokens, stands ? 0 : [p.at, p.yaw, p.tilt, p.scale]],
@@ -278,7 +336,10 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
     if (!stands) holders.set(p.key, { id, piece: p });
     away(o);
   }
-  for (const key of pieces.keys()) away(parts.byKey.get(key));
+  for (const key of pieces.keys()) {
+    const o = parts.byKey.get(key);
+    if (!(year && o && isMoved(o))) away(o);
+  }
 
   const lamps = new Map(base.lamps.map((l) => [l.key, l]));
   for (const l of then.lamps) {
@@ -313,17 +374,34 @@ function differ(doc: SceneDoc, set: SetRecord, base: SetPlan, then: SetPlan, lab
     if (o) out.lights[o.id] = { energy: 0 };
   }
 
-  // models that are strewn: other colours only
+  // models that are strewn: other colours, and where they lie elsewhere or are others, other ones
   const strewn = new Map(base.scatters.map((s) => [s.key, s]));
   for (const s of then.scatters) {
     const b = strewn.get(s.key);
-    if (!b || alike(b.tokens, s.tokens)) continue;
-    const o = parts.byKey.get(`${s.key}:source`);
-    if (!o) continue;
-    out.objects[o.id] = {
-      materials: buildProp(s.model, s.params).slots.map((t) => material(s.tokens?.[t] ?? t)),
-    };
+    strewn.delete(s.key);
+    if (b && alike(b, s)) continue;
+    const o = parts.byKey.get(s.key);
+    const source = parts.byKey.get(`${s.key}:source`);
+    if (b && !source) continue;
+    const { tokens: _t, ...now } = s;
+    const { tokens: _s, ...was } = b ?? s;
+    if (b && (!year || alike(now, was))) {
+      if (alike(b.tokens, s.tokens)) continue;
+      out.objects[source!.id] = {
+        materials: buildProp(s.model, s.params).slots.map((t) => material(s.tokens?.[t] ?? t)),
+      };
+      continue;
+    }
+    if (b && (!o || o.hide_render)) continue;
+    const model = twin(`${s.key}:source`, [s.model, s.params, s.tokens], s.layer, () =>
+      sourceObject(doc, set, s, material),
+    );
+    // (it is drawn by what carries it alone)
+    out.objects[model] = { hide: true };
+    twin(s.key, [s, model], s.layer, () => scatterObject(doc, set.name, s, model), o);
+    away(o);
   }
+  if (year) for (const key of strewn.keys()) away(parts.byKey.get(key));
 
   if (grown)
     doc.updateObject(set.root, {
@@ -363,6 +441,22 @@ function pieceObject(
     data: doc.addMesh(`${set.name} ${p.label}`, built.mesh),
     material_slots: built.slots.map((t) => material(p.tokens?.[t] ?? t)),
     ...placeOfPiece(p),
+    ...(SET_PROPS.get(p.model)?.sway ? { custom_props: { [SWAY_PROP]: SET_PROPS.get(p.model)!.sway! } } : {}),
+  };
+}
+
+function sourceObject(
+  doc: SceneDoc,
+  set: SetRecord,
+  s: SetScatter,
+  material: (token: string) => string,
+): Partial<ObjectData> & { type: 'MESH' } {
+  const built = buildProp(s.model, s.params);
+  return {
+    type: 'MESH',
+    name: `${s.label} Source`,
+    data: doc.addMesh(`${set.name} ${s.label}`, built.mesh),
+    material_slots: built.slots.map((t) => material(s.tokens?.[t] ?? t)),
   };
 }
 
@@ -457,11 +551,18 @@ export interface WrittenHour {
 export function writeHour(
   doc: SceneDoc,
   target: HourTarget,
-  hour: HourRequest | null,
+  asked: HourRequest | null,
   setId: string | null,
 ): WrittenHour | null {
   const has = read(doc, target);
   if (!has) return null;
+  const set = setId ? readSet(doc, setId) : null;
+  const scene = 'shot' in target ? doc.getShotFilm(target.shot).scene : target.scene;
+  // what is dressed for this scene alone is a difference too
+  const kept = !!set?.info.extras?.dress?.some((d) => d.scenes?.includes(scene));
+  const { time, params: other, ...wishes } = asked ?? { time: OWN_HOUR };
+  const plain = time === OWN_HOUR && !Object.keys({ ...wishes, ...other }).length;
+  const hour = plain ? (kept && 'scene' in target ? { time: OWN_HOUR } : null) : asked;
   const clean = strip(has);
   if (!hour) {
     if (has.hour) {
@@ -474,16 +575,17 @@ export function writeHour(
     sweepHours(doc);
     return null;
   }
-  const t = TIMES_OF_DAY[hour.time];
-  const set = setId ? readSet(doc, setId) : null;
+  const t: TimeOfDay | null = TIMES_OF_DAY[hour.time] ?? null;
+  const year = yearOf(hour);
   let state: HourState = { lights: {}, objects: {}, materials: {} };
   let world: Partial<WorldSettings>;
   if (set) {
     const base = planOf({ request: requestOf(set), extras: set.info.extras ?? {} });
-    const then = planOf(requestAt(set, hour));
-    state = differ(doc, set, base, then, t.label);
+    const then = planOf(requestAt(set, hour, scene));
+    const label = [year.season?.toLowerCase(), t?.label].filter(Boolean).join(', ') || `scene ${scene}`;
+    state = differ(doc, set, base, then, label, kept || Object.keys(year).length > 0);
     world = skyInScene(doc, set, then.world);
-  } else world = openSky(t, hour);
+  } else world = t ? openSky(t, hour) : {};
   if ('shot' in target) neutral(doc, doc.getFilm().scenes[doc.getShotFilm(target.shot).scene], state);
 
   const wrote: SceneHour['wrote'] = { lights: [], objects: [], materials: [], world: [], look: [] };
@@ -506,13 +608,14 @@ export function writeHour(
       world,
       wrote.world,
     ),
-    look: t.look ? over(clean.look, t.look, wrote.look) : clean.look,
+    look: t?.look ? over(clean.look, t.look, wrote.look) : clean.look,
     lights,
     objects: over(clean.objects, state.objects, wrote.objects),
     materials: over(clean.materials, state.materials, wrote.materials),
     hour: {
-      time: t.id,
+      time: hour.time,
       set: set?.collection ?? null,
+      ...year,
       ...(hour.azimuth === undefined ? {} : { sun_azimuth: hour.azimuth }),
       ...(hour.elevation === undefined ? {} : { sun_elevation: hour.elevation }),
       ...(hour.mist === undefined ? {} : { mist: hour.mist }),
@@ -523,8 +626,8 @@ export function writeHour(
   });
   sweepHours(doc);
   return {
-    time: t.id,
-    light: t.light,
+    time: hour.time,
+    light: t?.light ?? (set ? lightOfSet(set) : null) ?? 'DAY',
     set: set?.collection ?? null,
     shows: Object.values(state.objects).filter((o) => o.hide === false).length,
     lamps: Object.keys(state.lights).length,
@@ -579,6 +682,7 @@ function neutral(doc: SceneDoc, scene: Pick<Fields, 'hour'> | undefined, state: 
 export function askedOf(h: SceneHour): HourRequest {
   return {
     time: h.time,
+    ...yearOf(h),
     ...(h.sun_azimuth === undefined ? {} : { azimuth: h.sun_azimuth }),
     ...(h.sun_elevation === undefined ? {} : { elevation: h.sun_elevation }),
     ...(h.mist === undefined ? {} : { mist: h.mist }),
@@ -602,7 +706,8 @@ export function listHours(doc: SceneDoc): { target: HourTarget; hour: SceneHour 
 /** Makes the hours of a set again after the set has changed. */
 export function renewHours(doc: SceneDoc, set: string): void {
   for (const { target, hour } of listHours(doc))
-    if (hour.set === set && TIMES_OF_DAY[hour.time]) writeHour(doc, target, askedOf(hour), set);
+    if (hour.set === set && (TIMES_OF_DAY[hour.time] || hour.time === OWN_HOUR))
+      writeHour(doc, target, askedOf(hour), set);
 }
 
 /** Removes what no scene and no shot shows any more. */

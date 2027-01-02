@@ -200,6 +200,26 @@ describe('film.camera', () => {
     for (const s of seen) expect(Math.abs(s.eyes[0] + 0.2)).toBeLessThan(0.12);
   });
 
+  it('has the picture of another shot, where that one ends', () => {
+    const y = yard();
+    const [a] = getShots(y.doc);
+    y.ok('film.camera', { shot: a.name, who: 'Anna', framing: 'medium', side_deg: 30, lens_mm: 50 });
+    const first = getShots(y.doc)[0];
+    y.ok('desk.shot_add', { name: 'Later', frame_start: a.frame_end + 1, frame_end: a.frame_end + 40 });
+    y.ok('film.camera', { shot: 'Later', as: a.name });
+    const scene = new DeskScene(y.doc);
+    const one = scene.camera(first.camera!, first.frame_end)!;
+    const { s, v } = view(y, 'Later');
+    for (let i = 0; i < 3; i++) {
+      expect(v.position[i]).toBeCloseTo(one.position[i], 4);
+      expect(v.forward[i]).toBeCloseTo(one.forward[i], 4);
+    }
+    expect(v.lens).toBeCloseTo(one.lens, 4);
+    expect(s.camera).not.toBe(first.camera);
+    expect(y.no('film.camera', { shot: 'Later', as: 'Later' })).toContain('another shot');
+    expect(y.no('film.camera', { shot: 'Later', as: a.name, who: 'Anna' })).toContain('one place');
+  });
+
   it('keeps the focus on somebody while the camera goes in, and lets it go', () => {
     const y = yard();
     const shot = y.shot.name;

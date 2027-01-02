@@ -61,6 +61,8 @@ export interface DressLayer {
   clear: number;
   size: number;
   seed: number;
+  /** The script scenes it is there in alone; absent: always. */
+  scenes?: string[];
 }
 
 /** Another sky over the set. */
@@ -463,7 +465,7 @@ export function applyExtras(base: SetPlan, extras: SetExtras | undefined): SetPl
     warnings: [...base.warnings],
   };
   for (const g of extras.ground ?? []) shapeGround(plan, g);
-  for (const d of extras.dress ?? []) dress(plan, d);
+  for (const d of extras.dress ?? []) if (!d.scenes) dress(plan, d);
   if (extras.sky) changeSky(plan, extras.sky);
   if (extras.hour) {
     const t = TIMES_OF_DAY[extras.hour.time];

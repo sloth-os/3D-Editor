@@ -7,6 +7,7 @@ import { CLOUD_KINDS, type WorldSettings } from '../doc/types';
 import { WIND_PROP, WIND_YAW_PROP } from '../instancing/sway';
 import { OperatorError, type OperatorContext } from '../operators/context';
 import { defineOperator, type OperatorRegistry } from '../operators/registry';
+import { sceneNumberParam } from '../film/params';
 import { pollObjectMode, setSelection } from '../operators/helpers';
 import { jsonEqual } from '../util/json';
 import {
@@ -25,10 +26,10 @@ import { leavesParam } from './leaves';
 import { SET_PALETTE_NAMES } from './palette';
 import { SEASONS } from './planner';
 import { SET_KINDS, planSet, type SetRequest } from './plan';
-import { renewHours } from './light/hours';
+import { OWN_HOUR, askedOf, renewHours, requestAt, writeHour } from './light/hours';
 import { requestOf } from './request';
 import { SET_PROPS } from './props';
-import { objectsOfSet, pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
+import { SET_PROPS_KEYS, objectsOfSet, pieceOf, readSet, skyOfSet, writeSet, type SetRecord } from './write';
 
 /*
  * The operators that change a set: plan it anew with other parameters, dress it in layers, shape its ground,
@@ -308,6 +309,10 @@ const dressSchema = z.object({
   clear: z.number().min(0).max(20).default(0.2).describe('Free distance to paths and roads (m)'),
   size: z.number().min(0.2).max(5).default(1).describe('Size of the things; 1 is usual'),
   seed: z.number().int().min(0).max(1_000_000).default(1).describe('Another seed, another arrangement'),
+  scene: z
+    .union([sceneNumberParam, z.array(sceneNumberParam).min(1).max(100)])
+    .optional()
+    .describe('Scenes of the script the layer is there in alone: the lanterns of a feast; default: always'),
 });
 
 function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
@@ -328,6 +333,13 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
     });
     return { ...outcome(set, r), layer: p.layer, layers: names.filter((n) => n !== p.layer) };
   }
+  const scenes = p.scene === undefined ? null : [...new Set([p.scene].flat())];
+  for (const n of scenes ?? [])
+    if (doc.getFilm().scenes[n]?.set !== set.collection)
+      throw new OperatorError(
+        `Scene ${n} does not play in '${set.name}': film.scene {number, set} says where a scene plays`,
+        'NOT_FOUND',
+      );
   if (!p.theme === !p.model)
     throw new OperatorError('Give either `theme` or `model`: what the set is dressed with', 'INVALID_PARAMS');
   const theme = p.theme ? DRESS_THEMES[p.theme] : null;
@@ -381,19 +393,34 @@ function dressSet(ctx: OperatorContext, p: z.output<typeof dressSchema>) {
     clear: p.clear,
     size: p.size,
     seed: p.seed,
+    ...(scenes ? { scenes } : {}),
   };
   const dress = names.includes(layer.name)
     ? layers.map((l) => (l.name === layer.name ? layer : l))
     : [...layers, layer];
   const r = rewrite(ctx, set, requestOf(set), { ...extras, dress });
   const mine = (key: string): boolean => key.startsWith(`${layer.name}:`);
-  const single = r.plan.pieces.filter((q) => mine(q.key));
-  const strewn = r.plan.scatters.filter((q) => mine(q.key)).reduce((n, q) => n + q.points.length / 3, 0);
+  let { plan } = r;
+  for (const scene of scenes ?? []) {
+    const { hour } = doc.getFilm().scenes[scene];
+    if (!hour) writeHour(doc, { scene }, null, set.collection);
+    const asked = hour ? askedOf(hour) : { time: OWN_HOUR };
+    const then = requestAt(r.now, asked, scene);
+    if (scene === scenes![0]) plan = applyExtras(planSet(then.request), then.extras);
+  }
+  const own = scenes ? objectsOfSet(doc, set.root) : [];
+  const objectFor = (key: string): string | null =>
+    (
+      pieceOf(doc, set.root, key) ??
+      own.find((o) => String(o.custom_props[SET_PROPS_KEYS.hour] ?? '').startsWith(`${key}@`))
+    )?.id ?? null;
+  const single = plan.pieces.filter((q) => mine(q.key));
+  const strewn = plan.scatters.filter((q) => mine(q.key)).reduce((n, q) => n + q.points.length / 3, 0);
   return {
     ...outcome(set, r),
     layer: layer.name,
     placed: single.length + strewn,
-    things: single.map((q) => ({ object: pieceOf(doc, set.root, q.key)?.id ?? null, name: q.label })),
+    things: single.map((q) => ({ object: objectFor(q.key), name: q.label })),
     layers: dress.map((l) => l.name),
   };
 }

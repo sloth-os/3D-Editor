@@ -1,9 +1,9 @@
 import type { Mat4, Vec3, Vec4 } from '../math/types';
 import { normalize3 } from '../math/vec3';
-import { invert4 } from '../math/mat4';
+import { identity4, invert4 } from '../math/mat4';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { CameraData, MaterialData, WorldSettings } from '../doc/types';
-import type { MeshData } from '../mesh/types';
+import { createMesh, type MeshData } from '../mesh/types';
 import { meshBounds } from '../mesh/types';
 import { proceduralSurface, type ProceduralSurface } from '../material/surface';
 import { evaluatedOrco } from '../material/orco';
@@ -103,6 +103,20 @@ import {
 import { aoBufferBytes, ambientOcclusion, applyAmbientOcclusion, linearDepths } from './ao';
 import { blurBufferBytes, blurFilm, type LensBlur } from './film-blur';
 import { pixelMotion } from './film-motion';
+import { PaneShade, isPane } from './film-drops';
+import { PrintShade } from './film-prints';
+import { groundSeenIn, leavesAnything } from './plain-ground';
+import {
+  GroundShade,
+  groundMapBytes,
+  isLand,
+  landInView,
+  rainMaps,
+  snowSheet,
+  type KeptMaps,
+  type RainMap,
+  type SnowSheet,
+} from './film-ground';
 import { mirrorField } from './film-mirror';
 import { lampPattern, sunPattern, type LampPattern } from './light-pattern';
 import { breezeOf, parentProps } from '../instancing/sway';
@@ -149,6 +163,7 @@ import {
 export { decodePNG } from './png';
 export { autoFrameView, type RenderView } from './view';
 export * from './aov';
+export * from './plain-ground';
 export { releaseRenderBuffers } from './buffers';
 export {
   TextureCache,
@@ -979,6 +994,23 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   let bounce: BounceField | null = null;
   /** How much of the light of the sky arrives (`filmLight`). */
   let skyShade: SkyShade | null = null;
+  /** What the weather has left on the surfaces (`filmLight`). */
+  let ground: GroundShade | null = null;
+  const drops = asFilm ? world.ground?.panes : undefined;
+  const wetPanes = drops?.objects ? new Set(drops.objects) : null;
+  /** Whether rain runs down the panes of an object: all, or those of what it hangs from. */
+  const rained = (id: string): boolean => {
+    if (!drops) return false;
+    for (let cur: string | null = id, k = 0; wetPanes && k < 64; k++) {
+      if (!cur) return false;
+      if (wetPanes.has(cur)) return true;
+      cur = scene.byId.get(cur)?.data.parent ?? null;
+    }
+    return true;
+  };
+  if (drops) r.panes = new PaneShade(drops);
+  const prints = asFilm ? world.ground?.prints : undefined;
+  if (prints) r.prints = new PrintShade(prints, world.ground?.snowing);
   /** World lighting of a rasterizer (the main view and the reflection probe faces). */
   const light = (ras: Rasterizer) => {
     if (!lights) return;
@@ -989,6 +1021,11 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.shadowMaps = shadowMaps;
     ras.bounce = bounce;
     ras.skyShade = skyShade;
+    ras.ground = ground;
+    for (let i = 0; ras.prints && i < lights.count; i++) {
+      const [kind, , , , x, y, z] = lights.data.slice(i * LIGHT_STRIDE, (i + 1) * LIGHT_STRIDE);
+      if (kind === LIGHT_SUN && z < 0) ras.prints.sun ??= [-x, -y, -z];
+    }
     const boost = lights.studio ? 0.03 : 0;
     ras.ambient = env
       ? [0, 0, 0]
@@ -1059,6 +1096,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         : undefined;
       mats = o.materials.map((m) => surfaceFromMaterial(m, hasColors, textures, on));
       fallback = surfaceFromMaterial(null, hasColors);
+      if (drops && rained(o.object.id)) o.materials.forEach((m, i) => (mats[i].pane = isPane(m?.name)));
       if (mesh.paint) for (const m of [...mats, fallback]) m.painted = true;
       if (o.behind_clouds && sky?.model.clouds) for (const m of [...mats, fallback]) m.behindClouds = true;
     }
@@ -1112,6 +1150,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       casts,
       unlit,
       breeze,
+      sheet: false,
     };
   });
   if (ink) {
@@ -1133,6 +1172,11 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     ras.objectIndex = d.objIndex;
     ras.itemIndex = d.itemIndex;
     ras.unlit = d.unlit;
+    ras.moves = moving.has(d.o);
+    if (ground) {
+      ground.moves = ras.moves;
+      ground.blanket = d.sheet;
+    }
     if (d.texSpace) ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback, d.texSpace);
     else ras.drawMesh(d.mesh, d.o.worldMatrix, d.mats, d.fallback);
   };
@@ -1154,6 +1198,75 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   /** What does not stand still while the shot runs. */
   const moves = asFilm ? movers(doc, opts.span) : () => false;
   const moving = new Set<RenderItem>(draws.flatMap(({ o }) => (moves(o) ? [o] : [])));
+  const weather =
+    asFilm && world.ground && (!!world.ground.people || groundSeenIn(world.ground)) ? world.ground : null;
+  let rainMap: RainMap | null = null;
+  let onLand = (_: (typeof draws)[number]): boolean => false;
+  if (weather && bounds) {
+    const things = draws
+      .filter((d) => d.casts && !moving.has(d.o) && !d.o.particle)
+      .flatMap((d) => {
+        const matrix = d.o.upright ?? d.o.worldMatrix;
+        const b = itemBounds(d.mesh, matrix);
+        if (!b) return [];
+        const box: Vec3 = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+        const ball = [
+          ...[0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2),
+          Math.hypot(box[0], box[1], box[2]) / 2,
+        ] as [number, number, number, number];
+        return [{ d, mesh: d.mesh, matrix, ball, box, plant: !!d.o.upright || !!d.mesh.normals }];
+      })
+      // (always in the same order, whatever the camera stands nearest to)
+      .sort((a, b) => (a.d.o.id < b.d.o.id ? -1 : a.d.o.id > b.d.o.id ? 1 : 0));
+    let kept = RAIN_MAPS.get(doc);
+    if (!kept) RAIN_MAPS.set(doc, (kept = new Map()));
+    const draw = (v: RenderView, size: number, which: readonly number[], keys: Float32Array) => {
+      const ras = new Rasterizer(size, size, v, { color: NO_SAMPLES, cov: NO_SAMPLES, depth: keys });
+      ras.mode = SHADE_DEPTH;
+      ras.sortTriangles = false;
+      ras.quickDepths = true;
+      ras.allInView = true;
+      // (−1 before them: painted skies, of which only what looks up counts)
+      ras.cullBackFaces = which[0] === -1;
+      ras.asLight = !ras.cullBackFaces;
+      ras.bufferCache = RENDER_BUFFERS;
+      ras.worldCache = worldCache;
+      for (const n of which) if (n >= 0) drawItem(ras, uprightOf(things[n].d));
+    };
+    const maps = rainMaps(view, bounds, things, draw, kept);
+    rainMap = maps[0];
+    const lands = new Set(things.filter(isLand).map((t) => t.d));
+    onLand = (d) => lands.has(d);
+    ground = new GroundShade(weather, maps);
+    r.ground = ground;
+    // the snow on the land is a surface of its own: it covers what is small, and feet stand in it
+    const land = things.find(isLand)?.d;
+    const old = SHEETS.get(doc);
+    const sheet =
+      old && old.map === maps[0] && old.snow === weather.snow
+        ? old
+        : { map: maps[0], snow: weather.snow, mesh: sheetMesh(snowSheet(maps[0], weather.snow)) };
+    SHEETS.set(doc, sheet);
+    if (sheet.mesh && land)
+      draws.push({
+        ...land,
+        o: {
+          ...land.o,
+          id: `${land.o.id}:snow`,
+          mesh: sheet.mesh,
+          worldMatrix: identity4(),
+          upright: undefined,
+        },
+        mesh: sheet.mesh,
+        mats: [],
+        fallback: { ...DEFAULT_SURFACE },
+        texSpace: null,
+        itemIndex: draws.length + 1,
+        casts: false,
+        breeze: null,
+        sheet: true,
+      });
+  }
   /** Surface colours under an even white light, without the lamps' own glowing parts. */
   /**
    * What stands still, for what is kept for the next picture: plants upright, as the marks of `skyCasters` have
@@ -1179,8 +1292,10 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       const key = new Float32Array(w * h);
       const normal = new Float32Array(w * h * 3);
       ras.pixels = { width: w, height: h, key, normal, object: null };
+      // (snow throws light back; wet ground less of it)
+      ras.ground = ground;
       for (const d of steady ? inOrder() : draws)
-        if (!d.wet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
+        if (!d.wet && !d.sheet && !(lamp && d.mats.some(glows))) drawItem(ras, d);
       return { key, normal, color: ras.color };
     };
   const shadowMode = opts.shadows ?? false;
@@ -1377,7 +1492,9 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
     r.skyShade = skyShade;
     // the light the sky gives back, and the walls that stop all light that comes back: of what stands still
     const before = SKY_PATCHES.get(doc);
-    const what = standingAs(doc, inOrder());
+    // (rain and snow change what stands in them)
+    const left = weather ? JSON.stringify([weather.wet, weather.puddles, weather.snow]) : '';
+    const what = [left, ...standingAs(doc, inOrder())];
     const same = before?.what.length === what.length && before.what.every((v, i) => v === what[i]);
     const glowing = skyGlows(parts);
     const around = steadyBounds(bounds);
@@ -1451,7 +1568,7 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
   // reflections of the lit scene in metals and glossy surfaces: a probe rendered in front of
   // what the camera looks at
   const probeAt =
-    !solid && draws.some((d) => !d.o.particle && d.mats.some(reflective))
+    !solid && ((ground && weather!.wet > 0) || draws.some((d) => !d.o.particle && d.mats.some(reflective)))
       ? probePosition(view, bounds, drawAll, !!opts.filmLight)
       : null;
   if (probeAt) {
@@ -1475,16 +1592,13 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       skyShade?.mirroredFrom(...probeAt);
     } else r.probe = probeLighting(faces, background);
   }
-  // the scene upside down in every water that is not too rough to show it
-  if (!view.ortho)
-    for (const d of draws) {
-      const water = d.fallback.water;
-      if (!water || water.surface.s.height > MIRROR_WAVES || !(d.o.worldMatrix[10] > 0)) continue;
-      const level = d.o.worldMatrix[14];
-      if (!(view.eye[2] > level)) continue;
+  // the scene upside down in every water that is not too rough to show it, and in the puddles of the land
+  if (!view.ortho) {
+    const upsideDown = (level: number, most: number, without: (d: (typeof draws)[number]) => boolean) => {
       const below = mirrorView(view, level);
-      const w = Math.max(16, Math.round(Math.min(width / 2, 640)));
+      const w = Math.max(16, Math.round(Math.min(width * (most / 1280), most)));
       const h = Math.max(9, Math.round((w * height) / width));
+      const seen = draws.filter((e) => !e.wet && !without(e));
       const ras = new Rasterizer(w, h, below);
       ras.mode = SHADE_MATERIAL;
       ras.sortTriangles = false;
@@ -1498,15 +1612,15 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
       if (skyShade) {
         ras.mode = SHADE_DEPTH;
         ras.depthsFirst = true;
-        for (const e of draws) if (!e.wet) drawItem(ras, e);
+        for (const e of seen) drawItem(ras, e);
         ras.mode = SHADE_MATERIAL;
         ras.depthsFirst = false;
         ras.depthsDrawn = true;
         ras.skyPlaces = new SkyPlaces(below, w, h, 1, ras.depth, coarseSky);
       }
-      for (const e of draws) if (!e.wet) drawItem(ras, e);
+      for (const e of seen) drawItem(ras, e);
       ras.flushTransparent();
-      water.mirror = {
+      return {
         width: w,
         height: h,
         color: ras.color,
@@ -1514,7 +1628,20 @@ export function renderSceneSoftware(doc: SceneDoc, opts: SoftwareRenderOptions):
         key: ras.depth,
         viewProj: below.viewProj,
       };
+    };
+    for (const d of draws) {
+      const water = d.fallback.water;
+      if (!water || water.surface.s.height > MIRROR_WAVES || !(d.o.worldMatrix[10] > 0)) continue;
+      const level = d.o.worldMatrix[14];
+      if (view.eye[2] > level) water.mirror = upsideDown(level, 640, () => false);
     }
+    const level = ground && weather!.puddles > 0 ? landInView(rainMap!, view) : null;
+    if (level !== null && view.eye[2] > level) {
+      // (the land itself lies now over, now under that height)
+      ground!.mirror = upsideDown(level, 512, (d) => d.sheet || onLand(d));
+      ground!.level = level;
+    }
+  }
   if (opts.filmLight && !solid && !(r.wireHalfWidth > 0)) {
     // the light of the film is dear: what is hidden is not worked out
     const mode = r.mode;
@@ -1951,6 +2078,19 @@ function standingAs(
   return what;
 }
 
+/** The maps of what keeps the rain off, of a document's last picture. */
+const RAIN_MAPS = new WeakMap<SceneDoc, KeptMaps>();
+
+/** The snow on the land of a document's last picture. */
+const SHEETS = new WeakMap<SceneDoc, { map: RainMap; snow: number; mesh: MeshData | null }>();
+
+function sheetMesh(s: SnowSheet | null): MeshData | null {
+  if (!s) return null;
+  const mesh = createMesh(s);
+  mesh.faceSmooth = s.faces.map(() => true);
+  return mesh;
+}
+
 /** What a thing was when it was drawn last, and the mark it got then. */
 interface Marked {
   mesh: MeshData;
@@ -2116,6 +2256,10 @@ export function estimateRenderBufferBytes(opts: RenderBufferOptions, doc?: Scene
   // the map of a sky with clouds (clouds/index.ts), as large as it may get
   const world = doc?.getWorld();
   if (!solid && world?.environment === 'SKY' && world.clouds) bytes += MOST_CLOUD_BYTES;
+  // wet ground and snow: the maps of what stands under the sky (film-ground.ts)
+  const grounds = doc && [world, ...Object.values(doc.getFilm().scenes).map((x) => x.world)];
+  if (opts.filmLight && !solid && grounds?.some((w) => w?.ground && leavesAnything(w.ground)))
+    bytes += groundMapBytes();
   if (!solid && opts.look !== 'clay' && doc) bytes += spriteBufferBytes(doc, width, height);
   const ways = opts.shutter || (aovs.has('motion') && opts.ways);
   if (opts.linear && !solid && (ways || opts.lensBlur)) {

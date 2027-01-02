@@ -3,7 +3,7 @@ import { DeskScene } from '../../desk/layout';
 import { requireActor } from '../../desk/characters/rig';
 import { getShots } from '../../desk/shots';
 import type { SceneDoc } from '../../doc/scene-doc';
-import type { ShotData, ShotLight, WorldSettings } from '../../doc/types';
+import type { SceneHour, ShotData, ShotLight, WorldSettings } from '../../doc/types';
 import { createExportRenderDocument } from '../../export/document';
 import { filmBreakdown } from '../../film/breakdown';
 import { hourOfHeading, missingHour } from '../../film/scene-set';
@@ -15,9 +15,20 @@ import { defineOperator, type OperatorRegistry } from '../../operators/registry'
 import { placeWorld, rewrite } from '../change-operators';
 import { checkSetParams, findSet } from '../operators';
 import { SET_KINDS } from '../plan';
-import { listSets, readSet } from '../write';
+import { SEASONS } from '../planner';
+import { listSets, readSet, type SetRecord } from '../write';
 import { lightScene, type LitScene } from './auto';
-import { openSky, requestAt, writeHour, type HourRequest, type HourTarget } from './hours';
+import {
+  OWN_HOUR,
+  askedOf,
+  openSky,
+  requestAt,
+  writeHour,
+  yearOf,
+  type HourRequest,
+  type HourTarget,
+  type YearWish,
+} from './hours';
 import { ShotLightProbe } from './measure';
 import { LIGHT_RIGS, farSide, layRig, turnBetween, type RigSubject } from './rigs';
 import { markLit } from './lit';
@@ -685,7 +696,8 @@ const timeSchema = z.object({
     .optional()
     .describe(
       'The hour or weather; light_rig.describe tells what each is. SCRIPT gives scenes the hour of their headings, ' +
-        'wherever that is not the hour of their set. Needed unless `remove`',
+        'wherever that is not the hour of their set. Needed unless `remove`, or season, age, density or dressing ' +
+        'change alone',
     ),
   target: z
     .enum(['project', 'scene', 'shot'])
@@ -716,6 +728,21 @@ const timeSchema = z.object({
   sun_elevation: z.number().min(1).max(89).optional().describe('How high it stands (degrees)'),
   mist: z.number().min(0).max(1).optional().describe('Mist besides that of the hour: 0 none … 1 thick'),
   brightness: z.number().min(0.1).max(5).optional().describe('Factor of the light of sun and sky'),
+  season: z
+    .enum(SEASONS)
+    .optional()
+    .describe('Scenes and shots: the season there: other leaves and flowers, snow in winter'),
+  age: z.number().min(0).max(1).optional().describe('Scenes and shots: 0 new and tidy … 1 old, overgrown'),
+  density: z
+    .number()
+    .min(0)
+    .max(2)
+    .optional()
+    .describe('Scenes and shots: how much grows, lies and stands about there'),
+  dressing: z
+    .union([z.boolean(), z.array(z.string().min(1).max(80)).max(60)])
+    .optional()
+    .describe('Scenes and shots: the layers of set.dress that are there, by name; true all, false none'),
   params: z
     .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
     .optional()
@@ -733,13 +760,26 @@ function timeOfDay(ctx: OperatorContext, p: z.output<typeof timeSchema>) {
   const target =
     p.target ??
     (!ids.length ? 'project' : ids.every((i) => scenes[i.trim().toUpperCase()]) ? 'scene' : 'shot');
-  if (!p.time && !p.remove) refuse('Say which `time`, or `remove`');
+  const { season, age, density } = p;
+  const year: YearWish = {
+    ...(season === undefined ? {} : { season }),
+    ...(age === undefined ? {} : { age }),
+    ...(density === undefined ? {} : { density }),
+    ...(p.dressing === undefined || p.dressing === true ? {} : { dressing: p.dressing || [] }),
+  };
+  const years = Object.keys(year).length > 0 || p.dressing === true;
+  if (!p.time && !p.remove && !years) refuse('Say which `time`, or `remove`');
+  const sun = [p.sun_azimuth, p.sun_elevation, p.mist, p.brightness].some((v) => v !== undefined);
+  if (!p.time && !p.remove && sun) refuse('Sun, mist and brightness go with a `time`');
   if (p.time === 'SCRIPT') return byScript(ctx, p, ids);
   if (target !== 'project' && !ids.length) refuse(`\`id\` says which ${target}`);
+  if (years && target === 'project')
+    refuse('season, age, density and dressing are for scenes and shots; set.update changes a set for good');
   const hour: HourRequest | null = p.remove
     ? null
     : {
-        time: p.time!,
+        ...year,
+        time: p.time ?? OWN_HOUR,
         ...(p.sun_azimuth === undefined ? {} : { azimuth: p.sun_azimuth }),
         ...(p.sun_elevation === undefined ? {} : { elevation: p.sun_elevation }),
         ...(p.mist === undefined ? {} : { mist: p.mist }),
@@ -760,10 +800,18 @@ function timeOfDay(ctx: OperatorContext, p: z.output<typeof timeSchema>) {
     const set = p.set ? findSet(doc, p.set).collection : (own ?? scenes[scene]?.set ?? null);
     const record = set ? readSet(doc, set) : null;
     const kind = record && SET_KINDS[record.info.kind];
-    if (record && kind?.own_sky && hour) refuse(`'${record.name}' ${kind.own_sky}`);
+    if (record && kind?.own_sky && p.time) refuse(`'${record.name}' ${kind.own_sky}`);
     if (hour?.params && record && kind) checkSetParams(record.info.kind, kind.schema, hour.params);
     const at: HourTarget = shot ? { shot: shot.id } : { scene };
-    const made = writeHour(doc, at, hour, record ? set : null);
+    if (years && !record) refuse(`Scene ${scene} plays in no set whose season could change`);
+    if (year.dressing) checkLayers(record!, year.dressing);
+    const had = (shot ? doc.getShotFilm(shot.id) : doc.getFilm().scenes[scene]).hour;
+    const made = writeHour(
+      doc,
+      at,
+      hour && withYear(hour, had, !p.time, p.dressing === true),
+      record ? set : null,
+    );
     return {
       ...(shot ? { shot: shot.name } : { scene }),
       time: made?.time ?? null,
@@ -777,6 +825,29 @@ function timeOfDay(ctx: OperatorContext, p: z.output<typeof timeSchema>) {
     };
   });
   return { target, done };
+}
+
+/** An hour over what the scene had: its season stays when only the hour changes, and the other way about. */
+function withYear(
+  hour: HourRequest,
+  had: SceneHour | null | undefined,
+  same: boolean,
+  all: boolean,
+): HourRequest {
+  const was = had ? (same ? askedOf(had) : yearOf(had)) : {};
+  const out: HourRequest = { ...was, ...hour, time: same ? (had?.time ?? hour.time) : hour.time };
+  if (all) delete out.dressing;
+  return out;
+}
+
+function checkLayers(set: SetRecord, names: readonly string[]): void {
+  const there = (set.info.extras?.dress ?? []).filter((d) => !d.scenes).map((d) => d.name);
+  const not = names.filter((n) => !there.includes(n));
+  if (not.length)
+    refuse(
+      `'${set.name}' has no layer ${listed(not.map((n) => `'${n}'`))}. Layers: ${there.join(', ') || 'none'}`,
+      'NOT_FOUND',
+    );
 }
 
 const sunOf = (w: Partial<WorldSettings>) => ({
@@ -797,7 +868,9 @@ function byScript(ctx: OperatorContext, p: z.output<typeof timeSchema>, ids: rea
     .map((s) => {
       const time = hourOfHeading(doc, s);
       const { set } = doc.getFilm().scenes[s.number];
-      const made = writeHour(doc, { scene: s.number }, time ? { time } : null, set);
+      const year = yearOf(doc.getFilm().scenes[s.number].hour);
+      const hour = time || Object.keys(year).length ? { ...year, time: time ?? OWN_HOUR } : null;
+      const made = writeHour(doc, { scene: s.number }, hour, set);
       return { scene: s.number, heading: s.heading, time: made?.time ?? null };
     });
   return { target: 'scene' as const, done };
@@ -837,8 +910,8 @@ const timeOp = defineOperator({
     'Give the project, a scene or a shot an hour or a weather: dawn, sunrise, morning, noon, afternoon, golden hour, ' +
     'sunset, dusk, blue hour, night, full moon, overcast, storm, fog, snow light. Sun, sky, mist and colours change; ' +
     'when it is dark lamps burn, windows are lit, stars and a moon stand in the sky. For scenes and shots the set ' +
-    'itself stays as it is: one place serves for a day scene and a night scene, and the hour is laid again when ' +
-    'the set changes. Lamps and colours that somebody has set by hand are kept. Returns {target, done: [{scene|shot, ' +
+    'itself stays as it is: one place serves for a day scene and a night scene, for summer and winter (`season`), ' +
+    'for now and years ago (`age`, `density`, `dressing`), and the hour is laid again when the set changes. Lamps and colours that somebody has set by hand are kept. Returns {target, done: [{scene|shot, ' +
     'time, set, changes, sun}]} or, for the project, {target, time, sets, sun}.',
   category: 'Sets',
   redoable: true,
