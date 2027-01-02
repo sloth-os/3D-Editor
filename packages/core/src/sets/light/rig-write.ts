@@ -140,8 +140,11 @@ export function shinyShare(doc: SceneDoc, figure: string): number {
     const mesh = o?.type === 'MESH' && o.data ? doc.getMesh(o.data) : null;
     if (!mesh) continue;
     const slots = o!.material_slots.map(isShiny);
+    // (ribbons of hair and fur lie over each other many times: their faces tell nothing of how large they are)
+    const strands = o!.material_slots.map((m) => !!m && doc.getMaterial(m)?.strands === true);
     const p = mesh.positions;
     mesh.faces.forEach((f, i) => {
+      if (strands[mesh.faceMaterials[i] ?? 0]) return;
       let area = 0;
       for (let k = 1; k + 1 < f.length; k++) {
         const [a, b, c] = [f[0] * 3, f[k] * 3, f[k + 1] * 3];
