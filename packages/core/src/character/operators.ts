@@ -3,6 +3,7 @@ import { CHARACTER_FRAME_LIMIT } from './costs';
 import type { HumanoidKind } from '../desk/characters/mannequin';
 import { HUMAN_POSES, HUMANOID_KINDS } from '../desk/characters/types';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
+import { getShots } from '../desk/shots';
 import type { SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { OperatorError, type OperatorContext } from '../operators/context';
@@ -24,6 +25,7 @@ import { registerFaceOperators } from './face-operators';
 import { registerTears } from './tears';
 import { eventEnd, type FaceEvent } from './face-track';
 import { HAND_SHAPE_NAMES } from './hand-shape';
+import { READY_OUTFITS } from './ready-outfits';
 import { characterFromModel, modelFigures } from './model';
 import { faceCan } from './model-face';
 import { habitSchema } from './habit-spec';
@@ -31,7 +33,27 @@ import { readModelRecord } from './model-record';
 import { characterParts } from './parts';
 import { CHARACTER_PRESETS, CHARACTER_PRESET_NAMES, type CharacterPresetName } from './presets';
 import { randomCharacterSpec } from './random';
-import { characterSpecSchema, mergeCharacterSpec, resolveCharacter, type CharacterSpec } from './spec';
+import {
+  clothesNamed,
+  dropOutfit,
+  meantToWear,
+  outfitNamed,
+  renameOutfit,
+  requireOutfit,
+  setOutfit,
+  whereWorn,
+} from './outfits';
+import {
+  characterOutfitSchema,
+  characterSpecSchema,
+  mergeCharacterSpec,
+  outfitKey,
+  outfitNameSchema,
+  resolveCharacter,
+  type CharacterClothes,
+  type CharacterSpec,
+} from './spec';
+import { showOutfit, shownOutfit, USUAL_OUTFIT } from './worn';
 
 /*
  * The operators of film characters: making one, casting one on an actor that is blocked already,
@@ -86,6 +108,29 @@ function facts(doc: SceneDoc, id: string) {
     ...(model ? { model: model.of } : { wears: d.clothes.map((c) => `${c.item} ${c.color}`) }),
   };
 }
+
+/** Of the outfits of a character one alone: what garments may go over. */
+const only = (spec: CharacterSpec, name: string): CharacterSpec['outfits'] =>
+  spec.outfits?.[name] ? { [name]: spec.outfits[name] } : undefined;
+
+const pieces = (clothes: readonly CharacterClothes[]): string[] =>
+  clothes.map((c) => [c.item, c.color, c.pattern !== 'plain' && c.pattern].filter(Boolean).join(' '));
+
+/** What a character has to wear, and where the film shows which. */
+function wardrobeFacts(doc: SceneDoc, id: string, spec: CharacterSpec) {
+  const outfit = (name: string) => {
+    const at = whereWorn(doc, id, name);
+    return {
+      outfit: name,
+      wears: pieces(name === USUAL_OUTFIT ? resolveCharacter(spec).clothes : clothesNamed(spec, name)),
+      ...(spec.outfits?.[name]?.hair ? { hair: spec.outfits[name].hair } : {}),
+      ...(at.scenes.length ? { in_scenes: at.scenes } : {}),
+      ...(at.shots.length ? { in_shots: at.shots.map((s) => shotName(doc, s)) } : {}),
+    };
+  };
+  return [USUAL_OUTFIT, ...Object.keys(spec.outfits ?? {})].map(outfit);
+}
+const shotName = (doc: SceneDoc, id: string): string => getShots(doc).find((s) => s.id === id)?.name ?? id;
 
 /** What an event of a face is, in a line. */
 function eventFacts(doc: SceneDoc, e: FaceEvent) {
@@ -261,6 +306,126 @@ export function registerCharacterOperators(reg: OperatorRegistry): void {
             'INVALID_PARAMS',
           );
         return made(ctx, updateCharacter(ctx.doc, p.character, changes));
+      },
+    }),
+  );
+
+  reg.register(
+    defineOperator({
+      id: 'character.outfit',
+      label: 'Outfit',
+      description:
+        'Give a film character another outfit beside the clothes it wears as a rule, from words as a script has them ' +
+        'or piece by piece: pyjamas for the night, a coat for the storm. It stays one person with one face, one ' +
+        'skeleton and one set of keys; film.costume says in which scenes and shots it is worn (and makes outfits ' +
+        'from words itself). The same name again changes an outfit. Only with the character: what it has to wear, and where.',
+      category: 'Film',
+      poll: pollObjectMode,
+      redoable: true,
+      schema: z.object({
+        character: characterField,
+        name: outfitNameSchema
+          .optional()
+          .describe(
+            `What scenes call the outfit (default: its words). '${USUAL_OUTFIT}' are the clothes it wears as a rule, which ` +
+              'character.update changes',
+          ),
+        words: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            'The outfit as a script says it: "striped pyjamas", "a red coat and boots", "without her hat". Whole ones: ' +
+              `${READY_OUTFITS.map((o) => o.name).join(', ')}, or the clothes of a trade ("a sailor"). Single garments ` +
+              'go over `over`',
+          ),
+        over: outfitNameSchema
+          .default(USUAL_OUTFIT)
+          .describe('What the single garments of `words` go over: an outfit it has, or the usual clothes'),
+        clothes: characterOutfitSchema.shape.clothes
+          .optional()
+          .describe('Instead of words: everything that is worn, one item for each part of the body'),
+        hair: characterOutfitSchema.shape.hair,
+        show: z
+          .boolean()
+          .default(false)
+          .describe(
+            'Have it on in the scene itself too, to see it there; shots of the film go by film.costume',
+          ),
+        rename: outfitNameSchema.optional().describe('Another name for the outfit `name`'),
+        remove: z
+          .boolean()
+          .default(false)
+          .describe('Take the outfit `name` away: where it was worn it is the usual clothes again'),
+      }),
+      execute(ctx, p) {
+        const { doc } = ctx;
+        const { meta, spec: was } = requireCharacter(doc, p.character);
+        const told = (r?: { warnings: string[] }, outfit?: string) => {
+          for (const w of r?.warnings ?? []) ctx.report('WARNING', w);
+          const { spec: now } = requireCharacter(doc, meta.id);
+          return {
+            character: meta.id,
+            name: meta.name,
+            ...(outfit === undefined ? {} : { outfit }),
+            outfits: wardrobeFacts(doc, meta.id, now),
+            in_the_scene: shownOutfit(doc, meta.id),
+            ...(r?.warnings.length ? { warnings: r.warnings } : {}),
+          };
+        };
+        const makes = p.words !== undefined || p.clothes !== undefined || p.hair !== undefined;
+        if (p.words !== undefined && p.clothes)
+          throw new OperatorError('Give words or clothes, not both', 'INVALID_PARAMS');
+        if ([makes, p.remove, p.rename !== undefined].filter(Boolean).length > 1)
+          throw new OperatorError(
+            'One thing at a time: a new outfit (words or clothes), `rename` or `remove`',
+            'INVALID_PARAMS',
+          );
+        const usual = p.name !== undefined && outfitKey(p.name) === USUAL_OUTFIT;
+        if (usual && (makes || p.remove || p.rename !== undefined))
+          throw new OperatorError(
+            `'${USUAL_OUTFIT}' are the clothes '${meta.name}' wears as a rule: character.update {clothes} changes them`,
+            'INVALID_PARAMS',
+          );
+        if (p.rename !== undefined || p.remove) {
+          if (p.name === undefined)
+            throw new OperatorError('Say which outfit: give its `name`', 'INVALID_PARAMS');
+          return p.remove
+            ? told(dropOutfit(doc, meta.id, p.name))
+            : told(renameOutfit(doc, meta.id, p.name, p.rename!), p.rename!);
+        }
+        if (!makes) {
+          if (p.name === undefined) return told();
+          const name = usual ? USUAL_OUTFIT : requireOutfit(was, meta.name, p.name);
+          if (p.show) showOutfit(doc, meta.id, name);
+          return told(undefined, name);
+        }
+        const over =
+          outfitKey(p.over) === USUAL_OUTFIT ? USUAL_OUTFIT : requireOutfit(was, meta.name, p.over);
+        // (words that mean an outfit it has already are read anew when they are to change one)
+        const others = p.name === undefined ? was : { ...was, outfits: only(was, over) };
+        const meant = p.words === undefined ? null : meantToWear(others, meta.name, p.words, over);
+        const has = p.name === undefined ? null : outfitNamed(was, p.name);
+        const made = meant?.make ?? {
+          clothes: p.clothes ?? clothesNamed(was, meant?.name ?? has ?? USUAL_OUTFIT),
+        };
+        const name = has ?? p.name ?? meant?.name;
+        if (name === undefined)
+          throw new OperatorError('Give the outfit a `name`: what scenes call it', 'INVALID_PARAMS');
+        const old = has === null ? undefined : was.outfits?.[has]?.hair;
+        const hair = p.hair ?? made.hair ?? (meant ? undefined : old);
+        if (meant?.lacks.length)
+          ctx.report('WARNING', `Left out, the wardrobe has none: ${meant.lacks.join(', ')}`);
+        if (p.name === undefined && meant && !meant.make) {
+          if (p.show) showOutfit(doc, meta.id, meant.name);
+          return told(undefined, meant.name);
+        }
+        const r = setOutfit(doc, meta.id, name, { clothes: made.clothes, ...(hair && { hair }) });
+        if (p.show) showOutfit(doc, meta.id, name);
+        setSelection(ctx, [meta.id]);
+        return told(r, name);
       },
     }),
   );

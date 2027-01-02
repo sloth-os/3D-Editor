@@ -18,6 +18,7 @@ const ALL_FILM = [
   'lights',
   'objects',
   'materials',
+  'wears',
   'hour',
   'through_plants',
   'look',

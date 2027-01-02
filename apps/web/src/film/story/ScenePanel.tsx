@@ -11,6 +11,7 @@ import { openOperator } from '../../ui/operators/state';
 import { Thumb } from '../review/Overview';
 import { goTo } from '../review/go';
 import { thumbsOf } from '../thumbs';
+import { Costumes } from './Costumes';
 import { Rewritten } from './Rewritten';
 import { minutesOf, pagesOf } from './script-model';
 import { openScene, storyOf } from './state';
@@ -115,6 +116,7 @@ export function ScenePanel({ s }: PanelProps) {
           />
         </Row>
       </Panel>
+      <Costumes key={`worn ${scene.number}`} s={s} scene={scene} film={film} breakdown={breakdown} />
       <Rewritten key={scene.number} s={s} scene={scene} film={film} />
       <Panel title="From words to film" id="story:steps">
         <ol class="scene-steps">

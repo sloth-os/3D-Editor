@@ -149,6 +149,7 @@ export type DocChangeListener = (changes: DocChanges) => void;
 const SHOT_FILM_MORE = [
   'objects',
   'materials',
+  'wears',
   'hour',
   'through_plants',
   'transition_out',

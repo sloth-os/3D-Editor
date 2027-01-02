@@ -44,6 +44,7 @@ import { evaluateEffects, hasEmitters } from '../fx/evaluate';
 import { RigidBodySimulator } from '../physics/rigid-body';
 import { groundedWorld } from './ground';
 import { FrameState, type EvalError, type FramePreview } from './frame-state';
+import { wornWith } from '../character/worn';
 import { SceneHistory } from './history';
 import { copiedInShot } from './copied';
 import { shotScene } from './shot-scene';
@@ -545,7 +546,13 @@ export class SceneEvaluator {
       };
       const ruled = view ? view.hidden(o) : null;
       if (ruled !== null) ev.visible = ev.renderVisible = !ruled && collectionVisible(o.collection);
-      if (view?.hides(o)) {
+      // (clothes that are off need no shape: nobody sees them, and nothing else is made from them)
+      const off =
+        !ev.renderVisible &&
+        (opts.shot !== undefined || !ev.visible) &&
+        o.id !== opts.editObjectId &&
+        wornWith(o.custom_props) !== null;
+      if (off || view?.hides(o)) {
         ev.visible = ev.renderVisible = false;
         unseen.add(o.id);
         if (!copied?.has(o.id)) {

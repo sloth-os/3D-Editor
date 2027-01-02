@@ -3,6 +3,7 @@ import {
   CHARACTER_PRESETS,
   CLOTHES_ITEMS,
   CLOTHES_SLOT,
+  USUAL_OUTFIT,
   mergeCharacterSpec,
   modelFigures,
   modelOf,
@@ -36,11 +37,13 @@ export interface Draft {
   from: CharacterSpec;
   name: string;
   past: CharacterSpec[];
+  /** Which of its outfits is looked at, and changed under Hair and Clothes. */
+  outfit: string;
 }
 
 export const newDraft = (preset: keyof typeof CHARACTER_PRESETS = 'mila'): Draft => {
   const p = CHARACTER_PRESETS[preset];
-  return { of: null, spec: p.spec, from: p.spec, name: p.label, past: [] };
+  return { of: null, spec: p.spec, from: p.spec, name: p.label, past: [], outfit: USUAL_OUTFIT };
 };
 
 const drafts = new WeakMap<object, Signal<Draft>>();
@@ -163,6 +166,42 @@ export function wearLike(
     ...spec,
     clothes: wornOf(spec).map((c) => (CLOTHES_SLOT[c.item] === slot ? { ...c, ...how } : c)),
   };
+}
+
+/** The outfit that is looked at: one the draft has lost is the usual one. */
+export const outfitOn = (d: Draft): string => (d.spec.outfits?.[d.outfit] ? d.outfit : USUAL_OUTFIT);
+
+/**
+ * A spec with what was changed on somebody in one of their outfits: the clothes and the cut are that outfit's, a beard
+ * is there in all of them.
+ */
+export function putIn(spec: CharacterSpec, outfit: string, worn: CharacterSpec): CharacterSpec {
+  const { outfits: _, ...person } = worn;
+  if (!spec.outfits?.[outfit]) return { ...person, ...(spec.outfits ? { outfits: spec.outfits } : {}) };
+  const { beard, beard_color, ...cut } = worn.hair ?? {};
+  const own = Object.entries(cut).filter(([k, v]) => v !== spec.hair?.[k as keyof typeof cut]);
+  return {
+    ...spec,
+    ...(beard || beard_color
+      ? { hair: { ...spec.hair, ...(beard ? { beard } : {}), ...(beard_color ? { beard_color } : {}) } }
+      : {}),
+    outfits: {
+      ...spec.outfits,
+      [outfit]: {
+        clothes: worn.clothes ?? [],
+        ...(own.length ? { hair: Object.fromEntries(own) as NonNullable<CharacterSpec['hair']> } : {}),
+      },
+    },
+  };
+}
+
+/** An outfit under another name, or taken away, in a spec. */
+export function renamed(spec: CharacterSpec, name: string, to: string | null): CharacterSpec {
+  if (!spec.outfits?.[name]) return spec;
+  const list = Object.entries(spec.outfits).flatMap(([n, o]) =>
+    n !== name ? [[n, o] as const] : to === null ? [] : [[to, o] as const],
+  );
+  return { ...spec, outfits: Object.fromEntries(list) };
 }
 
 export type Chance = 'all' | 'body' | 'face' | 'hair' | 'clothes';

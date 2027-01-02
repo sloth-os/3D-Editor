@@ -315,6 +315,13 @@ const scriptBreakdownOp = defineOperator({
             }
           : {}),
       })),
+      costumes: b.costumes
+        .filter((c) => !one || c.scene === one)
+        .map(({ after, said, ...c }) => ({
+          ...c,
+          ...(after === null ? {} : { after_action: after + 1 }),
+          ...(said === c.scene ? {} : { since_scene: said }),
+        })),
       ...(one
         ? {}
         : {

@@ -753,6 +753,8 @@ export interface ShotFilmData {
   /** Objects and materials it shows otherwise, by id (absent: none). */
   objects?: Record<string, ShotObject>;
   materials?: Record<string, ShotMaterial>;
+  /** What its people wear when it is not what they wear in its scene, as there (film.costume). */
+  wears?: Record<string, string>;
   /** The hour it plays at when it is not that of its scene (set.time_of_day). */
   hour?: SceneHour | null;
   /** Shows the plants that stand before the faces of its people too (eval/trimmed.ts leaves them out else). */
@@ -889,6 +891,11 @@ export interface FilmSceneInfo {
   /** Objects and materials it shows otherwise, by id (absent: none). */
   objects?: Record<string, ShotObject>;
   materials?: Record<string, ShotMaterial>;
+  /**
+   * What its people wear when it is not their usual clothes: names of outfits (character/wardrobe.ts) by the ids
+   * of the characters, 'usual' for the clothes they always wear (film.costume).
+   */
+  wears?: Record<string, string>;
   look: Partial<LookSettings> | null;
   /** The hour it plays at when it is not that of its set (set.time_of_day); absent: the set's own. */
   hour?: SceneHour | null;

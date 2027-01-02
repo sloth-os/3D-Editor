@@ -6,6 +6,7 @@ import { beings, kindInWords } from '../character/described';
 import { ACTOR_PALETTE, type ActorKind } from '../desk/characters/types';
 import { DESK_PROPS } from '../desk/props';
 import { isGroupName, isNarratorName, nameBook, type NameBook } from './beats';
+import { scriptCostumes, type ScriptCostume } from './costumes';
 import { fountainPlain, parseFountain, type FountainScript } from './fountain';
 import { withSet } from './scene-set';
 import { scenesOf, type Daytime, type ScriptScene, type ScriptTiming } from './scenes';
@@ -61,6 +62,8 @@ export interface ScriptBreakdown {
   places: PlaceBreakdown[];
   things: NamedThing[];
   sounds: NamedThing[];
+  /** What its people have on where the script says something of it. */
+  costumes: ScriptCostume[];
   words: number;
   seconds: number;
   /** Length on the page, in eighths. */
@@ -232,6 +235,7 @@ export function scriptBreakdown(script: FountainScript, timing: ScriptTiming = {
     places: [...places.values()],
     things: [...things.values()],
     sounds: [...sounds.values()],
+    costumes: scriptCostumes(scenes, book),
     words,
     seconds: scenes.reduce((n, s) => n + s.seconds, 0),
     eighths: scenes.reduce((n, s) => n + s.eighths, 0),

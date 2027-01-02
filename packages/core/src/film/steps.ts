@@ -19,6 +19,7 @@ import { isGroupName, isNarratorName } from './beats';
 import { filmBreakdown, spokenKey, type RoleBreakdown, type ScriptBreakdown } from './breakdown';
 import { castCalls, creditsCall, filmCall, setCall, type FilmCall } from './calls';
 import { filmChecks, type FilmFinding } from './checks';
+import { missingCostumes } from './costume-calls';
 import { heldCalls, heldThings, scenesWithout } from './held';
 import { filmLibrary } from './library';
 import { scenesWithoutActing } from './perform';
@@ -192,6 +193,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
   const scenes = script.scenes.filter((s) => s.heading);
   const strips = filmStrips(doc, film);
   const lacking = lackingScenes(doc, scenes);
+  const undressed = missingCostumes(doc, script);
   const written = !!doc.getScript().trim();
   const shotsOf = (n: string) => film.shots.filter((s) => s.film.scene === n);
   const out: FilmStep[] = [];
@@ -276,13 +278,21 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
     const missing = people.filter((r) => !roleActor(doc, r.name));
     const told = (r: RoleBreakdown) =>
       `${r.name} (${[r.kind ?? 'no kind known', r.description].filter(Boolean).join(': ')})`;
+    const other = undressed.filter((c) => !c.shots);
     add(
       'cast',
-      stateOf(people.length - missing.length, people.length),
+      missing.length
+        ? stateOf(people.length - missing.length, people.length)
+        : other.length
+          ? 'partly'
+          : 'done',
       missing.length
         ? `Not in the scene yet: ${few(missing.map(told), 6)}. The calls read their looks from what the script says, no two alike`
-        : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene`,
-      castCalls(people, missing),
+        : `${few(people.map((r) => r.name))} ${people.length > 1 ? 'are' : 'is'} in the scene` +
+            (other.length
+              ? `. In other clothes by the script: ${few(other.map((c) => `${c.who} in scene ${c.scene} (${c.wears})`))}`
+              : ''),
+      missing.length ? castCalls(people, missing) : other.map((c) => c.call),
     );
   }
 
@@ -355,6 +365,7 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
     const missing = scenes.filter((s) => !shotsOf(s.number).length);
     const blind = film.shots.filter((s) => !s.shot.camera || !doc.getObject(s.shot.camera));
     const other = lacking.map((l) => l.scene.number);
+    const changing = undressed.filter((c) => c.shots);
     if (!film.shots.length)
       return add(
         'shots',
@@ -367,17 +378,19 @@ export function filmSteps(doc: SceneDoc, o: FilmStepsOptions = {}): FilmStep[] {
     const seconds = (film.length / fps).toFixed(1);
     add(
       'shots',
-      missing.length || blind.length || other.length ? 'partly' : 'done',
+      missing.length || blind.length || other.length || changing.length ? 'partly' : 'done',
       `${count(film.shots.length, 'shot')}, ${seconds} s` +
         `${missing.length ? `; none for scene ${few(missing.map((s) => s.number))}` : ''}` +
         `${other.length ? `; scene ${few(other)} ${other.length > 1 ? 'were' : 'was'} rewritten since` : ''}` +
-        `${blind.length ? `; without a camera: ${few(blind.map((s) => s.shot.name))}` : ''}`,
+        `${blind.length ? `; without a camera: ${few(blind.map((s) => s.shot.name))}` : ''}` +
+        `${changing.length ? `; not yet changed: ${few(changing.map((c) => `${c.who} from ${c.shots![0].shot.name} on (${c.wears})`))}` : ''}`,
       [
         ...missing.map((s) => filmCall('film.shots_from_script', { scene: s.number })),
         ...other.map((scene) => filmCall('film.conform', { scene, apply: true })),
         ...(blind.length
           ? [filmCall('desk.shot_solve', { shots: blind.slice(0, 50).map((s) => s.shot.id) })]
           : []),
+        ...changing.map((c) => c.call),
       ],
     );
   }

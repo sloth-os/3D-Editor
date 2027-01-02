@@ -1,5 +1,6 @@
 import { creatureIn, describedCharacterSpec } from '../character/described';
 import { sexOf } from '../character/he-she';
+import { withoutCostume } from '../character/ready-outfits';
 import { CLOTHES_SLOT } from '../character/spec';
 import { isHumanoidKind } from '../desk/characters/kinds';
 import type { HumanoidKind } from '../desk/characters/mannequin';
@@ -44,7 +45,8 @@ export function roleLooks(cast: readonly RoleBreakdown[]): Map<string, Record<st
     const kind = (role.kind ?? 'adult') as HumanoidKind;
     const [he, she, either] = WORDS[kind];
     const known = said ? '' : role.called ? (role.called === 'she' ? she : he) : '';
-    const about = [role.description, known].filter(Boolean).join(', ') || either;
+    // (pyjamas are for the scene that speaks of them: film.costume)
+    const about = [withoutCostume(role.description), known].filter(Boolean).join(', ') || either;
     let best = -1;
     let look = { seed: 0, hair: '', top: '' };
     for (let seed = 0; seed < TRIED && best < 2; seed++) {

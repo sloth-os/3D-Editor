@@ -1,6 +1,6 @@
 import type { ArmatureData, ConstraintData, MaterialData, PoseBone, ShapeKeyData } from '../doc/types';
 import { encodeFloat32 } from '../mesh/shape-keys';
-import type { SceneDoc } from '../doc/scene-doc';
+import { fcurveKey, type SceneDoc } from '../doc/scene-doc';
 import type { Vec3 } from '../math/types';
 import { OperatorError } from '../operators/context';
 import { evaluateFrames } from '../desk/characters/layers';
@@ -21,7 +21,7 @@ import type { HumanoidKind } from '../desk/characters/mannequin';
 import { DESK_PROPS, FILM_CHARACTER_PROP } from '../desk/props';
 import { refreshTears } from './tear-ways';
 import { characterBlueprint, filmShape } from './blueprint';
-import { characterMeshes, type CharacterMeshes, type CharacterPart } from './build';
+import type { CharacterMeshes, CharacterPart } from './build';
 import { refreshFace } from './face-curves';
 import { handRotations, type HandShape } from './hand-shape';
 import { CHARACTER_PART_PROP, characterParts } from './parts';
@@ -32,6 +32,8 @@ import { LID_FOLLOWS } from './face-skin';
 import { readModelRecord, writeModelRecord } from './model-record';
 import { feetSlide, refitHips, travels } from './refit';
 import type { CharacterSkeleton } from './skeleton';
+import { boneOutfit, wardrobeMeshes, type WardrobeMeshes } from './wardrobe';
+import { shownOutfit, USUAL_OUTFIT, WORN_PROP, wornWith } from './worn';
 import {
   CLOTHES_SLOT,
   checkCharacterSpec,
@@ -160,10 +162,15 @@ function helperPoses(actor: string, sk: CharacterSkeleton): Record<string, PoseB
       } as PoseBone,
     ]),
   );
-  const longSkirt = sk.extra.some((b) => /^coat_back\.2/.test(b.name) && b.tail[2] < sk.marks.kneeZ);
+  /** The outfits whose skirt reaches past the knee. */
+  const longSkirts = new Set(
+    sk.extra.flatMap((b) =>
+      /^coat_back\.2/.test(b.name) && b.tail[2] < sk.marks.kneeZ ? [boneOutfit(b.name)] : [],
+    ),
+  );
   // bones without a pose of their own could not be keyed
   const rest = sk.extra.map((b): [string, PoseBone] => {
-    const hang = skirtHang(b.name, longSkirt);
+    const hang = skirtHang(b.name, longSkirts.has(boneOutfit(b.name)));
     return [
       b.name,
       {
@@ -243,10 +250,13 @@ function writeParts(
   doc: SceneDoc,
   actor: string,
   name: string,
-  meshes: CharacterMeshes,
+  meshes: WardrobeMeshes,
   before: CharacterMeshes | null,
 ): CharacterObjects['parts'] {
   const old = characterParts(doc, actor);
+  // (in the scene itself it keeps on what it has on there, as long as there is such an outfit)
+  const had = shownOutfit(doc, actor);
+  const shown = meshes.parts.some((p) => p.worn?.includes(had)) ? had : USUAL_OUTFIT;
   const known = materialsOf(doc, old.values(), before);
   const colourWas = new Map(before?.materials.map((m) => [m.key, m.color]));
   const ids = new Map<string, string>();
@@ -273,12 +283,22 @@ function writeParts(
     const keysOn = (mesh: string) => {
       if (p.keys) doc.setShapeKeys(mesh, shapeKeysOf(p, doc.getShapeKeys(mesh)));
     };
+    const worn = p.worn?.join('|');
+    const away = !!p.worn && !p.worn.includes(shown);
     if (id && data) {
       old.delete(p.name);
       doc.setMesh(data, p.mesh);
       doc.setVertexGroups(data, p.groups);
       keysOn(data);
-      doc.updateObject(id, { material_slots: slots });
+      const o = doc.getObject(id)!;
+      const was = wornWith(o.custom_props);
+      doc.updateObject(id, {
+        material_slots: slots,
+        ...(worn !== was?.join('|') && {
+          custom_props: withoutGaps({ ...o.custom_props, [WORN_PROP]: worn }),
+        }),
+        ...(away !== (!!was && !was.includes(had)) && { hide_viewport: away, hide_render: away }),
+      });
     } else {
       const mesh = doc.addMesh(`${name}.${p.name}`, p.mesh);
       doc.setVertexGroups(mesh, p.groups);
@@ -289,7 +309,12 @@ function writeParts(
         data: mesh,
         parent: actor,
         material_slots: slots,
-        custom_props: { [DESK_PROPS.actor]: actor, [CHARACTER_PART_PROP]: p.name },
+        custom_props: withoutGaps({
+          [DESK_PROPS.actor]: actor,
+          [CHARACTER_PART_PROP]: p.name,
+          [WORN_PROP]: worn,
+        }),
+        ...(away && { hide_viewport: true, hide_render: true }),
         modifiers: [
           {
             id: 'armature',
@@ -331,7 +356,7 @@ export function createCharacter(
   checkCharacterSpec(spec);
   const design = resolveCharacter(spec);
   const pose = requirePose(design.kind, o.pose ?? 'stand');
-  const meshes = characterMeshes(design);
+  const meshes = wardrobeMeshes(spec);
   const sk = meshes.shape.skeleton;
   return doc.transact(() => {
     const wanted = o.name?.trim() || design.kind.charAt(0).toUpperCase() + design.kind.slice(1);
@@ -410,7 +435,7 @@ function putOn(
   before: CharacterMeshes | null,
 ): DressResult {
   const design = resolveCharacter(spec);
-  const meshes = characterMeshes(design);
+  const meshes = wardrobeMeshes(spec);
   const sk = meshes.shape.skeleton;
   const arm = doc.getArmature(meta.armature)!;
   const headOf = (name: string) => arm.bones.find((b) => b.name === name)?.head[2] ?? 0;
@@ -421,12 +446,23 @@ function putOn(
   // bones somebody added stay, after the character's own
   const own = bonesOf(sk);
   const names = new Set(own.map((b) => b.name));
-  const added = before ? arm.bones.filter((b) => !names.has(b.name)) : [];
+  // (but for those of an outfit it does not have any more)
+  const gone = new Set(
+    (before?.shape.skeleton.extra ?? []).flatMap((b) =>
+      boneOutfit(b.name) && !names.has(b.name) ? [b.name] : [],
+    ),
+  );
+  const added = before ? arm.bones.filter((b) => !names.has(b.name) && !gone.has(b.name)) : [];
   doc.updateArmature(meta.armature, { bones: [...own, ...added] });
+  if (gone.size)
+    for (const c of doc.listFCurves(meta.id)) {
+      const bone = /^pose\.bones\["([^"]+)"\]/.exec(c.path)?.[1];
+      if (c.target_type === 'object' && bone && gone.has(bone)) doc.removeFCurve(fcurveKey(c));
+    }
   refitHips(doc, meta, k);
   if (Math.abs(k - 1) > 0.02 && travels(doc, meta.id)) warnings.push(feetSlide(meta.name, k));
   const o = doc.getObject(meta.id)!;
-  const bones = { ...o.pose.bones };
+  const bones = Object.fromEntries(Object.entries(o.pose.bones).filter(([b]) => !gone.has(b)));
   for (const [name, pb] of Object.entries(helperPoses(meta.id, sk)))
     if (!bones[name] || (pb.constraints && !bones[name].constraints?.length)) bones[name] = pb;
   for (const { name } of sk.bones)
@@ -470,7 +506,7 @@ export function dressActor(
   return doc.transact(() => {
     let out!: DressResult;
     const was = meta.film ? readCharacterSpec({ [FILM_CHARACTER_PROP]: meta.film }) : null;
-    if (was) out = putOn(doc, meta, full, characterMeshes(resolveCharacter(was)));
+    if (was) out = putOn(doc, meta, full, wardrobeMeshes(was));
     else {
       const kept = replaceLook(doc, meta, () => {
         out = putOn(doc, meta, full, null);
@@ -510,7 +546,7 @@ export function updateCharacter(doc: SceneDoc, character: string, changes: Chara
   const next = mergeCharacterSpec(spec, changes);
   checkCharacterSpec(next);
   return doc.transact(() => {
-    const out = putOn(doc, meta, next, characterMeshes(resolveCharacter(spec)));
+    const out = putOn(doc, meta, next, wardrobeMeshes(spec));
     refreshAttached(doc, meta.id);
     return out;
   });

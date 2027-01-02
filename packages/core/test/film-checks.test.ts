@@ -152,6 +152,11 @@ const CASES: Record<FilmIssueCode, (e: FilmEditor) => void> = {
   not_acted: (e) => {
     acted(e, 'PIP takes the sword.', [0.4, -0.4, 0]);
   },
+  costume_missing: (e) => {
+    e.ok('film.script_set', { text: 'INT. ROOM - NIGHT #1#\n\nPIP (8), in striped pyjamas, yawns.\n' });
+    e.ok('character.create', { name: 'Pip', kind: 'child', detail: 0 });
+    e.ok('film.shot', { shot: ['A', 'B', 'C'], scene: '1' });
+  },
   left_behind: (e) => {
     e.ok('film.script_set', { text: SCRIPT });
     e.ok('desk.actor_add', { kind: 'child', name: 'Pip' });

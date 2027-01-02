@@ -9,14 +9,22 @@ import {
   FACE_SHAPES,
   HAIR_STYLES,
   HUMANOID_KINDS,
+  MOST_OUTFITS,
   NOSES,
   PATTERNS,
   SPECIES,
+  USUAL_OUTFIT,
+  meantToWear,
   modelFigures,
+  outfitKey,
+  outfitNamed,
   resolveCharacter,
+  shownOutfit,
+  specInOutfit,
   type CharacterSpec,
   type Vec3,
 } from '@3d-editor/core';
+import { toast } from '../../app/store';
 import { viewport } from '../../editor/editor';
 import { poseDirection, posePosition } from '../../viewport/navigation';
 import { run, runResult } from '../act';
@@ -24,6 +32,8 @@ import { sceneRevisionOf } from '../../project/revisions';
 import type { ProjectSession } from '../../project/session';
 import { EnumButtons, Panel, Row, SelectField, TextField } from '../../ui/fields/fields';
 import { Icon } from '../../ui/icons';
+import { PickField } from '../../ui/operators/PickField';
+import { readyOutfits } from '../../ui/operators/param-refs';
 import type { PanelProps } from '../../ui/panels';
 import { placesFor } from '../sets/places';
 import { StudioView } from '../studio/StudioPicture';
@@ -40,6 +50,9 @@ import {
   figureAt,
   itemsOf,
   newDraft,
+  outfitOn,
+  putIn,
+  renamed,
   stepped,
   wear,
   wearLike,
@@ -100,6 +113,10 @@ export function CreatorPanel({ s }: PanelProps) {
     signal.value = { ...stepped({ ...d, spec: last.current ?? d.spec }, spec) };
     last.current = null;
   };
+  // clothes and hair are those of the outfit that is looked at
+  const outfit = outfitOn(draft);
+  const worn = specInOutfit(draft.spec, outfit);
+  const setWorn: Set = (spec, final) => set(putIn(draft.spec, outfit, spec), final);
   return (
     <div class="stage-panel creator" data-testid="creator-panel">
       <div class="stage-title">
@@ -149,13 +166,23 @@ export function CreatorPanel({ s }: PanelProps) {
         <ModelCard key={actor.id} s={s} who={actor} onRecast={() => setRecast(actor.id)} />
       ) : (
         <>
-          <Preview look={{ spec: draft.spec }} />
+          <Preview look={{ spec: worn }} />
           <Give s={s} draft={draft} />
-          <Presets draft={draft} set={set} onName={(name) => (signal.value = { ...signal.peek(), name })} />
+          <Outfits s={s} draft={draft} set={set} />
+          <Presets
+            draft={draft}
+            set={set}
+            chance={(what, seed) =>
+              what === 'hair' || what === 'clothes'
+                ? setWorn(byChance(worn, what, seed))
+                : set(byChance(draft.spec, what, seed))
+            }
+            onName={(name) => (signal.value = { ...signal.peek(), name })}
+          />
           <Body spec={draft.spec} set={set} />
           <Head spec={draft.spec} set={set} />
-          <Hair spec={draft.spec} set={set} />
-          <Clothes spec={draft.spec} set={set} />
+          <Hair spec={worn} set={setWorn} outfit={outfit} />
+          <Clothes spec={worn} set={setWorn} outfit={outfit} />
         </>
       )}
     </div>
@@ -164,7 +191,7 @@ export function CreatorPanel({ s }: PanelProps) {
 
 function draftFor(s: ProjectSession, id: string): Draft {
   const a = actorOf(s.doc, id);
-  if (a?.spec) return { of: a.id, spec: a.spec, from: a.spec, name: a.name, past: [] };
+  if (a?.spec) return { ...newDraft(), of: a.id, spec: a.spec, from: a.spec, name: a.name };
   // a mannequin, or a figure from another program: its place is taken by who is chosen here
   return { ...newDraft(), of: id, name: a?.name ?? '' };
 }
@@ -266,6 +293,113 @@ function nearer(at: Readonly<Vec3>): void {
   if (away > 9 || ahead < 0.8) run('view3d.view_selected', {});
 }
 
+// ------------------------------------------------------------------ outfits
+
+/** Which of its outfits one sees and changes here; another one from words, its name, and whether it is on. */
+function Outfits({ s, draft, set }: { s: ProjectSession; draft: Draft; set: Set }) {
+  const signal = draftOf(s.view);
+  const outfit = outfitOn(draft);
+  const names = Object.keys(draft.spec.outfits ?? {});
+  const stored = draft.of ? actorOf(s.doc, draft.of)?.spec : null;
+  const look = (name: string) => (signal.value = { ...signal.peek(), outfit: name });
+  const add = (words: string): void => {
+    try {
+      const meant = meantToWear(draft.spec, draft.name, words, outfit);
+      if (meant.make) set({ ...draft.spec, outfits: { ...draft.spec.outfits, [meant.name]: meant.make } });
+      look(meant.name);
+      if (meant.lacks.length) toast(`The wardrobe has none: ${meant.lacks.join(', ')}`, 'warning');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'warning');
+    }
+  };
+  /** Another name for it, or none: where scenes speak of it, they know at once. */
+  const call = (to: string | null): void => {
+    const d = signal.peek();
+    if (to !== null) {
+      const other = outfitKey(to) === USUAL_OUTFIT ? USUAL_OUTFIT : outfitNamed(d.spec, to);
+      if (!to || to.length > 40 || to.includes('|') || (other !== null && other !== outfit)) {
+        toast(other ? `It has something else called “${other}”` : 'A name has 1 to 40 letters', 'warning');
+        return;
+      }
+    }
+    const how = to === null ? { remove: true } : { rename: to };
+    if (stored?.outfits?.[outfit] && !run('character.outfit', { character: d.of, name: outfit, ...how }))
+      return;
+    const as = (spec: CharacterSpec) => renamed(spec, outfit, to);
+    signal.value = {
+      ...d,
+      spec: as(d.spec),
+      from: as(d.from),
+      past: d.past.map(as),
+      outfit: to ?? USUAL_OUTFIT,
+    };
+  };
+  const on = draft.of && stored ? shownOutfit(s.doc, draft.of) : null;
+  const known = outfit === USUAL_OUTFIT || !!stored?.outfits?.[outfit];
+  return (
+    <div class="creator-outfits">
+      <SelectField
+        testId="creator-outfit"
+        title="Which of its outfits you see and change here"
+        value={outfit}
+        options={[
+          { value: USUAL_OUTFIT, label: 'Usual clothes' },
+          ...names.map((n) => ({ value: n, label: n })),
+        ]}
+        onChange={look}
+      />
+      {names.length < MOST_OUTFITS && (
+        <PickField
+          value=""
+          choices={readyOutfits}
+          free
+          placeholder="Another outfit…"
+          label="Another outfit"
+          title="Something else it can wear: pyjamas, or single garments over what you see"
+          testId="creator-outfit-add"
+          onChange={(words) => words && add(words)}
+        />
+      )}
+      {outfit !== USUAL_OUTFIT && (
+        <>
+          <TextField
+            value={outfit}
+            testId="creator-outfit-name"
+            title="Its name"
+            onChange={(n) => call(n.trim())}
+          />
+          <button
+            type="button"
+            class="btn icon"
+            title="Take this outfit away"
+            aria-label={`Take “${outfit}” away`}
+            data-testid="creator-outfit-remove"
+            onClick={() => call(null)}
+          >
+            <Icon name="trash" size={12} />
+          </button>
+        </>
+      )}
+      {on !== null && (on !== outfit || names.length > 0) && (
+        <button
+          type="button"
+          class="btn"
+          disabled={on === outfit || !known}
+          title={
+            known
+              ? 'Has it on in the scene while you work; what a shot shows says its scene'
+              : 'Change the character first'
+          }
+          data-testid="creator-outfit-show"
+          onClick={() => run('character.outfit', { character: draft.of, name: outfit, show: true })}
+        >
+          {on === outfit ? 'Has it on' : 'Put it on'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ presets and chance
 
 const CHANCES: { value: Chance; label: string }[] = [
@@ -278,7 +412,13 @@ const CHANCES: { value: Chance; label: string }[] = [
 /** The numbers of the people left to chance, one after the other: never the same twice in a sitting. */
 let throwOf = Date.now() % 900_000;
 
-function Presets({ draft, set, onName }: { draft: Draft; set: Set; onName: (name: string) => void }) {
+function Presets(p: {
+  draft: Draft;
+  set: Set;
+  chance: (what: Chance, seed: number) => void;
+  onName: (name: string) => void;
+}) {
+  const { draft, set, chance, onName } = p;
   return (
     <Panel title="Begin with" id="creator-presets">
       <Row label="By chance" title="The age and the sex chosen under Body stay">
@@ -289,7 +429,7 @@ function Presets({ draft, set, onName }: { draft: Draft; set: Set; onName: (name
               type="button"
               class="btn"
               data-testid={`creator-chance-${c.value}`}
-              onClick={() => set(byChance(draft.spec, c.value, ++throwOf))}
+              onClick={() => chance(c.value, ++throwOf)}
             >
               {c.label}
             </button>
@@ -543,10 +683,14 @@ function Head({ spec, set }: { spec: CharacterSpec; set: Set }) {
   );
 }
 
-function Hair({ spec, set }: { spec: CharacterSpec; set: Set }) {
+/** A title of what belongs to one outfit alone. */
+const inOutfit = (title: string, outfit: string): string =>
+  outfit === USUAL_OUTFIT ? title : `${title}: ${outfit}`;
+
+function Hair({ spec, set, outfit }: { spec: CharacterSpec; set: Set; outfit: string }) {
   const d = resolveCharacter(spec);
   return (
-    <Panel title="Hair and beard" id="creator-hair" defaultOpen={false}>
+    <Panel title={inOutfit('Hair and beard', outfit)} id="creator-hair" defaultOpen={false}>
       <Row label="Cut">
         <SelectField
           testId="creator-hair-style"
@@ -610,12 +754,12 @@ function Hair({ spec, set }: { spec: CharacterSpec; set: Set }) {
 const PATTERNED = new Set(['top', 'outer', 'bottom']);
 const LONG = new Set(['top', 'outer', 'bottom', 'cape', 'neck']);
 
-function Clothes({ spec, set }: { spec: CharacterSpec; set: Set }) {
+function Clothes({ spec, set, outfit }: { spec: CharacterSpec; set: Set; outfit: string }) {
   const worn = wornOf(spec);
   const design = resolveCharacter({ ...spec, clothes: worn }).clothes;
   const [open, setOpen] = useState('');
   return (
-    <Panel title="Clothes" id="creator-clothes" defaultOpen={false}>
+    <Panel title={inOutfit('Clothes', outfit)} id="creator-clothes" defaultOpen={false}>
       {SLOTS.map(({ slot, label }) => {
         const c = worn.find((x) => CLOTHES_SLOT[x.item] === slot);
         const now = design.find((x) => CLOTHES_SLOT[x.item] === slot);
